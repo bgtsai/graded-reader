@@ -201,7 +201,7 @@ def ask(x, kind, title, name, answer, field):
     if answer:
         user32.SendMessageW(user32.GetDlgItem(h, field), WM_SETTEXT, 0, ctypes.cast(ctypes.c_wchar_p(str(answer)), ctypes.c_void_p))
         time.sleep(0.3)
-    user32.PostMessageW(h, WM_COMMAND, 1 if answer else 2, None)
+    user32.PostMessageW(h, WM_COMMAND, 1 if answer else 2, 0)
     t.join(15)
     return box.get("got"), front
 
@@ -308,6 +308,7 @@ def main(exe, fake, tmp):
     check("模型準備好", until(lambda: x.state() == "ready", 30), x.engine())
     time.sleep(3)  # 沒有頁面開著：1.5 秒後跳系統通知
     shot("notice_ready")
+    check("系統通知送到 Windows 了", until(lambda: in_notices("模型準備好了"), 15))
     x.menu("暫停模型", name="menu_ready")
     check("選單〔暫停模型〕：模型關掉", until(lambda: x.state() == "paused" and not x.models()), (x.state(), x.models()))
     check("暫停後變成〔啟動模型〕", x.menu()[1][0] == "啟動模型")
@@ -382,7 +383,7 @@ def main(exe, fake, tmp):
         shot("alert_other_version")
         check("別的版本在執行：跳訊息講清楚", "9.9" in said and "結束" in said, said)
         if h:
-            user32.PostMessageW(h, WM_COMMAND, 1, None)
+            user32.PostMessageW(h, WM_COMMAND, 1, 0)
         check("按確定就結束", until(lambda: v.poll() is not None) and v.returncode == 1, v.poll())
         v.poll() is None and v.kill()
         server.shutdown()
@@ -420,6 +421,19 @@ def all_titles():
     out = []
     user32.EnumWindows(ENUM(lambda h, _: (user32.IsWindowVisible(h) and out.append(text_of(h))) or True), 0)
     return [t for t in out if t]
+
+
+def in_notices(text):
+    """Windows 自己的通知紀錄裡有沒有這句（測試的電腦開著勿擾，不會真的跳出來）。"""
+    folder = pathlib.Path(os.environ["LOCALAPPDATA"]) / "Microsoft/Windows/Notifications"
+    for f in folder.glob("wpndatabase.db*"):
+        try:
+            raw = f.read_bytes()
+        except OSError:
+            continue
+        if text.encode() in raw or text.encode("utf-16-le") in raw:
+            return True
+    return False
 
 
 def fake_status():

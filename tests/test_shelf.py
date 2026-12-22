@@ -1,5 +1,6 @@
 """選書頁、程式設定、閱讀頁設定裡的「改寫」分組。
 python3 tests/test_shelf.py [引擎…] [--shots 資料夾] [--mutants]。ONLY="程式片段|程式片段" 只跑幾條。"""
+import contextlib
 import json
 import os
 import pathlib
@@ -163,7 +164,7 @@ def shelf(c):
     other = c.tmp / "other"
     if not other.exists():
         fx.library(other)
-        with sqlite3.connect(other / "metadata.db") as con:
+        with contextlib.closing(sqlite3.connect(other / "metadata.db", isolation_level=None)) as con:
             con.execute("UPDATE books SET id=id+100, uuid=uuid||'x'")
             con.execute("UPDATE data SET book=book+100")
             con.execute("UPDATE books SET id=12 WHERE id=101")  # 跟 Jane Eyre 同號

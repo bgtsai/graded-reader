@@ -16,7 +16,8 @@ DATA = [("web", "web"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/icon
 NEEDED = ["web/vendor/reader.js", "build/out/dict.db"]
 README = """graded-reader {version}
 
-雙擊 graded-reader.exe。瀏覽器會自己打開，右下角會多一個小圖示；要結束程式，在小圖示上按右鍵選〔結束〕。
+雙擊 graded-reader.exe。瀏覽器會自己打開，右下角會多一個小圖示（沒看到的話，按一下「^」就在裡面）。
+要結束程式，在小圖示上按右鍵選〔結束〕。
 
 第一次執行，Windows 可能會說「Windows 已保護您的電腦」，因為這個程式沒有買簽章。
 按〔其他資訊〕，再按〔仍要執行〕。

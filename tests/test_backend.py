@@ -28,6 +28,14 @@ def check(name, ok, got=""):
         print("ok  ", name)
 
 
+def count_books(path):
+    con = sqlite3.connect(path)
+    try:
+        return con.execute("SELECT count(*) FROM book").fetchone()[0]
+    finally:
+        con.close()
+
+
 def tree(folder):
     return {str(p.relative_to(folder)): (p.stat().st_mtime_ns, hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else "") for p in folder.rglob("*")}
 
@@ -325,7 +333,7 @@ def run(tmp, schema):
     check("升級後資料還在", d.version == len(keep) + 1 and d.one("SELECT x FROM extra")["x"] == 7 and d.one("SELECT count(*) n FROM book")["n"] == 3)
     d.close()
     saved = list((tmp / "data/backups").glob("*.db"))
-    check("升級前有備份", len(saved) == 1 and sqlite3.connect(saved[0]).execute("SELECT count(*) FROM book").fetchone()[0] == 3, saved)
+    check("升級前有備份", len(saved) == 1 and count_books(saved[0]) == 3, saved)
     dbm.MIGRATIONS = keep
     try:
         dbm.Database(p).close()
