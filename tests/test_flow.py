@@ -140,7 +140,7 @@ def flow(c):
     book = c.add(fx.rich_epub(c.tmp / "rich.epub", unique=True))
 
     # ---- 模型載入中 ----
-    c.ctl(load_s=6, delay=0.12)
+    c.ctl(load_s=10, delay=0.12)  # 慢的電腦開書要好幾秒，太短會先載入好
     c.app.engine.start()
     c.open(book)
     c.rest()
@@ -150,7 +150,7 @@ def flow(c):
     c.shot("1_loading")
 
     # ---- 改寫中 → 綠 ----
-    ok("模型好了就開始", c.until("S().kind === 'busy' && S().ring > 0.1", 12), js("S()"))
+    ok("模型好了就開始", c.until("S().kind === 'busy' && S().ring > 0.1", 20), js("S()"))
     before = js("T.page()")
     mid = js("S()")
     ok("改寫中：藍光圈、有剩餘時間", js("ringNow()") == "busy" and 0 < mid["ring"] < 1 and "約" in mid["text"], mid)

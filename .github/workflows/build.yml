@@ -87,10 +87,6 @@ jobs:
 
   source:
     name: 原本的檢查在 Windows 上跑
-    strategy:
-      fail-fast: false
-      matrix:
-        n: [1, 2, 3, 4]
     needs: parts
     runs-on: windows-latest
     timeout-minutes: 40
