@@ -10,6 +10,7 @@ import { sentenceAt, spansOf } from './position.js';
 import { api } from './store.js';
 
 export const LEVELS = ['A2', 'B1', 'B2', 'C1'];
+export const ZH = 'ZH'; // 小程式把中文當成一種難度，換難度時不用重翻
 const LEVEL_WAIT_MS = 400;   // 連按〔更簡單〕〔更難〕，停手這麼久才送
 const FRESH_GREEN_MS = 500;  // 剛變綠的這段時間，點下去多半是想查字
 const JUMP_WAIT_MS = 1500;   // 跳到別章時，最多等這麼久把那章的改寫讀好
@@ -39,6 +40,8 @@ export class Flow {
     this.shown = new WeakMap(); // 段落 → 顯示的是哪一級
     this.outs = new WeakMap(); // 段落 → 顯示的內容
     this.stale = new WeakSet(); // 段落 → 要換掉（重新改寫、換難度）
+    this.zh = new WeakMap();   // 段落 → 顯示的中文（只有對照會用）
+    this.zhStale = new WeakSet();
     this.pages = [[]];
     this.engine = { state: 'stopped', message: '' };
     this.progress = null;
@@ -52,6 +55,16 @@ export class Flow {
   get narrow() { return innerWidth < MIN_WIDTH; }
   /** 現在真的能用哪一種。 */
   fitting() { return this.want === 'compare' && (this.narrow || this.blocked) ? 'rewrite' : this.want; }
+
+  /** 畫面上有哪幾種要等模型做的：simple 改寫、zh 中文。 */
+  get kinds() {
+    if (this.mode !== 'compare') return this.mode === 'rewrite' ? ['simple'] : [];
+    const { compare_left: a, compare_right: b } = this.settings;
+    return ['simple', 'zh'].filter((k) => k === a || k === b);
+  }
+  levelOf(kind) { return kind === 'zh' ? ZH : this.level; }
+  /** 要先跟小程式拿存檔的難度。 */
+  get levels() { return this.kinds.includes('zh') ? [this.level, ZH] : [this.level]; }
 
   start() {
     const { view, renderer } = this;
@@ -90,14 +103,14 @@ export class Flow {
       const list = this.take();
       if (this.mode === 'rewrite') place(list);
     }
-    this.chapters.read(index, els, this.level).then(async (r) => {
+    this.chapters.read(index, els, this.levels).then(async (r) => {
       if (this.ch !== mine) return;
       Object.assign(mine, r);
       // 開書時閱讀器自己跳到上次的位置，那一次沒有經過下面的 goTo
       if (this.cmp.on && !this.cmp.start && this.cmp.target === null && !this.going) this.cmp.land(this.renderer.getVisibleRange());
       else if (!this.cmp.draw()) this.arrive();
       this.refresh(!c);
-      for (const i of [index + 1, index - 1]) await this.chapters.ahead(i, this.level);
+      for (const i of [index + 1, index - 1]) await this.chapters.ahead(i, this.levels);
       this.soon(); // 這一章剩不到幾頁時，後面幾頁在下一章
     }).catch((e) => this.trouble(e));
   }
@@ -118,20 +131,31 @@ export class Flow {
   }
 
   // ---- 哪些段落 ----
-  wanted(i) { return this.ch.paras[i].rewrite && !this.blocked; }
-  ready(i) { return !!this.chapters.get(this.ch.paras[i].key, this.level); }
+  /** 太短的段落（“Yes, sir.”）不改寫，但中文還是要翻。 */
+  wanted(i, kind = 'simple') { const p = this.ch.paras[i]; return (kind === 'zh' ? p.words > 0 : p.rewrite) && !this.blocked; }
+  ready(i, kind = 'simple') { return !!this.chapters.get(this.ch.paras[i].key, this.levelOf(kind)); }
   /** 已經是該顯示的樣子。 */
-  fine(i) {
-    const p = this.ch.els[i], lv = this.shown.get(p);
+  fine(i, kind = 'simple') {
+    const p = this.ch.els[i];
+    if (kind === 'zh') return this.zh.has(p) && !this.zhStale.has(p);
+    const lv = this.shown.get(p);
     return !!lv && !this.stale.has(p) && (lv === this.level || !this.settings.redo_on_back);
   }
-  pending(list = this.pages[0]) { return this.ch?.paras ? list.filter((i) => this.wanted(i) && !this.fine(i)) : []; }
+  pending(kind = 'simple') { return this.ch?.paras ? this.pages[0].filter((i) => this.wanted(i, kind) && !this.fine(i, kind)) : []; }
+  /** 這一種在目前頁還有沒換上的，而且全部都好了。 */
+  waiting(kind) { const left = this.pending(kind); return left.length > 0 && left.every((i) => this.ready(i, kind)); }
 
   /** 這一章所有準備好、還沒換的段落，標成已經換了。 */
   take(which = () => true) {
-    if (!this.ch?.paras || this.mode === 'original') return [];
-    const out = [];
-    this.ch.els.forEach((p, i) => {
+    if (!this.ch?.paras) return [];
+    const out = [], { kinds } = this;
+    if (kinds.includes('zh')) this.ch.els.forEach((p, i) => {
+      if (!this.wanted(i, 'zh') || this.fine(i, 'zh') || !this.ready(i, 'zh') || !which(i)) return;
+      this.zh.set(p, this.chapters.get(this.ch.paras[i].key, ZH));
+      this.zhStale.delete(p);
+      out.push({ p });
+    });
+    if (kinds.includes('simple')) this.ch.els.forEach((p, i) => {
       if (!this.wanted(i) || this.fine(i) || !this.ready(i) || !which(i)) return;
       const { key, sentences } = this.ch.paras[i];
       out.push({ p, sentences, out: this.chapters.get(key, this.level) });
@@ -143,7 +167,7 @@ export class Flow {
   }
 
   /** 對照模式要畫的內容；還沒有就回傳 undefined。 */
-  outOf(i) { const p = this.ch.els[i]; return this.shown.has(p) ? this.outs.get(p) : undefined; }
+  outOf(i, kind = 'simple') { const p = this.ch.els[i]; if (kind === 'zh') return this.zh.get(p); return this.shown.has(p) ? this.outs.get(p) : undefined; }
 
   /** 把準備好的都換上，at 那一句排在頁首。回傳有沒有換。 */
   swap(at) {
@@ -223,7 +247,7 @@ export class Flow {
       const nav = await target;
       if (nav && this.mode !== 'original') {
         if (nav.index === this.ch?.index) { if (!this.cmp.on) this.swap(); }
-        else if (nav.index >= 0) await Promise.race([this.chapters.ahead(nav.index, this.level).catch(() => {}), wait(JUMP_WAIT_MS)]);
+        else if (nav.index >= 0) await Promise.race([this.chapters.ahead(nav.index, this.levels).catch(() => {}), wait(JUMP_WAIT_MS)]);
       }
       this.jumped = true;
       this.going = true;
@@ -256,13 +280,16 @@ export class Flow {
     if (this.blocked) return S('idle', this.blocked);
     if (this.mode === 'original') return S('idle', '看原文');
     if (!this.ch?.paras) return this.error ? S('bad', this.error) : S('idle', '正在讀這一章');
-    const page = this.pages[0], want = page.filter((i) => this.wanted(i)), left = this.pending();
-    if (!want.length) return S('idle', '這一頁不用改寫');
+    const page = this.pages[0], { kinds } = this, want = page.filter((i) => kinds.some((k) => this.wanted(i, k))), left = kinds.filter((k) => this.pending(k).length);
+    const zhOnly = kinds.join() === 'zh', done1 = zhOnly ? '已經翻好' : '已改寫';
+    if (!want.length) return S('idle', zhOnly ? '這一頁不用翻譯' : '這一頁不用改寫');
     const gaps = want.reduce((n, i) => n + (this.gapsOf(i)), 0);
-    if (!left.length) return gaps ? S('warn', '已改寫', { gaps }) : S('ok', '已改寫', { gaps });
-    if (left.every((i) => this.ready(i))) return S('ok', '改寫好了，點一下書頁就換', { ring: 1, green: true, gaps });
-    const shown = left.map((i) => this.shown.get(this.ch.els[i])).find(Boolean);
-    const original = !this.cmp.on && left.some((i) => !this.shown.has(this.ch.els[i]));
+    if (!left.length) return gaps ? S('warn', done1, { gaps }) : S('ok', done1, { gaps });
+    // 哪一種先好就先換哪一種，不用等另一種
+    const go = left.filter((k) => this.waiting(k));
+    if (go.length) return S('ok', `${go.map((k) => (k === 'zh' ? '中文' : '改寫')).join('和')}好了，點一下書頁就換`, { ring: 1, green: true, gaps });
+    const lines = left.includes('simple') ? this.pending() : [], shown = lines.map((i) => this.shown.get(this.ch.els[i])).find(Boolean);
+    const original = this.readsOriginal && lines.some((i) => !this.shown.has(this.ch.els[i]));
     if (this.error) return S('bad', this.error, { gaps, original });
     const e = this.engine;
     if (e.state !== 'ready') {
@@ -270,16 +297,24 @@ export class Flow {
       return S(e.state === 'error' ? 'bad' : 'idle', text, { gaps, original, engine: true });
     }
     const p = this.told && this.progress?.level === this.level ? this.progress : null;
-    if (p?.failed.length) return S('warn', '這一頁有段落一直沒改寫成功', { gaps, original, failed: p.failed });
-    const total = want.reduce((n, i) => n + this.ch.paras[i].sentences.length, 0);
-    const done = want.reduce((n, i) => n + (this.ready(i) || this.fine(i) ? this.ch.paras[i].sentences.length : 0), 0);
+    if (p?.failed.length || p?.failed_zh.length) return S('warn', `這一頁有段落一直沒${p.failed.length ? '改寫' : '翻譯'}成功`, { gaps, original, failed: { simple: p.failed, zh: p.failed_zh } });
+    let total = 0, done = 0;
+    for (const k of kinds) for (const i of page) {
+      if (!this.wanted(i, k)) continue;
+      const n = this.ch.paras[i].sentences.length;
+      total += n;
+      if (this.ready(i, k) || this.fine(i, k)) done += n;
+    }
     const share = Math.max(done / total, p?.sentences ? p.done / p.sentences : 0);
     const eta = p?.eta_s ? `，約 ${this.about(p.eta_s)}` : '';
+    if (!lines.length) return S('busy', `中文翻譯中${eta}`, { ring: share, gaps });
     const other = shown && !original && shown !== this.level ? `先顯示 ${shown}，` : '';
     return S('busy', `${other}${this.level} ${shown === this.level ? '重新' : ''}改寫中${eta}`, { ring: share, gaps, original });
   }
   about(s) { return s >= 90 ? `${Math.round(s / 60)} 分` : `${Math.max(1, Math.round(s))} 秒`; }
   /** 這一段在目前頁上有幾句是補的原文。 */
+  /** 眼前讀的是原文代替的改寫：對照時原文本來就在旁邊的不算。 */
+  get readsOriginal() { return !this.cmp.on || ![this.settings.compare_left, this.settings.compare_right].includes('original'); }
   gapsOf(i) {
     if (this.cmp.on) return this.cmp.gaps(i);
     const gaps = spansOf(this.ch.els[i])?.filter((s) => s.classList.contains('gr-gap')) ?? [];
@@ -290,8 +325,9 @@ export class Flow {
     const s = this.state();
     if (s.green && !this.green) this.greenAt = performance.now();
     this.green = !!s.green;
-    this.cmp.status(s.green ? '改寫好了，點一下就換' : s.engine || s.kind === 'bad' ? s.text.replace(/，約.*$/, '') : '改寫中');
-    this.onState({ ...s, level: this.level, mode: this.mode, narrow: this.narrow, blocked: this.blocked, engineState: this.engine, ahead: this.told && this.mode !== 'original' ? this.progress?.ahead ?? null : null });
+    const why = s.engine || s.kind === 'bad' ? s.text.replace(/，約.*$/, '') : '', ready = (k) => this.cmp.on && this.ch?.paras && this.waiting(k);
+    this.cmp.status({ simple: ready('simple') ? '改寫好了，點一下就換' : why || '改寫中', zh: ready('zh') ? '中文好了，點一下就換' : why || '翻譯中' });
+    this.onState({ ...s, level: this.level, mode: this.mode, kinds: this.kinds, left: this.settings.compare_left, right: this.settings.compare_right, narrow: this.narrow, blocked: this.blocked, engineState: this.engine, ahead: this.told && this.mode !== 'original' ? this.progress?.ahead ?? null : null });
   }
 
   trouble(e) {
@@ -316,7 +352,7 @@ export class Flow {
     const first = this.pages[0][0] ?? 0;
     let before = '';
     for (let i = first - 1; i >= 0 && before.length < BEFORE_CHARS; i--) before = `${ch.texts[i]} ${before}`;
-    const body = { client: this.client, book_id: this.bookId, title: this.title, level: this.level, before: before.slice(-BEFORE_CHARS), paras, pages };
+    const body = { client: this.client, book_id: this.bookId, title: this.title, level: this.level, show: this.kinds, before: before.slice(-BEFORE_CHARS), paras, pages };
     const text = JSON.stringify(body);
     if (text === this.sent && !now) return;
     this.sent = text;
@@ -374,7 +410,7 @@ export class Flow {
     this.chapters.forget();
     this.sent = '';
     const { ch } = this;
-    if (ch?.paras) this.chapters.fetch(ch.paras.map((p) => p.key), this.level).then(() => { if (this.ch === ch) this.refresh(true); }).catch((e) => this.trouble(e));
+    if (ch?.paras) this.chapters.fetchAll(ch, this.levels).then(() => { if (this.ch === ch) this.refresh(true); }).catch((e) => this.trouble(e));
   }
 
   // ---- 使用者的動作 ----
@@ -401,10 +437,9 @@ export class Flow {
     await this.chapters.fetch(ch.paras.map((p) => p.key), level);
     if (this.level !== level || this.ch !== ch) return;
     // 使用者自己要換的，整頁都有存檔就直接換，不用再點
-    const left = this.pending();
-    if (this.mode !== 'original' && left.length && left.every((i) => this.ready(i))) this.replace(null);
+    if (this.kinds.includes('simple') && this.waiting('simple')) this.replace(null);
     this.refresh(true);
-    this.chapters.ahead(ch.index + 1, level).then(() => this.soon()).catch(() => {});
+    this.chapters.ahead(ch.index + 1, this.levels).then(() => this.soon()).catch(() => {});
   }
 
   setMode(mode) {
@@ -429,6 +464,8 @@ export class Flow {
     const list = compared ? [] : (this.ch?.els ?? []).filter((p) => this.shown.has(p));
     this.shown = new WeakMap();
     this.stale = new WeakSet();
+    this.zh = new WeakMap();
+    this.zhStale = new WeakSet();
     // 對照時下面那本書是原文；離開對照時書還停在進來的地方，所以一定要重新對位
     if (compared) this.cmp.close();
     const back = list.map((p) => ({ p, out: null })), put = mode === 'rewrite' ? this.take() : [];
@@ -438,6 +475,19 @@ export class Flow {
       this.cmp.open(at ? this.view.resolveCFI(at).anchor : r);
     } else if (at && (compared || back.length || put.length)) change([...back, ...put], at);
     this.refresh(true);
+    this.load();
+  }
+
+  /** 多了一種要顯示的（中文）：先跟小程式拿以前翻好的。 */
+  load() {
+    const { ch, levels } = this;
+    if (!ch?.paras || !levels.includes(ZH)) return;
+    this.chapters.fetchAll(ch, levels).then(async () => {
+      if (this.ch !== ch || !this.kinds.includes('zh')) return;
+      if (this.swap()) this.refresh();
+      await this.chapters.ahead(ch.index + 1, levels);
+      this.soon();
+    }).catch((e) => this.trouble(e));
   }
 
   /** 綠圈時點書頁或按 Enter。回傳 true＝這一下用掉了，不查字。 */
@@ -515,37 +565,55 @@ export class Flow {
     setTimeout(() => { for (const s of now()) s.classList.remove('gr-mark', 'gr-fade'); if (mine && this.cmp.marked === mine) this.cmp.marked = null; }, keep + 700);
   }
 
-  /** 重新改寫這一頁；keys 給了就只做那幾段（重試）。 */
-  async redo(keys, kind = 'redo') {
-    const { level, ch } = this;
+  /** 重新做這一頁顯示的（改寫、中文）；which＝{ simple: [段落…], zh: [段落…] } 就只做那幾段（重試）。 */
+  async redo(which, reason = 'redo') {
+    const { ch } = this;
     if (!ch?.paras) return;
-    const mine = keys ?? [...new Set(this.pages[0].filter((i) => this.wanted(i)).map((i) => ch.paras[i].key))];
-    if (!mine.length) return;
+    const page = (k) => [...new Set(this.pages[0].filter((i) => this.wanted(i, k)).map((i) => ch.paras[i].key))];
+    const jobs = this.kinds.map((kind) => [kind, which ? which[kind] ?? [] : page(kind)]); // 先記下來：等第一種回應時可能已經翻頁
+    for (const [kind, keys] of jobs) if (keys.length) await this.redoOne(ch, kind, keys, reason);
+  }
+  async redoOne(ch, kind, mine, reason) {
+    const level = this.levelOf(kind), [shown, stale] = kind === 'zh' ? [this.zh, this.zhStale] : [this.shown, this.stale];
     // 先丟掉舊的再送：新的可能比這個回應先到
     const old = mine.map((k) => [k, this.chapters.get(k, level)]);
     for (const k of mine) this.chapters.drop(k, level);
     try {
-      await api('POST', '/api/rewrite/redo', { keys: mine, level, kind, book_id: this.bookId });
-      ch.paras.forEach((p, i) => { if (mine.includes(p.key) && this.shown.has(ch.els[i])) this.stale.add(ch.els[i]); });
+      await api('POST', '/api/rewrite/redo', { keys: mine, level, kind: reason, book_id: this.bookId });
+      if (this.ch !== ch) return;
+      ch.paras.forEach((p, i) => { if (mine.includes(p.key) && shown.has(ch.els[i])) stale.add(ch.els[i]); });
       this.refresh(true);
     } catch (e) {
       for (const [k, out] of old) if (out && !this.chapters.get(k, level)) this.chapters.put(k, level, out);
       this.trouble(e);
     }
   }
-  gapKeys() { return this.pages[0].filter((i) => this.gapsOf(i)).map((i) => this.ch.paras[i].key); }
+  /** 這一頁有漏句的段落，分改寫與中文。 */
+  gapKeys() {
+    const keys = (k) => this.pages[0].filter((i) => (this.cmp.on ? this.cmp.gaps(i, k) : k === 'simple' && this.gapsOf(i))).map((i) => this.ch.paras[i].key);
+    return { simple: keys('simple'), zh: keys('zh') };
+  }
   keyOf(node) {
     if (this.inCompare(node)) return this.ch.paras[this.cmp.hit(node)?.i]?.key;
     return this.ch?.paras[this.ch.els.findIndex((p) => p.contains(node))]?.key;
   }
 
   /** 對照左右對調。 */
-  flip() {
-    const { compare_left: a, compare_right: b } = this.settings, now = { compare_left: b, compare_right: a };
+  flip() { this.setSides(this.settings.compare_right, this.settings.compare_left); }
+  /** 左邊或右邊改放別的；跟另一邊一樣時，兩邊就對調。 */
+  setSide(side, what) {
+    const { compare_left: a, compare_right: b } = this.settings;
+    if (side === 'left') this.setSides(what, what === b ? a : b); else this.setSides(what === a ? b : a, what);
+  }
+  setSides(a, b) {
+    const now = { compare_left: a, compare_right: b }, was = this.kinds.join();
     Object.assign(this.settings, now);
     api('PUT', '/api/settings', now).catch((e) => console.error('[gr] 沒有存到', e));
     this.onMove?.();
+    if (this.cmp.on) this.take(); // 使用者自己要換的，已經好的就直接放上去
     this.cmp.again();
+    if (this.kinds.join() !== was) { this.refresh(true); this.load(); }
+    this.update();
   }
 
   async restartEngine() {

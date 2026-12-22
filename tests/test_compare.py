@@ -304,7 +304,8 @@ MUTANTS = [
     ("compare.js", "for (const [k, v] of [['width', `${w}px`], ['height', 'auto'], ['aspect-ratio', `${w} / ${h}`]]) x.style.setProperty(k, v, 'important');", "", "倒著翻回章首"),
 ]
 
-if __name__ == "__main__":
+
+def main(run, mutants):
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
@@ -320,7 +321,7 @@ if __name__ == "__main__":
             print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
         if "--mutants" in sys.argv and not BAD:
             missed, only = 0, os.environ.get("ONLY", "")
-            for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split('|'))]:
+            for m in [m for m in mutants if not only or any(x in m[1] for x in only.split('|'))]:
                 BAD.clear()
                 once(ENGINES[0], m)
                 hit = any(m[3] in b for b in BAD) if m[3] else not BAD
@@ -329,3 +330,7 @@ if __name__ == "__main__":
             BAD[:] = ["反證"] * missed
     print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
     sys.exit(bool(BAD))
+
+
+if __name__ == "__main__":
+    main(run, MUTANTS)

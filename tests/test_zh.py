@@ -1,0 +1,201 @@
+"""對照的中文：左右各選一種、改寫與中文各自換、翻頁直接是中文、點中文、漏句、換難度不重翻。
+python3 tests/test_zh.py [引擎…] [--shots 資料夾] [--mutants（ONLY="程式片段" 只跑幾個）]。先跑 build/make_reader.py 與 build/make_dict.py。"""
+import json
+import pathlib
+import sys
+
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
+import fixtures as fx  # noqa: E402
+from test_compare import click_at, main, opened, sound  # noqa: E402
+from test_flow import Case  # noqa: E402
+
+WAITS = "[...new Set(C.waits.map((w) => w.textContent))].join()"
+# 這一頁每一段左右各是什麼：S 改寫、E 原文、Z 中文、- 留白
+LOOK = """(() => { const kind = (c) => { if (c.querySelector('gr-wait')) return '-'; const t = c.textContent.trim(); return /^[A-C][12]~/.test(t) ? 'S' : /[\\u4e00-\\u9fff]/.test(t) ? 'Z' : 'E'; };
+  return [...new Set(C.rowsNow().filter((r) => C.who.get(r.children[0]).i !== undefined && F.wanted(C.who.get(r.children[0]).i)).map((r) => kind(r.children[0]) + kind(r.children[1])))].sort().join() })()"""
+
+
+def run(pw, name, tmp, mutant=None):
+    c = Case(pw, name, tmp, mutant)
+    c.app.settings.update({"mode": "compare", "compare_left": "simple", "compare_right": "zh"})
+    try:
+        steps(c)
+        c.ok("沒有錯誤訊息", not c.errs, c.errs[:4])
+    except Exception:
+        c.shot("stopped")
+        raise
+    finally:
+        c.close()
+
+
+def steps(c):
+    js, ok, pg = c.js, c.ok, c.pg
+    book = c.add(fx.rich_epub(c.tmp / "rich.epub", unique=True, short=True))
+    c.ctl(load_s=6, delay=0.15)
+    c.app.engine.start()
+
+    def sent():
+        return [json.loads(x) for x in pathlib.Path(str(c.tmp / "ctl.json") + ".log").read_text().splitlines()]
+
+    def pick(row, text):
+        c.button()
+        pg.locator(".read-pop:visible .gr-row", has_text=row).get_by_role("button", name=text, exact=True).click()
+        c.rest(250)
+        pg.keyboard.press("Escape")
+
+    # ---- 還沒好 ----
+    opened(c, book)
+    ok("改寫還沒好：左邊先放原文、中文留白", js(LOOK) == "E-", js(LOOK))
+    ok("留白寫模型的狀態、說一聲目前是原文", "模型" in js(WAITS) and "目前顯示原文" in pg.locator(".read-notice").inner_text(), js(WAITS))
+    ok("模型好了寫翻譯中", c.until(f"{WAITS} === '翻譯中' && S().text.includes('改寫中')", 15), js(f"[{WAITS}, S()]"))
+    c.shot("1_waiting")
+
+    # ---- 各自換 ----
+    ok("改寫先好就亮綠圈", c.until("S().green", 25) and js("S().text").startswith("改寫好了") and js(LOOK) == "E-", js("[S(), F.progress]"))
+    c.rest(600)
+    pg.keyboard.press("Enter")
+    c.rest(100)
+    ok("先換改寫，中文繼續等", js(LOOK) == "S-" and js("S()")["kind"] == "busy" and "中文翻譯中" in js("S().text"), js(f"[{LOOK}, S()]"))
+    c.shot("2_simple_first")
+    c.ctl(delay=0.005)
+    ok("中文好了再亮一次", c.until("S().green && S().text.startsWith('中文好了')", 20) and js(LOOK) == "S-", js("S()"))
+    ok("留白那邊也寫好了", js(WAITS) == "中文好了，點一下就換", js(WAITS))
+    c.rest(600)
+    pg.keyboard.press("Enter")
+    c.rest(100)
+    ok("中文放上去", js(LOOK) == "SZ", js(LOOK))
+    sound(c, "改寫和中文")
+    ok("中文是繁體、字型照中文", js("C.spans.filter((s) => s.side === 'zh').every((s) => s.el.textContent.startsWith('這是第') && s.el.closest('[lang]').lang === 'zh-Hant-TW')"), js("C.spans.find((s) => s.side === 'zh')?.el.textContent"))
+    ok("短的段落也有中文、左邊是原文", js("look().some((r) => r.text[0] === '“Yes, sir.”' && r.text[1].startsWith('這是第'))"), js("look().map((r) => r.text)"))
+    c.shot("3_simple_zh")
+
+    # ---- 翻頁 ----
+    ok("往後六頁兩種都備好", c.until("F.progress?.ahead >= 6 && F.progress.show.length === 2", 30), js("F.progress"))
+    looks = []
+    for _ in range(3):
+        js("T.v.next()")
+        looks.append(js(LOOK))  # 不等：一翻過去就要是
+        c.rest(200)
+    ok("翻頁直接是改寫和中文", set(looks) <= {"SZ", ""} and "SZ" in looks, looks)
+    sound(c, "翻頁後")
+
+    # ---- 點中文 ----
+    c.until("S().kind === 'ok'", 10)
+    js("T.v.goTo('OEBPS/text/c1.xhtml')")
+    c.rest(500)
+    target = js("() => { const s = C.spans.filter((x) => x.side === 'zh' && x.made)[2]; return [s.i, s.n] }")
+    lit = "[...C.doc.querySelectorAll('.gr-lit')].map((e) => C.who.get(e).side).sort().join()"
+
+    def zh_at():
+        return js("([i, n]) => { const s = C.find2({ i, n }).find((x) => x.side === 'zh').el, r = [...s.getClientRects()].sort((a, b) => b.width - a.width)[0], f = C.frame.getBoundingClientRect(); return [r.left + f.left + r.width / 2, r.top + f.top + r.height / 2] }", target)
+    pg.mouse.move(*zh_at())
+    pg.mouse.click(*zh_at())
+    c.rest(450)
+    ok("點中文：兩邊對應的句子標起來、不出卡片", js(lit) == "simple,zh" and pg.locator(".read-card:visible").count() == 0, js(lit))
+    c.shot("4_click_zh")
+    pg.keyboard.press("Escape")
+    ok("Esc 收掉標記", js(lit) == "", js(lit))
+    n = len(sent())
+    pg.mouse.dblclick(*zh_at())
+    c.rest(500)
+    card = pg.locator(".read-card:visible")
+    ok("點兩下中文：整句卡片，用的就是那一句", card.count() == 1 and js("([i, n]) => C.find2({ i, n }).find((x) => x.side === 'zh').el.textContent", target) == card.locator("[data-part=zh]").inner_text(), card.count() and card.inner_text())
+    ok("沒有另外問模型", not [x for x in sent()[n:] if x.get("user")], sent()[n:][:2])
+    card.get_by_role("button", name="回報").click()
+    card.get_by_role("button", name="送出").click()
+    c.rest(200)
+    f = c.app.db.one("SELECT * FROM feedback WHERE kind='report' ORDER BY id DESC")
+    ok("回報記在中文那一份", f and f["level"] == "ZH" and f["prompt"] and f["sentence"] == target[1], f)
+    pg.keyboard.press("Escape")
+    c.rest(400)
+    click_at(c, "simple", *target, 1)
+    c.rest(400)
+    ok("點英文照樣查字、中文那句也標", card.count() == 1 and js(lit) == "simple,zh", js(lit))
+    pg.keyboard.press("Escape")
+
+    # ---- 換難度、左右各選一種 ----
+    def chinese():
+        return sum(x.get("level") == "ZH" for x in sent())
+    c.until("F.progress?.ahead >= 6", 20)
+    n = chinese()
+    pg.keyboard.press("[")
+    ok("換難度：中文不用重翻", c.until("F.level === 'A2' && S().kind !== 'busy' && F.progress?.level === 'A2' && F.progress.ahead >= 6", 30) and chinese() == n, (chinese(), n, js("S()")))
+    c.rest(600)
+    pg.keyboard.press("Enter")
+    c.rest(100)
+    ok("換難度後中文還在", js(LOOK) == "SZ", js(LOOK))
+    at = js("C.start")
+    pick("左邊", "中文")
+    ok("左邊選了右邊已經有的：兩邊對調", js(LOOK) == "ZS" and js("C.start") == at and (c.app.settings.get("compare_left"), c.app.settings.get("compare_right")) == ("zh", "simple"), js(LOOK))
+    pick("右邊", "原文")
+    ok("中文配原文", js(LOOK).replace("EE", "").strip(",") == "ZE" and js("F.kinds").__len__() == 1, js(LOOK))
+    sound(c, "中文和原文")
+    c.button()
+    c.rest(200)
+    pop = pg.locator(".read-pop:visible")
+    ok("面板：按鈕改叫重新翻譯、左右選的對", pop.get_by_role("button", name="重新翻譯").count() == 1 and pop.locator(".gr-row [aria-pressed=true]").all_inner_texts() == ["中文", "原文"], pop.inner_text())
+    ok("面板沒有超出畫面、字沒有被切", js("(() => { const p = document.querySelector('.read-pop:not([hidden])'), r = p.getBoundingClientRect(); const q = document.createRange(); return r.bottom <= innerHeight && [...p.querySelectorAll('button')].filter((b) => b.offsetWidth).every((b) => { q.selectNodeContents(b); const t = q.getBoundingClientRect(), x = b.getBoundingClientRect(); return t.width <= x.width - 8 && x.right <= r.right && x.left >= r.left }) })()"))
+    c.shot("5_panel")
+    pg.keyboard.press("Escape")
+    n = len(sent())
+    js("T.v.goTo('OEBPS/text/c2.xhtml')")
+    c.until("F.ch.index === 1 && S().green", 15)
+    c.until("F.progress?.ahead >= 6", 15)
+    ok("只看原文和中文：不花時間改寫", {x["level"] for x in sent()[n:] if x.get("request")} <= {"ZH"}, [x["level"] for x in sent()[n:] if x.get("request")])
+
+    # ---- 漏句 ----
+    pg.keyboard.press("Enter")
+    c.rest(200)
+    text = js("() => { const s = C.spans.filter((x) => x.side === 'zh' && x.made)[1]; return [s.i, s.n, F.original(s).text] }")
+    c.ctl(drop={" ".join(text[2].split()[:4]): 2}, delay=0.005)
+    js("F.redo()")
+    c.rest(300)
+    ok("重新翻譯：舊的先留著、好了亮綠圈", c.until("S().green", 15), js("S()"))
+    pg.keyboard.press("Enter")
+    c.rest(200)
+    spot = "([i, n]) => { const s = C.find2({ i, n }).find((x) => x.side === 'zh')?.el, r = s?.getClientRects()[0], f = C.frame.getBoundingClientRect(); return s?.className.includes('gr-gap') ? [r.left + f.left + 20, r.top + f.top + r.height / 2] : null }"
+    xy = js(spot, text[:2])
+    ok("漏翻的顯示原文、有底線", bool(xy), js("([i, n]) => C.find2({ i, n }).map((x) => x.el.outerHTML)", text[:2]))
+    if xy:
+        pg.mouse.click(*xy)
+        ok("點漏翻的：說明是翻譯", "沒有翻譯成功" in pg.locator(".read-pop:visible").inner_text())
+        c.shot("6_gap")
+        c.ctl(delay=0.005)
+        pg.locator(".read-pop:visible").get_by_role("button", name="重試").click()
+        c.until("S().green", 10)
+        pg.keyboard.press("Enter")
+        c.rest(150)
+        ok("重試補回來", js(spot, text[:2]) is None and js("C.gaps(%d)" % text[0]) == 0)
+
+    # ---- 切換模式、重開 ----
+    c.button("改寫")
+    ok("切到改寫：書裡沒有中文", js("F.mode") == "rewrite" and not js("/[\\u4e00-\\u9fff]/.test(T.doc().body.textContent)"))
+    c.button("對照")
+    c.rest(200)
+    ok("切回來中文直接在", js(LOOK).startswith("ZE"), js(LOOK))
+    js("F.setSides('simple', 'zh')")
+    c.until("S().green || S().kind === 'ok'", 15)
+    c.rest(600)
+    pg.keyboard.press("Enter")
+    c.rest(600)
+    opened(c, book)
+    ok("重開：不用點就有中文", c.until(f"{LOOK} === 'SZ'", 3), js(LOOK))
+
+
+# 每一條改壞一處，後面是該抓到它的檢查；第一條什麼都沒改壞，要全部通過
+MUTANTS = [
+    ("compare.js", "this.trail = [];\n    this.showBefore(now, 'page');", "this.trail = []; // 沒有改壞\n    this.showBefore(now, 'page');", None),
+    ("compare.js", "got === null && side === 'simple' && flow.readsOriginal ? undefined : got;", "got;", "左邊先放原文"),
+    ("flow.js", "const go = left.filter((k) => this.waiting(k));", "const go = left.every((k) => this.waiting(k)) ? left : [];", "改寫先好就亮綠圈"),
+    ("flow.js", "(kind === 'zh' ? p.words > 0 : p.rewrite)", "p.rewrite", "短的段落也有中文"),
+    ("flow.js", "return this.kinds.includes('zh') ? [this.level, ZH] : [this.level];", "return [this.level];", "不用點就有中文"),
+    ("flow.js", "show: this.kinds, before", "show: ['simple', 'zh'], before", "不花時間改寫"),
+    ("flow.js", "this.setSides(what, what === b ? a : b);", "this.setSides(what, b);", "兩邊對調"),
+    ("card.js", "if (side?.side === 'zh') {", "if (false) {", "不出卡片"),
+    ("card.js", "level: where.zh ? ZH : where.level", "level: where.level", "回報記在中文那一份"),
+    ("input.js", "(bar.open || card.lit)", "bar.open", "Esc 收掉標記"),
+    ("bar.js", "{ [this.gapKind]: [this.gapKey] }", "{ simple: [this.gapKey] }", "重試補回來"),
+]
+
+if __name__ == "__main__":
+    main(run, MUTANTS)

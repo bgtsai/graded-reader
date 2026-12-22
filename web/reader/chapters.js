@@ -1,4 +1,4 @@
-// 每一章有哪些段落、切成哪些句子，以及已經改寫好的內容。
+// 每一章有哪些段落、切成哪些句子，以及已經改寫好的內容。中文當成一個叫 ZH 的難度。
 import { paraText, paragraphs } from './paras.js';
 import { api } from './store.js';
 
@@ -18,24 +18,29 @@ export class Chapters {
     return c && same(c.texts, els.map(paraText)) ? c : null;
   }
 
-  async read(index, els, level) {
+  async read(index, els, levels) {
     let c = this.known(index, els);
     if (!c) {
       const texts = els.map(paraText);
       c = { texts, paras: (await api('POST', '/api/text/split', { texts })).paras };
       this.split.set(index, c);
     }
-    await this.fetch(c.paras.map((p) => p.key), level);
+    await this.fetchAll(c, levels);
     return c;
   }
 
   /** 還沒翻到的章先讀好，翻過去時一打開就是改寫。 */
-  async ahead(index, level) {
+  async ahead(index, levels) {
     const s = this.view.book.sections[index];
     if (!s?.createDocument) return null;
     const had = this.split.get(index);
-    if (had) { await this.fetch(had.paras.map((p) => p.key), level); return had; }
-    return this.read(index, paragraphs(await s.createDocument()), level);
+    if (had) { await this.fetchAll(had, levels); return had; }
+    return this.read(index, paragraphs(await s.createDocument()), levels);
+  }
+
+  fetchAll(c, levels) {
+    const keys = c.paras.map((p) => p.key);
+    return Promise.all(levels.map((lv) => this.fetch(keys, lv)));
   }
 
   /** 問小程式哪些段落已經有這一級的改寫。 */

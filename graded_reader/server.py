@@ -23,7 +23,7 @@ from .epub import BadEpub
 from .events import Hub
 from .paths import dict_path, resource_dir
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
-from .settings import LEVELS, SPEC, BadSetting, Settings
+from .settings import SPEC, WORK, BadSetting, Settings
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
 
 DEFAULT_PORT = 43117
@@ -64,6 +64,7 @@ class App:
         self.words = Words(self.db, self.dict, self.hub)
         self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict)
         self.rewriter.idle_job = self.words.idle_job
+        self.rewriter.on_chinese = self.words.keep
 
     def _engine_changed(self):
         self.hub.send("engine", **self.engine.snapshot())
@@ -306,7 +307,7 @@ def split(app, req):
 
 def keys_level(d):
     keys, level = d.get("keys"), d.get("level")
-    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys) or level not in LEVELS:
+    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys) or level not in WORK:
         raise HttpError(400, "keys 或 level 不對")
     return keys, level
 
@@ -340,7 +341,7 @@ def rewrite_stats(app, req):
 def add_feedback(app, d):
     kind, level, key = d.get("kind"), d.get("level"), d.get("key", "")
     number, book = d.get("sentence"), d.get("book_id")
-    if kind not in ("redo", "retry", "level", "report") or level not in LEVELS or not isinstance(key, str):
+    if kind not in ("redo", "retry", "level", "report") or level not in WORK or not isinstance(key, str):
         raise HttpError(400, "回報的內容不對")
     # 記的是畫面上那一份改寫用的模型與提示詞，不一定是目前設定的
     shown = app.rewriter.store.get([key], level, app.engine.model, prompts.version(level)).get(key, {})

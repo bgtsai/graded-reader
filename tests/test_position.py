@@ -308,15 +308,15 @@ def engine(pw, name, base, app, book, mutant=None):
 
 # 每一條改壞一處，後面是該抓到它的檢查（名稱的一部分）
 MUTANTS = [
-    ("bridge.js", "let mod = null, ready;\n", "let mod = null, ready; // 沒有改壞\n", None),  # 對照：什麼都沒壞就要全部通過
+    ("bridge.js", "let mod = null, ready, cover = () => null;\n", "let mod = null, ready, cover = () => null; // 沒有改壞\n", None),  # 對照：什麼都沒壞就要全部通過
     ("bridge.js", "  settle(changes);", "", "原文頁：畫面沒有動"),  # 攔網址時瀏覽器不用快取，圖片一定晚到
     ("position.js", "if (n.localName === 'gr-p') return NodeFilter.FILTER_REJECT;", "", "中斷"),
     ("position.js", "if (n.localName === 'gr-o') return NodeFilter.FILTER_SKIP;", "", "中斷"),
     ("position.js", "was && was.s === a ? charIn(a, was.offset) : charIn(a, 0)", "charIn(a, 0)", "改寫頁：看不到的段落換掉"),
     ("position.js", "n.parentElement?.closest('gr-o') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT", "NodeFilter.FILTER_ACCEPT", "每一段的開頭都排得到頁首"),
     ("position.js", "x.removeAttribute('id')", "void 0", "位置互換"),
-    ("bridge.js", "  mod.view.renderer.render();", "", "頁首也不動"),
-    ("bridge.js", "if (at) mod.setLock(at);", "", "每一段的開頭都排得到頁首"),
+    ("bridge.js", "  renderer.render();\n", "\n", "頁首也不動"),
+    ("bridge.js", "if (at) { mod.setLock(at); pinned = at; }", "", "每一段的開頭都排得到頁首"),
     ("bridge.js", "view.resolveNavigation = (target) =>", "view.unused = (target) =>", "目錄跳到段落中間的錨點"),
     ("bridge.js", "at > 0; at--", "false; at--", "改寫頁：畫面沒有動", "chromium"),  # Firefox 剛好沒有排出被切開的頁首
     ("bridge.js", "nav.index === c.index ? nav.anchor(c.doc) : null", "null", "全部換掉後還看得到同一句"),
@@ -345,7 +345,7 @@ if __name__ == "__main__":
         if "--mutants" in sys.argv and not BAD:
             missed = 0
             only = os.environ.get("ONLY", "")
-            for m in [m for m in MUTANTS if not only or only in m[1]]:
+            for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split('|'))]:
                 BAD.clear()
                 try:
                     engine(pw, m[4] if len(m) > 4 else ENGINES[0], f"http://127.0.0.1:{server.server_port}", app, book, m)

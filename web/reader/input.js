@@ -47,7 +47,7 @@ export function attachInput(flow, bar, view, card) {
     if (gap) {
       const f = doc.defaultView.frameElement.getBoundingClientRect();
       const c = [...gap.getClientRects()].find((r) => e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2 && e.clientX >= r.left - 2 && e.clientX <= r.right + 2) ?? gap.getClientRects()[0];
-      bar.openGap(flow.keyOf(gap), { left: c.left + f.left, width: c.width, top: c.top + f.top, bottom: c.bottom + f.top });
+      bar.openGap(flow.keyOf(gap), flow.inCompare(gap) ? flow.cmp.hit(gap).side : 'simple', { left: c.left + f.left, width: c.width, top: c.top + f.top, bottom: c.bottom + f.top });
       return;
     }
     card.word(e);
@@ -68,7 +68,7 @@ export function attachInput(flow, bar, view, card) {
   }
 
   function onKey(e) {
-    if (e.key === 'Escape' && bar.open) { bar.closePops(); return; }
+    if (e.key === 'Escape' && (bar.open || card.lit)) { bar.closePops(); return; }
     if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing || typing(e.target) || document.querySelector(BUSY)) return;
     const act = { [settings.key_easier]: () => flow.step(-1), [settings.key_harder]: () => flow.step(1), [settings.key_swap]: () => flow.press(), [settings.key_compare]: () => flow.toggleCompare() }[e.key];
     // 焦點在按鈕或連結上時，Enter 是按那顆按鈕
@@ -84,7 +84,7 @@ export function attachInput(flow, bar, view, card) {
     const inBook = e.target.ownerDocument === book, x = inBook ? e.clientX : e.clientX - f.left, y = inBook ? e.clientY : e.clientY - f.top;
     const over = inBook || e.target.closest?.('.cwfm-tap-zone')
       ? zones.find((z) => { const r = z.getBoundingClientRect(); return x + f.left >= r.left && x + f.left < r.right && y + f.top >= r.top && y + f.top < r.bottom; }) : null;
-    const word = over && wordAt({ target: book.body, clientX: x, clientY: y });
+    const word = over && (wordAt({ target: book.body, clientX: x, clientY: y }) || (flow.cmp.on && flow.cmp.onChinese(x, y)));
     for (const z of zones) z.style.pointerEvents = z === over && word ? 'none' : '';
   }
 

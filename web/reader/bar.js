@@ -45,8 +45,9 @@ export class Bar {
     this.gap = el('div', 'gr gr-panel read-pop');
     this.gap.hidden = true;
     const acts = el('div', 'gr-acts');
-    acts.append(btn('重試', () => { this.closePops(); this.flow.redo([this.gapKey], 'retry'); }));
-    this.gap.append(el('div', '', '這一句沒有改寫成功，先顯示原文。'), acts);
+    acts.append(btn('重試', () => { this.closePops(); this.flow.redo({ [this.gapKind]: [this.gapKey] }, 'retry'); }));
+    this.gapText = el('div');
+    this.gap.append(this.gapText, acts);
     // 用滑鼠按過之後不要留著焦點，不然接著按 Enter 會變成再按一次那顆按鈕
     for (const n of [this.center, this.panel, this.gap]) n.addEventListener('click', (e) => { if (e.detail) document.activeElement?.blur(); });
     document.body.append(this.ring.node, this.notice, this.panel, this.gap);
@@ -74,11 +75,21 @@ export class Bar {
     this.harder2 = btn('更難', () => this.flow.step(1));
     this.again = btn('重新改寫', () => this.flow.redo());
     this.retry = btn('重試', () => this.doRetry());
-    this.flipRow = el('div', 'gr-acts');
-    this.flipRow.append(btn('左右對調', () => this.flow.flip()));
+    this.sides = el('div', 'gr-sec');
+    const side = (name, which) => {
+      const row = el('div', 'gr-row'), s = seg([['simple', '改寫'], ['original', '原文'], ['zh', '中文']], '', (v) => this.flow.setSide(which, v));
+      s.node.setAttribute('aria-label', `${name}放什麼`);
+      row.append(el('span', '', name), s.node);
+      this.sides.append(row);
+      return s;
+    };
+    this.sideSegs = { left: side('左邊', 'left'), right: side('右邊', 'right') };
+    const flip = el('div', 'gr-acts');
+    flip.append(btn('左右對調', () => this.flow.flip()));
+    this.sides.append(flip);
     const acts = el('div', 'gr-acts');
     acts.append(this.easier2, this.harder2, this.again, this.retry);
-    this.panel.append(this.title, this.now, this.engineLine, this.aheadLine, this.gapLine, this.timeLine, this.modeRow, acts, this.flipRow);
+    this.panel.append(this.title, this.now, this.engineLine, this.aheadLine, this.gapLine, this.timeLine, this.modeRow, acts, this.sides);
   }
 
   /** 閱讀器做好工具列時呼叫。 */
@@ -179,8 +190,11 @@ export class Bar {
     const e = s.engineState;
     line(this.engineLine, !s.engine && !s.blocked && s.mode !== 'original' && e.state !== 'ready' ? e.message : '');
     line(this.aheadLine, s.ahead === null ? '' : `往後備好 ${s.ahead} 頁`);
-    line(this.gapLine, s.gaps ? `這一頁有 ${s.gaps} 句沒改寫成功，顯示原文` : '');
-    this.flipRow.hidden = s.mode !== 'compare';
+    line(this.gapLine, s.gaps ? `這一頁有 ${s.gaps} 句沒成功，顯示原文` : '');
+    this.sides.hidden = s.mode !== 'compare';
+    this.sideSegs.left.set(s.left);
+    this.sideSegs.right.set(s.right);
+    this.again.textContent = s.kinds.join() === 'zh' ? '重新翻譯' : '重新改寫';
     setOff(this.again, s.blocked || s.mode === 'original', s.blocked || '現在看的是原文');
     this.retry.hidden = !(s.failed || s.gaps || e.state === 'error' || e.state === 'stopped' || e.state === 'paused') || !!s.blocked;
 
@@ -217,8 +231,10 @@ export class Bar {
   }
 
   /** 點了漏句：說明＋重試，放在那一句下面。 */
-  openGap(key, rect) {
+  openGap(key, kind, rect) {
     this.closePops();
+    this.gapKind = kind;
+    this.gapText.textContent = `這一句沒有${kind === 'zh' ? '翻譯' : '改寫'}成功，先顯示原文。`;
     this.gapKey = key;
     this.gap.hidden = false;
     this.place(this.gap, rect.left + rect.width / 2, rect.bottom + 8, rect.top - 8);

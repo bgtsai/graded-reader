@@ -279,14 +279,18 @@ export class Compare {
     } else {
       body = el.cloneNode(false);
       if (body.localName === 'body') body = doc.createElement('div');
-      const { sentences } = flow.ch.paras[i], out = side === 'original' || !flow.wanted(i) ? undefined : flow.outOf(i) ?? null;
+      const { sentences } = flow.ch.paras[i], got = side === 'original' || !flow.wanted(i, side) ? undefined : flow.outOf(i, side) ?? null;
+      // 左右是改寫和中文時，改寫還沒好就先放原文，不然整頁都是空白、沒有東西可以讀
+      const out = got === null && side === 'simple' && flow.readsOriginal ? undefined : got;
       if (out === null) {
         const w = doc.createElement('gr-wait');
-        w.textContent = this.waitText ?? '改寫中';
+        w.textContent = this.waitText?.[side] ?? (side === 'zh' ? '翻譯中' : '改寫中');
+        w.dataset.kind = side;
         body.append(w);
         this.waits.push(w);
       } else {
         const mine = [], text = out && paraText(el);
+        if (out && side === 'zh') body.lang = 'zh-Hant-TW'; // 字型與斷行照中文
         for (let n = from; n < sentences.length; n++) {
           const s = doc.createElement('gr-s');
           if (out) {
@@ -295,11 +299,11 @@ export class Compare {
           } else s.append(this.original(el, sentences, n));
           if (this.marked?.i === i && this.marked.n === n) s.classList.add('gr-mark');
           mine[n] = s;
-          spans.push({ i, n, side, el: s, gap: out?.[n] === null });
+          spans.push({ i, n, side, el: s, made: out?.[n] != null, gap: out?.[n] === null });
           this.who.set(s, { i, n, side, b: this.blocks.indexOf(block) });
         }
         if (out) { keepExtras(el, sentences, mine); for (const s of mine) if (s) clean(s, [...s.querySelectorAll('img')].map((x) => imagesIn(el).find((o) => o.src === x.src))); }
-        for (const s of mine) if (s) body.append(s, ' ');
+        for (const s of mine) if (s) body.append(s, ...(side === 'zh' && out && !s.className.includes('gr-gap') ? [] : [' ']));
       }
     }
     const top = body.nodeType === 11 ? body.firstElementChild : body;
@@ -537,7 +541,9 @@ export class Compare {
   }
   /** 這一句在畫面上的每一份（左右各一）。 */
   find2({ i, n }) { return this.spans.filter((s) => s.i === i && s.n === n); }
-  gaps(i) { return this.spans.filter((s) => s.i === i && s.gap).length; }
+  /** 滑鼠在不在中文字上。 */
+  onChinese(x, y) { const s = this.doc.elementFromPoint(x, y)?.closest('gr-s'); return !!s && this.who.get(s)?.side === 'zh'; }
+  gaps(i, kind) { return this.spans.filter((s) => s.i === i && s.gap && (!kind || s.side === kind)).length; }
 
   /** 在這幾段字上面蓋一塊底色，回傳蓋上去的東西。 */
   cover(ranges) {
@@ -550,9 +556,9 @@ export class Compare {
     });
   }
 
-  /** 留白那邊寫什麼。 */
-  status(text) {
-    this.waitText = text;
-    for (const w of this.waits) if (w.textContent !== text) w.textContent = text;
+  /** 留白那邊寫什麼：{ simple, zh }。 */
+  status(texts) {
+    this.waitText = texts;
+    for (const w of this.waits) if (w.textContent !== texts[w.dataset.kind]) w.textContent = texts[w.dataset.kind];
   }
 }

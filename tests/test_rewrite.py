@@ -151,7 +151,7 @@ def run(tmp):
     except rw.NotReady:
         pass
     check("載入到好", until(lambda: state() == "ready"), app.engine.snapshot())
-    check("狀態依序推給頁面", [e["state"] for e in page.of("engine")][-3:] == ["loading", "warming", "ready"], [e["state"] for e in page.of("engine")])
+    check("狀態依序推給頁面", until(lambda: [e["state"] for e in page.of("engine")][-3:] == ["loading", "warming", "ready"], 2), [e["state"] for e in page.of("engine")])
     args = log("start")[-1]["start"]
     check("啟動參數", args[args.index("-dev") + 1] == "Vulkan1" and args[args.index("--host") + 1] == "127.0.0.1" and args[args.index("-c") + 1] == "8192" and args[-4:-2] != [] and "--reasoning" in args, args)
     check("金鑰不在命令列", app.engine.key not in " ".join(args))
@@ -342,6 +342,42 @@ def run(tmp):
     app.db.run("INSERT INTO rewrite VALUES(?,?,?,?,?,?)", ("oldkey", "B1", "old.gguf:1", "oldprompt", '["old one"]', 1))
     check("舊模型做的照樣用", c("POST", "/api/rewrite/get", {"keys": ["oldkey"], "level": "B1"})[1]["paras"] == {"oldkey": {"out": ["old one"], "model": "old.gguf:1", "prompt": "oldprompt", "current": False}})
 
+    # ---- 中文對照 ----
+    c("PUT", "/api/settings", {"batch_words": 100, "pages_stock": 3, "near_levels": 1})
+    n0 = len(requests())
+    names = ["Z0", "Z1", "“Oh, no!”", "Z3", "Z4", "Z5"]
+    d = plan(names, [[0], [1, 2], [3], [4], [5]], show=["simple", "zh"])
+    check("進度把兩種都算進去", d["progress"]["sentences"] == 10 and d["progress"]["show"] == ["B1", "ZH"], d["progress"])
+    idle()
+    got = heads(requests()[n0:])
+    check("一頁改寫、一頁中文，然後才是別的難度", got == [("B1", ["Z0"]), ("ZH", ["Z0"]), ("B1", ["Z1"]), ("ZH", ["Z1", "“Oh,"]), ("B1", ["Z3"]), ("ZH", ["Z3"]),
+                                    ("A2", ["Z0", "Z1"]), ("B2", ["Z0", "Z1"]), ("B1", ["Z4"]), ("ZH", ["Z4"])], got)
+    ps = app.rewriter.plan.paras
+    zh = c("POST", "/api/rewrite/get", {"keys": [p["key"] for p in ps], "level": "ZH"})[1]["paras"]
+    check("中文一句對一句、換成繁體", zh[ps[0]["key"]]["out"][1].startswith("這是第2句") and len(zh[ps[0]["key"]]["out"]) == 5, zh.get(ps[0]["key"]))
+    check("太短不改寫的段落也有中文", len(zh.get(ps[2]["key"], {}).get("out", [])) == 1 and not app.rewriter.store.have([ps[2]["key"]], "B1"), zh.get(ps[2]["key"]))
+    check("中文的前文與提示詞", "translate" in requests()[n0 + 3]["context"] and "do not rewrite" not in requests()[n0 + 3]["context"], requests()[n0 + 3]["context"][:80])
+    check("換難度不用重翻", (plan(names, [[0], [1, 2]], level="C1", show=["simple", "zh"]), idle(), [x[0] for x in heads(requests()[n0 + 10:])])[2].count("ZH") == 0, heads(requests()[n0 + 10:]))
+    n0 = len(requests())
+    s, d = c("POST", "/api/ask/sentence", {"text": ps[0]["sents"][1], "before": ""})
+    check("整句卡片直接用翻好的", s == 200 and d["zh"] == zh[ps[0]["key"]]["out"][1] and len(requests()) == n0, d)
+    plan(["Only1", "Only2"], show=["zh"])
+    idle()
+    check("左右是原文和中文時不改寫", {x[0] for x in heads(requests()[n0:])} == {"ZH"}, heads(requests()[n0:]))
+    control(drop={"Gap sentence bbb": 1, "Gap sentence ccc": 2})
+    plan(["Gap"], show=["zh"])
+    idle()
+    out = c("POST", "/api/rewrite/get", {"keys": [app.rewriter.plan.paras[0]["key"]], "level": "ZH"})[1]["paras"][app.rewriter.plan.paras[0]["key"]]["out"]
+    check("中文漏句重送一次，還漏就空著", [bool(x) for x in out] == [True, True, False, True, True], out)
+    control()
+    app.rewriter._fails[(app.rewriter.plan.paras[0]["key"], "ZH")] = 2
+    check("中文失敗分開列", app.rewriter.progress()["failed_zh"] and not app.rewriter.progress()["failed"], app.rewriter.progress())
+    app.rewriter.forgive()
+    check("show 不對擋掉", [plan(["x"], show=x).get("error") is not None for x in ([], ["xx"], "zh")] == [True] * 3)
+    c("PUT", "/api/settings", {"batch_words": 350, "pages_stock": 6, "near_levels": 0})
+    plan(["Redo"])
+    idle()
+
     # ---- 匯出 ----
     c("POST", "/api/feedback", {"kind": "report", "level": "B1", "key": key, "sentence": 2, "note": "意思不對", "book_id": 1})
     check("回報格式不對擋掉", c("POST", "/api/feedback", {"kind": "xx", "level": "B1"})[0] == 400)
@@ -353,6 +389,8 @@ def run(tmp):
     summ = json.loads(z.read("summary.json"))
     b1 = next(x for x in summ if x["level"] == "B1" and x.get("batches"))
     check("摘要", b1["missing"] == 1 and b1["feedback"].get("report") == 1 and b1["interrupted"] >= 1 and b1["missing_rate"] < 0.02, b1)
+    z1 = next(x for x in summ if x["level"] == "ZH")
+    check("摘要有中文、漏句有算", z1["missing"] == 1 and z1["batches"] > 4 and "over_level" in z1, z1)
     check("提示詞全文在裡面", set(x["prompt"] for x in lines) <= json.loads(z.read("prompts.json")).keys())
     check("匯出不留暫存檔", not list((tmp / "data").glob("*.zip")))
     f = [json.loads(x) for x in z.read("feedback.jsonl").splitlines()]
@@ -462,6 +500,11 @@ def real(tmp, exe, gguf):
 
 
 MUTANTS = [
+    ("rewrite.py", "found = {n: self.dict.traditional(t) for n, t in found.items()}", "pass", "中文一句對一句、換成繁體"),
+    ("rewrite.py", ">= (1 if level == ZH else segment.MIN_WORDS)", ">= segment.MIN_WORDS", "太短不改寫的段落也有中文"),
+    ("rewrite.py", "for lv in self.show:\n                    add(stage, lv, [page])", "for lv in self.show:\n                    add(stage, lv, pages)", "一頁改寫、一頁中文，然後才是別的難度"),
+    ("rewrite.py", "if level == ZH and self.on_chinese:", "if False:", "整句卡片直接用翻好的"),
+    ("rewrite.py", '(s["near_levels"] if self.level in self.show else 0)', 's["near_levels"]', "左右是原文和中文時不改寫"),
     ("rewrite.py", "if len(mine) > len(asked & old.keys()):", "if False:", "重送補回來的有補"),
     ("rewrite.py", "self._settle(key, level, gaps=True)", "pass", "還是漏的記成空的"),
     ("rewrite.py", 'self._interrupt("目前頁要先做")', "pass", "跳頁馬上改做目前頁"),

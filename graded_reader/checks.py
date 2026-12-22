@@ -2,8 +2,10 @@
 import re
 
 from .dictionary import LEVEL_RANK
+from .settings import ZH
 
 WORD = re.compile(r"[A-Za-z]+(?:['’-][A-Za-z]+)*")
+HAN = re.compile(r"[\u3400-\u9fff]")
 LIST_MAX = 20
 TITLES = {"Mr", "Mrs", "Ms", "Dr", "St", "Miss", "Sir", "Lady", "Lord", "Prof", "Rev", "Capt", "Col"}
 
@@ -27,6 +29,14 @@ def inspect(level, source, output, dictionary):
     text = " ".join(o for o in output if o)
     before = " ".join(source)
     people = names(source)
+    if level == ZH:  # 數字多半寫成國字，不檢查
+        return {
+            "sentences": len(source),
+            "missing": [i for i, o in enumerate(output, 1) if not o],
+            "not_chinese": [i for i, o in enumerate(output, 1) if o and not HAN.search(o)],
+            "length_ratio": round(len(HAN.findall(text)) / max(1, len(WORD.findall(before))), 2),
+            "lost_names": sorted(n for n in people if n not in text)[:LIST_MAX],
+        }
     tokens = WORD.findall(text)
     pieces = [p for p in re.split(r"(?<=[.!?…])[\"'”’)]*\s+", text) if WORD.search(p)]
     r = {

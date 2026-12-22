@@ -432,8 +432,8 @@ MUTANTS = [
     ("flow.js", "performance.now() - this.greenAt < FRESH_GREEN_MS", "false", "剛變綠的那一下不換"),
     ("flow.js", "const at = hit ? this.cfiOf(hit) : this.pageStart();", "const at = this.pageStart();", "點到的那句在頁首"),
     ("flow.js", "this.levelTimer = setTimeout(() => this.settle().catch((e) => this.trouble(e)), LEVEL_WAIT_MS);", "this.settle();", "中間那級不送"),
-    ("flow.js", "if (this.mode === 'rewrite' && left.length && left.every((i) => this.ready(i))) this.replace(null);", "", "直接換，不用點"),
-    ("flow.js", "      place(this.take());", "", "排版之前就換好了"),
+    ("flow.js", "if (this.kinds.includes('simple') && this.waiting('simple')) this.replace(null);", "", "直接換，不用點"),
+    ("flow.js", "const list = this.take();\n      if (this.mode === 'rewrite') place(list);", "", "排版之前就換好了"),
     ("flow.js", "if (!first) this.catchUp();", "", "重新連上後"),
     ("input.js", "if (bar.open || (doc === document && bar.wasOpen))", "if (false)", "只關面板"),
     ("bar.js", "if (center.offsetWidth <= r.width - GAP_PX * 2) break;", "break;", "寬 620"),
@@ -457,7 +457,7 @@ if __name__ == "__main__":
             print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
         if "--mutants" in sys.argv and not BAD:
             missed, only = 0, os.environ.get("ONLY", "")
-            for m in [m for m in MUTANTS if not only or only in m[1]]:
+            for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split('|'))]:
                 BAD.clear()
                 once(ENGINES[0], m)
                 hit = any(m[3] in b for b in BAD) if m[3] else not BAD

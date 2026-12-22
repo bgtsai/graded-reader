@@ -4,6 +4,9 @@ import json
 from .db import dumps
 
 LEVELS = ["A2", "B1", "B2", "C1"]
+ZH = "ZH"              # 中文對照：跟難度走同一套排程與存檔，但不是使用者選的難度
+WORK = [*LEVELS, ZH]
+SIDES = ["simple", "original", "zh"]
 
 
 def _int(default, lo, hi):
@@ -37,8 +40,8 @@ SPEC = {
     "redo_on_back": _bool(True),
     "key_easier": _text("["), "key_harder": _text("]"),
     "key_compare": _text("\\"), "key_swap": _text("Enter"),
-    "compare_left": _enum("simple", ["simple", "original"]),
-    "compare_right": _enum("original", ["simple", "original"]),
+    "compare_left": _enum("simple", SIDES),
+    "compare_right": _enum("original", SIDES),
     "compare_ratio": _int(50, 30, 70),      # 左欄佔的 %
     "compare_gap": _int(48, 16, 160), "compare_margin": _int(48, 0, 200),
     "compare_dim": _int(0, 0, 60),          # 原文調淡的 %

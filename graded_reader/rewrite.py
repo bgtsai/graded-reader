@@ -11,7 +11,7 @@ import traceback
 from . import checks, prompts, segment
 from .db import dumps
 from .llm import Call, Cancelled, Hung, ModelError, Numbered
-from .settings import LEVELS
+from .settings import LEVELS, WORK, ZH
 
 ONE_REQUEST_WORDS = 800   # 一次最多送這麼多字（8192 token 裝得下，超長的段落分幾次）
 PARTIAL_MAX = 400
@@ -71,7 +71,7 @@ class Store:
 
 
 class Plan:
-    """頁面送來的一份狀態。"""
+    """頁面送來的一份狀態。level＝選的難度，show＝畫面上要哪幾樣（改寫、中文）。"""
     def __init__(self, d):
         def bad(why):
             raise BadPlan(why)
@@ -79,6 +79,11 @@ class Plan:
         self.level = d.get("level")
         if self.level not in LEVELS:
             bad("level 不對")
+        show = d.get("show", ["simple"])
+        if not isinstance(show, list) or not show or not all(x in ("simple", "zh") for x in show):
+            bad("show 不對")
+        # 畫面上要的東西，前面的先做：改寫能讓人先讀下去，中文隨後補
+        self.show = [lv for name, lv in (("simple", self.level), ("zh", ZH)) if name in show]
         self.book_id = d.get("book_id") if isinstance(d.get("book_id"), int) else None
         self.title = str(d.get("title", ""))[:300]
         self.before = str(d.get("before", ""))[-5000:]
@@ -98,8 +103,9 @@ class Plan:
         self.pages = pages
         self.at = 0.0
 
-    def worth(self, i):
-        return self.paras[i]["words"] >= segment.MIN_WORDS
+    def worth(self, i, level):
+        """太短的不用改寫，但翻中文時一個字也要翻。"""
+        return self.paras[i]["words"] >= (1 if level == ZH else segment.MIN_WORDS)
 
     def order(self, s):
         """[(階段, 難度, 段落編號)]，前面的先做。"""
@@ -108,18 +114,23 @@ class Plan:
         def add(stage, level, pages):
             for page in pages:
                 for i in page:
-                    if (level, i) not in seen and self.worth(i):
+                    if (level, i) not in seen and self.worth(i, level):
                         seen.add((level, i))
                         out.append((stage, level, i))
         first = s["pages_first"]
-        add("now", self.level, self.pages[:1])
-        add("next", self.level, self.pages[1:1 + first])
+
+        def shown(stage, pages):
+            for page in pages:  # 一頁一頁備齊，中文不會等到所有頁都改寫完才開始
+                for lv in self.show:
+                    add(stage, lv, [page])
+        shown("now", self.pages[:1])
+        shown("next", self.pages[1:1 + first])
         at = LEVELS.index(self.level)
-        for d in range(1, s["near_levels"] + 1):
+        for d in range(1, (s["near_levels"] if self.level in self.show else 0) + 1):
             for j in (at - d, at + d):
                 if 0 <= j < len(LEVELS):
                     add("near", LEVELS[j], self.pages[:1 + s["near_pages"]])
-        add("stock", self.level, self.pages[1 + first:1 + s["pages_stock"]])
+        shown("stock", self.pages[1 + first:1 + s["pages_stock"]])
         return out
 
 
@@ -150,7 +161,8 @@ class Rewriter:
         self._why = ""            # 中斷原因
         self._result = {}         # 這一批已經存檔的句子，寫紀錄用
         self._stop = False
-        self.rate = self._past_rate()
+        self.on_chinese = None    # 由外面接上：中文翻好一段時呼叫
+        self.rate = {zh: self._past_rate(zh) for zh in (False, True)}  # 翻中文跟改寫的速度不同
         self.waits = 0            # 翻到還沒改寫好的頁幾次
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
@@ -177,7 +189,7 @@ class Rewriter:
             if self._idling:
                 self._interrupt("要改寫了")
             keys = [p["key"] for p in plan.paras]
-            for lv in LEVELS:
+            for lv in WORK:
                 self._have.setdefault(lv, set()).update(self.store.have(keys, lv))
             self._cv.notify_all()
             return self.progress(plan)
@@ -227,27 +239,33 @@ class Rewriter:
             plan = plan or self._next_plan or self.plan
             if not plan:
                 return None
-            lv = plan.level
-            total = done = left = 0
-            for i in plan.pages[0]:
-                p = plan.paras[i]
-                if not plan.worth(i):
-                    continue
-                n = len(p["sents"])
-                total += n
-                if self._done(p["key"], lv):
-                    done += n
-                    continue
-                have = self._partial.get((p["key"], lv), {})
-                done += len(have)
-                left += sum(segment.words(s) for j, s in enumerate(p["sents"]) if j not in have)
+            total = done = 0
+            left = dict.fromkeys(plan.show, 0)
+            for lv in plan.show:
+                for i in plan.pages[0]:
+                    p = plan.paras[i]
+                    if not plan.worth(i, lv):
+                        continue
+                    n = len(p["sents"])
+                    total += n
+                    if self._done(p["key"], lv):
+                        done += n
+                        continue
+                    have = self._partial.get((p["key"], lv), {})
+                    done += len(have)
+                    left[lv] += sum(segment.words(s) for j, s in enumerate(p["sents"]) if j not in have)
             ahead = 0
             for page in plan.pages[1:]:
-                if not all(self._done(plan.paras[i]["key"], lv) or not plan.worth(i) for i in page):
+                if not all(self._done(plan.paras[i]["key"], lv) or not plan.worth(i, lv) for i in page for lv in plan.show):
                     break
                 ahead += 1
-            failed = [plan.paras[i]["key"] for i in plan.pages[0] if self._fails.get((plan.paras[i]["key"], lv), 0) >= FAILS_MAX]
-            return {"level": lv, "sentences": total, "done": done, "ahead": ahead, "eta_s": round(left * self.rate), "failed": failed}
+
+            def failed(lv):
+                return [plan.paras[i]["key"] for i in plan.pages[0] if self._fails.get((plan.paras[i]["key"], lv), 0) >= FAILS_MAX]
+            # 剩幾秒說的是正在等的那一樣：改寫先好就能先讀
+            eta = next((words * self.rate[lv == ZH] for lv, words in left.items() if words), 0)
+            return {"level": plan.level, "show": plan.show, "sentences": total, "done": done, "ahead": ahead, "eta_s": round(eta),
+                    "failed": failed(plan.level) if plan.level in plan.show else [], "failed_zh": failed(ZH) if ZH in plan.show else []}
 
     def stats(self):
         rows = self.db.all("SELECT seconds, words FROM batch WHERE status='ok' ORDER BY id DESC LIMIT 20")
@@ -256,8 +274,8 @@ class Rewriter:
                     "running": {k: self._running[k] for k in ("stage", "level")} if self._running else None, "progress": self.progress()}
 
     # ---- 內部 ----
-    def _past_rate(self):
-        r = self.db.one("SELECT sum(seconds) s, sum(words) w FROM (SELECT seconds, words FROM batch WHERE status='ok' ORDER BY id DESC LIMIT 20)")
+    def _past_rate(self, chinese):
+        r = self.db.one("SELECT sum(seconds) s, sum(words) w FROM (SELECT seconds, words FROM batch WHERE status='ok' AND (level=?)=? ORDER BY id DESC LIMIT 20)", (ZH, chinese))
         return r["s"] / r["w"] if r and r["w"] else DEFAULT_RATE
 
     def _done(self, key, level):
@@ -322,7 +340,7 @@ class Rewriter:
             units, words, last, used = [], 0, i - 1, set()
             for _, lv, j in order[at:]:
                 # 一批要連續、同一級：中間隔著不改寫的段落沒關係
-                if lv != level or j <= last or any(plan.worth(x) for x in range(last + 1, j)) or not self._wanted(plan, lv, j):
+                if lv != level or j <= last or any(plan.worth(x, lv) for x in range(last + 1, j)) or not self._wanted(plan, lv, j):
                     break
                 p = plan.paras[j]
                 if units and (self._fails.get((p["key"], level)) or self._fails.get((plan.paras[i]["key"], level))):
@@ -364,7 +382,7 @@ class Rewriter:
                 return self._interrupt("頁面關掉了")
             busy = {(u[0], r["level"]) for u in r["units"]}
             wanted = {(plan.paras[i]["key"], lv) for _, lv, i in plan.order(self.settings.all())}
-            now = {(plan.paras[i]["key"], plan.level) for i in plan.pages[0] if plan.worth(i) and self._wanted(plan, plan.level, i)}
+            now = {(plan.paras[i]["key"], lv) for lv in plan.show for i in plan.pages[0] if plan.worth(i, lv) and self._wanted(plan, lv, i)}
             if now and not now & busy:
                 self._interrupt("目前頁要先做")
             elif not busy & wanted:
@@ -450,7 +468,7 @@ class Rewriter:
         with self._cv:
             if status == "ok":
                 self._fill(job, model, version)
-                self.rate = self.rate * 0.7 + seconds / max(1, job["words"]) * 0.3
+                self.rate[level == ZH] = self.rate[level == ZH] * 0.7 + seconds / max(1, job["words"]) * 0.3
             elif status == "failed":
                 # 模型當掉也算這一段的：連續兩次就先跳過，不讓一段有問題的文字把模型一直弄掛。
                 # 如果其實是顯示卡的問題，後面的段落也會當，由 engine 的次數上限停下來
@@ -488,6 +506,8 @@ class Rewriter:
         got = {}
 
         def take(found):
+            if level == ZH and self.dict:
+                found = {n: self.dict.traditional(t) for n, t in found.items()}
             got.update(found)
             if not found or fresh:
                 return
@@ -530,6 +550,8 @@ class Rewriter:
             return
         out = [part.get(j) for j in range(len(sents))]
         self.store.save(key, level, self.engine.model, prompts.version(level), out)
+        if level == ZH and self.on_chinese:
+            self.on_chinese(sents, out, self.engine.model, prompts.version(level))
         for j, t in enumerate(out):
             self._result[(key, j)] = t
         self._have.setdefault(level, set()).add(key)

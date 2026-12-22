@@ -2,13 +2,13 @@
 import json
 import zipfile
 
-from .settings import LEVELS
+from .settings import WORK
 
 NOTE = """batches.jsonl　一行一批：原文（段落, 第幾句, 文字）、每次送出後模型的原始輸出、檢查結果、秒數、模型、提示詞版本
 feedback.jsonl 使用者按過的重新改寫、換難度、回報
 prompts.json　 提示詞版本 → 全文
 models.json　　模型 → 檔案的 SHA-256
-summary.json　 各難度、各模型、各提示詞的批數、漏句率、超字率、平均秒數、回報數
+summary.json　 各難度（ZH＝中文對照）、各模型、各提示詞的批數、漏句率、超字率、平均秒數、回報數
 裡面有書的內文，請不要放到公開的地方。
 """
 
@@ -46,7 +46,7 @@ def summary(db):
         g["words"] += r["words"]
         g["seconds"] += r["seconds"]
         g["lost_names"] += len(c["lost_names"])
-        g["lost_numbers"] += len(c["lost_numbers"])
+        g["lost_numbers"] += len(c.get("lost_numbers", ()))
         if "over_level" in c:
             g["over"].append(c["over_level"])
         if r["tok_s"]:
@@ -58,7 +58,7 @@ def summary(db):
     for f in db.all("SELECT level, model, prompt, kind, count(*) n FROM feedback GROUP BY 1,2,3,4"):
         said.setdefault((f["level"], f["model"], f["prompt"]), {})[f["kind"]] = f["n"]
     out = []
-    for k in sorted(groups.keys() | said.keys(), key=lambda k: (LEVELS.index(k[0]), k[1], k[2])):
+    for k in sorted(groups.keys() | said.keys(), key=lambda k: (WORK.index(k[0]), k[1], k[2])):
         g = groups.get(k)
         row = {"level": k[0], "model": k[1], "prompt": k[2], "feedback": said.get(k, {})}
         if g:

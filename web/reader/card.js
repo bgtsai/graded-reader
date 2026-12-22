@@ -1,5 +1,6 @@
 // 查字卡片：點一下＝單字，點兩下＝整句，拖曳＝選到的範圍。
 import { btn, el, setOff } from '/ui/gr-ui.js';
+import { ZH } from './flow.js';
 import { pointAt } from './paras.js';
 import { spansOf } from './position.js';
 import { api } from './store.js';
@@ -39,12 +40,12 @@ export class Card {
 
   get open() { return !this.node.hidden; }
   close() {
+    this.lit?.clear();
     if (!this.open) return;
     this.node.hidden = true;
     this.now = null;
     clearTimeout(this.timer);
     window.speechSynthesis?.cancel();
-    this.lit?.clear();
   }
 
   /** 標出書裡的字或句子。不動書的內容，位置才不會跑掉；太舊的瀏覽器沒有這個功能，就不標。 */
@@ -67,6 +68,13 @@ export class Card {
 
   // ---- 三種 ----
   word(e) {
+    this.close();
+    const side = this.flow.inCompare(e.target) ? this.flow.sentenceUnder(e) : null;
+    if (side?.side === 'zh') { // 中文對不到是哪個英文單字，只標出左右對應的那一句
+      const one = this.flow.cmp.find2(side).find((x) => x.side === 'zh');
+      if (one?.made) this.both({ hit: side }, null);
+      return;
+    }
     const hit = wordAt(e);
     if (!hit) return;
     const at = caretAt(e), where = this.where(at.node, at.offset);
@@ -123,8 +131,8 @@ export class Card {
   whereInCompare(node, hit, cfi) {
     const { flow } = this, one = flow.cmp.find2(hit).find((x) => x.side === hit.side), { text, before } = flow.original(hit), r = node.ownerDocument.createRange();
     r.selectNodeContents(one?.el ?? node);
-    const level = one && hit.side === 'simple' && !one.gap ? flow.shown.get(flow.ch.els[hit.i]) ?? '' : '';
-    return { text, before, hit, level, key: flow.ch.paras[hit.i].key, shown: level ? one.el.firstChild.data : text, cfi, range: r };
+    const made = !!one?.made, level = made && hit.side === 'simple' ? flow.shown.get(flow.ch.els[hit.i]) ?? '' : '';
+    return { text, before, hit, level, zh: made && hit.side === 'zh', key: flow.ch.paras[hit.i].key, shown: level ? one.el.firstChild.data : text, cfi, range: r };
   }
 
   // ---- 單字卡的內容 ----
@@ -277,7 +285,7 @@ export class Card {
     note.maxLength = 500;
     const send = async () => {
       try {
-        await api('POST', '/api/feedback', { kind: 'report', level: where.level || this.flow.level, key: where.level ? where.key : '', sentence: where.hit?.n, book_id: this.flow.bookId,
+        await api('POST', '/api/feedback', { kind: 'report', level: where.zh ? ZH : where.level || this.flow.level, key: where.zh || where.level ? where.key : '', sentence: where.hit?.n, book_id: this.flow.bookId,
           note: note.value.trim(), text: where.text, zh: this.zhText ?? '' });
         if (this.now === mine) acts.replaceChildren(el('span', 'gr-sm', '已經記下來了'));
       } catch (e) {

@@ -42,9 +42,20 @@ class Words:
         return json.loads(r["out"]) if r else None
 
     def _save(self, kind, key, out, model, version):
-        self.db.run("INSERT INTO answer VALUES(?,?,?,?,?,?) ON CONFLICT(kind,key) DO UPDATE SET out=excluded.out, model=excluded.model, prompt=excluded.prompt, at=excluded.at",
-                    (kind, key, dumps(out), model, version, time.time()))
+        self._write(kind, key, out, model, version, time.time())
         self.hub.send("answer", what=kind, key=key)
+
+    def _write(self, kind, key, out, model, version, at):
+        self.db.run("INSERT INTO answer VALUES(?,?,?,?,?,?) ON CONFLICT(kind,key) DO UPDATE SET out=excluded.out, model=excluded.model, prompt=excluded.prompt, at=excluded.at",
+                    (kind, key, dumps(out), model, version, at))
+
+    def keep(self, sentences, out, model, version):
+        """對照的中文翻好一段：整句卡片與單詞本用同一份，不另外再問。"""
+        now = time.time()
+        with self.db.tx():
+            for s, zh in zip(sentences, out):
+                if zh:
+                    self._write("zh", zh_key(s), {"zh": zh}, model, version, now)
 
     def _clean(self, raw):
         text = " ".join(raw.split())

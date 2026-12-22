@@ -65,10 +65,11 @@ class H(http.server.BaseHTTPRequestHandler):
         c = ctl()
         user = body["messages"][-1]["content"]
         level = re.search(r"CEFR level (\w\w)", body["messages"][0]["content"])
-        sents = re.findall(r"^\[(\d+)\] (.*)$", user.split("Rewrite these sentences:\n")[-1], re.M) if "Rewrite these" in user else []
+        chinese = "Translate these sentences:" in user
+        sents = re.findall(r"^\[(\d+)\] (.*)$", re.split("(?:Rewrite|Translate) these sentences:\n", user)[-1], re.M) if chinese or "Rewrite these" in user else []
         first = not warm[0]
         warm[0] = True
-        log(request=[s for _, s in sents], level=level and level[1], context=user.split("\n\nRewrite these")[0] if user.startswith("Context") else "",
+        log(request=[s for _, s in sents], level="ZH" if chinese else level and level[1], context=re.split("\n\n(?:Rewrite|Translate) these", user)[0] if user.startswith("Context") else "",
             user=user if not sents else "", size=len(json.dumps(body["messages"])), body={k: v for k, v in body.items() if k != "messages"}, warm=first)
         if not first and any(x in s for x in c.get("fail_on", []) for _, s in sents):
             return self.send(500, {"error": {"message": "bad input"}})
@@ -104,8 +105,11 @@ class H(http.server.BaseHTTPRequestHandler):
                 if not first:
                     time.sleep(c.get("delay", 0.01))
                 k = next((x for x in c.get("drop", {}) if x in s), None)
-                if k and dropped.get((k, level[1]), 0) < c["drop"][k]:
-                    dropped[(k, level[1])] = dropped.get((k, level[1]), 0) + 1
+                if k and dropped.get((k, chinese or level[1]), 0) < c["drop"][k]:
+                    dropped[(k, chinese or level[1])] = dropped.get((k, chinese or level[1]), 0) + 1
+                    continue
+                if chinese:  # 故意混進簡體字；長短跟著原文，最後留一個英文名字
+                    out(f"[{num}] 这是第{num}句，{'中文字' * (len(s.split()) // 2)}{s.split()[0]}。\n")
                     continue
                 if c.get("shrink"):  # 長短跟原文不同，排版才會真的變
                     s = " ".join(s.split()[:3 + int(num) * 5 % 17])

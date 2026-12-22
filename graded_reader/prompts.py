@@ -2,6 +2,7 @@
 import hashlib
 
 from .segment import normal
+from .settings import ZH
 
 SYSTEM = (
     "You rewrite passages of English fiction into easier English for learners at CEFR level {LV}.\n"
@@ -20,10 +21,19 @@ LEVELS = {
     "B2": "Use everyday vocabulary (about the 5,000 most common English words), like a typical modern novel. Average sentence length 15-18 words; split any sentence longer than about 35 words.",
     "C1": "Use the full vocabulary of a modern literary novel (about the 10,000 most common English words), but replace archaic, dialect or very rare words. Average sentence length 18-22 words; split any sentence longer than about 45 words. Keep figurative language and irony.",
 }
+# 中文對照：從原文翻，一句對一句。人名地名留英文，跟整句卡片一樣，左右才對得起來
+CHINESE = (
+    "You translate passages of English fiction into Traditional Chinese as written in Taiwan (臺灣繁體中文), never Simplified Chinese.\n"
+    "Translate the full meaning, tone and every detail into natural, fluent Chinese, like a published novel. Do not summarize, explain or add anything. "
+    "Keep names of people and places in English. Put dialogue inside 「」.\n"
+    "Output format: the source sentences are numbered like [1], [2]. For every source sentence, output one line that starts "
+    "with the same number in brackets, followed by its translation. Never merge or split sentences across numbers. Output every number, in order, and nothing else.")
 CONTEXT_WORDS = 80
 
 
 def system(level):
+    if level == ZH:
+        return CHINESE
     return SYSTEM.replace("{LV}", level).replace("{RULES}", LEVELS[level])
 
 
@@ -38,9 +48,10 @@ def tail(text, count=CONTEXT_WORDS):
 
 
 def messages(level, sentences, context=""):
-    body = "Rewrite these sentences:\n" + "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences, 1))
+    verb = "translate" if level == ZH else "rewrite"
+    body = f"{verb.capitalize()} these sentences:\n" + "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences, 1))
     if context:
-        body = f"Context (for reference only, do not rewrite):\n{context}\n\n{body}"
+        body = f"Context (for reference only, do not {verb}):\n{context}\n\n{body}"
     return [{"role": "system", "content": system(level)}, {"role": "user", "content": body}]
 
 
