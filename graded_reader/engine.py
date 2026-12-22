@@ -91,6 +91,12 @@ class Engine:
         threading.Thread(target=self._watch, args=(run, str(exe), model), daemon=True).start()
         return None
 
+    def say_none(self, message=MESSAGES["none"]):
+        """還沒有模型的時候，把正在下載的進度講給頁面聽。"""
+        with self._lock:
+            if self.state == "none" and self.message != message:
+                self._set("none", message)
+
     def pause(self):
         with self._lock:
             self._end()

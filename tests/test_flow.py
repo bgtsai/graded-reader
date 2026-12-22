@@ -39,7 +39,7 @@ class Case:
         self.app = srv.App(tmp / "data")
         model = tmp / "fake.gguf"
         model.write_bytes(b"GGUF" + b"0" * 100)
-        self.app.settings.update({"model_path": str(model), "llama_path": str(HERE / "fake_llama.py"), "mark_seconds": 1, "dwell_ms": 100})
+        self.app.settings.update({"model_path": str(model), "llama_path": str(HERE / "fake_llama.py"), "mark_seconds": 1, "dwell_ms": 100, "setup_done": True, "tips_seen": True})
         self.server = srv.make_server(self.app, 0)
         srv.serve_in_background(self.server)
         self.base = f"http://127.0.0.1:{self.server.server_port}"
@@ -85,7 +85,7 @@ class Case:
                 if self.js(code):
                     return True
             except Exception as e:  # noqa: BLE001 — 正在換頁，等新的一頁
-                if "context was destroyed" not in str(e) and "navigat" not in str(e):
+                if not any(w in str(e) for w in ("context was destroyed", "navigat", "of null", "is null", "null is not")):  # 新的一頁還沒有內容
                     raise
             self.pg.wait_for_timeout(30)
         return False

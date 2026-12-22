@@ -32,6 +32,7 @@ TRY = """async (base) => {
 
 with tempfile.TemporaryDirectory() as t, sync_playwright() as pw:
     app = srv.App(pathlib.Path(t) / "data")
+    app.settings.update({"setup_done": True})
     server = srv.make_server(app)
     srv.serve_in_background(server)
     me = f"http://127.0.0.1:{server.server_port}"

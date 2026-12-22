@@ -115,7 +115,9 @@ export function dialog(title, onClose) {
   return { node: d, close: () => d.close(), open() {
     // 後面的頁面不捲動；捲軸收起來的寬度補回去，畫面才不會跳
     const bar = innerWidth - html.clientWidth;
-    document.querySelector('.gr').append(d);
+    // 閱讀頁的 body 不是 .gr。不能放進工具列那些 .gr 裡：工具列收起來時點不到，裡面的對話框也會跟著點不到
+    if (!document.body.classList.contains('gr')) { d.classList.add('gr'); d.classList.toggle('gr-dark', html.dataset.cwfmScheme === 'dark'); }
+    document.body.append(d);
     html.style.overflow = 'hidden';
     if (bar) document.body.style.paddingRight = `${bar}px`;
     d.showModal();

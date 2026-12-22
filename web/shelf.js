@@ -1,6 +1,7 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、開啟檔案。
 import { btn, dialog, el, icon, seg, toaster } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
+import { live } from './live.js';
 import { openProgram } from './program.js';
 import { followScheme } from './theme.js';
 
@@ -262,10 +263,7 @@ const again = () => { loadShelf().catch((e) => console.error('[gr]', e)); };
 addEventListener('pageshow', (e) => { if (e.persisted) { again(); loadAll(); } }); // 從書裡按上一頁回來
 document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); }); // 書開在別的分頁，進度可能變了
 
-const es = new EventSource('/api/events');
-es.onmessage = ({ data }) => {
-  const d = JSON.parse(data);
-  if (d.type !== 'hello' && d.type !== 'engine') return;
-  engine = d.type === 'hello' ? d.engine : d;
-  program?.engineChanged?.(engine);
-};
+live((e) => {
+  if (e.type === 'hello' || e.type === 'engine') engine = e.type === 'hello' ? e.engine : e;
+  program?.event?.(e);
+}, (text) => toast.say(text));

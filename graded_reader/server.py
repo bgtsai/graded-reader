@@ -18,9 +18,11 @@ from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
 from .db import Database
 from .dictionary import Dictionary
+from .download import DownloadError, Downloader
 from .engine import Engine, sha256_of
 from .epub import BadEpub
 from .events import Hub
+from .notice import Notice
 from .paths import dict_path, resource_dir
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
 from .settings import SPEC, WORK, BadSetting, Settings
@@ -47,7 +49,7 @@ class HttpError(Exception):
 class App:
     """程式的全部狀態；伺服器只負責把網址對到這裡。"""
     def __init__(self, folder, dictionary=None):
-        self.folder = folder
+        self.folder, self._closed, self._told_error = folder, False, ""
         folder.mkdir(parents=True, exist_ok=True)
         self.db = Database(folder / "graded-reader.db")
         self.settings = Settings(self.db)
@@ -60,6 +62,8 @@ class App:
             print(self.dict_error, file=sys.stderr)
         self.pick, self.can_pick = pick.pick, pick.available()
         self.hub = Hub()
+        self.notice = Notice(self.hub, self.settings)
+        self.download = Downloader(folder, self._download_changed, self._downloaded)
         self.rewriter = None
         self.engine = Engine(self.settings, folder, self._engine_changed)
         self.words = Words(self.db, self.dict, self.hub)
@@ -67,8 +71,29 @@ class App:
         self.rewriter.idle_job = self.words.idle_job
         self.rewriter.on_chinese = self.words.keep
 
+    def start_engine(self):
+        self.notice.engine_started()
+        if self.rewriter:
+            self.rewriter.forgive()
+        self.engine.start()
+        self._download_changed()
+
+    def _download_changed(self):
+        d = self.download.snapshot()
+        self.hub.send("download", **d)
+        if d["state"] == "error" and d["message"] != self._told_error:
+            self.notice.say(d["message"])
+        self._told_error = d["message"] if d["state"] == "error" else ""
+        self.engine.say_none(*([f"模型下載中，{100 * d['done'] // max(1, d['total'])}%"] if self.download.busy else []))
+
+    def _downloaded(self, paths):
+        self.settings.update(paths)
+        self.notice.say("模型下載好了，正在載入。")
+        self.start_engine()
+
     def _engine_changed(self):
         self.hub.send("engine", **self.engine.snapshot())
+        self.notice.engine(self.engine.state, self.engine.message)
         if self.rewriter:
             self.rewriter.wake()
         if self.engine.ready and not self.db.one("SELECT 1 FROM model WHERE id=?", (self.engine.model,)):
@@ -82,7 +107,11 @@ class App:
             print(f"算不出模型的雜湊：{e}", file=sys.stderr)
 
     def close(self):
+        self._closed, closed = True, self._closed
+        if closed:  # 關機時會先收一次
+            return
         self.hub.close()
+        self.download.stop()
         self.rewriter.close()
         self.engine.stop()
         self.db.close()
@@ -129,7 +158,7 @@ def reset_settings(app, req):
     return {"values": values}
 
 
-@route("POST", r"/api/pick/(library|model|llama)")
+@route("POST", r"/api/pick/(library|model|llama|download)")
 def pick_path(app, req, kind):
     return {"path": app.pick(kind, app.settings.get(kind + "_path"))}
 
@@ -303,10 +332,49 @@ def words_page(app, req):
 
 @route("POST", r"/api/engine/(start|pause)")
 def engine_do(app, req, what):
-    if what == "start":
-        app.rewriter.forgive()
-    getattr(app.engine, what)()
+    app.start_engine() if what == "start" else app.engine.pause()
     return app.engine.snapshot()
+
+
+def missing(app):
+    """還缺哪幾樣要下載。已經選好、檔案也在的不動。"""
+    s = app.settings.all()
+    return [k for k in ("llama", "model") if not s[k + "_path"] or not os.path.exists(s[k + "_path"])]
+
+
+@route("GET", r"/api/download")
+def download_look(app, req):
+    ids = missing(app)
+    return {**app.download.look(req.query.get("folder") or app.settings.get("download_path"), ids), "missing": ids, "now": app.download.snapshot()}
+
+
+@route("POST", r"/api/download/(start|stop)")
+def download_do(app, req, what):
+    if what == "stop":
+        app.download.stop()
+    elif ids := missing(app):
+        app.download.start(app.settings.get("download_path"), ids)
+    return app.download.snapshot()
+
+
+@route("POST", r"/api/notice/(\d+)/seen")
+def notice_seen(app, req, number):
+    app.notice.seen(int(number))
+    return {}
+
+
+@route("GET", r"/")
+def home(app, req):
+    if app.settings.get("setup_done"):
+        return req.file(resource_dir() / "web" / "index.html", cache=True)
+    # 由伺服器轉，不由頁面轉：頁面還在載入時自己換頁，WebKit 偶爾會停在原地
+    req._head(302, TYPES[".html"], 0, [("Location", "/setup"), ("Cache-Control", "no-store")])
+    return SENT
+
+
+@route("GET", r"/setup")
+def setup_page(app, req):
+    return req.file(resource_dir() / "web" / "setup.html", cache=True)
 
 
 @route("POST", r"/api/text/split")
@@ -387,7 +455,7 @@ def events(app, req):
     try:
         req.close_connection = True
         req.start_stream("text/event-stream; charset=utf-8")
-        first = {"type": "hello", "engine": app.engine.snapshot(), "progress": app.rewriter.progress()}
+        first = {"type": "hello", "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot()}
         req.wfile.write(sse(first))
         while True:
             try:
@@ -531,8 +599,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def _static(self, path):
         first, _, rest = path.lstrip("/").partition("/")
-        if path == "/":
-            first, rest = "web", "index.html"
         if first in STATIC and rest:
             root = os.path.realpath(resource_dir() / STATIC[first])
             full = os.path.realpath(os.path.join(root, rest))
@@ -573,6 +639,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(409, str(e), "cannot_pick")
         except BadEpub as e:
             self._fail(422, str(e), "bad_epub")
+        except DownloadError as e:
+            self._fail(409, str(e), "download")
         except NotReady as e:
             self._fail(503, str(e), "model_not_ready")
         except Superseded as e:

@@ -20,8 +20,5 @@ html,body{margin:0;min-height:100%}
 .s-drop{position:fixed;inset:var(--gr-s4);z-index:4;display:flex;align-items:center;justify-content:center;border:2px dashed var(--gr-accent);border-radius:var(--gr-r-panel);background:var(--gr-bg);pointer-events:none}
 /* 設定對話框 */
 .s-set .gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px)}
-.s-set .s-field+.gr-row,.s-set .gr-row+.gr-row,.s-set .s-field{margin-top:var(--gr-s2)}
-.s-set .s-field>label{display:block}
-.s-set .s-field>.gr-row{margin-top:var(--gr-s1)}
-.s-set .s-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-set .gr-row+.gr-row,.s-set .gr-sec>.gr-sm+.gr-row{margin-top:var(--gr-s2)}
 .s-set .gr-row>div:first-child{flex:1 1 0}

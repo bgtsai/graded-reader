@@ -1,6 +1,7 @@
 // 改寫的流程：目前頁的狀態、什麼時候換成改寫、告訴小程式接下來要改哪些。
 // 原則：已經在看的頁不會自己換掉。翻頁、跳轉、使用者自己換難度時，準備好的直接就是改寫；
 // 正在看的頁等使用者點一下才換。
+import { live } from '../live.js';
 import { change, coverWith, place } from './bridge.js';
 import { Chapters } from './chapters.js';
 import { Compare, MIN_WIDTH } from './compare.js';
@@ -380,10 +381,8 @@ export class Flow {
 
   // ---- 小程式傳來的 ----
   listen() {
-    const es = new EventSource(`/api/events?client=${this.client}`);
     let first = true;
-    es.onmessage = ({ data }) => {
-      const e = JSON.parse(data);
+    const es = live((e) => {
       if (e.type === 'hello') {
         this.engine = e.engine;
         this.error = '';
@@ -398,7 +397,7 @@ export class Flow {
         this.restSoon(false);
       } else return;
       this.update();
-    };
+    }, (text) => this.say(text), `/api/events?client=${this.client}`);
     es.onerror = () => { this.error = '跟小程式的連線斷了，重新連線中'; this.update(); };
     setInterval(() => {
       if (this.engine.eta_s > 1) { this.engine.eta_s--; this.update(); }

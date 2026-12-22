@@ -1,6 +1,7 @@
 // 單詞本：清單、搜尋、依書篩選、排序；點開看每次點的句子。
 import { btn, el, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
+import { live } from './live.js';
 import { followScheme } from './theme.js';
 
 const CHUNK = 200; // 一次畫這麼多列，捲到底再畫下一批
@@ -176,9 +177,8 @@ addEventListener('pageshow', (e) => { if (e.persisted) load(); }); // 從書裡�
 
 // 開著這一頁，模型閒著時就會補句子的中文；補好一句就更新
 let again = 0;
-const es = new EventSource('/api/events');
-es.onmessage = ({ data }) => {
-  if (JSON.parse(data).type !== 'answer') return;
+live((e) => {
+  if (e.type !== 'answer') return;
   clearTimeout(again);
   again = setTimeout(async () => {
     try { ({ words } = await api('GET', '/api/words')); } catch { return; }
@@ -189,4 +189,4 @@ es.onmessage = ({ data }) => {
       if (cell) cell.textContent = x.zh;
     }
   }, 300);
-};
+}, (text) => toast.say(text));

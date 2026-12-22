@@ -184,7 +184,7 @@ def shelf(c):
     ok("啟動模型，狀態自己更新", until("/模型準備好了/.test(document.querySelector('dialog').innerText)", 10) and name("暫停模型").is_visible())
     c.shot("2_settings")
     name("暫停模型").click()
-    ok("暫停模型", until("/模型已暫停/.test(document.querySelector('dialog').innerText)"))
+    ok("暫停模型", until("/模型已暫停/.test(document.querySelector('dialog').innerText)"), [c.app.engine.state, js("document.querySelector('.s-engine')?.innerText")])
     if c.name != "webkit":  # 無頭 WebKit 不觸發下載事件
         with pg.expect_download() as d:
             name("匯出").click()
@@ -351,7 +351,7 @@ MUTANTS = [
     (SHELF, "if (!here.has(b.book_id)) b.book_id = null;", "b.book_id = shelf.find((x) => x.calibre_id === b.id)?.id ?? null;", "別的書庫同號"),
     (SHELF, "e.preventDefault(); const ok", "const ok", "拖一個檔進來"),
     ("ui/gr-ui.css", "color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "深色時對話框的字"),
-    ("web/program.js", "live.engineChanged(engine());", "live.engineChanged(engine()); live.engineChanged = () => {};", "啟動模型，狀態自己更新"),
+    ("web/program.js", "live.event = (e) => from.event(e);", "", "啟動模型，狀態自己更新"),
     (SETUP, "e.preventDefault(); // 選空白", "// 選空白", "選空白鍵"),
     (SETUP, "if (own || theirs) {", "if (own) {", "閱讀器在用的鍵不能選"),
     (SETUP, "}).observe(node);", "}).observe(first);", "自己重複的也不行"),

@@ -6,6 +6,7 @@ import { setupGroup } from './reader/setup.js';
 import { Card } from './reader/card.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
+import { showTips } from './tips.js';
 
 const id = Number(location.pathname.split('/')[2]);
 
@@ -43,6 +44,7 @@ try {
     bar.setCard(card);
     bar.flow = flow;
     flow.onMove = () => bar.closePops();
+    flow.say = (text) => bar.say(text);
     const paint = () => { const c = mod.view.renderer.getContents()[0]; if (c) bar.paint(c.doc); };
     mod.view.addEventListener('load', () => setTimeout(paint));
     document.addEventListener('cwfm:gm-set', () => setTimeout(paint)); // 使用者改了配色
@@ -51,6 +53,7 @@ try {
     attachInput(flow, bar, mod.view, card);
     flow.start();
     window.__gr.flow = flow; // 測試用
+    if (!settings.values.tips_seen) showTips(settings.values, () => api('PUT', '/api/settings', { tips_seen: true }).catch((e) => console.error('[gr]', e)));
   }).catch((e) => console.error('[gr] 改寫接不上', e));
   await import('./vendor/reader.js');
 } catch (e) {

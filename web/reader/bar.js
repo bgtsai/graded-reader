@@ -209,11 +209,17 @@ export class Bar {
       this.told = why;
       clearTimeout(this.noticeTimer);
       if (why) {
-        this.notice.textContent = `目前顯示原文：${why}`;
-        delete this.notice.dataset.off;
-        this.noticeTimer = setTimeout(() => { this.notice.dataset.off = ''; }, NOTICE_MS);
+        this.say(`目前顯示原文：${why}`);
       } else this.notice.dataset.off = '';
     }
+  }
+
+  /** 書頁上方的短訊息，幾秒後自己消失。 */
+  say(text) {
+    clearTimeout(this.noticeTimer);
+    this.notice.textContent = text;
+    delete this.notice.dataset.off;
+    this.noticeTimer = setTimeout(() => { this.notice.dataset.off = ''; }, NOTICE_MS);
   }
 
   doRetry() {

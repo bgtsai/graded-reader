@@ -1,0 +1,155 @@
+// 書庫與模型從哪裡來。第一次使用（setup.js）與〔設定〕（program.js）共用。
+import { btn, el, setOff } from '/ui/gr-ui.js';
+import { api } from './reader/store.js';
+
+const PAUSED = ['paused', 'stopped', 'none', 'error'];
+const BUSY = ['running', 'checking'];
+const gb = (n) => `${(n / 2 ** 30).toFixed(1)} GB`; // 照 Windows 的算法
+const span = (s) => (s >= 5400 ? `${(s / 3600).toFixed(1)} 小時` : s >= 90 ? `${Math.round(s / 60)} 分` : `${s} 秒`);
+export const tell = (node, text, bad) => { node.textContent = text; node.classList.toggle('gr-is-bad', !!bad); node.hidden = !text; };
+
+export class Sources {
+  constructor(values, canPick) {
+    Object.assign(this, { values, canPick, engine: { state: 'stopped', message: '' }, watch: [] });
+  }
+
+  static async load() {
+    const [{ values }, status] = await Promise.all([api('GET', '/api/settings'), api('GET', '/api/status')]);
+    return Object.assign(new Sources(values, status.can_pick), { status });
+  }
+
+  /** 小程式推來的事件都交給它。 */
+  event(e) {
+    if (e.type === 'hello' || e.type === 'engine') this.engine = e.type === 'hello' ? e.engine : e;
+    const download = e.type === 'hello' ? e.download : e.type === 'download' ? e : null;
+    for (const f of this.watch) f(download);
+  }
+
+  /** 一個路徑：輸入框＋〔選擇〕〔儲存〕。saved(說明那一行)＝存好之後要做的事。 */
+  path(sec, kind, label, saved) {
+    const { values } = this, key = `${kind}_path`, field = el('div', 's-field'), name = el('label', '', label), row = el('div', 'gr-row'), input = el('input', 'gr-input'), said = el('div', 'gr-sm');
+    input.id = `s-${kind}`;
+    input.spellcheck = false;
+    input.value = values[key];
+    name.htmlFor = input.id;
+    said.setAttribute('role', 'status');
+    said.hidden = true;
+    const save = async (v) => {
+      try {
+        ({ [key]: values[key] } = (await api('PUT', '/api/settings', { [key]: v })).values);
+        show();
+        await saved(said);
+      } catch (e) { tell(said, `沒有存到：${e.message}`, true); }
+    };
+    const keep = btn('儲存', () => save(input.value)), mark = () => setOff(keep, input.value.trim() === values[key], '沒有改過');
+    const show = () => { input.value = values[key]; mark(); };
+    input.addEventListener('input', mark);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) save(input.value); });
+    row.append(input);
+    if (this.canPick) {
+      const choose = btn('選擇', async () => {
+        setOff(choose, true, '選檔視窗開著');
+        try { const { path: got } = await api('POST', `/api/pick/${kind}`, {}); if (got) await save(got); } catch (e) { tell(said, e.message, true); }
+        setOff(choose, false);
+      });
+      row.append(choose);
+    }
+    row.append(keep);
+    field.append(name, row, said);
+    sec.append(field);
+    mark();
+    return { said, save, input, show };
+  }
+
+  /** 書庫：路徑＋自動找到的。first＝還沒選過時直接用找到的第一個。 */
+  library(sec, { first = false, onLibrary = () => {} } = {}) {
+    const { values } = this, found = el('div');
+    let list = [];
+    const others = () => found.replaceChildren(...list.filter((p) => p !== values.library_path).slice(0, 4).map((p) => {
+      const row = el('div', 'gr-row'), text = el('div', 's-path gr-sm', `找到 ${p}`);
+      text.title = p;
+      row.append(text, btn('使用', () => box.save(p)));
+      return row;
+    }));
+    const read = async (said) => {
+      tell(said, '正在讀書庫');
+      onLibrary();
+      try { tell(said, `讀到 ${(await api('GET', '/api/calibre/books')).books.length.toLocaleString()} 本有 EPUB 的書`); } catch (e) { tell(said, e.message, true); }
+      others();
+    };
+    const box = this.path(sec, 'library', '書庫資料夾', read);
+    sec.append(found);
+    api('GET', '/api/calibre/libraries').then((d) => {
+      list = d.found;
+      others();
+      if (first && !values.library_path && list[0]) box.save(list[0]);
+      else if (first && !list.length && !values.library_path) tell(box.said, '沒有自動找到書庫。');
+    }).catch((e) => console.error('[gr]', e));
+    if (values.library_path) {
+      if (first) read(box.said);
+      else api('GET', '/api/calibre/books').catch((e) => tell(box.said, e.message, true));
+    }
+  }
+
+  /** 模型：兩個路徑、下載、狀態與啟動。 */
+  model(sec) {
+    const { values } = this, start = async () => { await api('POST', '/api/engine/start', {}); look(); };
+    const fields = [this.path(sec, 'model', '模型檔（.gguf）', start), this.path(sec, 'llama', 'llama.cpp 資料夾', start)];
+
+    // ---- 下載 ----
+    const box = el('div', 's-get'), row = el('div', 'gr-row'), text = el('div', 'gr-sm'), bar = el('div', 'gr-bar'), full = el('span');
+    let now = { state: 'idle' }, room = null;
+    const act = btn('下載', async () => {
+      try { paint(await api('POST', `/api/download/${BUSY.includes(now.state) ? 'stop' : 'start'}`, {})); } catch (e) { tell(text, e.message, true); }
+    });
+    box.append(el('div', '', '還沒有的話，可以在這裡下載'));
+    const place = this.path(box, 'download', '放在哪個資料夾', async () => { await look(); });
+    text.setAttribute('role', 'status');
+    bar.append(full);
+    row.append(text, act);
+    box.append(row, bar);
+    box.hidden = true;
+    sec.append(box);
+    const look = async () => {
+      try { room = await api('GET', '/api/download'); } catch (e) { room = null; box.hidden = false; setOff(act, true, e.message); tell(text, e.message, true); return; }
+      paint(room.now);
+    };
+    const paint = (d) => {
+      const was = now.state;
+      now = d;
+      const busy = BUSY.includes(d.state);
+      if (d.state === 'done' && was !== 'done') { // 小程式已經把路徑寫進設定
+        api('GET', '/api/settings').then((s) => { Object.assign(values, s.values); fields.forEach((f) => f.show()); look(); }).catch((e) => console.error('[gr]', e));
+        return;
+      }
+      if (!room) return;
+      box.hidden = !busy && !room.missing.length;
+      place.input.placeholder = room.folder;
+      bar.hidden = !busy;
+      act.textContent = busy ? '停止' : '下載';
+      setOff(act, !busy && !room.fits, '空間不夠，換一個資料夾');
+      if (busy) {
+        full.style.width = `${100 * d.done / Math.max(1, d.total)}%`;
+        tell(text, `${d.message}　${gb(d.done)}／${gb(d.total)}${d.eta_s ? `　約 ${span(d.eta_s)}` : ''}`);
+      } else if (d.state === 'error') tell(text, d.message, true);
+      else if (!room.fits) tell(text, `還要 ${gb(room.left)}，這個磁碟只剩 ${gb(room.free)}。換一個資料夾。`, true);
+      else tell(text, room.left ? `${d.message}要下載 ${gb(room.left)}，這個磁碟剩 ${gb(room.free)}。` : '這個資料夾已經有了，按〔下載〕會檢查一次再直接使用。');
+    };
+
+    // ---- 狀態 ----
+    const line = el('div', 'gr-row s-engine'), state = el('div'), go = btn('', async () => {
+      try { this.event({ type: 'engine', ...await api('POST', `/api/engine/${PAUSED.includes(this.engine.state) ? 'start' : 'pause'}`, {}) }); } catch (e) { tell(state, e.message, true); }
+    });
+    state.setAttribute('role', 'status');
+    line.append(state, go);
+    sec.append(line);
+    this.watch.push((download) => {
+      const e = this.engine;
+      tell(state, e.eta_s ? `${e.message}，約 ${span(e.eta_s)}` : e.message, e.state === 'error');
+      go.textContent = PAUSED.includes(e.state) ? '啟動模型' : '暫停模型';
+      setOff(go, e.state === 'none', '先選好模型檔與 llama.cpp 資料夾');
+      if (download) paint(download);
+    });
+    look();
+  }
+}

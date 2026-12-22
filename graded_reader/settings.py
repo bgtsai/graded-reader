@@ -49,10 +49,11 @@ SPEC = {
     "shelf_sort": _enum("added", ["added", "title", "author"]),
     "shelf_lang": _text("eng"),             # 選書頁只列這種語言的書（沒標的也列），空的＝全部
     "library_path": _text(), "model_path": _text(), "llama_path": _text(),
+    "download_path": _text(),               # 空的＝資料夾裡的 models
     "notify_ready": _bool(True),
     "idle_quit_min": _int(10, 0, 240),      # 0＝不自動結束
     "load_s": _int(120, 1, 3600),           # 上次載入花幾秒，用來估剩多久；程式自己更新
-    "setup_done": _bool(False),
+    "setup_done": _bool(False), "tips_seen": _bool(False),
     "port": _int(0, 0, 65535),              # 0＝用預設值
     # 閱讀器（mod）自己的整包設定，內容由閱讀器管
     "reader": {"default": {}, "type": "json"},

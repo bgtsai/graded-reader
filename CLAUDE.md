@@ -17,10 +17,16 @@
   - 中文對照（`ZH`）當成第五種「難度」走同一套排程、存檔、漏句處理；`settings.LEVELS` 是使用者能選的，`WORK` 多一個 ZH。`Plan.show` 是畫面上要的（simple／zh），一頁一頁兩種都備齊才做下一頁。輸出過 `traditional()`；翻好一段就抄進 `answer`（`words.keep`），整句卡片與單詞本直接用。
   - `prompts.py`：提示詞，版本＝內容雜湊，改了字版本自己會變。
   - `pick.py`：開 Windows 的選檔視窗（tkinter），網頁拿不到完整路徑所以由小程式開；開不了就請使用者貼上路徑。
+  - `__main__.py`：啟動與結束（`Program`，`quit()` 從哪裡呼叫都可以）；`desktop.py`：只開一份（`running.lock` 是系統的檔案鎖、`running.json` 是門牌）、頁面全關自動結束（`IdleQuit`）、小圖示選單的內容。這兩支的判斷在任何系統都測得到。
+  - `tray.py`：小圖示、系統通知、訊息視窗，只有它直接呼叫 Windows（ctypes），其他檔不能在最上面 import 它。
+  - `notice.py`：要告訴使用者的事一律走 `app.notice.say()`：正在看的頁面回 `/api/notice/<n>/seen` 就只在頁面上說，沒人回才跳系統通知。
+  - `download.py`：下載模型與 llama.cpp（固定版本、續傳、SHA-256）；換模型改 `ITEMS`。啟動模型一律走 `app.start_engine()`，不直接呼叫 `engine.start()`。
   - `checks.py` 只記錄不處理；`export.py` 匯出紀錄；`events.py` 推狀態給頁面。
 - `build/make_dict.py`：產生 `build/out/dict.db`（不進 repo）。
+- `build/make_icon.py`：畫 `ui/icon.ico`（進 repo）。
 - `build/make_reader.py`：從 calibre-web-foliate-mod 組出 `web/vendor/reader.js`（不進 repo，mod 還沒有授權檔）。要改閱讀器的接點只改這裡的替換表，每處要剛好命中 1 次。
-- `web/`：頁面。`index.html`＋`shelf.js`＝選書頁（網址 `/`）：我的書架、全部書籍（一次畫 60 本）、搜尋、語言、排序、開檔與拖曳；`program.js`＝選書頁的〔設定〕對話框（書庫、模型、匯出、關於）。
+- `web/`：頁面。`index.html`＋`shelf.js`＝選書頁（網址 `/`）：我的書架、全部書籍（一次畫 60 本）、搜尋、語言、排序、開檔與拖曳；`program.js`＝選書頁的〔設定〕對話框（書庫、模型、小程式、匯出、關於）。
+  `setup.*`＝第一次使用三步（網址 `/setup`，`setup_done` 是 false 時 `/` 會轉過來）；`sources.js`＝書庫、模型、下載的欄位，跟〔設定〕共用；`tips.js`＝操作說明（第一次開書出現一次，`tips_seen`）；`live.js`＝SSE 連線，每一頁都要用它，小程式靠它知道還有沒有頁面開著。
   `read.html`＋`read.js`＝閱讀頁（網址 `/read/<書號>`），`reader/` 是模組：
   - `paras.js`：哪些算一段、段落文字與節點的對應。註腳號碼不算進文字。
   - `position.js`：段落換成改寫版的 DOM（`<p><gr-p><gr-s>…</gr-p><gr-o>原本內容</gr-o></p>`），畫面位置與原文 CFI 互換。
@@ -54,9 +60,9 @@ git clone --depth 1 https://github.com/cmusphinx/cmudict ../src/cmudict
 python3 build/make_dict.py ../src/ecdict ../src/cmudict     # 約 12 秒；FORMAT 變了要重建
 git clone --depth 1 https://github.com/bgtsai/calibre-web-foliate-mod ../calibre-web-foliate-mod
 python3 build/make_reader.py ../calibre-web-foliate-mod     # 閱讀器，mod 改版時連 MOD_REF 一起換
-python3 -m graded_reader --data /tmp/gr                     # 開伺服器
+python3 -m graded_reader --data /tmp/gr                     # 跟使用者雙擊一樣（會開瀏覽器，加 --quiet 不開）
 ```
-測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_compare.py`（對照模式，各約 45 秒；`--mutants` 約 7 分鐘）、`tests/test_zh.py`（對照的中文，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_shelf.py`（選書頁、程式設定、「改寫」分組，各約 20 秒；`--mutants` 約 6 分鐘）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
+測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_compare.py`（對照模式，各約 45 秒；`--mutants` 約 7 分鐘）、`tests/test_zh.py`（對照的中文，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_shelf.py`（選書頁、程式設定、「改寫」分組，各約 20 秒；`--mutants` 約 6 分鐘）、`tests/test_setup.py`（第一次使用、操作說明、頁面上的通知，各約 12 秒；`--mutants` 約 2 分鐘）、`tests/test_desktop.py`（只開一份、自動結束、通知、下載，約 10 秒；`--mutants` 約 1 分半）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
 新的 Playwright 要先 `python3 -m playwright install firefox webkit`。
 
 書的內文、改寫紀錄、單詞本都只留在使用者電腦，不進 repo，測試只用公版書。

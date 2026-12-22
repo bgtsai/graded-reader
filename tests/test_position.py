@@ -328,6 +328,7 @@ if __name__ == "__main__":
         SHOTS.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as t, sync_playwright() as pw:
         app = srv.App(pathlib.Path(t) / "data")
+        app.settings.update({"setup_done": True, "tips_seen": True})
         server = srv.make_server(app)
         srv.serve_in_background(server)
         with open(fx.rich_epub(pathlib.Path(t) / "rich.epub"), "rb") as f:

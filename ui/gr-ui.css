@@ -140,4 +140,15 @@
 .gr-bar{height:4px;margin-top:var(--gr-s2);border-radius:2px;background:var(--gr-line);overflow:hidden}
 .gr-bar>span{display:block;height:100%;background:var(--gr-accent)}
 
+.gr-tips{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s3) var(--gr-s2);margin:var(--gr-s4) 0 0}
+.gr-tips>dt{line-height:var(--gr-lh)}.gr-tips>dd{margin:0}
+
+/* 二選一以上、每個選項是一段文字：左邊名稱 1 格，右邊內容 */
+.gr .gr-choice{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s2);width:100%;padding:var(--gr-s3) var(--gr-s4);border-radius:var(--gr-r-panel);text-align:left;cursor:pointer}
+.gr .gr-choice+.gr-choice{margin-top:var(--gr-s3)}
+.gr .gr-choice[aria-pressed="true"]{outline:2px solid var(--gr-accent);outline-offset:-2px}
+.gr .gr-choice[aria-pressed="true"]:focus-visible{outline-offset:2px}
+.gr .gr-choice[aria-pressed="true"] .gr-choice-name>*{color:var(--gr-accent)}
+.gr-choice-name{display:flex;flex-direction:column}
+
 @media (prefers-reduced-motion:reduce){.gr *,.gr-ring,.gr-ring *,.gr-mark{transition:none!important;animation:none!important}.gr-ring .gr-ring-g{display:none}}

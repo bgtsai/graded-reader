@@ -1,0 +1,9 @@
+/* 書庫與模型的欄位（sources.js），第一次使用與〔設定〕共用 */
+.s-field,.s-field+.gr-row,.s-engine{margin-top:var(--gr-s2)}
+.s-field>label{display:block}
+.s-field>.gr-row{margin-top:var(--gr-s1)}
+.s-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-get{margin-top:var(--gr-s3);padding:var(--gr-s3);border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.s-get>.gr-row{margin-top:var(--gr-s2)}
+.s-get .gr-row>div:first-child,.s-engine>div:first-child{flex:1 1 0}
+.s-get [hidden],.s-get[hidden]{display:none}
