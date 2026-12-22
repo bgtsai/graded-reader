@@ -2,6 +2,7 @@
 python tests/test_windows.py <graded-reader.exe> <假的 llama-server.exe 的資料夾> [--shots 資料夾] [--gguf 真的小模型]
 全部從外面操作，跟使用者一樣；程式裡沒有為了測試加的東西。只能在 Windows 跑，會重開檔案總管。"""
 import ctypes
+import faulthandler
 import http.client
 import json
 import os
@@ -522,6 +523,7 @@ def records(x):
 
 
 if __name__ == "__main__":
+    faulthandler.dump_traceback_later(420, exit=True)  # 卡住時印出卡在哪
     where = pathlib.Path(tempfile.mkdtemp(prefix="gr 測試 "))
     try:
         main(pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve(), where)

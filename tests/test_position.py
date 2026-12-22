@@ -249,6 +249,11 @@ def engine(pw, name, base, app, book, mutant=None):
     pg.evaluate("c => T.v.goTo(c)", hit)
     pg.wait_for_timeout(600)
     check(f"{name} 搜尋到原文的字，跳到對應的改寫句", want and " ".join(want.split()[:4]) in pg.evaluate("T.page()"), (hit, want))
+
+    # 換章節、新的一章還沒載入時改視窗大小：閱讀器原本會去排一份空的文件
+    n = pg.evaluate("""async () => { let bad = 0; const id = setInterval(() => { try { T.r.render(); } catch (e) { bad++; } }, 0);
+      for (const index of [2, 0, 1, 2, 1]) { await T.r.goTo({ index, anchor: () => 0 }); await T.rest(); } clearInterval(id); return bad }""")
+    check(f"{name} 章節還沒載入時重排不出錯", n == 0, n)
     pg.evaluate("T.v.clearSearch()")
 
     turn(pg, 2)
