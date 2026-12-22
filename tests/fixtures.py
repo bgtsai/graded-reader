@@ -48,6 +48,38 @@ def epub(path, title="Pride and Prejudice", author="Jane Austen", lang="en", cha
     return path
 
 
+def rich_epub(path, repeat=6):
+    """排版花樣多的書：長段落、行內標記、清單、引文、註腳、圖片、詩、段落裡的錨點。"""
+    para = [f"<p>{t.replace('&', '&amp;')}</p>" for t in ENGLISH]
+    note = ('<p class="ind">It was a <em>very</em> long walk, and the <b>old man</b> did not say much.<sup><a id="r1" href="#n1">1</a></sup> '
+            'He stopped twice. <a id="mark"/>Then he looked at the river, <i>slowly</i>, and he smiled at the child. '
+            'She did not know why he smiled <img src="../img/cover.png" style="height:1em"/> at her. But she smiled too.</p>')
+    extra = ('<ul><li>The first thing he took was a small lamp. It was very old.</li><li>The second thing was a map of the town.</li></ul>'
+             '<blockquote>“Do you see it?” asked the man. “I see it now,” said the girl.</blockquote>'
+             '<div>This text is inside a plain box. It has two sentences.</div>'
+             '<p>Roses are red,<br/>violets are blue,<br/>sugar is sweet,<br/>and so are you.</p>'
+             '<table><tr><td>Nothing in this table should change at all.</td></tr></table>')
+    body = "".join(note.replace('id="r1"', f'id="r{k}"').replace('id="mark"', f'id="mark{k}"') + "".join(para) + extra for k in range(repeat))
+    page = ('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><style>.ind{text-indent:2em}p{margin:0 0 .5em;text-align:justify}</style></head>'
+            '<body><h1>Chapter %d</h1>' + body + '<p id="n1">1. A note about the walk.</p></body></html>')
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
+        z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles>'
+                   '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
+        for i in (1, 2, 3):
+            z.writestr(f"OEBPS/text/c{i}.xhtml", page % i)
+        z.writestr("OEBPS/img/cover.png", png())
+        nav = "".join(f'<li><a href="text/c{i}.xhtml">Chapter {i}</a></li>' for i in (1, 2, 3)) + '<li><a href="text/c2.xhtml#mark3">Middle</a></li>'
+        z.writestr("OEBPS/nav.xhtml", '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>nav</title></head>'
+                   f'<body><nav epub:type="toc"><ol>{nav}</ol></nav></body></html>')
+        z.writestr("OEBPS/content.opf", '<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="u"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/">'
+                   '<dc:identifier id="u">rich-1</dc:identifier><dc:title>Rich</dc:title><dc:creator>Test</dc:creator><dc:language>en</dc:language></metadata><manifest>'
+                   + "".join(f'<item id="c{i}" href="text/c{i}.xhtml" media-type="application/xhtml+xml"/>' for i in (1, 2, 3))
+                   + '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="cov" href="img/cover.png" media-type="image/png"/></manifest>'
+                   '<spine><itemref idref="c1"/><itemref idref="c2"/><itemref idref="c3"/></spine></package>')
+    return path
+
+
 SCHEMA = """
 CREATE TABLE books(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL DEFAULT 'Unknown' COLLATE NOCASE, sort TEXT COLLATE NOCASE,
   timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP, pubdate TIMESTAMP DEFAULT CURRENT_TIMESTAMP, series_index REAL NOT NULL DEFAULT 1.0,

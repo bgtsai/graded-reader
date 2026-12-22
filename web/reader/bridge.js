@@ -1,0 +1,98 @@
+// 接上閱讀器（mod）。閱讀器執行前先裝好 window.__gr，建置時換進去的幾處會呼叫這裡。
+import { CSS, Positions, cfiFilter, restore, show, shownText } from './position.js';
+
+export const positions = new Positions();
+let mod = null, ready;
+/** 閱讀器交出來之後才會完成。 */
+export const attached = new Promise((r) => { ready = r; });
+
+export function install() {
+  window.__gr = { shownText, attach };
+}
+
+function attach(m) {
+  mod = m;
+  const { view } = m;
+  const old = window.__cwfm.cfiFilter;
+  window.__cwfm.cfiFilter = (n) => cfiFilter(n) ?? old(n);
+
+  const getCFI = view.getCFI.bind(view);
+  view.getCFI = (index, range) => {
+    if (!range?.startContainer) return getCFI(index, range);
+    const cfi = getCFI(index, positions.toOriginal(range));
+    positions.remember(cfi, range);
+    return cfi;
+  };
+  const shown = (nav, cfi) => (typeof nav?.anchor === 'function' ? { ...nav, anchor: (doc) => positions.toShown(nav.anchor(doc), cfi) } : nav);
+  const resolveCFI = view.resolveCFI.bind(view);
+  view.resolveCFI = (cfi) => shown(resolveCFI(cfi), cfi);
+  const resolveNavigation = view.resolveNavigation.bind(view);
+  view.resolveNavigation = (target) => shown(resolveNavigation(target), typeof target === 'string' ? target : null);
+
+  // 重新排版後要停在哪個字。閱讀器自己的對位關掉、或是捲動模式時，它回傳 null，由這裡補
+  const { renderer } = view;
+  const visible = renderer.getVisibleRange.bind(renderer);
+  renderer.getVisibleRange = () => firstChar(renderer, visible());
+  const align = renderer.cwfmResolveAnchor;
+  renderer.cwfmResolveAnchor = () => {
+    const r = align();
+    if (r) return r;
+    const cfi = renderer.scrolled ? view.lastLocation?.cfi : m.getLock();
+    const c = renderer.getContents()[0];
+    if (!cfi || !c) return null;
+    try {
+      const nav = view.resolveCFI(cfi);
+      return nav.index === c.index ? nav.anchor(c.doc) : null;
+    } catch (e) { console.error('[gr] 找不到原本的位置', e); return null; }
+  };
+  view.addEventListener('load', ({ detail: { doc } }) => prepare(doc));
+  const now = renderer.getContents()[0];
+  if (now) prepare(now.doc);
+  ready(m);
+}
+
+/** 頁首是被連字號切開的半個字時（sim-ple 的 ple），引擎報的位置會晚一個字。往前找到真正的第一個字，
+    不然重新排版後那個字會掉到前一頁。 */
+function firstChar(renderer, range) {
+  const n = range?.startContainer;
+  if (renderer.scrolled || n?.nodeType !== 3 || !range.startOffset) return range;
+  const left = renderer.start - renderer.size, r = range.cloneRange();
+  let at = range.startOffset;
+  for (; at > 0; at--) {
+    r.setStart(n, at - 1);
+    r.setEnd(n, at);
+    const c = [...r.getClientRects()].findLast((x) => x.width); // Chromium 對換行後第一個字會多給一個上一行尾的空框
+    if (!c || c.left < left - 1 || c.right > left + renderer.size + 1) break;
+  }
+  if (at === range.startOffset) return range;
+  const out = range.cloneRange();
+  out.setStart(n, at);
+  return out;
+}
+
+function prepare(doc) {
+  positions.clear();
+  const s = doc.createElement('style');
+  s.textContent = CSS;
+  (doc.head ?? doc.documentElement).append(s);
+}
+
+/** 換一批段落，畫面停在原本的字。changes：[{ p, sentences, out }]，out 是 null 就換回原文。
+    at：改停在這個位置（原文的 CFI）。 */
+export function change(changes, at) {
+  mod.removeMarker('換改寫'); // 對位用的標記可能插在這些段落裡
+  for (const { p, sentences, out } of changes) if (out) show(p, sentences, out); else restore(p);
+  if (at) mod.setLock(at);
+  mod.view.renderer.render();
+  settle(changes);
+}
+
+/** 抄過去的圖片通常馬上就有，偶爾要重新解碼：量位置時還沒有寬度，載好後字會往後擠，要再對位一次。 */
+function settle(changes) {
+  const { renderer } = mod.view, doc = renderer.getContents()[0]?.doc;
+  const late = changes.flatMap(({ p, out }) => (out ? [...p.querySelectorAll('gr-p img')] : [])).filter((x) => !x.complete);
+  if (!late.length) return;
+  Promise.all(late.map((x) => new Promise((d) => { x.onload = x.onerror = d; }))).then(() => {
+    if (renderer.getContents()[0]?.doc === doc) renderer.render();
+  });
+}

@@ -16,6 +16,12 @@
   - `prompts.py`：提示詞，版本＝內容雜湊，改了字版本自己會變。
   - `checks.py` 只記錄不處理；`export.py` 匯出紀錄；`events.py` 推狀態給頁面。
 - `build/make_dict.py`：產生 `build/out/dict.db`（不進 repo）。
+- `build/make_reader.py`：從 calibre-web-foliate-mod 組出 `web/vendor/reader.js`（不進 repo，mod 還沒有授權檔）。要改閱讀器的接點只改這裡的替換表，每處要剛好命中 1 次。
+- `web/`：頁面。`read.html`＋`read.js`＝閱讀頁（網址 `/read/<書號>`），`reader/` 是模組：
+  - `paras.js`：哪些算一段、段落文字與節點的對應。註腳號碼不算進文字。
+  - `position.js`：段落換成改寫版的 DOM（`<p><gr-p><gr-s>…</gr-p><gr-o>原本內容</gr-o></p>`），畫面位置與原文 CFI 互換。
+  - `bridge.js`：接上閱讀器；換段落一律走 `change()`，它會停在原本的字。
+  - `store.js`：呼叫 API；`saver()` 只送最新的一份，關頁面也送得完。
 - `ui/`：設計系統，規則見 `docs/設計系統.md`。畫任何畫面先用它。
 - `model-test/`：挑模型用的測試；改寫提示詞以 `model_test.ps1` 的 `$SystemTpl`、`$Levels` 為起點。
 
@@ -31,9 +37,11 @@ pip install -r requirements-dev.txt
 git clone --depth 1 https://github.com/skywind3000/ECDICT ../src/ecdict
 git clone --depth 1 https://github.com/cmusphinx/cmudict ../src/cmudict
 python3 build/make_dict.py ../src/ecdict ../src/cmudict     # 約 12 秒
+git clone --depth 1 https://github.com/bgtsai/calibre-web-foliate-mod ../calibre-web-foliate-mod
+python3 build/make_reader.py ../calibre-web-foliate-mod     # 閱讀器，mod 改版時連 MOD_REF 一起換
 python3 -m graded_reader --data /tmp/gr                     # 開伺服器
 ```
-測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
+測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
 新的 Playwright 要先 `python3 -m playwright install firefox webkit`。
 
 書的內文、改寫紀錄、單詞本都只留在使用者電腦，不進 repo，測試只用公版書。

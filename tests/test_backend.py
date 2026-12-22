@@ -139,6 +139,26 @@ def run(tmp, schema):
     c("PUT", f"/api/books/{k['id']}/state", {"position": {"cfi": "epubcfi(/6/2!/4)", "percent": 0.4}, "bookmarks": [1]})
     c("PUT", f"/api/books/{k['id']}/state", {"bookmarks": None})
     check("狀態存取", c("GET", f"/api/books/{k['id']}")[1]["state"] == {"position": {"cfi": "epubcfi(/6/2!/4)", "percent": 0.4}})
+
+    # ---- 閱讀器的書籤（網址格式是 mod 定的）----
+    rb = f"/api/reader/book/{k['id']}"
+    check("沒有書籤時是空的", c("GET", rb) == (200, {"bookmarks": [], "navhist": None}), c("GET", rb))
+    for n in ("a-1", "b_2"):
+        c("PUT", f"{rb}/bookmark/{n}", {"cfi": f"epubcfi({n})", "note": "字"})
+    c("PUT", f"{rb}/bookmark/a-1", {"cfi": "epubcfi(new)"})
+    c("PUT", f"{rb}/navhist", {"toc": {"idx": 0, "entries": ["x"]}})
+    check("書籤逐筆新增、修改", c("GET", rb)[1] == {"bookmarks": [{"cfi": "epubcfi(new)", "id": "a-1"}, {"cfi": "epubcfi(b_2)", "note": "字", "id": "b_2"}],
+                                             "navhist": {"toc": {"idx": 0, "entries": ["x"]}}}, c("GET", rb))
+    check("書籤刪除", c("DELETE", f"{rb}/bookmark/a-1")[0] == 200 and [b["id"] for b in c("GET", rb)[1]["bookmarks"]] == ["b_2"])
+    check("書籤少了位置會擋", c("PUT", f"{rb}/bookmark/c", {"note": "x"})[0] == 400)
+    check("沒有的書不能放書籤", c("PUT", "/api/reader/book/99999/bookmark/a", {"cfi": "x"})[0] == 404)
+    many = [threading.Thread(target=c, args=("PUT", f"{rb}/bookmark/t{i}", {"cfi": "x"})) for i in range(12)]
+    [t.start() for t in many]
+    [t.join() for t in many]
+    check("同時加書籤不會互相蓋掉", len(c("GET", rb)[1]["bookmarks"]) == 13, len(c("GET", rb)[1]["bookmarks"]))
+    c("PUT", f"/api/books/{k['id']}/state", {"bookmarks": None, "navhist": None})
+    s, raw, h = c.raw("GET", f"/read/{k['id']}")
+    check("閱讀頁網址", s == 200 and b"/web/read.js" in raw and h["Content-Type"].startswith("text/html"), (s, raw[:80]))
     check("書架帶進度", c("GET", "/api/shelf")[1]["books"][0]["position"]["percent"] == 0.4)
     c("POST", "/api/shelf", {"calibre_id": 2})
     order = [b["title"] for b in c("GET", "/api/shelf")[1]["books"]]
@@ -341,6 +361,7 @@ MUTANTS = [
     ("calibre.py", 'safe="/:"', 'safe="/:#%"', "唯讀網址 Windows"),
     ("books.py", 'return b["uuid"] or', 'return b["title"] or', "改書名後還是同一本"),
     ("books.py", 'if not (old and old["file_stamp"] == stamp and', "if not (old and", "換過檔就重抄"),
+    ("books.py", "marks = json.loads(r[\"value\"]) if r else {}", "marks = {}", "書籤逐筆新增、修改"),
     ("epub.py", 'e.get("Algorithm") not in FONT_OBFUSCATION', "True", "字型混淆不算 DRM"),
     ("epub.py", "english = looks_english(\" \".join(sample))", "english = True", "沒標語言的法文書不算英文"),
     ("dictionary.py", 'found.sort(key=lambda e: (_only_form(e), e["rank"] or 10**9))', "pass", "查字 saw"),

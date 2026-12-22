@@ -186,6 +186,39 @@ def book_file(app, req, book_id):
     return req.file(app.books.file(int(book_id)))
 
 
+# 閱讀器（mod）的書籤與跳轉紀錄，網址格式是它定的
+@route("GET", r"/api/reader/book/(\d+)")
+def reader_book(app, req, book_id):
+    s = app.books.state(int(book_id))
+    return {"bookmarks": list(s.get("bookmarks", {}).values()), "navhist": s.get("navhist")}
+
+
+@route("PUT", r"/api/reader/book/(\d+)/bookmark/([\w-]{1,80})")
+def reader_bookmark(app, req, book_id, mark):
+    d = req.json_object()
+    if not isinstance(d.get("cfi"), str):
+        raise HttpError(400, "書籤少了位置")
+    app.books.set_bookmark(int(book_id), mark, {**d, "id": mark})
+    return {}
+
+
+@route("DELETE", r"/api/reader/book/(\d+)/bookmark/([\w-]{1,80})")
+def reader_unmark(app, req, book_id, mark):
+    app.books.set_bookmark(int(book_id), mark, None)
+    return {}
+
+
+@route("PUT", r"/api/reader/book/(\d+)/navhist")
+def reader_navhist(app, req, book_id):
+    app.books.set_state(int(book_id), {"navhist": req.json_object()})
+    return {}
+
+
+@route("GET", r"/read/\d+")
+def read_page(app, req):
+    return req.file(resource_dir() / "web" / "read.html", cache=True)
+
+
 @route("GET", r"/api/dict")
 def dict_lookup(app, req):
     if not app.dict:

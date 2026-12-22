@@ -211,6 +211,19 @@ class Books:
                     self.db.run("INSERT INTO book_state VALUES(?,?,?,?) ON CONFLICT(book_id,key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
                                 (book_id, k, dumps(v), time.time()))
 
+    def set_bookmark(self, book_id, mark, data):
+        """書籤逐筆改，不整包蓋掉：同一本書可能開在兩個分頁。data＝None 刪除。"""
+        self.get(book_id)
+        with self.db.tx():
+            r = self.db.one("SELECT value FROM book_state WHERE book_id=? AND key='bookmarks'", (book_id,))
+            marks = json.loads(r["value"]) if r else {}
+            if data is None:
+                marks.pop(mark, None)
+            else:
+                marks[mark] = data
+            self.db.run("INSERT INTO book_state VALUES(?,'bookmarks',?,?) ON CONFLICT(book_id,key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                        (book_id, dumps(marks), time.time()))
+
     # ---- 封面 ----
     def _forget_cover(self, book_id):
         for p in self.covers.glob(f"b{book_id}.*"):
