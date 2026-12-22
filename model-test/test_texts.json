@@ -1,0 +1,147 @@
+{
+ "source": "Project Gutenberg (public domain)",
+ "passages": [
+  {
+   "id": "pp",
+   "title": "Pride and Prejudice",
+   "author": "Jane Austen",
+   "where": "Chapter 1",
+   "context": "",
+   "sentences": [
+    {
+     "p": 0,
+     "t": "It is a truth universally acknowledged, that a single man in possession of a good fortune must be in want of a wife."
+    },
+    {
+     "p": 1,
+     "t": "However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered as the rightful property of some one or other of their daughters."
+    },
+    {
+     "p": 2,
+     "t": "“My dear Mr. Bennet,” said his lady to him one day, “have you heard that Netherfield Park is let at last?”"
+    },
+    {
+     "p": 3,
+     "t": "Mr. Bennet replied that he had not."
+    },
+    {
+     "p": 4,
+     "t": "“But it is,” returned she; “for Mrs. Long has just been here, and she told me all about it.”"
+    },
+    {
+     "p": 5,
+     "t": "Mr. Bennet made no answer."
+    },
+    {
+     "p": 6,
+     "t": "“Do not you want to know who has taken it?” cried his wife, impatiently."
+    },
+    {
+     "p": 7,
+     "t": "“You want to tell me, and I have no objection to hearing it.”"
+    },
+    {
+     "p": 8,
+     "t": "This was invitation enough."
+    },
+    {
+     "p": 9,
+     "t": "“Why, my dear, you must know, Mrs. Long says that Netherfield is taken by a young man of large fortune from the north of England; that he came down on Monday in a chaise and four to see the place, and was so much delighted with it that he agreed with Mr. Morris immediately; that he is to take possession before Michaelmas, and some of his servants are to be in the house by the end of next week.”"
+    },
+    {
+     "p": 10,
+     "t": "“What is his name?”"
+    },
+    {
+     "p": 11,
+     "t": "“Bingley.”"
+    },
+    {
+     "p": 12,
+     "t": "“Is he married or single?”"
+    },
+    {
+     "p": 13,
+     "t": "“Oh, single, my dear, to be sure!"
+    },
+    {
+     "p": 13,
+     "t": "A single man of large fortune; four or five thousand a year."
+    },
+    {
+     "p": 13,
+     "t": "What a fine thing for our girls!”"
+    },
+    {
+     "p": 14,
+     "t": "“How so? how can it affect them?”"
+    },
+    {
+     "p": 15,
+     "t": "“My dear Mr. Bennet,” replied his wife, “how can you be so tiresome?"
+    },
+    {
+     "p": 15,
+     "t": "You must know that I am thinking of his marrying one of them.”"
+    },
+    {
+     "p": 16,
+     "t": "“Is that his design in settling here?”"
+    },
+    {
+     "p": 17,
+     "t": "“Design?"
+    },
+    {
+     "p": 17,
+     "t": "Nonsense, how can you talk so!"
+    },
+    {
+     "p": 17,
+     "t": "But it is very likely that he may fall in love with one of them, and therefore you must visit him as soon as he comes.”"
+    }
+   ]
+  },
+  {
+   "id": "totc",
+   "title": "A Tale of Two Cities",
+   "author": "Charles Dickens",
+   "where": "Book 1, Chapter 1",
+   "context": "",
+   "sentences": [
+    {
+     "p": 0,
+     "t": "It was the best of times, it was the worst of times, it was the age of wisdom, it was the age of foolishness, it was the epoch of belief, it was the epoch of incredulity, it was the season of Light, it was the season of Darkness, it was the spring of hope, it was the winter of despair, we had everything before us, we had nothing before us, we were all going direct to Heaven, we were all going direct the other way--in short, the period was so far like the present period, that some of its noisiest authorities insisted on its being received, for good or for evil, in the superlative degree of comparison only."
+    },
+    {
+     "p": 1,
+     "t": "There were a king with a large jaw and a queen with a plain face, on the throne of England; there were a king with a large jaw and a queen with a fair face, on the throne of France."
+    },
+    {
+     "p": 1,
+     "t": "In both countries it was clearer than crystal to the lords of the State preserves of loaves and fishes, that things in general were settled for ever."
+    },
+    {
+     "p": 2,
+     "t": "It was the year of Our Lord one thousand seven hundred and seventy-five."
+    },
+    {
+     "p": 2,
+     "t": "Spiritual revelations were conceded to England at that favoured period, as at this."
+    },
+    {
+     "p": 2,
+     "t": "Mrs. Southcott had recently attained her five-and-twentieth blessed birthday, of whom a prophetic private in the Life Guards had heralded the sublime appearance by announcing that arrangements were made for the swallowing up of London and Westminster."
+    },
+    {
+     "p": 2,
+     "t": "Even the Cock-lane ghost had been laid only a round dozen of years, after rapping out its messages, as the spirits of this very year last past (supernaturally deficient in originality) rapped out theirs."
+    },
+    {
+     "p": 2,
+     "t": "Mere messages in the earthly order of events had lately come to the English Crown and People, from a congress of British subjects in America: which, strange to relate, have proved more important to the human race than any communications yet received through any of the chickens of the Cock-lane brood."
+    }
+   ]
+  }
+ ]
+}
