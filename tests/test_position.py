@@ -173,7 +173,7 @@ def engine(pw, name, base, app, book, mutant=None):
     pg = ctx.new_page()
     pg.set_default_timeout(15000)
     errs = []
-    pg.on("pageerror", lambda e: errs.append(str(e)) if "ResizeObserver loop" not in str(e) else None)
+    pg.on("pageerror", lambda e: errs.append(str(e)) if not any(x in str(e) for x in QUIET) else None)
     pg.on("console", lambda m: errs.append(f"{m.text} {m.location.get('url')}") if m.type == "error" and not any(x in m.text for x in QUIET) else None)
     app.books.set_state(book, {"position": None, "bookmarks": None, "navhist": None})
     app.settings.reset(["reader"])

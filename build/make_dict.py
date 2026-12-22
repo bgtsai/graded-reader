@@ -15,7 +15,7 @@ import sys
 
 import opencc
 
-FORMAT = 1  # 改表結構時加 1，程式會檢查
+FORMAT = 2  # 改表結構時加 1，程式會檢查
 
 # ECDICT 沒有收這些變化形
 EXTRA_FORMS = {"be": "am is are was were been being", "have": "has had having hath hast", "do": "does did done doing doth dost",
@@ -72,6 +72,20 @@ def fix_ipa(s):
     if BAD_IPA.search(s) or re.search(r"j(?![aeiouæɑɒɔəɜɪʌˈˌ])", s):  # j 後面沒有母音＝原始資料缺字
         return ""
     return s
+
+
+SIMPLIFIED_TOO = set("听坏么虫愿扑丰")  # 繁體雖然也有，但現在的文章幾乎不會用
+
+
+def simplified():
+    """(簡體, 繁體, 是不是只有簡體才用)。Big5 常用字區裡有的字（后、里、干、台）繁體也在用。"""
+    conv = opencc.OpenCC("s2tw")
+    out = []
+    for c in map(chr, range(0x4E00, 0xA000)):
+        t, code = conv.convert(c), c.encode("big5", "ignore")
+        if t != c:
+            out.append((c, t, not code or code >= b"\xc9\x40" or c in SIMPLIFIED_TOO))
+    return out
 
 
 def rank_of(row):
@@ -149,7 +163,9 @@ def main(argv):
     con.executescript("""
       CREATE TABLE entry(key TEXT NOT NULL, word TEXT NOT NULL, ipa TEXT NOT NULL, zh TEXT NOT NULL, rank INTEGER NOT NULL, family INTEGER NOT NULL,
         PRIMARY KEY(key, word)) WITHOUT ROWID;
-      CREATE TABLE form(form TEXT NOT NULL, lemma TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(form, lemma)) WITHOUT ROWID;""")
+      CREATE TABLE form(form TEXT NOT NULL, lemma TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(form, lemma)) WITHOUT ROWID;
+      CREATE TABLE s2t(s TEXT PRIMARY KEY, t TEXT NOT NULL, sure INTEGER NOT NULL) WITHOUT ROWID;""")
+    con.executemany("INSERT INTO s2t VALUES(?,?,?)", simplified())
     con.executemany("INSERT OR IGNORE INTO entry VALUES(?,?,?,?,?,?)",
                     ((e[0], e[1], e[2], z, e[4], family(e[0])) for e, z in zip(entries, zh)))
     con.executemany("INSERT INTO form VALUES(?,?,?)", ((f, l, k) for (f, l), k in forms.items()))

@@ -9,10 +9,11 @@
   - `db.py`：改資料庫結構只能在 `MIGRATIONS` 後面加一段。
   - `settings.py`：所有設定的預設值與範圍（`SPEC`），新設定加在這裡。
   - `calibre.py`：書庫唯讀；`books.py`：書架、書檔、封面、每本書的狀態（`book_state`，位置與書籤都放這）。
-  - `dictionary.py`：查字與分級排名 `rank()`。
+  - `dictionary.py`：查字與分級排名 `rank()`；`traditional()` 把模型混進來的簡體字換掉。
+  - `words.py`：單詞本（word 一個原形一筆、click 每點一次一筆）與模型回答的存檔（answer）；`idle_job()` 是模型閒著時補句子的中文。
   - `segment.py`：切句、段落身分（內文雜湊）；回傳給頁面的位置是 UTF-16。
   - `engine.py`：llama-server 的啟動、暖機、重開、暫停；`llm.py`：串流與中斷、讀 `[n]` 編號。
-  - `rewrite.py`：排程與存檔。寫好的句子先放 `_partial`，隨時可以中斷再接著做；查字用 `ask()` 插隊。
+  - `rewrite.py`：排程與存檔。寫好的句子先放 `_partial`，隨時可以中斷再接著做；查字用 `ask()` 插隊，同一個 slot 只留最新的問題；沒事做時才跑 `idle_job`，有人要用就中斷。
   - `prompts.py`：提示詞，版本＝內容雜湊，改了字版本自己會變。
   - `checks.py` 只記錄不處理；`export.py` 匯出紀錄；`events.py` 推狀態給頁面。
 - `build/make_dict.py`：產生 `build/out/dict.db`（不進 repo）。
@@ -24,7 +25,10 @@
   - `store.js`：呼叫 API；`saver()` 只送最新的一份，關頁面也送得完。
   - `flow.js`：改寫流程的大腦。每一段是「該顯示的樣子」就是 `fine(i)`；`swap(at)` 把準備好的全部換上；`state()` 算出圓點、光圈、文字。要改「什麼時候換」只改這裡。
   - `chapters.js`：各章切好的句子、各級改寫的存檔；`pages.js`：量目前頁與後面幾頁有哪些段落。
-  - `bar.js`：工具列中間那一組、狀態面板、光圈、提示（只負責畫）；`input.js`：書頁點擊與快速鍵。
+  - `bar.js`：工具列中間那一組、狀態面板、光圈、提示（只負責畫）；`input.js`：書頁點擊與快速鍵；點一下、點兩下、拖曳都在這裡分。
+  - `card.js`：查字卡片（單字、整句、選到的範圍），`place()` 決定放哪裡；`words.js`：點到的是哪個字。標記用 CSS Highlight，不動書的內容。
+  - 左右翻頁區是蓋在書上的透明層，滑鼠移到字上時 `input.js` 的 `onHover` 會讓它讓開。
+  - `web/words.*`＝單詞本（網址 `/words`）；〔到書裡看〕用閱讀器的 `#cfi=` 預覽，不動閱讀進度。`web/theme.js`：沒有閱讀器的頁面跟著上次閱讀的深淺。
   - 換的時機：翻頁（`renderer.next/prev` 包了一層）、跳轉（`renderer.goTo`）、章節載入（排版之前 `place()`）都在畫面畫出來之前換好；停在這一頁時只有使用者點了才換。
   - 捲動模式：停下來 0.4 秒才換畫面外的段落，看得到的不動。閱讀器報的位置可能是捲動前的，要停在哪裡一律自己給 `at`。
 - `ui/`：設計系統，規則見 `docs/設計系統.md`。畫任何畫面先用它。
@@ -41,12 +45,12 @@
 pip install -r requirements-dev.txt
 git clone --depth 1 https://github.com/skywind3000/ECDICT ../src/ecdict
 git clone --depth 1 https://github.com/cmusphinx/cmudict ../src/cmudict
-python3 build/make_dict.py ../src/ecdict ../src/cmudict     # 約 12 秒
+python3 build/make_dict.py ../src/ecdict ../src/cmudict     # 約 12 秒；FORMAT 變了要重建
 git clone --depth 1 https://github.com/bgtsai/calibre-web-foliate-mod ../calibre-web-foliate-mod
 python3 build/make_reader.py ../calibre-web-foliate-mod     # 閱讀器，mod 改版時連 MOD_REF 一起換
 python3 -m graded_reader --data /tmp/gr                     # 開伺服器
 ```
-測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
+測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
 新的 Playwright 要先 `python3 -m playwright install firefox webkit`。
 
 書的內文、改寫紀錄、單詞本都只留在使用者電腦，不進 repo，測試只用公版書。

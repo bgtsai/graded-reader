@@ -44,6 +44,29 @@ def messages(level, sentences, context=""):
     return [{"role": "system", "content": system(level)}, {"role": "user", "content": body}]
 
 
+# ---- 查字、整句翻譯 ----
+READER = "You help a reader in Taiwan who is reading English fiction. Always answer in Traditional Chinese as written in Taiwan (臺灣繁體中文), never in Simplified Chinese."
+SENSE = (" You are given a sentence and a word or phrase from it. Give the meaning that the word has in this sentence, as short as a dictionary entry (at most 15 Chinese characters)."
+         " Output only the meaning: no English, no pinyin, no explanation, no quotation marks.")
+SIMPLER = (" You are also given a simpler version of the same sentence. After the meaning, output a second line: the word or words in the simpler version that replace the given word,"
+           " copied exactly, or - if nothing replaces it.")
+TRANSLATE = " Translate the given sentence into natural Chinese. Keep names of people and places in English. Output only the translation."
+
+
+def ask_version():
+    return hashlib.sha256((READER + SENSE + SIMPLER + TRANSLATE).encode()).hexdigest()[:10]
+
+
+def sense(word, sentence, simpler=""):
+    body = f"Sentence: {sentence}\n" + (f"Simpler version: {simpler}\n" if simpler else "") + f"Word: {word}"
+    return [{"role": "system", "content": READER + SENSE + (SIMPLER if simpler else "")}, {"role": "user", "content": body}]
+
+
+def translate(text, before=""):
+    context = f"Context (for reference only, do not translate):\n{tail(before)}\n\n" if before.strip() else ""
+    return [{"role": "system", "content": READER + TRANSLATE}, {"role": "user", "content": f"{context}Sentence: {text}"}]
+
+
 # 暖機要超過 512 token：llama.cpp 一次最多處理 512 token，超過的那條路要另外編譯顯示卡程式，
 # 沒走過的話第一個正式請求要等兩分鐘
 WARM_UP = [{"role": "system", "content": system("B1")},

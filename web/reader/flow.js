@@ -15,6 +15,7 @@ const JUMP_WAIT_MS = 1500;   // 跳到別章時，最多等這麼久把那章的
 const SCROLL_REST_MS = 400;
 const HOLD_MS = 1500;
 const BEFORE_CHARS = 3000;
+const SENTENCE_BEFORE_CHARS = 600;
 const COMMON = /\b(the|and|of|to|a|in|he|she|it|was|is|that|you|i)\b/gi;
 const ENOUGH_LETTERS = 300, COMMON_SHARE = 0.12;
 
@@ -396,6 +397,7 @@ export class Flow {
     if (hit && this.fine(hit.i)) hit = null; // 點到的那段本來就是改寫，不用移動
     const at = hit ? this.cfiOf(hit) : this.pageStart();
     const mark = hit ?? this.sentenceAtStart();
+    this.onMove?.();
     if (this.swap(at) && mark) this.mark(mark);
   }
 
@@ -405,6 +407,16 @@ export class Flow {
     r.collapse(true);
     return this.view.getCFI(this.ch.index, r);
   }
+
+  /** 第 i 段第 n 句的原文，跟它前面的一小段。 */
+  original({ i, n }) {
+    const { texts, paras } = this.ch, [a, b] = paras[i].sentences[n];
+    let before = texts[i].slice(0, a);
+    for (let k = i - 1; k >= 0 && before.length < SENTENCE_BEFORE_CHARS; k--) before = `${texts[k]} ${before}`;
+    return { text: texts[i].slice(a, b).replace(/\s+/g, ' '), before: before.slice(-SENTENCE_BEFORE_CHARS) };
+  }
+  /** 這一句的改寫（不管現在顯示的是不是它）；沒有改寫或是漏句回傳空字串。 */
+  simpler({ i, n }) { return this.chapters.get(this.ch.paras[i].key, this.level)?.[n] ?? ''; }
 
   /** 書裡的一點是哪一段第幾句。 */
   sentenceOf(node, offset) {

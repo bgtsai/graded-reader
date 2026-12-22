@@ -69,7 +69,7 @@ class H(http.server.BaseHTTPRequestHandler):
         first = not warm[0]
         warm[0] = True
         log(request=[s for _, s in sents], level=level and level[1], context=user.split("\n\nRewrite these")[0] if user.startswith("Context") else "",
-            size=len(json.dumps(body["messages"])), body={k: v for k, v in body.items() if k != "messages"}, warm=first)
+            user=user if not sents else "", size=len(json.dumps(body["messages"])), body={k: v for k, v in body.items() if k != "messages"}, warm=first)
         if not first and any(x in s for x in c.get("fail_on", []) for _, s in sents):
             return self.send(500, {"error": {"message": "bad input"}})
         self.send_response(200)
@@ -91,7 +91,15 @@ class H(http.server.BaseHTTPRequestHandler):
         try:
             if not sents:
                 time.sleep(c.get("ask_s", 0.05))
-                out("ANSWER " + user[-20:])
+                system = body["messages"][0]["content"]
+                if "Give the meaning" in system:  # 查字：故意混進簡體字
+                    out("这个的意思" + user.rsplit("Word: ", 1)[1])
+                    if "simpler version" in system:
+                        out("\n" + c.get("simple", "-"))
+                elif "Translate the given" in system:
+                    out("这句的中文" + user.rsplit("Sentence: ", 1)[1][:30])
+                else:
+                    out("ANSWER " + user[-20:])
             for num, s in sents:
                 if not first:
                     time.sleep(c.get("delay", 0.01))

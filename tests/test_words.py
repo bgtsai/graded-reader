@@ -1,0 +1,398 @@
+"""查字卡片、整句、單詞本。python3 tests/test_words.py [引擎…] [--shots 資料夾]。先跑 build/make_reader.py 與 build/make_dict.py。
+--mutants：逐條改壞，確認檢查抓得到（只用第一種引擎）。ONLY="程式片段" 只跑一條。"""
+import json
+import os
+import pathlib
+import sys
+import tempfile
+import time
+
+from playwright.sync_api import sync_playwright
+
+import test_flow as tf
+from test_flow import BAD, ENGINES, ROOT, Case, check, fx
+
+VOICE = """() => { window.spoken = []; const S = window.SpeechSynthesis?.prototype;
+  if (S && !window.noVoice) { S.getVoices = () => [{ lang: 'zh-TW', name: 'z' }, { lang: 'en-GB', name: 'b', localService: true }, { lang: 'en-US', name: 'a', localService: true }]; S.speak = (u) => spoken.push([u.text, u.lang]); S.cancel = () => {};
+    window.SpeechSynthesisUtterance = function (t) { this.text = t; }; } }"""
+TOOLS = """() => {
+  window.card = () => { const c = document.querySelector('.read-card'); return c.hidden ? '' : c.innerText; };
+  window.part = (n) => { const e = document.querySelector(`.read-card [data-part="${n}"]`); return e && e.offsetHeight ? e.innerText : ''; };
+  window.lit = (n) => { const h = T.doc().defaultView.CSS.highlights.get(n); return h ? [...h].map((r) => r.toString()).join('|') : ''; };
+  // 這一頁看得到的字裡，第一個等於 word 的（after 給了就從那之後找），回傳中間的位置
+  window.at = (word, skip = 0) => { const w = T.doc().createTreeWalker(T.doc().body, 4), b = T.box(), f = T.doc().defaultView.frameElement.getBoundingClientRect();
+    for (let n = w.nextNode(); n; n = w.nextNode()) for (const m of n.data.matchAll(new RegExp('(?<![A-Za-z])' + word + '(?![A-Za-z])', 'g'))) {
+      const r = T.doc().createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + word.length); const c = r.getClientRects()[0];
+      if (c?.width && c.left + f.left > b.left && c.right + f.left < b.right && c.top + f.top > b.top && c.bottom + f.top < b.bottom && !skip--) return [(c.left + c.right) / 2 + f.left, (c.top + c.bottom) / 2 + f.top, c.left + f.left, c.right + f.left];
+    } };
+  window.cardBox = () => { const r = document.querySelector('.read-card').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+}"""
+
+
+def run(pw, name, tmp, mutant=None):
+    c = Case(pw, name, tmp, mutant)
+    c.ctx.add_init_script(f"({VOICE})()")
+    try:
+        cards(c)
+        book_page(c)
+        idle(c)
+        errs = [e for e in c.errs if "/api/ask/" not in e]  # 模型沒好時的 503，瀏覽器自己會印
+        c.ok("沒有錯誤訊息", not errs, errs[:4])
+    except Exception:
+        c.shot("stopped")
+        raise
+    finally:
+        c.close()
+
+
+def asks(c, what):
+    p = pathlib.Path(str(c.tmp / "ctl.json") + ".log")
+    rows = [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+    return [r["user"] for r in rows if r.get("user") and what in r["user"]]
+
+
+def cards(c):
+    js, ok, pg = c.js, c.ok, c.pg
+    book = c.book = c.add(fx.rich_epub(c.tmp / "rich.epub", unique=True))
+    c.app.settings.update({"mode": "original"})
+    c.open(book)
+    js(TOOLS)
+    c.rest(500)
+
+    def click(word, skip=0, times=1, delay=0):
+        x, y = js("([w, s]) => at(w, s)", [word, skip])[:2]
+        pg.mouse.move(x, y)
+        for k in range(times):
+            pg.mouse.down(click_count=k + 1)
+            pg.mouse.up(click_count=k + 1)
+            if k < times - 1 and delay:
+                pg.wait_for_timeout(delay)
+
+    def words():
+        return {w["word"]: w for w in c.app.words.all()}
+
+    # ---- 模型還沒開 ----
+    before = js("T.page()")
+    click("walk")
+    c.until("part('dict')", 3)
+    ok("點一下：馬上有單字、音標、詞典", "walk" in js("card()") and "wɔːk" in js("card()").replace("ɔ:", "ɔː") and "行走" in js("part('dict')") + "走", js("card()"))
+    ok("詞典最多先給 3 行", js("part('dict')").count("\n") <= 3, js("part('dict')"))
+    ok("書裡那個字標出來", js("lit('gr-word')") == "walk", js("lit('gr-word')"))
+    ok("模型沒好：寫出來，詞典照用", c.until("part('sense') === '模型還沒好'", 3), js("part('sense')"))
+    ok("自動加入單詞本", c.until("/已加入單詞本/.test(card())", 3) and list(words()) == ["walk"], (js("card()"), words()))
+    ok("卡片不蓋住那一句", js("""() => { const b = cardBox(), f = T.doc().defaultView.frameElement.getBoundingClientRect(), h = F.sentenceOf(...(() => { const r = [...T.doc().defaultView.CSS.highlights.get('gr-word')][0]; return [r.startContainer, r.startOffset] })());
+      const [a, z] = F.ch.paras[h.i].sentences[h.n], p = F.ch.els[h.i], s = T.P.pointAt(p, a), e = T.P.pointAt(p, z, true), r = T.doc().createRange(); r.setStart(s.node, s.offset); r.setEnd(e.node, e.offset);
+      return ![...r.getClientRects()].some((x) => x.width > 1 && x.right + f.left > b.l && x.left + f.left < b.r && x.bottom + f.top > b.t && x.top + f.top < b.b) }"""), js("cardBox()"))
+    c.shot("1_word_no_model")
+    c.app.engine.start()
+    ok("模型好了，開著的卡片自己補上", c.until("part('sense') === '這個的意思walk'", 15), js("part('sense')"))
+    ok("書的內容與位置都沒變", js("T.page()") == before and js("T.doc().querySelectorAll('gr-p').length") == 0)
+    c.shot("2_word")
+
+    # ---- 喇叭、更多、移除 ----
+    pg.locator(".read-card").get_by_role("button", name="唸出來").click()
+    ok("喇叭用美式英文唸", js("spoken") == [["walk", "en-US"]], js("spoken"))
+    more = pg.locator(".read-card").get_by_role("button", name="更多")
+    n = js("part('dict').split('\\n').length")
+    if more.count():
+        more.click()
+        ok("更多：展開其他解釋", js("part('dict').split('\\n').length") > n - 1 and more.count() == 0, js("part('dict')"))
+    pg.locator(".read-card").get_by_role("button", name="移除").click()
+    ok("移除", c.until("/已移除/.test(card())", 3) and not words(), words())
+    pg.locator(".read-card").get_by_role("button", name="加回來").click()
+    ok("加回來，次數不變", c.until("/已加入/.test(card())", 3) and words()["walk"]["clicks"] == 1, words())
+
+    # ---- 關卡片 ----
+    click("old")
+    ok("卡片開著時點別的字，先只關卡片", js("card()") == "" and js("lit('gr-word')") == "")
+    c.rest(450)
+    ok("那一下沒有加入單詞本", list(words()) == ["walk"], words())
+    click("old")
+    c.until("card()", 2)
+    pg.keyboard.press("Escape")
+    ok("Esc 關卡片", js("card()") == "")
+    c.rest(450)
+    ok("0.3 秒內就關掉的不加入", list(words()) == ["walk"], words())
+    # 點空白與標點
+    x = js("at('Chapter', 1)")
+    pg.mouse.click(x[2] - 15, x[1])
+    c.rest(100)
+    ok("點縮排的空白不查", js("card()") == "", js("card()"))
+    c.rest(350)
+    click("Chapter")
+    ok("標題也能查", c.until("/^Chapter/.test(card())", 2), js("card()"))
+    pg.keyboard.press("Escape")
+    c.rest(350)
+
+    # ---- 點兩下 ----
+    had = len(asks(c, "Word: "))
+    click("child", times=2, delay=60)
+    ok("點兩下：整句中文，簡體字換成繁體", c.until("/^這句的中文Then he looked at/.test(part('zh'))", 5), js("card()"))
+    ok("整句標出來", js("lit('gr-sentence')").startswith("Then he looked at the river, slowly,") and js("lit('gr-word')") == "", js("lit('gr-sentence')"))
+    ok("瀏覽器自己的選取清掉", js("T.doc().getSelection().isCollapsed"))
+    c.rest(450)
+    ok("點兩下不加入單詞本、也不問單字", list(words()) == ["walk"] and len(asks(c, "Word: ")) == had, words())
+    ok("翻譯附上前文", "He stopped twice" in asks(c, "Sentence: Then he looked")[0].split("Sentence: ")[0], asks(c, "Sentence: Then he looked"))
+    c.shot("3_sentence")
+    pg.locator(".read-card").get_by_role("button", name="回報").click()
+    pg.keyboard.type("Bad ] one")
+    pg.keyboard.press("Enter")
+    ok("回報：記下句子、中文、寫的話", c.until("/已經記下來/.test(card())", 3) and (lambda f: f and f["note"] == "Bad ] one" and f["text"].startswith("Then he looked") and f["zh"].startswith("這句的中文") and f["key"] == "")(
+        c.app.db.one("SELECT * FROM feedback WHERE kind='report'")), c.app.db.all("SELECT * FROM feedback"))
+    ok("在回報裡打字不會觸發快速鍵", js("F.level") == "B1")
+    pg.keyboard.press("Escape")
+    n = len(asks(c, "Sentence: Then he looked"))
+    c.rest(350)
+    click("child", times=2, delay=60)
+    ok("同一句第二次不再問模型", c.until("/^這句的中文/.test(part('zh'))", 3) and len(asks(c, "Sentence: Then he looked")) == n)
+    pg.keyboard.press("Escape")
+    c.rest(350)
+    click("river", times=2, delay=380)
+    ok("慢慢點兩下：第二下只關卡片，不留選取", js("card()") == "" and js("T.doc().getSelection().isCollapsed"), js("card()"))
+    c.rest(300)
+
+    # ---- 人名、拖曳 ----
+    click("Bennet")
+    c.until("part('dict') || /模型解釋/.test(card())", 3)
+    c.rest(450)
+    ok("人名不自動加入，但有按鈕", "加入" in js("card()") and "已加入" not in js("card()") and "Bennet" not in words(), (js("card()"), list(words())))
+    pg.keyboard.press("Escape")
+    a, b = js("at('old')"), js("at('man')")
+    pg.mouse.move(a[2] + 1, a[1])
+    pg.mouse.down()
+    pg.mouse.move(b[3] - 1, b[1], steps=6)
+    pg.mouse.up()
+    ok("拖曳：選到的範圍", c.until("/^old man/.test(card()) && /這個的意思old man/.test(part('sense'))", 5), js("card()"))
+    c.shot("4_selection")
+    ok("拖曳不自動加入", "old man" not in words(), list(words()))
+    pg.locator(".read-card").get_by_role("button", name="加入").click()
+    ok("按了才加入", c.until("/已加入單詞本/.test(card())", 3) and "old man" in words(), list(words()))
+    pg.mouse.click(*js("at('walk')")[:2])
+    ok("點別處：關卡片、選取取消", js("card()") == "" and js("T.doc().getSelection().isCollapsed"))
+    c.rest(350)
+
+    # ---- 詞典沒有的字、翻頁 ----
+    ok("詞典沒有的字：標明模型解釋", unknown(c))
+    click("walk")
+    c.until("card()", 2)
+    js("T.v.next()")
+    ok("翻頁時卡片跟著關", c.until("!card()", 2))
+    js("T.v.prev()")
+    c.rest(600)
+
+    # ---- 改寫版 ----
+    c.ctl(delay=0.005, simple="quiet")
+    c.button("改寫")
+    ok("改寫好了", c.until("S().green || S().kind === 'ok'", 25), js("S()"))
+    if js("S().green"):
+        pg.keyboard.press("Enter")
+    c.until("S().kind === 'ok' && levels().split(' ').every((x) => x === 'B1')", 5)
+    pg.mouse.move(300, 300)
+    c.rest(400)
+    w = js("() => { const s = F.sentenceAtStart(); for (let i = F.pages[0].find((k) => F.wanted(k)); ; i++) { const n = T.Q.spansOf(F.ch.els[i])?.findIndex((x) => x.firstChild.data.split(' ').length > 3); if (n >= 0) return { i, n, shown: T.Q.spansOf(F.ch.els[i])[n].firstChild.data, text: F.original({ i, n }).text } } }")
+    word = next(x for x in w["shown"].split("~")[1].split() if x.isalpha() and len(x) > 2)
+    c.rest(300)
+    click(word)
+    c.until("/已加入單詞本/.test(card())", 3)
+    row = c.app.db.one("SELECT * FROM click ORDER BY id DESC")
+    ok("改寫版也能查：記下兩種句子、難度、位置", row["level"] == "B1" and row["shown"] == w["shown"] and row["sentence"] == w["text"] and row["cfi"].startswith("epubcfi("), (row, w))
+    ok("問的是眼前那一句", w["shown"] in asks(c, "Word: ")[-1], asks(c, "Word: ")[-1])
+    c.shot("5_rewritten")
+    pg.keyboard.press("Escape")
+    c.rest(350)
+    click(word, times=2, delay=60)
+    ok("改寫版的整句：從原文翻", c.until("/^這句的中文/.test(part('zh'))", 5) and js("part('zh')").startswith("這句的中文" + w["text"][:25]), (js("part('zh')"), w))
+    pg.keyboard.press("Escape")
+    # 看原文時，改寫換成了哪個字
+    c.button("原文")
+    pg.mouse.move(300, 300)
+    c.rest(400)
+    said = next(x for x in w["shown"].split() if x.isalpha() and len(x) > 2)
+    c.ctl(delay=0.005, simple=said)
+    other = next(x for x in w["text"].split() if x.isalpha() and len(x) > 2 and x.lower() != said.lower())
+    click(other)
+    ok("看原文：告訴改寫版換成哪個字", c.until("part('simple')", 5) and js("part('simple')") == f"簡單說法：{said}", (js("card()"), said, other))
+    c.shot("6_simple")
+    pg.keyboard.press("Escape")
+    c.rest(350)
+    c.ctl(delay=0.005, simple="notthere")
+    other2 = next(x for x in w["text"].split() if x.isalpha() and len(x) > 2 and x not in (said, other))
+    click(other2)
+    c.until("/^這個/.test(part('sense'))", 5)
+    c.rest(100)
+    ok("改寫裡沒有的不寫", js("part('simple')") == "", js("part('simple')"))
+    pg.keyboard.press("Escape")
+
+    # ---- 靠邊、深色 ----
+    js("() => { __cwfm.settings.bgColor = '#1a1a1a' }")
+    pg.set_viewport_size({"width": 700, "height": 420})
+    c.rest(700)
+    spots = js("""() => { const b = T.box(), f = T.doc().defaultView.frameElement.getBoundingClientRect(), out = []; const w = T.doc().createTreeWalker(T.doc().body, 4);
+      for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.parentElement.closest('a,gr-o')) continue; for (const m of n.data.matchAll(/[a-z]{4,}/gi)) { const r = T.doc().createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); const c = r.getClientRects()[0];
+        if (c?.width && c.left + f.left > b.left && c.right + f.left < b.right && c.top + f.top > 60 && c.bottom + f.top < 330) out.push([(c.left + c.right) / 2 + f.left, (c.top + c.bottom) / 2 + f.top]) } }
+      return [out[0], out[out.length >> 1], out.at(-1)] }""")
+    for k, (x, y) in enumerate(spots):
+        pg.mouse.move(x + 3, y)
+        pg.mouse.click(x, y)
+        c.until("part('dict') && part('sense')", 3)
+        c.rest(500)
+        b = js("cardBox()")
+        ok(f"小視窗第 {k + 1} 個位置：卡片在畫面裡、不蓋住字", b["b"] > b["t"] and b["l"] >= 0 and b["r"] <= 700 and b["t"] >= 0 and b["b"] <= 420 and not (b["l"] < x < b["r"] and b["t"] < y < b["b"]), (b, x, y))
+        c.shot(f"7_small{k}")
+        pg.keyboard.press("Escape")
+        c.rest(350)
+    start = js("T.r.start")
+    pg.mouse.move(500, 200)
+    pg.mouse.move(696, 200)
+    pg.mouse.click(696, 200)
+    c.rest(600)
+    ok("點旁邊的空白照樣翻頁", js("T.r.start") > start and not js("card()"), (start, js("T.r.start"), js("card()")))
+    js("T.v.prev()")
+    pg.set_viewport_size({"width": 1100, "height": 800})
+    c.rest(600)
+
+
+def unknown(c):
+    """把一個字從畫面上的文字換成詞典沒有的。"""
+    c.js("() => { const w = T.doc().createTreeWalker(T.doc().body, 4); for (let n = w.nextNode(); n; n = w.nextNode()) if (/smiled/.test(n.data)) { n.data = n.data.replace('smiled', 'zorbla'); return } }")
+    c.pg.mouse.click(*c.js("at('zorbla')")[:2])
+    good = c.until("/模型解釋/.test(card()) && part('sense') === '這個的意思zorbla'", 5)
+    c.until("/已加入單詞本/.test(card())", 3)
+    c.pg.keyboard.press("Escape")
+    c.rest(350)
+    return good
+
+
+def book_page(c):
+    js, ok, pg = c.js, c.ok, c.pg
+    pg.mouse.move(300, 300)
+    pg.mouse.move(400, 3)
+    c.rest(350)
+    order = js("[...document.querySelectorAll('.cwfm-toolbar-top button')].map((b) => b.getAttribute('aria-label')).filter(Boolean)")
+    ok("單詞本鈕在書籤與設定中間", order[-3] == "單詞本" and len(order) > 5, order)
+    pg.get_by_role("button", name="單詞本").click()
+    pg.wait_for_selector(".w-row")
+    names = "[...document.querySelectorAll('.w-word')].map((e) => e.textContent)"
+    all_ = js(names)
+    ok("清單：最近加入在前", all_[-1] == "walk" and "old man" in all_ and "zorbla" in all_, all_)
+    ok("詞典沒有的字寫模型的解釋", "這個的意思zorbla" in pg.locator(".w-row", has_text="zorbla").inner_text())
+    c.rest(200)
+    c.shot("8_list")
+    pg.get_by_role("button", name="字母").click()
+    ok("照字母排", js(names) == sorted(all_, key=str.lower), js(names))
+    c.app.words.add({"word": "walked", "book_id": None, "title": "Other", "sentence": "He walked home. Then he slept.", "cfi": ""})
+    pg.reload()
+    pg.wait_for_selector(".w-row")
+    pg.get_by_role("button", name="點最多次").click()
+    ok("點最多次在前，變化形算同一個字", js(names)[0] == "walk" and "2 次" in pg.locator(".w-row").first.inner_text(), pg.locator(".w-row").first.inner_text())
+    find = pg.get_by_role("searchbox")
+    find.fill("行走")
+    c.rest(100)
+    by_zh = js(names)
+    find.fill("WAL")
+    c.rest(100)
+    ok("搜尋單字、不分大小寫", js(names) == ["walk"], js(names))
+    ok("搜尋中文", all(any(w["word"] == x and "行走" in w["zh"] for w in c.app.words.all()) for x in by_zh), by_zh)
+    find.fill("qqq")
+    c.rest(100)
+    ok("沒有符合的", "沒有符合" in pg.locator(".w-empty").inner_text())
+    find.fill("")
+    pg.locator(".w-books").select_option(label="Other")
+    ok("依書篩選", js(names) == ["walk"], js(names))
+    pg.locator(".w-books").select_option("")
+    pg.locator(".w-row", has_text="walk").first.click()
+    pg.wait_for_selector(".w-seen")
+    seen = pg.locator(".w-more").inner_text()
+    ok("點開：每次的句子、出處、時間", "He walked home." in seen and "very long walk" in seen and "Rich" in seen and "原文" in seen, seen)
+    ok("那個字有標出來", js("[...document.querySelectorAll('.w-seen mark')].map((e) => e.textContent)") == ["walked", "walk"], js("[...document.querySelectorAll('.w-seen mark')].map((e) => e.textContent)"))
+    ok("閒著時補上句子的中文", c.until("[...document.querySelectorAll('.w-zh')].every((e) => /^這句的中文/.test(e.textContent))", 10), js("[...document.querySelectorAll('.w-zh')].map((e) => e.textContent)"))
+    c.shot("9_open")
+    go = pg.get_by_role("button", name="到書裡看")
+    ok("不在書架上的書不能去、寫原因", js("[...document.querySelectorAll('.w-seen .gr-btn')][0].getAttribute('aria-disabled')") == "true" and bool(js("[...document.querySelectorAll('.w-seen .gr-btn')][0].title")))
+    pg.locator(".w-more").get_by_role("button", name="移除").click()
+    ok("移除：不問，可以復原", c.until("/已移除 walk/.test(document.querySelector('.w-toast').textContent)", 3) and "walk" not in js(names))
+    pg.locator(".w-toast").get_by_role("button", name="復原").click()
+    ok("復原", c.until("[...document.querySelectorAll('.w-word')].some((e) => e.textContent === 'walk')", 3) and js("document.querySelector('.w-toast').hidden"))
+    pg.set_viewport_size({"width": 480, "height": 700})
+    c.rest(200)
+    ok("窄視窗不會左右捲", js("document.documentElement.scrollWidth <= innerWidth"), js("document.documentElement.scrollWidth"))
+    c.shot("10_narrow")
+    pg.set_viewport_size({"width": 1100, "height": 800})
+    js("localStorage.setItem('gr-scheme', 'dark')")
+    pg.reload()
+    pg.wait_for_selector(".w-row")
+    pg.locator(".w-row", has_text="old man").first.click()
+    pg.wait_for_selector(".w-seen")
+    c.rest(200)
+    ok("深色跟著閱讀頁", js("document.body.classList.contains('gr-dark')"))
+    c.shot("11_dark")
+    here = c.app.books.state(c.book)["position"]["cfi"]
+    pg.locator(".w-seen").get_by_role("button", name="到書裡看").first.click()
+    pg.wait_for_function("window.__gr?.flow?.ch?.paras", timeout=20000)
+    js(tf.HELP)
+    js(tf.MORE)
+    c.rest(500)
+    ok("到書裡看：開在那一句", js("T.page()").startswith("It was a very"), js("T.page()")[:120])
+    ok("預覽的提示不蓋住工具列與第一行", js("document.querySelector('.cwfm-preview-bar').getBoundingClientRect().top") >= 700)
+    ok("不動原本的閱讀進度", c.app.books.state(c.book)["position"]["cfi"] == here, (c.app.books.state(c.book)["position"]["cfi"], here))
+    c.shot("12_back")
+
+
+def idle(c):
+    """閒著時補翻譯要讓路。"""
+    c.ctl(delay=0.005, ask_s=3)
+    c.app.db.run("DELETE FROM answer")
+    c.app.rewriter.wake()
+    c.until("false", 0.8)
+    c.ctl(delay=0.005, ask_s=0.05)
+    t = time.time()
+    c.app.words.sense("fresh", "A fresh start.", "", c.app.rewriter)
+    c.ok("查字不用等閒著時的翻譯", time.time() - t < 1.5, time.time() - t)
+    # 移除的過一陣子才真的刪掉
+    w = next(x for x in c.app.words.all() if x["word"] == "walk")
+    c.app.words.remove(w["id"])
+    c.app.db.run("UPDATE word SET removed_at=removed_at-9999 WHERE id=?", (w["id"],))
+    c.app.words.all()
+    c.ok("移除的最後真的刪掉，連句子一起", not c.app.db.one("SELECT 1 FROM click WHERE word_id=?", (w["id"],)) and not c.app.words.restore(w["id"]))
+
+
+MUTANTS = [
+    ("input.js", "last = null; // 上一下", "last = null; // 沒有改壞；上一下", None),
+    ("input.js", "first.t - before.t < DOUBLE_MS", "false", "點兩下：整句中文"),
+    ("input.js", "if (e.detail > 1) sel?.removeAllRanges();", "", "慢慢點兩下"),
+    ("card.js", "auto && !named && !found?.proper", "auto", "人名不自動加入"),
+    ("card.js", "Math.max(0, auto ? DOUBLE_MS - (performance.now() - begin) : 0)", "0", "點兩下不加入單詞本"),
+    ("input.js", "z === over && word ? 'none' : ''", "''", "小視窗第"),
+    ("card.js", "this.unready && engine.state === 'ready'", "false", "模型好了"),
+    ("card.js", "const near = this.rects(this.keep)", "const near = [on]", "卡片不蓋住那一句"),
+    ("words.js", "if ([...range.getClientRects()].some(", "if (true || [...range.getClientRects()].some(", "點縮排的空白不查"),
+    ("card.js", "sentence: where.shown, simpler", "sentence: where.text, simpler", "問的是眼前那一句"),
+    ("card.js", "{ text: where.text, before: where.before });\n    this.askZh();", "{ text: where.shown, before: where.before });\n    this.askZh();", "從原文翻"),
+]
+
+
+if __name__ == "__main__":
+    if tf.SHOTS:
+        tf.SHOTS.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as pw:
+        def once(name, mutant=None):
+            with tempfile.TemporaryDirectory() as t:
+                try:
+                    run(pw, name, pathlib.Path(t), mutant)
+                except Exception as e:  # noqa: BLE001 — 一種瀏覽器中斷，其他的照跑
+                    check(f"{name} 測試中斷", False, str(e))
+        for name in ENGINES:
+            begin = time.time()
+            once(name)
+            print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
+        if "--mutants" in sys.argv and not BAD:
+            missed, only = 0, os.environ.get("ONLY", "")
+            for m in [m for m in MUTANTS if not only or only in m[1]]:
+                BAD.clear()
+                once(ENGINES[0], m)
+                hit = any(m[3] in b for b in BAD) if m[3] else not BAD
+                missed += not hit
+                print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)
+            BAD[:] = ["反證"] * missed
+    print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
+    sys.exit(bool(BAD))

@@ -9,6 +9,8 @@ export const CSS = `gr-o{display:none!important}
 gr-s.gr-mark{background:var(--gr-mark)!important;border-radius:4px;transition:background .6s}
 gr-s.gr-mark.gr-fade{background:transparent!important}
 gr-s.gr-gap{text-decoration:underline dashed 2px var(--gr-gap)!important;text-underline-offset:.25em;cursor:help}
+::highlight(gr-word){background-color:var(--gr-word)}
+::highlight(gr-sentence){background-color:var(--gr-mark)}
 @media (prefers-reduced-motion:reduce){gr-s.gr-mark{transition:none}}`;
 const isEl = (n) => n?.nodeType === 1;
 const elOf = (n) => (isEl(n) ? n : n?.parentElement);

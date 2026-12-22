@@ -1,11 +1,14 @@
 // 閱讀頁自己的介面：工具列中間那一組、狀態面板、光圈、提示。只負責畫，事情交給 Flow。
 import { btn, el, pill, ring, seg, setOff } from '/ui/gr-ui.js';
+import { rememberScheme } from '../theme.js';
 import { api } from './store.js';
 import { LEVELS } from './flow.js';
 
 const ENGLISH_TEST = { A2: '英檢初級', B1: '英檢中級', B2: '英檢中高級', C1: '英檢高級' };
 const SHELF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<path d="M4 4v16"/><path d="M9 4v16"/><path d="m14 4.5 5.5 15"/><path d="M3 20h18"/></svg>';
+const WORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+  + '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-1.5A2 2 0 0 1 6 17h14"/><path d="m9 13 3-7 3 7"/><path d="M10 11h4"/></svg>';
 const NOTICE_MS = 6000;
 const GAP_PX = 16; // 跟左右圖示至少隔這麼遠
 const NO_COMPARE = '對照模式還沒做好';
@@ -78,13 +81,19 @@ export class Bar {
 
   /** 閱讀器做好工具列時呼叫。 */
   toolbar(bar, spacer) {
-    const shelf = el('button');
-    shelf.type = 'button';
-    shelf.innerHTML = SHELF;
-    shelf.title = '書架';
-    shelf.setAttribute('aria-label', '書架');
-    shelf.addEventListener('click', () => { location.href = '/'; });
-    bar.prepend(shelf);
+    const icon = (svg, name, go) => {
+      const b = el('button');
+      b.type = 'button';
+      b.innerHTML = svg;
+      b.title = name;
+      b.setAttribute('aria-label', name);
+      b.addEventListener('click', go);
+      return b;
+    };
+    bar.prepend(icon(SHELF, '書架', () => { location.href = '/'; }));
+    // 右邊的順序：返回前進、書籤、單詞本、設定、全螢幕
+    this.words = icon(WORDS, '單詞本', () => { location.href = `/words?book=${this.flow?.bookId ?? ''}`; });
+    bar.children[bar.children.length - 2].before(this.words);
     spacer.after(this.center);
     this.spacer = spacer;
     new ResizeObserver(() => this.fit()).observe(spacer);
@@ -92,18 +101,24 @@ export class Bar {
     this.fit();
   }
 
-  /** 放在視窗正中間；左右圖示擠過來時依序：縮小間距、藏〔更簡單〕〔更難〕、分段選項搬進面板。 */
+  /** 放在視窗正中間；左右圖示擠過來時依序：縮小間距、藏〔更簡單〕〔更難〕、分段選項搬進面板、藏單詞本（書架裡也有）。 */
   fit() {
     const { center, spacer } = this;
     if (!spacer) return;
-    const r = spacer.getBoundingClientRect(), room = r.width - GAP_PX * 2;
+    let r;
+    this.words.hidden = false;
     const steps = [
       () => { center.classList.remove('read-tight'); this.hide(false, false); },
       () => center.classList.add('read-tight'),
       () => this.hide(true, false),
       () => this.hide(true, true),
+      () => { this.words.hidden = true; },
     ];
-    for (const s of steps) { s(); if (center.offsetWidth <= room) break; }
+    for (const s of steps) {
+      s();
+      r = spacer.getBoundingClientRect();
+      if (center.offsetWidth <= r.width - GAP_PX * 2) break;
+    }
     const w = center.offsetWidth, mid = document.documentElement.clientWidth / 2;
     center.style.left = `${Math.round(Math.max(r.left + GAP_PX, Math.min(mid - w / 2, r.right - GAP_PX - w)))}px`;
   }
@@ -113,11 +128,17 @@ export class Bar {
     this.modeRow.hidden = !modes;
   }
 
+  setCard(card) {
+    this.card = card;
+    this.applyTheme();
+  }
+
   watchTheme() {
     const html = document.documentElement;
-    const set = () => {
+    const set = this.applyTheme = () => {
       const dark = html.dataset.cwfmScheme === 'dark';
-      for (const n of [this.center, this.panel, this.gap, this.notice]) n.classList.toggle('gr-dark', dark);
+      for (const n of [this.center, this.panel, this.gap, this.notice, this.card?.node]) n?.classList.toggle('gr-dark', dark);
+      if (html.dataset.cwfmScheme) rememberScheme(dark);
       if (this.doc) this.paint(this.doc);
     };
     new MutationObserver(set).observe(html, { attributes: true, attributeFilter: ['data-cwfm-scheme'] });
@@ -130,7 +151,7 @@ export class Bar {
     if (!doc.defaultView) return;
     this.paper.classList.toggle('gr-paper-dark', paperIsDark(doc));
     const from = getComputedStyle(this.paper);
-    for (const name of ['--gr-mark', '--gr-gap']) doc.documentElement.style.setProperty(name, from.getPropertyValue(name));
+    for (const name of ['--gr-mark', '--gr-gap', '--gr-word']) doc.documentElement.style.setProperty(name, from.getPropertyValue(name));
   }
 
   show(s) {
@@ -205,8 +226,9 @@ export class Bar {
     pop.style.top = `${Math.round(above !== undefined && below + h > innerHeight - 8 ? Math.max(8, above - h) : below)}px`;
   }
 
-  get open() { return !this.panel.hidden || !this.gap.hidden; }
+  get open() { return !this.panel.hidden || !this.gap.hidden || !!this.card?.open; }
   closePops() {
+    this.card?.close();
     this.panel.hidden = this.gap.hidden = true;
     this.pill.node.setAttribute('aria-expanded', 'false');
   }

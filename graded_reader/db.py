@@ -52,6 +52,30 @@ MIGRATIONS = [
       book_id INTEGER, level TEXT NOT NULL, model TEXT NOT NULL, prompt TEXT NOT NULL,
       key TEXT NOT NULL, sentence INTEGER, note TEXT NOT NULL);
     """,
+    # 3：單詞本、查字與整句翻譯的存檔、回報時連句子與中文一起記
+    """
+    CREATE TABLE word(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      key TEXT NOT NULL UNIQUE,    -- 原形，小寫
+      word TEXT NOT NULL, ipa TEXT NOT NULL, zh TEXT NOT NULL,  -- zh 空的＝詞典沒有這個字
+      added_at REAL NOT NULL, removed_at REAL);
+    CREATE TABLE click(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      word_id INTEGER NOT NULL REFERENCES word(id) ON DELETE CASCADE,
+      at REAL NOT NULL, book_id INTEGER, title TEXT NOT NULL, chapter TEXT NOT NULL, cfi TEXT NOT NULL,
+      surface TEXT NOT NULL,       -- 書裡的寫法
+      sentence TEXT NOT NULL,      -- 原文那一句
+      shown TEXT NOT NULL,         -- 當時畫面上的那一句
+      level TEXT NOT NULL,         -- 空的＝看的是原文
+      zh_key TEXT NOT NULL, sense_key TEXT NOT NULL);
+    CREATE INDEX click_word ON click(word_id);
+    CREATE TABLE answer(
+      kind TEXT NOT NULL,          -- zh 整句的中文／sense 字在句子裡的意思
+      key TEXT NOT NULL, out TEXT NOT NULL, model TEXT NOT NULL, prompt TEXT NOT NULL, at REAL NOT NULL,
+      PRIMARY KEY(kind, key));
+    ALTER TABLE feedback ADD COLUMN text TEXT NOT NULL DEFAULT '';
+    ALTER TABLE feedback ADD COLUMN zh TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 

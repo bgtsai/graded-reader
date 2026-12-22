@@ -24,6 +24,13 @@ class NotReady(Exception):
     pass
 
 
+SUPERSEDED = "已經改問別的了。"
+
+
+class Superseded(Exception):
+    pass
+
+
 class BadPlan(ValueError):
     pass
 
@@ -117,9 +124,10 @@ class Plan:
 
 
 class Ask:
-    """查字、整句翻譯：插隊，做完把答案交回去。"""
-    def __init__(self, messages, max_tokens):
-        self.messages, self.max_tokens = messages, max_tokens
+    """查字、整句翻譯：插隊，做完把答案交回去。slot＝同一個地方問的，新的來了舊的就不用做。
+    on_done＝模型閒著時自己找的事，不是有人在等。"""
+    def __init__(self, messages, max_tokens, slot=None, on_done=None):
+        self.messages, self.max_tokens, self.slot, self.on_done = messages, max_tokens, slot, on_done
         self.done = threading.Event()
         self.answer = self.error = None
         self.dropped = False
@@ -136,6 +144,8 @@ class Rewriter:
         self._fails = {}
         self._asks = []
         self._running = None      # 正在做的一批
+        self._idling = False      # 正在做的是閒著時找的事，誰來都讓
+        self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None
         self._call = None
         self._why = ""            # 中斷原因
         self._result = {}         # 這一批已經存檔的句子，寫紀錄用
@@ -164,6 +174,8 @@ class Rewriter:
         with self._cv:
             plan.at = time.monotonic() + (0 if now else self.settings.get("dwell_ms") / 1000)
             self._next_plan = plan
+            if self._idling:
+                self._interrupt("要改寫了")
             keys = [p["key"] for p in plan.paras]
             for lv in LEVELS:
                 self._have.setdefault(lv, set()).update(self.store.have(keys, lv))
@@ -187,11 +199,15 @@ class Rewriter:
         with self._cv:
             self._fails.clear()
 
-    def ask(self, messages, max_tokens=300, timeout=60):
-        a = Ask(messages, max_tokens)
+    def ask(self, messages, max_tokens=300, timeout=60, slot=None):
+        a = Ask(messages, max_tokens, slot)
         with self._cv:
             if not self.engine.ready:
                 raise NotReady("模型還沒好。")
+            for old in [x for x in self._asks if slot and x.slot == slot]:
+                self._asks.remove(old)
+                old.error = SUPERSEDED
+                old.done.set()
             self._asks.append(a)
             self._interrupt("查字插隊")
             self._cv.notify_all()
@@ -202,7 +218,7 @@ class Rewriter:
                     self._asks.remove(a)
             raise NotReady("模型太久沒有回答，再試一次。")
         if a.error:
-            raise NotReady(a.error)
+            raise Superseded(a.error) if a.error is SUPERSEDED else NotReady(a.error)
         return a.answer
 
     def progress(self, plan=None):
@@ -291,9 +307,11 @@ class Rewriter:
             return None
         if self._asks:
             return self._asks.pop(0)
-        if not self.plan or self.hub.gone_for(self.plan.client) > GONE_S:
-            return None
-        return self._pick(self.plan)
+        job = self._pick(self.plan) if self.plan and self.hub.gone_for(self.plan.client) <= GONE_S else None
+        if job or self._next_plan or not self.idle_job or not self.hub.count():
+            return job
+        found = self.idle_job(self.engine.model)
+        return Ask(found[0], found[1], on_done=found[2]) if found else None
 
     def _pick(self, plan):
         s = self.settings.all()
@@ -355,22 +373,28 @@ class Rewriter:
     def _do_ask(self, a):
         if a.dropped:
             return
+        self._idling = a.on_done is not None
         call = self._begin(a.messages, a.max_tokens)
         try:
             a.answer = call.text().strip()
-        except (ModelError, Cancelled) as e:
+        except Cancelled:
+            a.error = SUPERSEDED
+        except ModelError as e:
             a.error = "模型沒有回答，再試一次。"
             self._trouble(e)
         finally:
             self._end_call()
+            self._idling = False
             a.done.set()
+        if a.on_done and a.error is not SUPERSEDED:
+            a.on_done(a.answer)
 
     def _begin(self, messages, max_tokens):
         call = Call(self.engine.port, self.engine.key, messages, max_tokens)
         with self._cv:
             self._why = ""
             self._call = call
-            if self._stop or (self._asks and self._running):
+            if self._stop or (self._asks and (self._running or self._idling)):
                 self._interrupt("查字插隊")  # 兩次請求之間來的，那時沒有東西可以中斷
         return call
 

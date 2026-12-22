@@ -22,8 +22,9 @@ from .engine import Engine, sha256_of
 from .epub import BadEpub
 from .events import Hub
 from .paths import dict_path, resource_dir
-from .rewrite import BadPlan, NotReady, Rewriter
+from .rewrite import BadPlan, NotReady, Rewriter, Superseded
 from .settings import LEVELS, SPEC, BadSetting, Settings
+from .words import TEXT_MAX, WORD_MAX, BadWord, Words
 
 DEFAULT_PORT = 43117
 PORT_TRIES = 20
@@ -60,7 +61,9 @@ class App:
         self.hub = Hub()
         self.rewriter = None
         self.engine = Engine(self.settings, folder, self._engine_changed)
+        self.words = Words(self.db, self.dict, self.hub)
         self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict)
+        self.rewriter.idle_job = self.words.idle_job
 
     def _engine_changed(self):
         self.hub.send("engine", **self.engine.snapshot())
@@ -226,6 +229,65 @@ def dict_lookup(app, req):
     return app.dict.lookup(req.query.get("w", "")[:200])
 
 
+def texts(req, *names):
+    d = req.json_object()
+    for n in names:
+        if not isinstance(d.get(n, ""), str) or len(d.get(n, "")) > TEXT_MAX * 2:
+            raise HttpError(400, f"{n} 不對")
+    return [segment.normal(d.get(n, "")) for n in names]
+
+
+@route("POST", r"/api/ask/sense")
+def ask_sense(app, req):
+    word, sentence, simpler = texts(req, "word", "sentence", "simpler")
+    if not word or len(word) > WORD_MAX:
+        raise HttpError(400, "要查的字是空的，或太長了。")
+    return app.words.sense(word, sentence, simpler, app.rewriter)
+
+
+@route("POST", r"/api/ask/sentence")
+def ask_sentence(app, req):
+    text, before = texts(req, "text", "before")
+    if not text or len(text) > TEXT_MAX:
+        raise HttpError(400, "要翻譯的內容是空的，或太長了。")
+    return app.words.translate(text, before, app.rewriter)
+
+
+@route("GET", r"/api/words")
+def words_all(app, req):
+    return {"words": app.words.all()}
+
+
+@route("POST", r"/api/words")
+def words_add(app, req):
+    out = app.words.add(req.json_object())
+    app.rewriter.wake()
+    return out
+
+
+@route("GET", r"/api/words/(\d+)")
+def words_detail(app, req, word_id):
+    return {"clicks": app.words.detail(int(word_id))}
+
+
+@route("DELETE", r"/api/words/(\d+)")
+def words_remove(app, req, word_id):
+    app.words.remove(int(word_id))
+    return {}
+
+
+@route("POST", r"/api/words/(\d+)/restore")
+def words_restore(app, req, word_id):
+    if not app.words.restore(int(word_id)):
+        raise HttpError(404, "這個字已經刪掉了。", "not_found")
+    return {}
+
+
+@route("GET", r"/words")
+def words_page(app, req):
+    return req.file(resource_dir() / "web" / "words.html", cache=True)
+
+
 @route("POST", r"/api/engine/(start|pause)")
 def engine_do(app, req, what):
     if what == "start":
@@ -282,9 +344,9 @@ def add_feedback(app, d):
         raise HttpError(400, "回報的內容不對")
     # 記的是畫面上那一份改寫用的模型與提示詞，不一定是目前設定的
     shown = app.rewriter.store.get([key], level, app.engine.model, prompts.version(level)).get(key, {})
-    app.db.run("INSERT INTO feedback(at,kind,book_id,level,model,prompt,key,sentence,note) VALUES(?,?,?,?,?,?,?,?,?)",
+    app.db.run("INSERT INTO feedback(at,kind,book_id,level,model,prompt,key,sentence,note,text,zh) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                (time.time(), kind, book if isinstance(book, int) else None, level, shown.get("model", ""), shown.get("prompt", ""), key,
-                number if isinstance(number, int) else None, str(d.get("note", ""))[:2000]))
+                number if isinstance(number, int) else None, *(str(d.get(k, ""))[:2000] for k in ("note", "text", "zh"))))
 
 
 @route("POST", r"/api/feedback")
@@ -498,6 +560,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(422, str(e), "bad_epub")
         except NotReady as e:
             self._fail(503, str(e), "model_not_ready")
+        except Superseded as e:
+            self._fail(409, str(e), "superseded")
+        except BadWord as e:
+            self._fail(400, str(e), "bad_word")
         except BadPlan as e:
             self._fail(400, str(e), "bad_plan")
         except BadSetting as e:

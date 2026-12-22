@@ -1,0 +1,315 @@
+// 查字卡片：點一下＝單字，點兩下＝整句，拖曳＝選到的範圍。
+import { btn, el, setOff } from '/ui/gr-ui.js';
+import { pointAt } from './paras.js';
+import { spansOf } from './position.js';
+import { api } from './store.js';
+import { caretAt, looseSentence, wordAt } from './words.js';
+
+const DOUBLE_MS = 300;     // 等這麼久確定不是點兩下，才加入單詞本、才問模型
+const GAP_PX = 8, EDGE_PX = 8;
+const MIN_H = 120;         // 卡片至少要這麼高才放得進去
+const DICT_LINES = 3;
+const PHRASE_WORDS = 8;    // 選到這麼多字以內當成片語，再長就翻譯
+const NOT_READY = '模型還沒好';
+const SPEAKER = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+  + '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+
+const count = (s) => s.match(/\S+/g)?.length ?? 0;
+
+/** 英文語音；電腦沒有就不顯示喇叭。 */
+function voice() {
+  const all = window.speechSynthesis?.getVoices() ?? [];
+  for (const want of ['en-US', 'en-GB', 'en']) {
+    const same = all.filter((v) => v.lang.replace('_', '-').startsWith(want));
+    if (same.length) return same.find((v) => v.localService) ?? same[0];
+  }
+  return null;
+}
+
+export class Card {
+  constructor(flow, view) {
+    Object.assign(this, { flow, view });
+    this.node = el('div', 'gr gr-panel gr-card read-pop read-card');
+    this.node.setAttribute('role', 'dialog');
+    this.node.hidden = true;
+    this.node.addEventListener('click', (e) => { if (e.detail && document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); });
+    document.body.append(this.node);
+    voice(); // 語音清單要先問過一次，瀏覽器才開始載
+  }
+
+  get open() { return !this.node.hidden; }
+  close() {
+    if (!this.open) return;
+    this.node.hidden = true;
+    this.now = null;
+    clearTimeout(this.timer);
+    window.speechSynthesis?.cancel();
+    this.lit?.clear();
+  }
+
+  /** 標出書裡的字或句子。不動書的內容，位置才不會跑掉；太舊的瀏覽器沒有這個功能，就不標。 */
+  light(name, range) {
+    const win = range.startContainer.ownerDocument.defaultView, all = win.CSS.highlights;
+    if (!all) return;
+    all.set(name, new win.Highlight(range));
+    this.lit = { clear: () => { all.delete(name); this.lit = null; } };
+  }
+
+  // ---- 三種 ----
+  word(e) {
+    const hit = wordAt(e);
+    if (!hit) return;
+    const at = caretAt(e), where = this.where(at.node, at.offset);
+    this.show(hit.range, where, '單字');
+    this.light('gr-word', hit.range);
+    this.fill(hit.word, where, true, hit.named);
+  }
+
+  selection(sel) {
+    const range = sel.getRangeAt(0).cloneRange(), text = sel.toString().replace(/\s+/g, ' ').trim();
+    if (!/[a-zà-ÿ]/i.test(text)) return;
+    const start = range.startContainer.nodeType === 3 ? range.startContainer : null;
+    const where = start ? this.where(start, range.startOffset) : { text, shown: text, before: '', level: '', cfi: '', range };
+    this.show(range, { ...where, range }, '選到的範圍');
+    this.fill(text, where, false);
+  }
+
+  sentence(e) {
+    const at = caretAt(e);
+    if (!at) return;
+    const where = this.where(at.node, at.offset);
+    if (!where?.text || !/[a-zà-ÿ]/i.test(where.text)) return;
+    const mine = this.show(where.range, where, '整句');
+    this.light('gr-sentence', where.range);
+    this.zh = el('div', 'gr-ctx');
+    this.zh.dataset.part = 'zh';
+    const acts = el('div', 'gr-acts');
+    acts.append(btn('回報', () => this.report(acts, where)));
+    this.node.append(this.zh, acts);
+    this.askZh = () => this.ask(mine, this.zh, '翻譯中', '/api/ask/sentence', { text: where.text, before: where.before });
+    this.askZh();
+    this.place();
+  }
+
+  /** 那一點在哪一句：原文、畫面上的那一句、位置。 */
+  where(node, offset) {
+    const { flow } = this, hit = flow.sentenceOf(node, offset), index = flow.ch.index;
+    const cfi = (r) => { const x = r.cloneRange(); x.collapse(true); return this.view.getCFI(index, x); };
+    if (!hit) {
+      const s = looseSentence(node, offset);
+      return s && { text: s.text, shown: s.text, before: '', level: '', cfi: cfi(s.range), range: s.range };
+    }
+    const p = flow.ch.els[hit.i], span = spansOf(p)?.[hit.n], { text, before } = flow.original(hit), r = p.ownerDocument.createRange();
+    if (span) r.selectNodeContents(span); else {
+      const [a, b] = flow.ch.paras[hit.i].sentences[hit.n], from = pointAt(p, a), to = pointAt(p, b, true);
+      r.setStart(from.node, from.offset);
+      r.setEnd(to.node, to.offset);
+    }
+    const level = span && !span.classList.contains('gr-gap') ? flow.shown.get(p) ?? '' : '';
+    return { text, before, hit, level, key: flow.ch.paras[hit.i].key, shown: level ? span.firstChild.data : text, cfi: cfi(r), range: r };
+  }
+
+  // ---- 單字卡的內容 ----
+  async fill(word, where, auto, named = false) {
+    const mine = this.now, { node, flow } = this, phrase = count(word) <= PHRASE_WORDS;
+    const head = el('div', 'gr-row'), name = el('div', 'gr-head', word), ipa = el('span', 'gr-sm');
+    head.append(name);
+    const said = voice();
+    if (said && phrase) {
+      const b = el('button', 'gr-icon gr-raised');
+      b.type = 'button';
+      b.innerHTML = SPEAKER;
+      b.title = '唸出來';
+      b.setAttribute('aria-label', '唸出來');
+      b.addEventListener('click', () => {
+        const u = new SpeechSynthesisUtterance(word);
+        u.voice = said;
+        u.lang = said.lang;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(u);
+      });
+      head.append(b);
+    }
+    this.zh = el('div', 'gr-ctx');
+    this.zh.dataset.part = 'sense';
+    const label = el('div', 'gr-sm'), dict = el('div', 'gr-sec'), simple = el('div', 'gr-sm'), book = el('div', 'gr-sec gr-row');
+    label.hidden = simple.hidden = dict.hidden = true;
+    dict.dataset.part = 'dict';
+    simple.dataset.part = 'simple';
+    node.append(head, ipa, label, this.zh, simple, dict, book);
+    this.wait(this.zh, phrase ? '查詢中' : '翻譯中');
+    this.place();
+
+    // 看原文時點的字，改寫版換成了什麼
+    const simpler = where.hit && !where.level && phrase ? flow.simpler(where.hit) : '';
+    const askZh = this.askZh = () => (phrase
+      ? this.ask(mine, this.zh, '查詢中', '/api/ask/sense', { word, sentence: where.shown, simpler }).then((r) => {
+        if (this.now !== mine || !r?.simple) return;
+        simple.textContent = `簡單說法：${r.simple}`;
+        simple.hidden = false;
+        this.place();
+      })
+      : this.ask(mine, this.zh, '翻譯中', '/api/ask/sentence', { text: word, before: where.before }));
+    const save = { word, book_id: flow.bookId, title: flow.title, chapter: this.view.lastLocation?.tocItem?.label?.trim() ?? '', cfi: where.cfi, sentence: where.text, shown: where.shown, level: where.level };
+    const begin = performance.now();
+    let found = null;
+    if (phrase) {
+      try { found = await api('GET', `/api/dict?w=${encodeURIComponent(word)}`); } catch (e) { console.error('[gr] 查不了詞典', e); }
+      if (this.now !== mine) return;
+      const has = found && this.dictionary(dict, ipa, found, auto);
+      if (!has) { label.textContent = '模型解釋'; label.hidden = false; }
+    }
+    this.bookRow(book, save, phrase);
+    this.place();
+    this.timer = setTimeout(() => {
+      if (this.now !== mine) return;
+      askZh();
+      if (auto && !named && !found?.proper) this.addWord(book, save);
+    }, Math.max(0, auto ? DOUBLE_MS - (performance.now() - begin) : 0));
+  }
+
+  /** 詞典：先給最可能的那一條前 3 行，〔更多〕全部展開。回傳有沒有查到。 */
+  dictionary(box, ipa, found, parts) {
+    const main = found.entries[0], same = found.entries.find((x) => !x.form) ?? main;
+    const lines = [];
+    if (main) {
+      ipa.textContent = same.ipa && !same.form ? `[${same.ipa}]` : '';
+      for (const [i, x] of found.entries.entries()) {
+        if (x.form) lines.push([`${x.word} 的${x.form}${x.ipa && !ipa.textContent ? ` [${x.ipa}]` : ''}`, 'gr-sm', i]);
+        else if (i) lines.push([x.word, 'gr-sm', i]);
+        for (const z of x.zh) lines.push([z, '', i]);
+      }
+    } else if (parts) {
+      for (const p of found.parts) if (p.entries[0]) lines.push([`${p.text}：${p.entries[0].zh[0]}`, '', 0]);
+    }
+    ipa.hidden = !ipa.textContent;
+    if (!lines.length) return false;
+    const list = el('ul', 'gr-def');
+    let shown = 0;
+    for (const [text, cls, i] of lines) {
+      const li = el('li', cls, text);
+      li.hidden = i > 0 || (!cls && ++shown > DICT_LINES);
+      list.append(li);
+    }
+    box.append(list);
+    const rest = [...list.children].filter((x) => x.hidden);
+    if (rest.length) {
+      const more = el('button', 'gr-link', '更多');
+      more.type = 'button';
+      more.addEventListener('click', () => { for (const x of rest) x.hidden = false; more.remove(); this.place(); });
+      box.append(more);
+    }
+    box.hidden = false;
+    return !!main;
+  }
+
+  bookRow(row, save, phrase) {
+    const add = btn('加入', () => this.addWord(row, save));
+    if (!phrase) setOff(add, true, `單詞本只收 ${PHRASE_WORDS} 個字以內的`);
+    row.replaceChildren(el('span', 'gr-sm', phrase ? '單詞本' : '太長了，單詞本不收'), add);
+  }
+  async addWord(row, save, again = null) {
+    const mine = this.now, note = (text, b) => { if (this.now === mine) { row.replaceChildren(el('span', 'gr-sm', text), b); this.place(); } };
+    try {
+      if (again) await api('POST', `/api/words/${again.id}/restore`);
+      const got = again ?? await api('POST', '/api/words', save);
+      note(got.clicks > 1 ? `已加入單詞本，點過 ${got.clicks} 次` : '已加入單詞本', btn('移除', async () => {
+        try {
+          await api('DELETE', `/api/words/${got.id}`);
+          note('已移除', btn('加回來', () => this.addWord(row, save, got)));
+        } catch (e) { note(e.message, btn('重試', () => this.addWord(row, save, got))); }
+      }));
+    } catch (e) {
+      console.error('[gr] 沒有加入單詞本', e);
+      note('沒有存到單詞本', btn('重試', () => this.addWord(row, save, again)));
+    }
+  }
+
+  // ---- 問模型 ----
+  wait(line, text) { line.textContent = text; line.dataset.wait = ''; }
+  async ask(mine, line, waiting, url, body) {
+    this.wait(line, waiting);
+    this.unready = false;
+    try {
+      const r = await api('POST', url, body);
+      if (this.now !== mine) return null;
+      if (r.zh) { line.textContent = r.zh; delete line.dataset.wait; } else this.wait(line, '模型沒有回答');
+      this.zhText = r.zh;
+      this.place();
+      return r;
+    } catch (e) {
+      if (this.now !== mine || e.code === 'superseded') return null;
+      this.unready = this.engine?.state !== 'ready';
+      this.wait(line, this.unready ? NOT_READY : e.message);
+      this.place();
+      return null;
+    }
+  }
+  /** 模型的狀態變了：卡片還開著、剛才沒問到的，再問一次。 */
+  setEngine(engine) {
+    const was = this.engine?.state;
+    this.engine = engine;
+    if (this.open && this.unready && engine.state === 'ready' && was !== 'ready') this.askZh?.();
+  }
+
+  report(acts, where) {
+    const mine = this.now, note = el('input', 'gr-input');
+    note.placeholder = '哪裡不對（可以不寫）';
+    note.setAttribute('aria-label', '哪裡不對');
+    note.maxLength = 500;
+    const send = async () => {
+      try {
+        await api('POST', '/api/feedback', { kind: 'report', level: where.level || this.flow.level, key: where.level ? where.key : '', sentence: where.hit?.n, book_id: this.flow.bookId,
+          note: note.value.trim(), text: where.text, zh: this.zhText ?? '' });
+        if (this.now === mine) acts.replaceChildren(el('span', 'gr-sm', '已經記下來了'));
+      } catch (e) {
+        console.error('[gr] 回報沒有存到', e);
+        if (this.now === mine) acts.append(el('span', 'gr-sm gr-is-bad', '沒有存到'));
+      }
+    };
+    note.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(); } });
+    acts.replaceChildren(note, btn('送出', send));
+    this.place();
+    note.focus();
+  }
+
+  // ---- 放在哪裡 ----
+  show(anchor, where, label) {
+    this.close();
+    this.node.replaceChildren();
+    this.node.setAttribute('aria-label', label);
+    this.node.hidden = false;
+    this.zhText = '';
+    this.unready = false;
+    this.anchor = anchor;
+    this.keep = where?.range ?? anchor;
+    this.side = null;
+    this.now = {};
+    return this.now;
+  }
+  rects(range) {
+    const f = range.startContainer.ownerDocument.defaultView.frameElement.getBoundingClientRect();
+    return [...range.getClientRects()].filter((r) => r.width).map((r) => ({ left: r.left + f.left, right: r.right + f.left, top: r.top + f.top, bottom: r.bottom + f.top }));
+  }
+  /** 字的下方，放不下就上方，不蓋住那一句。位置一開始就定好，內容變多只往外長。 */
+  place() {
+    const { node } = this, vw = document.documentElement.clientWidth, vh = innerHeight, on = this.rects(this.anchor)[0];
+    if (!on) return;
+    node.style.maxHeight = 'none';
+    const w = node.offsetWidth, h = node.offsetHeight, left = Math.round(Math.max(EDGE_PX, Math.min((on.left + on.right) / 2 - w / 2, vw - w - EDGE_PX)));
+    node.style.left = `${left}px`;
+    if (!this.side || (this.side.room < h && this.side.room < MIN_H * 2)) {
+      // 跟卡片左右有重疊的那幾行才會被蓋到；別頁的不算
+      const near = this.rects(this.keep).filter((r) => r.right > left && r.left < left + w && r.bottom > 0 && r.top < vh);
+      const lines = near.length ? near : [on], low = Math.max(...lines.map((r) => r.bottom)), high = Math.min(...lines.map((r) => r.top));
+      const sides = [['below', low], ['above', high], ['below', on.bottom], ['above', on.top]]
+        .map(([way, y]) => ({ way, y, room: (way === 'below' ? vh - y : y) - GAP_PX - EDGE_PX }));
+      const need = Math.max(h, MIN_H);
+      this.side = sides.find((s) => s.room >= need) ?? sides.reduce((a, b) => (b.room > a.room ? b : a));
+    }
+    const { way, y, room } = this.side;
+    node.style.maxHeight = `${Math.floor(room)}px`;
+    node.style.top = way === 'below' ? `${Math.round(y + GAP_PX)}px` : 'auto';
+    node.style.bottom = way === 'above' ? `${Math.round(vh - y + GAP_PX)}px` : 'auto';
+  }
+}

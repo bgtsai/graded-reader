@@ -30,10 +30,10 @@
  --gr-panel-sh:inset 0 0 0 1px rgba(255,255,255,.10),0 8px 24px rgba(0,0,0,.5);
  --gr-busy:#5ab0ff;--gr-ok:#4cd07d;--gr-warn:#ffbf47;--gr-bad:#ff8078;--gr-idle:#8a8a86}
 /* 疊在書頁上的東西（光圈、句子標記）看「書頁底色」深淺，不看介面主題：書頁底色是使用者自己選的 */
-.gr-paper{
+.gr-paper,.gr{
  --gr-ring-track:rgba(0,0,0,.10);--gr-ring-busy:#1a73e8;--gr-ring-glint:#7cc0ff;--gr-ring-ok:#1f9d55;
  --gr-mark:rgba(26,115,232,.18);--gr-word:rgba(255,170,0,.38);--gr-gap:#a86200}
-.gr-paper.gr-paper-dark{
+.gr-paper.gr-paper-dark,.gr.gr-dark{
  --gr-ring-track:rgba(255,255,255,.12);--gr-ring-busy:#3d9bff;--gr-ring-glint:#c4e3ff;--gr-ring-ok:#4cd07d;
  --gr-mark:rgba(90,176,255,.30);--gr-word:rgba(255,191,71,.40);--gr-gap:#ffbf47}
 /* ---------- token：結束 ---------- */
@@ -56,6 +56,9 @@
 .gr .gr-btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--gr-col);height:var(--gr-h);padding:0;border-radius:var(--gr-r);white-space:nowrap;cursor:pointer}
 .gr .gr-btn2{width:calc(var(--gr-col)*2 + var(--gr-s2))}
 .gr .gr-btn[aria-disabled="true"]{opacity:.45;cursor:default;box-shadow:inset 0 0 0 1px var(--gr-line);background:none}
+.gr .gr-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--gr-h);height:var(--gr-h);padding:0;border-radius:var(--gr-r);cursor:pointer}
+.gr .gr-input{flex:1 1 0;min-width:0;height:var(--gr-h);padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.gr .gr-input::placeholder{color:var(--gr-dim);opacity:1}
 .gr .gr-link{padding:0;border:0;background:none;color:var(--gr-accent);text-decoration:underline;cursor:pointer}
 
 /* 狀態標籤：圓點＝狀態，字＝級數；寬度固定，字變了不跳 */
@@ -103,9 +106,13 @@
 .gr-gap{text-decoration:underline dashed 2px var(--gr-gap);text-underline-offset:.25em;cursor:help}
 
 /* 查字卡片 */
-.gr-card .gr-head{font-size:var(--gr-fs-page);line-height:var(--gr-lh-page)}
+.gr-card .gr-head{overflow-wrap:anywhere;font-size:var(--gr-fs-page);line-height:var(--gr-lh-page)}
 .gr-card .gr-ctx{margin-top:var(--gr-s2);font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);min-height:var(--gr-lh-sec)}
+.gr-card .gr-ctx:first-child{margin-top:0}
 .gr-card .gr-ctx[data-wait]{color:var(--gr-dim)}
+.gr-card [hidden]{display:none}
+.gr-card .gr-sm,.gr-card .gr-ctx,.gr-card .gr-def li{overflow-wrap:anywhere}
+.gr-card .gr-acts>span{align-self:center}
 .gr-card .gr-def{margin:0;padding:0;list-style:none;color:var(--gr-fg)}
 
 /* 選書頁的一本書：封面格寬 2 格 */

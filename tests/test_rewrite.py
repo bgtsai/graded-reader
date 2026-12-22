@@ -171,9 +171,13 @@ def run(tmp):
         return [(r["level"], list(dict.fromkeys(s.split()[0] for s in r["request"]))) for r in rs]
 
     def idle():
-        until(lambda: app.rewriter._running is None and app.rewriter._pick(app.rewriter.plan) is None and app.rewriter._next_plan is None)
+        def still():
+            with app.rewriter._cv:  # 三項要看同一刻：看完舊的狀態、才換上新的，會誤以為做完了
+                return app.rewriter._running is None and app.rewriter._next_plan is None and app.rewriter._pick(app.rewriter.plan) is None
+        until(still)
 
     # ---- 順序與分批 ----
+    idle()
     n0 = len(requests())
     names = [f"O{i}" for i in range(10)]
     c("PUT", "/api/settings", {"batch_words": 100})  # 一段 45 字，一批兩段

@@ -1,9 +1,16 @@
 // 書頁上的點擊與快速鍵。書在 iframe 裡，外層與書的文件都要掛。
+import { wordAt } from './words.js';
+
 const BUSY = '.cwfm-panel.cwfm-open,.cwfm-confirm-overlay,.cwfm-cp'; // 閱讀器自己的面板開著
 const typing = (n) => !!n?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
 
-export function attachInput(flow, bar, view) {
+const DOUBLE_MS = 300, DOUBLE_PX = 10; // 這麼快、這麼近的第二下＝查整句
+const DRAG_PX = 5;
+
+export function attachInput(flow, bar, view, card) {
   const { settings } = flow;
+  let last = null; // 上一下點擊；used＝那一下已經拿去換改寫了
+  let down = null;
 
   /** 閱讀器的左右點擊區會翻頁，那一下不能又拿來換改寫。 */
   function inTurnZone(e) {
@@ -16,17 +23,44 @@ export function attachInput(flow, bar, view) {
   function onClick(e) {
     const doc = e.target.ownerDocument;
     if (doc === document && !e.target.closest('foliate-view')) return;
-    if (bar.open || (doc === document && bar.wasOpen)) { bar.closePops(); return; } // 面板開著時點書頁，只關面板
-    if (e.button || e.target.closest('a[href]') || inTurnZone(e)) return;
-    const sel = doc.getSelection();
+    const before = last, sel = doc.getSelection(), first = last = { t: performance.now(), x: e.clientX, y: e.clientY, doc, used: false };
+    if (before?.doc === doc && first.t - before.t < DOUBLE_MS && Math.hypot(first.x - before.x, first.y - before.y) < DOUBLE_PX) {
+      last = null;
+      sel?.removeAllRanges(); // 瀏覽器自己會把連點兩下的字選起來
+      if (!before.used) { bar.closePops(); card.sentence(e); }
+      return;
+    }
+    if (bar.open || (doc === document && bar.wasOpen)) { // 面板開著時點書頁，只關面板
+      bar.closePops();
+      if (e.detail > 1) sel?.removeAllRanges();
+      return;
+    }
+    if (e.button || e.target.closest('a[href]') || inTurnZone(e)) { first.used = true; return; }
     if (sel && !sel.isCollapsed) return;
-    if (flow.press(e)) return;
+    if (onNote(e)) return;
+    if (flow.press(e)) { first.used = true; return; }
     const gap = e.target.closest('gr-s.gr-gap');
     if (gap) {
       const f = doc.defaultView.frameElement.getBoundingClientRect();
       const c = [...gap.getClientRects()].find((r) => e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2 && e.clientX >= r.left - 2 && e.clientX <= r.right + 2) ?? gap.getClientRects()[0];
       bar.openGap(flow.keyOf(gap), { left: c.left + f.left, width: c.width, top: c.top + f.top, bottom: c.bottom + f.top });
+      return;
     }
+    card.word(e);
+  }
+
+  /** 點到自己畫的書籤標示：閱讀器會開書籤。 */
+  const onNote = (e) => !!view.renderer.getContents().find((c) => c.doc === e.target.ownerDocument)?.overlayer?.hitTest(e)[0];
+
+  /** 拖曳選了一段。放開之後選取才算定下來。 */
+  function onUp(e) {
+    const from = down, doc = e.target.ownerDocument ?? e.target;
+    down = null;
+    if (doc === document || !from || (e.pointerType === 'mouse' && Math.hypot(e.clientX - from.x, e.clientY - from.y) < DRAG_PX)) return;
+    setTimeout(() => {
+      const sel = doc.getSelection();
+      if (sel?.rangeCount && !sel.isCollapsed && !bar.open) card.selection(sel);
+    });
   }
 
   function onKey(e) {
@@ -38,7 +72,27 @@ export function attachInput(flow, bar, view) {
     if (act() !== false) e.preventDefault();
   }
 
-  const attach = (doc) => { doc.addEventListener('click', onClick); doc.addEventListener('keydown', onKey); };
+  /** 左右翻頁區是蓋在書上面的透明層，視窗窄時會蓋到字。滑鼠移到字上就讓開，移到空白再放回來：點字查字、點空白翻頁。 */
+  function onHover(e) {
+    if (e.pointerType !== 'mouse' || e.buttons) return;
+    const zones = [...document.querySelectorAll('.cwfm-tap-zone')], book = view.renderer.getContents()[0]?.doc, f = book?.defaultView?.frameElement?.getBoundingClientRect();
+    if (!f) return;
+    const inBook = e.target.ownerDocument === book, x = inBook ? e.clientX : e.clientX - f.left, y = inBook ? e.clientY : e.clientY - f.top;
+    const over = inBook || e.target.closest?.('.cwfm-tap-zone')
+      ? zones.find((z) => { const r = z.getBoundingClientRect(); return x + f.left >= r.left && x + f.left < r.right && y + f.top >= r.top && y + f.top < r.bottom; }) : null;
+    const word = over && wordAt({ target: book.body, clientX: x, clientY: y });
+    for (const z of zones) z.style.pointerEvents = z === over && word ? 'none' : '';
+  }
+
+  const attach = (doc) => {
+    doc.addEventListener('pointermove', onHover, { passive: true });
+    doc.addEventListener('click', onClick);
+    doc.addEventListener('keydown', onKey);
+    if (doc === document) return;
+    doc.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+    doc.addEventListener('pointerup', onUp);
+    doc.addEventListener('wheel', () => bar.closePops(), { passive: true });
+  };
   attach(document);
   view.addEventListener('load', ({ detail: { doc } }) => attach(doc));
   for (const { doc } of view.renderer.getContents()) attach(doc);

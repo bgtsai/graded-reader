@@ -53,7 +53,7 @@ class Case:
         self.pg = self.ctx.new_page()
         self.pg.set_default_timeout(6000)
         self.errs = []
-        self.pg.on("pageerror", lambda e: self.errs.append(str(e)) if "ResizeObserver loop" not in str(e) else None)
+        self.pg.on("pageerror", lambda e: self.errs.append(str(e)) if not any(x in str(e) for x in QUIET) else None)
         self.pg.on("console", lambda m: self.errs.append(f"{m.text} {m.location.get('url')}") if m.type == "error" and not any(x in m.text for x in QUIET) else None)
 
     def ctl(self, **kw):
@@ -162,6 +162,8 @@ def flow(c):
     js("F.greenAt = performance.now()")
     c.click_sentence(*target)
     ok("剛變綠的那一下不換", js("T.page()") == before)
+    ok("剛變綠的那一下是查字", js("!!document.querySelector('.read-card:not([hidden])')"))
+    pg.keyboard.press("Escape")
     c.rest(700)  # 太快的第二下會變成雙擊選字
     c.click_sentence(*target)
     want = js("([i, n]) => T.Q.spansOf(F.ch.els[i])?.[n]?.textContent", target)
@@ -353,7 +355,7 @@ def toolbar(c):
     c.rest()
     js("__cwfm.settings.autoHideToolbar = false")
     pg.mouse.move(400, 3)
-    for w, steps, modes in ((1100, True, True), (860, True, True), (620, False, True), (380, False, False)):
+    for w, steps, modes in ((1100, True, True), (860, True, True), (620, False, False), (380, False, False)):
         pg.set_viewport_size({"width": w, "height": 800})
         c.rest(500)
         pg.mouse.move(w / 2, 300)
@@ -430,7 +432,7 @@ MUTANTS = [
     ("flow.js", "      place(this.take());", "", "排版之前就換好了"),
     ("flow.js", "if (!first) this.catchUp();", "", "重新連上後"),
     ("input.js", "if (bar.open || (doc === document && bar.wasOpen))", "if (false)", "只關面板"),
-    ("bar.js", "if (center.offsetWidth <= room) break;", "break;", "寬 620"),
+    ("bar.js", "if (center.offsetWidth <= r.width - GAP_PX * 2) break;", "break;", "寬 620"),
     ("flow.js", "if (Math.abs(d) >= 0.5) this.scroller.scrollTop += d;", "", "看得到的沒動"),
 ]
 

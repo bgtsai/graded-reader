@@ -6,13 +6,14 @@ import unicodedata
 
 from .calibre import ro_uri
 
-FORMAT = 1
+FORMAT = 2
 LEVEL_RANK = {"A2": 2000, "B1": 3500, "B2": 5000}  # C1 不檢查
 
 KIND = {"p": "過去式", "d": "過去分詞", "i": "現在分詞", "3": "第三人稱單數", "r": "比較級", "t": "最高級", "s": "複數"}
 SHORT = {"can't": "can", "cannot": "can", "won't": "will", "shan't": "shall", "ain't": "be", "'tis": "it", "'twas": "it", "'twill": "it",
          "'em": "them", "o'er": "over", "e'er": "ever", "ne'er": "never", "ma'am": "madam", "let's": "let", "'cause": "because", "o'clock": "o'clock"}
 PARTS_MAX = 4
+SIMPLIFIED_TEXT = 3       # 有這麼多個簡體專用字，就當成整句都是簡體
 NAME = re.compile("男子名|女子名|人名|姓氏|地名")
 
 
@@ -53,6 +54,13 @@ class Dictionary:
         if v != FORMAT:
             self._con.close()
             raise ValueError(f"詞典檔版本不對（{v}，要 {FORMAT}）")
+
+        table = self._con.execute("SELECT s, t, sure FROM s2t").fetchall()
+        self._sure, self._all = {ord(s): t for s, t, sure in table if sure}, {ord(s): t for s, t, _ in table}
+
+    def traditional(self, text):
+        """模型偶爾混進簡體字：只換「繁體不會用到」的字；后、里、干這種兩邊都有的，整句看起來都是簡體時才換。"""
+        return text.translate(self._all if sum(ord(c) in self._sure for c in text) >= SIMPLIFIED_TEXT else self._sure)
 
     def close(self):
         self._con.close()
