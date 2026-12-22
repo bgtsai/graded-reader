@@ -57,7 +57,7 @@ BUNDLE = [
     ("PDF 樣式 1", 'await Ac(vc("text_layer_builder.css"))', '""'),
     ("PDF 樣式 2", 'await Ac(vc("annotation_layer_builder.css"))', '""'),
     # 換章節時新的一章還沒載入，這時改視窗大小或樣式會去排一份空的文件；載入完本來就會再排一次
-    ("還沒載入不排版", "  render(t) {\n    t &&\n", "  render(t) {\n    t && this.document?.body &&\n"),
+    ("還沒載入不排版", "  render() {\n    this.cwfmLayoutChangedAt = Date.now();\n", "  render() {\n    if (this.#Os && !this.#Os.document?.body) return;\n    this.cwfmLayoutChangedAt = Date.now();\n"),
     ("已經拿掉的不排版", "  expand() {\n    this.cwfmLayoutChangedAt = Date.now();\n", "  expand() {\n    if (!this.document?.body) return;\n    this.cwfmLayoutChangedAt = Date.now();\n"),
 ]
 

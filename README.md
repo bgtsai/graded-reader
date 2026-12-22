@@ -4,6 +4,14 @@
 
 Rewrite English novels into easier English (CEFR A2–C1) with a local model, side by side with the original. Work in progress.
 
+## 執行
+
+Windows 10 以上。目前還沒有正式發布；[Actions](https://github.com/bgtsai/graded-reader/actions/workflows/build.yml) 每次打包的 `graded-reader-windows` 可以試用（要登入 GitHub），解壓縮後雙擊 `graded-reader.exe`。
+
+Windows 10 or later. No release yet; the `graded-reader-windows` artifact of each [Actions](https://github.com/bgtsai/graded-reader/actions/workflows/build.yml) run can be tried out (GitHub sign-in required).
+
+用到的第三方資料與套件見 [THIRD_PARTY.md](THIRD_PARTY.md)。
+
 ## model-test/
 
 挑模型用的一次性測試：下載 llama.cpp（Vulkan）與三個候選模型（Gemma 4 12B QAT、Qwen3.5-9B、Ministral 3 8B），把兩段公版小說各改寫成 A2／B1／B2，記錄改寫結果、速度、顯示卡記憶體，存成 `results_<時間>.json`。

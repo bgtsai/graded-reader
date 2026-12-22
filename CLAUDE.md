@@ -12,7 +12,7 @@
   - `dictionary.py`：查字與分級排名 `rank()`；`traditional()` 把模型混進來的簡體字換掉。
   - `words.py`：單詞本（word 一個原形一筆、click 每點一次一筆）與模型回答的存檔（answer）；`idle_job()` 是模型閒著時補句子的中文。
   - `segment.py`：切句、段落身分（內文雜湊）；回傳給頁面的位置是 UTF-16。
-  - `engine.py`：llama-server 的啟動、暖機、重開、暫停；`llm.py`：串流與中斷、讀 `[n]` 編號。
+  - `engine.py`：llama-server 的啟動、暖機、重開、暫停；`llm.py`：串流與中斷、讀 `[n]` 編號；中斷是等字時每 0.05 秒看一次旗標，不能改成從別的執行緒 `shutdown()`（Windows 叫不醒）。
   - `rewrite.py`：排程與存檔。寫好的句子先放 `_partial`，隨時可以中斷再接著做；查字用 `ask()` 插隊，同一個 slot 只留最新的問題；沒事做時才跑 `idle_job`，有人要用就中斷。
   - 中文對照（`ZH`）當成第五種「難度」走同一套排程、存檔、漏句處理；`settings.LEVELS` 是使用者能選的，`WORK` 多一個 ZH。`Plan.show` 是畫面上要的（simple／zh），一頁一頁兩種都備齊才做下一頁。輸出過 `traditional()`；翻好一段就抄進 `answer`（`words.keep`），整句卡片與單詞本直接用。
   - `prompts.py`：提示詞，版本＝內容雜湊，改了字版本自己會變。
@@ -24,6 +24,8 @@
   - `checks.py` 只記錄不處理；`export.py` 匯出紀錄；`events.py` 推狀態給頁面。
 - `build/make_dict.py`：產生 `build/out/dict.db`（不進 repo）。
 - `build/make_icon.py`：畫 `ui/icon.ico`（進 repo）。
+- `build/pack.py`：PyInstaller 打包成資料夾版（只能在 Windows 跑），進入點是 `build/launch.py`。用到新的第三方東西要加進 `THIRD_PARTY.md` 與 `licenses/`，兩邊對不上會停下來。新的資料檔加在 `DATA`。
+- `.github/workflows/build.yml`：每次推送都做：詞典與閱讀器 → 打包 → 在 Windows 上把 exe 真的跑一遍（`tests/test_windows.py`）→ 通過才上傳 artifact `graded-reader-windows`；另一個 job 在 Windows 上跑原本的檢查（Firefox）。`windows-shots` 是當時的螢幕與紀錄檔。不發 Release。
 - `build/make_reader.py`：從 calibre-web-foliate-mod 組出 `web/vendor/reader.js`（不進 repo，mod 還沒有授權檔）。要改閱讀器的接點只改這裡的替換表，每處要剛好命中 1 次。
 - `web/`：頁面。`index.html`＋`shelf.js`＝選書頁（網址 `/`）：我的書架、全部書籍（一次畫 60 本）、搜尋、語言、排序、開檔與拖曳；`program.js`＝選書頁的〔設定〕對話框（書庫、模型、小程式、匯出、關於）。
   `setup.*`＝第一次使用三步（網址 `/setup`，`setup_done` 是 false 時 `/` 會轉過來）；`sources.js`＝書庫、模型、下載的欄位，跟〔設定〕共用；`tips.js`＝操作說明（第一次開書出現一次，`tips_seen`）；`live.js`＝SSE 連線，每一頁都要用它，小程式靠它知道還有沒有頁面開著。
@@ -62,7 +64,8 @@ git clone --depth 1 https://github.com/bgtsai/calibre-web-foliate-mod ../calibre
 python3 build/make_reader.py ../calibre-web-foliate-mod     # 閱讀器，mod 改版時連 MOD_REF 一起換
 python3 -m graded_reader --data /tmp/gr                     # 跟使用者雙擊一樣（會開瀏覽器，加 --quiet 不開）
 ```
-測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_compare.py`（對照模式，各約 45 秒；`--mutants` 約 7 分鐘）、`tests/test_zh.py`（對照的中文，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_shelf.py`（選書頁、程式設定、「改寫」分組，各約 20 秒；`--mutants` 約 6 分鐘）、`tests/test_setup.py`（第一次使用、操作說明、頁面上的通知，各約 12 秒；`--mutants` 約 2 分鐘）、`tests/test_desktop.py`（只開一份、自動結束、通知、下載，約 10 秒；`--mutants` 約 1 分半）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
+測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_compare.py`（對照模式，各約 45 秒；`--mutants` 約 7 分鐘）、`tests/test_zh.py`（對照的中文，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_shelf.py`（選書頁、程式設定、「改寫」分組，各約 20 秒；`--mutants` 約 6 分鐘）、`tests/test_setup.py`（第一次使用、操作說明、頁面上的通知，各約 12 秒；`--mutants` 約 2 分鐘）、`tests/test_desktop.py`（只開一份、自動結束、通知、下載，約 10 秒；`--mutants` 約 1 分半）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）、`tests/test_windows.py`（打包好的 exe，只在 Actions 跑，約 3 分鐘；從外面按選單、選檔視窗，程式裡沒有為了測試加的東西）。
+在 Windows 上跑原本的檢查要設 `FAKE_LLAMA`（用 PyInstaller 把 `fake_llama.py` 包成 exe 的資料夾），測試讀寫檔一定要寫 `encoding`。
 新的 Playwright 要先 `python3 -m playwright install firefox webkit`。
 
 書的內文、改寫紀錄、單詞本都只留在使用者電腦，不進 repo，測試只用公版書。
