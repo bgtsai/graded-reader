@@ -266,6 +266,10 @@ def flow(c):
     c.app.rewriter._have.clear()
     c.ctl(delay=0.3)
     c.open(book)
+    for _ in range(100):  # 這一頁真的連上了才切得斷
+        if js("F.client") in list(c.app.hub._subs.values()):
+            break
+        c.rest(20)
     for q in list(c.app.hub._subs):
         q.put(None)
     ok("斷線：寫出來", c.until("/斷了/.test(S().text)", 3), js("S()"))
