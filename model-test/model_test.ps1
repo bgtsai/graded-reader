@@ -1,10 +1,10 @@
-﻿# graded-reader 模型測試 v0.1.0
+﻿# graded-reader 模型測試 v0.2.0
 # 用途：在這台 PC 上自動下載 llama.cpp 與候選模型，把 test_texts.json 的段落改寫成 A2／B1／B2，
 #       記錄改寫全文、速度、顯示卡記憶體，存成 results_<時間>.json（Claude 直接讀這個檔評比）。
 # 執行：雙擊 run.bat。所有檔案都放在這支腳本所在的資料夾。
 # 注意：PowerShell 5.1 讀不帶 BOM 的 UTF-8 會弄壞中文，這個檔要存成 UTF-8 with BOM。
 
-$ScriptVersion = '0.1.0'
+$ScriptVersion = '0.2.0'
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12   # 5.1 預設可能沒開 TLS 1.2
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -28,12 +28,13 @@ $Cfg = @{
   )
   ServerArgs = @('-ngl', '99', '-c', '8192', '-np', '1', '--reasoning', 'off')
   Temperature = 0.3
+  Run = @('gemma')   # 這次只跑哪些模型（Id）；空陣列＝全部
   MaxTokens = 2000
 }
 # 雲端測試用：環境變數 GRT_CONFIG 指到一個 JSON，覆蓋 Server／Models／ServerArgs（不下載 llama.cpp）
 if ($env:GRT_CONFIG) {
   $o = Get-Content -Raw -Encoding UTF8 $env:GRT_CONFIG | ConvertFrom-Json
-  $Cfg.Server = $o.Server; $Cfg.ServerArgs = @($o.ServerArgs)
+  $Cfg.Run = @(); $Cfg.Server = $o.Server; $Cfg.ServerArgs = @($o.ServerArgs)
   $Cfg.Models = @($o.Models | ForEach-Object { @{ Id = $_.Id; Name = $_.Name; File = $_.File; Size = [long]$_.Size; Url = $_.Url; Sha = $_.Sha } })
 }
 
@@ -46,6 +47,7 @@ $SystemTpl = "You rewrite passages of English fiction into easier English for le
   "Keep every event, character, detail, the order of events, cause and effect, and the tone. " +
   "Do not summarize. Do not add or remove story content. Keep names of people and places unchanged. " +
   "Replace old-fashioned words and phrasing with natural modern English. Keep dialogue inside quotation marks.`n" +
+  "Keep every concrete detail: numbers, objects, vehicles, animals, colors, places, times and who does what. You may say a detail in simpler words, but never drop it.`n" +
   "Level rules: {RULES}`n" +
   "Output format: the source sentences are numbered like [1], [2]. For every source sentence, output one line that starts " +
   "with the same number in brackets, followed by its rewrite (one or more sentences). Output every number, in order, and nothing else."
@@ -149,7 +151,7 @@ try {
     }
   }
   # 模型全部先下載完，測試時不被下載拖慢
-  foreach ($m in $Cfg.Models) { Get-Verified $m.Url (Join-Path $Root $m.File) $m.Size $m.Sha }
+  foreach ($m in @($Cfg.Models | Where-Object { -not $Cfg.Run -or $Cfg.Run.Count -eq 0 -or $Cfg.Run -contains $_.Id })) { Get-Verified $m.Url (Join-Path $Root $m.File) $m.Size $m.Sha }
 
   # 找 Vulkan 裝置：只用一張，優先 NVIDIA（有內顯時 llama-server 預設會把模型分到兩張）
   $dev = $null
@@ -166,7 +168,8 @@ try {
 
   $Results.vram_before = Get-Vram   # 測試開始前（VoiceInputTW 開著的話會算在這裡）
 
-  foreach ($m in $Cfg.Models) {
+  $runModels = @($Cfg.Models | Where-Object { -not $Cfg.Run -or $Cfg.Run.Count -eq 0 -or $Cfg.Run -contains $_.Id })
+  foreach ($m in $runModels) {
     $port = Get-FreePort; $key = [guid]::NewGuid().ToString('N')
     $argList = @('-m', "`"$(Join-Path $Root $m.File)`"", '--host', '127.0.0.1', '--port', "$port", '--api-key', $key) + $Cfg.ServerArgs
     if ($dev) { $argList += @('-dev', $dev) }
@@ -188,9 +191,11 @@ try {
       $mrec.load_s = [math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
       $mrec.vram_loaded = Get-Vram
       Log "  載入 $($mrec.load_s) 秒"
-      # 暖機：Vulkan 第一次要編譯管線，不算進成績
+      # 暖機：Vulkan 第一次要編譯管線，不算進成績。v0.1.0 只送 8 token，第一個正式請求仍慢一倍（37 對 19 秒），
+      # 改成送一段跟正式請求一樣長的改寫
       $w0 = Get-Date
-      $null = Invoke-Json $port $key '/v1/chat/completions' @{ messages = @(@{ role = 'user'; content = 'Say OK.' }); max_tokens = 8; cache_prompt = $false } 900
+      $wtext = ($texts[0].sentences | Select-Object -First 8 | ForEach-Object { $_.t }) -join ' '
+      $null = Invoke-Json $port $key '/v1/chat/completions' @{ messages = @(@{ role = 'user'; content = "Rewrite in simple English:`n$wtext" }); max_tokens = 300; cache_prompt = $false } 900
       $mrec.warmup_s = [math]::Round(((Get-Date) - $w0).TotalSeconds, 1)
       $peak = 0
       foreach ($ps in $texts) {
