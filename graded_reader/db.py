@@ -28,6 +28,30 @@ MIGRATIONS = [
       key TEXT NOT NULL, value TEXT NOT NULL, updated_at REAL NOT NULL,
       PRIMARY KEY(book_id, key));
     """,
+    # 2：改寫的存檔、每一批的紀錄、使用者的反應
+    """
+    CREATE TABLE rewrite(
+      key TEXT NOT NULL,           -- 段落原文的雜湊
+      level TEXT NOT NULL, model TEXT NOT NULL, prompt TEXT NOT NULL,
+      out TEXT NOT NULL,           -- 每句一格，null＝漏句，畫面顯示原文
+      at REAL NOT NULL,
+      PRIMARY KEY(key, level, model, prompt));
+    CREATE TABLE prompt(version TEXT PRIMARY KEY, text TEXT NOT NULL);
+    CREATE TABLE model(id TEXT PRIMARY KEY, sha256 TEXT NOT NULL);
+    CREATE TABLE batch(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL,
+      book_id INTEGER, title TEXT NOT NULL, chapter TEXT NOT NULL,
+      level TEXT NOT NULL, stage TEXT NOT NULL,   -- now／next／near／stock
+      model TEXT NOT NULL, engine TEXT NOT NULL, prompt TEXT NOT NULL, params TEXT NOT NULL,
+      source TEXT NOT NULL, context TEXT NOT NULL, attempts TEXT NOT NULL, result TEXT NOT NULL, checks TEXT NOT NULL,
+      words INTEGER NOT NULL, seconds REAL NOT NULL, tok_s REAL,
+      status TEXT NOT NULL, reason TEXT);         -- ok／interrupted／failed
+    CREATE TABLE feedback(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL,
+      kind TEXT NOT NULL,          -- redo／retry／level／report
+      book_id INTEGER, level TEXT NOT NULL, model TEXT NOT NULL, prompt TEXT NOT NULL,
+      key TEXT NOT NULL, sentence INTEGER, note TEXT NOT NULL);
+    """,
 ]
 
 

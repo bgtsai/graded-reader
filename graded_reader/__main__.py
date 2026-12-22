@@ -13,6 +13,7 @@ def main():
     a.add_argument("--data", type=pathlib.Path)
     args = a.parse_args()
     app = App(args.data or data_dir())
+    app.engine.start()
     server = make_server(app, args.port)
     print(f"graded-reader {__version__}  http://127.0.0.1:{server.server_port}/", flush=True)
     try:

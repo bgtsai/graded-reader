@@ -1,0 +1,63 @@
+"""改寫結果的檢查。只記錄，不自動重送（漏句除外，那個在 rewrite.py 處理）。"""
+import re
+
+from .dictionary import LEVEL_RANK
+
+WORD = re.compile(r"[A-Za-z]+(?:['’-][A-Za-z]+)*")
+LIST_MAX = 20
+TITLES = {"Mr", "Mrs", "Ms", "Dr", "St", "Miss", "Sir", "Lady", "Lord", "Prof", "Rev", "Capt", "Col"}
+
+
+def names(sentences):
+    """句子中間大寫的字＝人名地名。"""
+    out = set()
+    for s in sentences:
+        for m in WORD.finditer(s):
+            before = s[:m.start()].rstrip()
+            if not m[0][0].isupper() or m[0] in TITLES or re.match("I(?:['’]|$)", m[0]):
+                continue
+            titled = re.search(r"([A-Za-z]+)\.?$", before)  # Mr. Bennet 的句點不是句尾
+            if titled and titled[1] in TITLES or before and before[-1] not in ".!?…:“\"‘'(—-":
+                out.add(re.sub(r"['’]s$", "", m[0]))
+    return out
+
+
+def inspect(level, source, output, dictionary):
+    """source／output：同樣長度的句子清單，output 缺的是 None。"""
+    text = " ".join(o for o in output if o)
+    before = " ".join(source)
+    people = names(source)
+    tokens = WORD.findall(text)
+    pieces = [p for p in re.split(r"(?<=[.!?…])[\"'”’)]*\s+", text) if WORD.search(p)]
+    r = {
+        "sentences": len(source),
+        "missing": [i for i, o in enumerate(output, 1) if not o],
+        "unchanged": sum(bool(o) and o.strip() == s.strip() for s, o in zip(source, output)),
+        "quotes_ok": _quotes(text) == _quotes(before),
+        "avg_words": round(len(tokens) / max(1, len(pieces)), 1),
+        "longest": max((len(WORD.findall(p)) for p in pieces), default=0),
+        "length_ratio": round(len(tokens) / max(1, len(WORD.findall(before))), 2),
+        "lost_names": sorted(n for n in people if n not in text)[:LIST_MAX],
+        "lost_numbers": sorted(n for n in set(re.findall(r"\d+", before)) if n not in text)[:LIST_MAX],
+    }
+    limit = LEVEL_RANK.get(level)
+    if limit and dictionary:
+        parts = {p for n in people for p in re.split("[-'’]", n)}
+        hard, counted, seen = {}, 0, {}
+        for w in tokens:
+            if w in people or w in parts or re.sub(r"['’]s$", "", w) in people:
+                continue
+            counted += 1
+            k = w.lower()
+            if k not in seen:
+                seen[k] = dictionary.rank(k)
+            if seen[k] is None or seen[k] > limit:
+                hard[k] = hard.get(k, 0) + 1
+        r["over_level"] = round(sum(hard.values()) / max(1, counted), 3)
+        r["over_words"] = sorted(hard, key=lambda k: -hard[k])[:LIST_MAX]
+    return r
+
+
+def _quotes(s):
+    """多開或少關幾個引號。跟原文比，不要求一定成對：一批可能從對話中間切開。模型會把彎引號換成直的，直的只能看單雙數。"""
+    return (s.count("“") + s.count("”") + s.count('"')) % 2

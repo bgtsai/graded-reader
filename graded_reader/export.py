@@ -1,0 +1,85 @@
+"""匯出改寫紀錄：一個 zip，給 Claude 或別的程式讀，比較換模型、改提示詞前後的差別。"""
+import json
+import zipfile
+
+from .settings import LEVELS
+
+NOTE = """batches.jsonl　一行一批：原文（段落, 第幾句, 文字）、每次送出後模型的原始輸出、檢查結果、秒數、模型、提示詞版本
+feedback.jsonl 使用者按過的重新改寫、換難度、回報
+prompts.json　 提示詞版本 → 全文
+models.json　　模型 → 檔案的 SHA-256
+summary.json　 各難度、各模型、各提示詞的批數、漏句率、超字率、平均秒數、回報數
+裡面有書的內文，請不要放到公開的地方。
+"""
+
+
+def rows(db, sql, last=0, size=200):
+    """分批讀，紀錄很多時不會一次全部放進記憶體，也不會一直佔著資料庫。"""
+    while True:
+        part = db.all(sql, (last, size))
+        if not part:
+            return
+        yield from part
+        last = part[-1]["id"]
+
+
+def batches(db):
+    for r in rows(db, "SELECT * FROM batch WHERE id>? ORDER BY id LIMIT ?"):
+        for k in ("params", "source", "attempts", "result", "checks"):
+            r[k] = json.loads(r[k])
+        yield r
+
+
+def summary(db):
+    groups = {}
+    for r in batches(db):
+        g = groups.setdefault((r["level"], r["model"], r["prompt"]), {"batches": 0, "interrupted": 0, "failed": 0, "sentences": 0, "missing": 0, "retried": 0,
+                                                                     "words": 0, "seconds": 0.0, "over": [], "tok": [], "lost_names": 0, "lost_numbers": 0})
+        if r["status"] != "ok":
+            g[r["status"]] += 1
+            continue
+        c = r["checks"]
+        g["batches"] += 1
+        g["sentences"] += c["sentences"]
+        g["missing"] += len(c["missing"])
+        g["retried"] += len(r["attempts"]) > 1
+        g["words"] += r["words"]
+        g["seconds"] += r["seconds"]
+        g["lost_names"] += len(c["lost_names"])
+        g["lost_numbers"] += len(c["lost_numbers"])
+        if "over_level" in c:
+            g["over"].append(c["over_level"])
+        if r["tok_s"]:
+            g["tok"].append(r["tok_s"])
+
+    def mean(v):
+        return round(sum(v) / len(v), 3) if v else None
+    said = {}
+    for f in db.all("SELECT level, model, prompt, kind, count(*) n FROM feedback GROUP BY 1,2,3,4"):
+        said.setdefault((f["level"], f["model"], f["prompt"]), {})[f["kind"]] = f["n"]
+    out = []
+    for k in sorted(groups.keys() | said.keys(), key=lambda k: (LEVELS.index(k[0]), k[1], k[2])):
+        g = groups.get(k)
+        row = {"level": k[0], "model": k[1], "prompt": k[2], "feedback": said.get(k, {})}
+        if g:
+            row |= {n: g[n] for n in ("batches", "interrupted", "failed", "sentences", "missing", "retried", "words", "lost_names", "lost_numbers")}
+            row |= {"missing_rate": round(g["missing"] / max(1, g["sentences"]), 4), "over_level": mean(g["over"]), "tok_s": mean(g["tok"]),
+                    "seconds_per_batch": round(g["seconds"] / max(1, g["batches"]), 1)}
+        out.append(row)
+    return out
+
+
+def write(db, path):
+    def line(r):
+        return (json.dumps(r, ensure_ascii=False) + "\n").encode()
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("說明.txt", NOTE)
+        with z.open("batches.jsonl", "w", force_zip64=True) as f:
+            for r in batches(db):
+                f.write(line(r))
+        with z.open("feedback.jsonl", "w") as f:
+            for r in rows(db, "SELECT * FROM feedback WHERE id>? ORDER BY id LIMIT ?"):
+                f.write(line(r))
+        for name, sql in (("prompts.json", "SELECT version, text FROM prompt"), ("models.json", "SELECT id, sha256 FROM model")):
+            z.writestr(name, json.dumps(dict(tuple(r.values()) for r in db.all(sql)), ensure_ascii=False, indent=1))
+        z.writestr("summary.json", json.dumps(summary(db), ensure_ascii=False, indent=1))

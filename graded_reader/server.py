@@ -3,21 +3,27 @@ import http.server
 import json
 import os
 import re
+import queue
 import socket
 import socketserver
 import sys
+import tempfile
 import threading
+import time
 import traceback
 import urllib.parse
 
-from . import __version__
+from . import __version__, export, prompts, segment
 from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
 from .db import Database
 from .dictionary import Dictionary
+from .engine import Engine, sha256_of
 from .epub import BadEpub
+from .events import Hub
 from .paths import dict_path, resource_dir
-from .settings import SPEC, BadSetting, Settings
+from .rewrite import BadPlan, NotReady, Rewriter
+from .settings import LEVELS, SPEC, BadSetting, Settings
 
 DEFAULT_PORT = 43117
 PORT_TRIES = 20
@@ -27,7 +33,7 @@ MAX_EPUB = 1 << 30
 # 不用 mimetypes：Windows 會去讀登錄檔，.js 常被別的程式改成 text/plain，module script 就載不進來
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
-         ".ico": "image/x-icon", ".woff2": "font/woff2", ".epub": "application/epub+zip"}
+         ".zip": "application/zip", ".ico": "image/x-icon", ".woff2": "font/woff2", ".epub": "application/epub+zip"}
 STATIC = {"ui": "ui", "web": "web"}  # 網址第一段 → 程式資料夾裡的位置
 
 
@@ -51,8 +57,29 @@ class App:
         except Exception as e:  # noqa: BLE001 — 沒有詞典照樣能看書，原因留在狀態裡
             self.dict_error = f"詞典打不開：{e}"
             print(self.dict_error, file=sys.stderr)
+        self.hub = Hub()
+        self.rewriter = None
+        self.engine = Engine(self.settings, folder, self._engine_changed)
+        self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict)
+
+    def _engine_changed(self):
+        self.hub.send("engine", **self.engine.snapshot())
+        if self.rewriter:
+            self.rewriter.wake()
+        if self.engine.ready and not self.db.one("SELECT 1 FROM model WHERE id=?", (self.engine.model,)):
+            # 7 GB 要讀一分鐘左右，等模型載好才算，不跟載入搶硬碟
+            threading.Thread(target=self._hash_model, args=(self.engine.model, self.settings.get("model_path")), daemon=True).start()
+
+    def _hash_model(self, name, path):
+        try:
+            self.db.run("INSERT OR IGNORE INTO model VALUES(?,?)", (name, sha256_of(path)))
+        except Exception as e:  # noqa: BLE001 — 只是紀錄用，算不出來不影響改寫
+            print(f"算不出模型的雜湊：{e}", file=sys.stderr)
 
     def close(self):
+        self.hub.close()
+        self.rewriter.close()
+        self.engine.stop()
         self.db.close()
         if self.dict:
             self.dict.close()
@@ -166,6 +193,114 @@ def dict_lookup(app, req):
     return app.dict.lookup(req.query.get("w", "")[:200])
 
 
+@route("POST", r"/api/engine/(start|pause)")
+def engine_do(app, req, what):
+    if what == "start":
+        app.rewriter.forgive()
+    getattr(app.engine, what)()
+    return app.engine.snapshot()
+
+
+@route("POST", r"/api/text/split")
+def split(app, req):
+    texts = req.json_object().get("texts")
+    if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
+        raise HttpError(400, "texts 要是文字的清單")
+    return {"paras": [segment.analyse(t) for t in texts]}
+
+
+def keys_level(d):
+    keys, level = d.get("keys"), d.get("level")
+    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys) or level not in LEVELS:
+        raise HttpError(400, "keys 或 level 不對")
+    return keys, level
+
+
+@route("POST", r"/api/rewrite/get")
+def rewrite_get(app, req):
+    keys, level = keys_level(req.json_object())
+    return {"paras": app.rewriter.store.get(keys, level, app.engine.model, prompts.version(level))}
+
+
+@route("PUT", r"/api/rewrite/plan")
+def rewrite_plan(app, req):
+    return {"progress": app.rewriter.set_plan(req.json_object()), "engine": app.engine.snapshot()}
+
+
+@route("POST", r"/api/rewrite/redo")
+def rewrite_redo(app, req):
+    d = req.json_object()
+    keys, level = keys_level(d)
+    for k in keys:
+        add_feedback(app, {**d, "kind": "retry" if d.get("kind") == "retry" else "redo", "key": k})
+    app.rewriter.redo(keys, level)
+    return {"progress": app.rewriter.progress()}
+
+
+@route("GET", r"/api/rewrite/stats")
+def rewrite_stats(app, req):
+    return app.rewriter.stats()
+
+
+def add_feedback(app, d):
+    kind, level, key = d.get("kind"), d.get("level"), d.get("key", "")
+    number, book = d.get("sentence"), d.get("book_id")
+    if kind not in ("redo", "retry", "level", "report") or level not in LEVELS or not isinstance(key, str):
+        raise HttpError(400, "回報的內容不對")
+    # 記的是畫面上那一份改寫用的模型與提示詞，不一定是目前設定的
+    shown = app.rewriter.store.get([key], level, app.engine.model, prompts.version(level)).get(key, {})
+    app.db.run("INSERT INTO feedback(at,kind,book_id,level,model,prompt,key,sentence,note) VALUES(?,?,?,?,?,?,?,?,?)",
+               (time.time(), kind, book if isinstance(book, int) else None, level, shown.get("model", ""), shown.get("prompt", ""), key,
+                number if isinstance(number, int) else None, str(d.get("note", ""))[:2000]))
+
+
+@route("POST", r"/api/feedback")
+def feedback(app, req):
+    add_feedback(app, req.json_object())
+    return {}
+
+
+@route("GET", r"/api/export/records\.zip")
+def export_records(app, req):
+    fd, path = tempfile.mkstemp(suffix=".zip", dir=app.folder)
+    os.close(fd)
+    try:
+        export.write(app.db, path)
+        name = f"graded-reader-records-{time.strftime('%Y%m%d-%H%M%S')}.zip"
+        return req.file(path, extra=[("Content-Disposition", f'attachment; filename="{name}"')])
+    finally:
+        os.unlink(path)
+
+
+@route("GET", r"/api/events")
+def events(app, req):
+    """開著的頁面一條連線。連上先給完整狀態，之後有變才送；沒事每 PING_S 秒送一行，斷線才發現得了。"""
+    q = app.hub.join(req.query.get("client", "")[:100])
+    try:
+        req.close_connection = True
+        req.start_stream("text/event-stream; charset=utf-8")
+        first = {"type": "hello", "engine": app.engine.snapshot(), "progress": app.rewriter.progress()}
+        req.wfile.write(sse(first))
+        while True:
+            try:
+                e = q.get(timeout=PING_S)
+            except queue.Empty:
+                req.wfile.write(b": ping\n\n")
+                continue
+            if e is None:
+                return SENT
+            req.wfile.write(sse(e))
+    except OSError:
+        return SENT
+    finally:
+        app.hub.leave(q)
+
+
+def sse(d):
+    return f"data: {json.dumps(d, ensure_ascii=False)}\n\n".encode()
+
+
+PING_S = 5
 SENT = object()
 
 
@@ -235,19 +370,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
         self.end_headers()
 
+    def start_stream(self, kind):
+        self.send_response(200)
+        for k, v in (("Content-Type", kind), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Connection", "close")):
+            self.send_header(k, v)
+        self.end_headers()
+
     def send_json(self, data, status=200):
         raw = json.dumps(data, ensure_ascii=False).encode()
         self._head(status, TYPES[".json"], len(raw), [("Cache-Control", "no-store")])
         if self.command != "HEAD":
             self.wfile.write(raw)
 
-    def file(self, path, cache=False):
+    def file(self, path, cache=False, extra=()):
         """cache：網址對應的內容可能會換，所以每次都來問，沒變就回 304。"""
         with open(path, "rb") as f:
             st = os.fstat(f.fileno())
             size = st.st_size
             tag = f'"{size:x}-{st.st_mtime_ns:x}"'
-            extra = [("ETag", tag), ("Cache-Control", "no-cache" if cache else "no-store"), ("Accept-Ranges", "bytes")]
+            extra = [*extra, ("ETag", tag), ("Cache-Control", "no-cache" if cache else "no-store"), ("Accept-Ranges", "bytes")]
             if cache and self.headers.get("If-None-Match") == tag:
                 self.send_response(304)
                 for k, v in extra:
@@ -322,6 +463,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(503, str(e), "library_" + e.state)
         except BadEpub as e:
             self._fail(422, str(e), "bad_epub")
+        except NotReady as e:
+            self._fail(503, str(e), "model_not_ready")
+        except BadPlan as e:
+            self._fail(400, str(e), "bad_plan")
         except BadSetting as e:
             self._fail(400, str(e), "bad_setting")
         except (ConnectionError, TimeoutError):

@@ -10,9 +10,20 @@
   - `settings.py`：所有設定的預設值與範圍（`SPEC`），新設定加在這裡。
   - `calibre.py`：書庫唯讀；`books.py`：書架、書檔、封面、每本書的狀態（`book_state`，位置與書籤都放這）。
   - `dictionary.py`：查字與分級排名 `rank()`。
+  - `segment.py`：切句、段落身分（內文雜湊）；回傳給頁面的位置是 UTF-16。
+  - `engine.py`：llama-server 的啟動、暖機、重開、暫停；`llm.py`：串流與中斷、讀 `[n]` 編號。
+  - `rewrite.py`：排程與存檔。寫好的句子先放 `_partial`，隨時可以中斷再接著做；查字用 `ask()` 插隊。
+  - `prompts.py`：提示詞，版本＝內容雜湊，改了字版本自己會變。
+  - `checks.py` 只記錄不處理；`export.py` 匯出紀錄；`events.py` 推狀態給頁面。
 - `build/make_dict.py`：產生 `build/out/dict.db`（不進 repo）。
 - `ui/`：設計系統，規則見 `docs/設計系統.md`。畫任何畫面先用它。
 - `model-test/`：挑模型用的測試；改寫提示詞以 `model_test.ps1` 的 `$SystemTpl`、`$Levels` 為起點。
+
+## 頁面怎麼跟改寫講話
+1. `POST /api/text/split {texts}` → 每段的 `key`、句子位置、要不要改寫。
+2. `GET /api/events?client=<id>`（SSE）：`hello`（完整狀態）、`engine`、`progress`（done／sentences＝光圈，ahead＝備好幾頁，eta_s）、`para`（一段好了，`out` 每句一格，null＝漏句顯示原文）、`batch`、`failed`。
+3. 每次翻頁 `PUT /api/rewrite/plan {client, book_id, title, level, before, paras:[{text, chapter}], pages:[[段落編號…]…], now}`：`pages[0]`＝目前頁，往後給到存量那麼多頁；`now`＝跳頁或換難度，不等停留時間。
+4. 已經有的用 `POST /api/rewrite/get {keys, level}` 拿；`POST /api/rewrite/redo {keys, level, kind}` 重新改寫或重試。
 
 ## 開發
 ```
@@ -22,7 +33,7 @@ git clone --depth 1 https://github.com/cmusphinx/cmudict ../src/cmudict
 python3 build/make_dict.py ../src/ecdict ../src/cmudict     # 約 12 秒
 python3 -m graded_reader --data /tmp/gr                     # 開伺服器
 ```
-測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
+測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
 新的 Playwright 要先 `python3 -m playwright install firefox webkit`。
 
 書的內文、改寫紀錄、單詞本都只留在使用者電腦，不進 repo，測試只用公版書。

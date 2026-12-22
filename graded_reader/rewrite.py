@@ -1,0 +1,530 @@
+"""改寫排程。頁面送來「目前在哪、後面幾頁是哪些段落」，這裡決定先改哪些、什麼時候中斷、結果怎麼存。
+
+一次請求（一批）是一串句子，單位是（段落, 第幾句）。寫好的句子馬上放進 partial，
+所以隨時可以中斷：之後從沒寫完的那句接著做，不會白做。"""
+import json
+import re
+import threading
+import time
+import traceback
+
+from . import checks, prompts, segment
+from .db import dumps
+from .llm import Call, Cancelled, Hung, ModelError, Numbered
+from .settings import LEVELS
+
+ONE_REQUEST_WORDS = 800   # 一次最多送這麼多字（8192 token 裝得下，超長的段落分幾次）
+PARTIAL_MAX = 400
+FAILS_MAX = 2             # 同一段連續失敗這麼多次就先跳過，等使用者按〔重試〕
+GONE_S = 15               # 頁面關掉這麼久就不再替它預先改寫；重新整理不算
+DEFAULT_RATE = 19 / 350   # 每個原文字要幾秒，還沒有紀錄時用（實測 350 字 19 秒）
+
+
+class NotReady(Exception):
+    pass
+
+
+class BadPlan(ValueError):
+    pass
+
+
+class Store:
+    def __init__(self, db):
+        self.db = db
+
+    def have(self, keys, level):
+        return {r["key"] for r in self._in("SELECT DISTINCT key FROM rewrite WHERE level=? AND key IN ({})", keys, level)}
+
+    def get(self, keys, level, model="", prompt=""):
+        """有目前模型與提示詞的就用它，沒有就用最新的一份；不因為換了模型就變回沒改寫。"""
+        best = {}
+        for r in self._in("SELECT * FROM rewrite WHERE level=? AND key IN ({}) ORDER BY at", keys, level):
+            rank = (r["model"] == model and r["prompt"] == prompt, r["at"])
+            if r["key"] not in best or rank >= best[r["key"]][0]:
+                best[r["key"]] = (rank, r)
+        return {k: {"out": json.loads(r["out"]), "model": r["model"], "prompt": r["prompt"], "current": rank[0]} for k, (rank, r) in best.items()}
+
+    def _in(self, sql, keys, level):
+        keys = list(dict.fromkeys(keys))
+        out = []
+        for i in range(0, len(keys), 500):
+            part = keys[i:i + 500]
+            out += self.db.all(sql.format(",".join("?" * len(part))), (level, *part))
+        return out
+
+    def save(self, key, level, model, prompt, out):
+        self.db.run("INSERT INTO rewrite(key,level,model,prompt,out,at) VALUES(?,?,?,?,?,?)"
+                    " ON CONFLICT(key,level,model,prompt) DO UPDATE SET out=excluded.out, at=excluded.at", (key, level, model, prompt, dumps(out), time.time()))
+
+    def log(self, **row):
+        names = ",".join(row)
+        self.db.run("INSERT OR IGNORE INTO prompt VALUES(?,?)", (row["prompt"], prompts.system(row["level"])))
+        return self.db.run(f"INSERT INTO batch({names}) VALUES({','.join('?' * len(row))})",
+                           [v if isinstance(v, (str, int, float, type(None))) else dumps(v) for v in row.values()])
+
+
+class Plan:
+    """頁面送來的一份狀態。"""
+    def __init__(self, d):
+        def bad(why):
+            raise BadPlan(why)
+        self.client = str(d.get("client", ""))[:100]
+        self.level = d.get("level")
+        if self.level not in LEVELS:
+            bad("level 不對")
+        self.book_id = d.get("book_id") if isinstance(d.get("book_id"), int) else None
+        self.title = str(d.get("title", ""))[:300]
+        self.before = str(d.get("before", ""))[-5000:]
+        paras, pages = d.get("paras"), d.get("pages")
+        if not isinstance(paras, list) or len(paras) > 1000 or not isinstance(pages, list) or not pages:
+            bad("paras 或 pages 不對")
+        self.paras = []
+        for p in paras:
+            if not isinstance(p, dict) or not isinstance(p.get("text"), str) or len(p["text"]) > 100_000:
+                bad("段落不對")
+            sents = segment.sentences(p["text"])
+            self.paras.append({"key": segment.key_of(p["text"]), "text": segment.normal(p["text"]), "sents": sents,
+                               "words": segment.words(p["text"]), "chapter": str(p.get("chapter", ""))[:300]})
+        for page in pages:
+            if not isinstance(page, list) or not all(isinstance(i, int) and 0 <= i < len(paras) for i in page):
+                bad("pages 裡的段落編號不對")
+        self.pages = pages
+        self.at = 0.0
+
+    def worth(self, i):
+        return self.paras[i]["words"] >= segment.MIN_WORDS
+
+    def order(self, s):
+        """[(階段, 難度, 段落編號)]，前面的先做。"""
+        out, seen = [], set()
+
+        def add(stage, level, pages):
+            for page in pages:
+                for i in page:
+                    if (level, i) not in seen and self.worth(i):
+                        seen.add((level, i))
+                        out.append((stage, level, i))
+        first = s["pages_first"]
+        add("now", self.level, self.pages[:1])
+        add("next", self.level, self.pages[1:1 + first])
+        at = LEVELS.index(self.level)
+        for d in range(1, s["near_levels"] + 1):
+            for j in (at - d, at + d):
+                if 0 <= j < len(LEVELS):
+                    add("near", LEVELS[j], self.pages[:1 + s["near_pages"]])
+        add("stock", self.level, self.pages[1 + first:1 + s["pages_stock"]])
+        return out
+
+
+class Ask:
+    """查字、整句翻譯：插隊，做完把答案交回去。"""
+    def __init__(self, messages, max_tokens):
+        self.messages, self.max_tokens = messages, max_tokens
+        self.done = threading.Event()
+        self.answer = self.error = None
+        self.dropped = False
+
+
+class Rewriter:
+    def __init__(self, db, settings, engine, hub, dictionary):
+        self.store, self.db, self.settings, self.engine, self.hub, self.dict = Store(db), db, settings, engine, hub, dictionary
+        self._cv = threading.Condition(threading.RLock())
+        self.plan = self._next_plan = None
+        self._have = {}           # 難度 → 已經有存檔的段落
+        self._partial = {}        # (段落, 難度) → {第幾句: 文字}
+        self._forced = set()      # 使用者按了〔重新改寫〕，有存檔也要做
+        self._fails = {}
+        self._asks = []
+        self._running = None      # 正在做的一批
+        self._call = None
+        self._why = ""            # 中斷原因
+        self._result = {}         # 這一批已經存檔的句子，寫紀錄用
+        self._stop = False
+        self.rate = self._past_rate()
+        self.waits = 0            # 翻到還沒改寫好的頁幾次
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._thread.start()
+
+    def close(self):
+        with self._cv:
+            self._stop = True
+            self._interrupt("結束")
+            self._cv.notify_all()
+        self._thread.join(5)
+
+    def wake(self):
+        """模型狀態變了。"""
+        with self._cv:
+            self._cv.notify_all()
+
+    # ---- 頁面呼叫 ----
+    def set_plan(self, data):
+        plan = Plan(data)
+        now = bool(data.get("now"))
+        with self._cv:
+            plan.at = time.monotonic() + (0 if now else self.settings.get("dwell_ms") / 1000)
+            self._next_plan = plan
+            keys = [p["key"] for p in plan.paras]
+            for lv in LEVELS:
+                self._have.setdefault(lv, set()).update(self.store.have(keys, lv))
+            self._cv.notify_all()
+            return self.progress(plan)
+
+    def redo(self, keys, level):
+        """重新改寫／重試。舊的照樣留著顯示，新的好了才蓋掉。"""
+        with self._cv:
+            for k in keys:
+                self._forced.add((k, level))
+                self._partial.pop((k, level), None)
+                self._fails.pop((k, level), None)
+            r = self._running
+            if r and r["level"] == level and set(keys) & {u[0] for u in r["units"]}:
+                self._interrupt("重新改寫")
+            self._cv.notify_all()
+
+    def forgive(self):
+        """使用者重新啟動模型：之前跳過的都再試一次。"""
+        with self._cv:
+            self._fails.clear()
+
+    def ask(self, messages, max_tokens=300, timeout=60):
+        a = Ask(messages, max_tokens)
+        with self._cv:
+            if not self.engine.ready:
+                raise NotReady("模型還沒好。")
+            self._asks.append(a)
+            self._interrupt("查字插隊")
+            self._cv.notify_all()
+        if not a.done.wait(timeout):
+            with self._cv:
+                a.dropped = True
+                if a in self._asks:
+                    self._asks.remove(a)
+            raise NotReady("模型太久沒有回答，再試一次。")
+        if a.error:
+            raise NotReady(a.error)
+        return a.answer
+
+    def progress(self, plan=None):
+        """目前頁的進度與往後備好幾頁。"""
+        with self._cv:
+            plan = plan or self._next_plan or self.plan
+            if not plan:
+                return None
+            lv = plan.level
+            total = done = left = 0
+            for i in plan.pages[0]:
+                p = plan.paras[i]
+                if not plan.worth(i):
+                    continue
+                n = len(p["sents"])
+                total += n
+                if self._done(p["key"], lv):
+                    done += n
+                    continue
+                have = self._partial.get((p["key"], lv), {})
+                done += len(have)
+                left += sum(segment.words(s) for j, s in enumerate(p["sents"]) if j not in have)
+            ahead = 0
+            for page in plan.pages[1:]:
+                if not all(self._done(plan.paras[i]["key"], lv) or not plan.worth(i) for i in page):
+                    break
+                ahead += 1
+            failed = [plan.paras[i]["key"] for i in plan.pages[0] if self._fails.get((plan.paras[i]["key"], lv), 0) >= FAILS_MAX]
+            return {"level": lv, "sentences": total, "done": done, "ahead": ahead, "eta_s": round(left * self.rate), "failed": failed}
+
+    def stats(self):
+        rows = self.db.all("SELECT seconds, words FROM batch WHERE status='ok' ORDER BY id DESC LIMIT 20")
+        with self._cv:
+            return {"batch_s": round(sum(r["seconds"] for r in rows) / len(rows), 1) if rows else None, "waits": self.waits,
+                    "running": {k: self._running[k] for k in ("stage", "level")} if self._running else None, "progress": self.progress()}
+
+    # ---- 內部 ----
+    def _past_rate(self):
+        r = self.db.one("SELECT sum(seconds) s, sum(words) w FROM (SELECT seconds, words FROM batch WHERE status='ok' ORDER BY id DESC LIMIT 20)")
+        return r["s"] / r["w"] if r and r["w"] else DEFAULT_RATE
+
+    def _done(self, key, level):
+        return key in self._have.get(level, ()) and (key, level) not in self._forced
+
+    def _interrupt(self, why):
+        if self._call and not self._call.cancelled:
+            self._why = why
+            self._call.cancel()
+
+    def _loop(self):
+        while True:
+            with self._cv:
+                job = None
+                while not self._stop:
+                    job = self._choose()
+                    if job:
+                        break
+                    # 等：新的狀態、模型好了，或停留時間到
+                    p = self._next_plan
+                    wait = max(0.01, p.at - time.monotonic()) if p else 5
+                    self._cv.wait(wait)
+                if self._stop:
+                    return
+            try:
+                if isinstance(job, Ask):
+                    self._do_ask(job)
+                else:
+                    self._do_batch(job)
+            except Exception:  # noqa: BLE001 — 排程執行緒不能死，不然之後全部不會動
+                traceback.print_exc()
+                time.sleep(1)
+
+    def _adopt(self):
+        """停留時間到了，換成新的狀態；正在做的那批如果不該先做就中斷。"""
+        p = self._next_plan
+        if not p or time.monotonic() < p.at:
+            return
+        old, self.plan, self._next_plan = self.plan, p, None
+        g = self.progress(p)
+        if old and g["done"] < g["sentences"] and old.pages[0] and p.pages[0] and old.paras[old.pages[0][0]]["key"] != p.paras[p.pages[0][0]]["key"]:
+            self.waits += 1
+
+    def _choose(self):
+        self._adopt()
+        if not self.engine.ready:
+            return None
+        if self._asks:
+            return self._asks.pop(0)
+        if not self.plan or self.hub.gone_for(self.plan.client) > GONE_S:
+            return None
+        return self._pick(self.plan)
+
+    def _pick(self, plan):
+        s = self.settings.all()
+        order = plan.order(s)
+        for at, (stage, level, i) in enumerate(order):
+            if not self._wanted(plan, level, i):
+                continue
+            units, words, last, used = [], 0, i - 1, set()
+            for _, lv, j in order[at:]:
+                # 一批要連續、同一級：中間隔著不改寫的段落沒關係
+                if lv != level or j <= last or any(plan.worth(x) for x in range(last + 1, j)) or not self._wanted(plan, lv, j):
+                    break
+                p = plan.paras[j]
+                if units and (self._fails.get((p["key"], level)) or self._fails.get((plan.paras[i]["key"], level))):
+                    break  # 失敗過的單獨送，才知道是哪一段的問題，也不拖累別段
+                if p["key"] in used:  # 內文一模一樣的段落只做一次
+                    last = j
+                    continue
+                have = self._partial.get((p["key"], level), {})
+                rest = [(p["key"], n, t) for n, t in enumerate(p["sents"]) if n not in have]
+                size = sum(segment.words(t) for _, _, t in rest)
+                if units and words + size > s["batch_words"]:
+                    break
+                for u in rest:
+                    w = segment.words(u[2])
+                    if units and words + w > ONE_REQUEST_WORDS:
+                        break
+                    units.append(u)
+                    words += w
+                used.add(p["key"])
+                last = j
+                if words >= s["batch_words"]:
+                    break
+            return {"stage": stage, "level": level, "units": units, "words": words, "plan": plan, "first": i, "retries": s["retries"]}
+        return None
+
+    def _wanted(self, plan, level, i):
+        k = plan.paras[i]["key"]
+        return not self._done(k, level) and self._fails.get((k, level), 0) < FAILS_MAX
+
+    def check_running(self):
+        """有新狀態時由監看執行緒呼叫：該讓路就中斷。"""
+        with self._cv:
+            self._adopt()
+            r = self._running
+            if not r or not self.plan:
+                return
+            plan = self.plan
+            if self.hub.gone_for(plan.client) > GONE_S:
+                return self._interrupt("頁面關掉了")
+            busy = {(u[0], r["level"]) for u in r["units"]}
+            wanted = {(plan.paras[i]["key"], lv) for _, lv, i in plan.order(self.settings.all())}
+            now = {(plan.paras[i]["key"], plan.level) for i in plan.pages[0] if plan.worth(i) and self._wanted(plan, plan.level, i)}
+            if now and not now & busy:
+                self._interrupt("目前頁要先做")
+            elif not busy & wanted:
+                self._interrupt("翻到別的地方了")
+
+    def _do_ask(self, a):
+        if a.dropped:
+            return
+        call = self._begin(a.messages, a.max_tokens)
+        try:
+            a.answer = call.text().strip()
+        except (ModelError, Cancelled) as e:
+            a.error = "模型沒有回答，再試一次。"
+            self._trouble(e)
+        finally:
+            self._end_call()
+            a.done.set()
+
+    def _begin(self, messages, max_tokens):
+        call = Call(self.engine.port, self.engine.key, messages, max_tokens)
+        with self._cv:
+            self._why = ""
+            self._call = call
+            if self._stop or (self._asks and self._running):
+                self._interrupt("查字插隊")  # 兩次請求之間來的，那時沒有東西可以中斷
+        return call
+
+    def _end_call(self):
+        with self._cv:
+            self._call = None
+
+    def _trouble(self, e):
+        if isinstance(e, Hung):
+            self.engine.hung()
+
+    def _context(self, job):
+        """這批第一句前面的原文。"""
+        plan, (key, n, _) = job["plan"], job["units"][0]
+        i = next(x for x, p in enumerate(plan.paras) if p["key"] == key)
+        text = " ".join(plan.paras[i]["sents"][:n])
+        while i > 0 and segment.words(text) < prompts.CONTEXT_WORDS:
+            i -= 1
+            text = plan.paras[i]["text"] + " " + text
+        if i == 0 and segment.words(text) < prompts.CONTEXT_WORDS:
+            text = plan.before + " " + text
+        return prompts.tail(text)
+
+    def _do_batch(self, job):
+        level, plan = job["level"], job["plan"]
+        model, version, context = self.engine.model, prompts.version(level), self._context(job)
+        with self._cv:
+            self._running, self._result = job, {}
+        attempts, status, reason = [], "ok", None
+        begin = time.monotonic()
+        units = job["units"]
+        self.hub.send("batch", level=level, stage=job["stage"])
+        watcher = threading.Event()
+        threading.Thread(target=self._guard, args=(watcher,), daemon=True).start()
+        try:
+            for turn in range(job["retries"] + 1):
+                self._request(level, units, context if turn == 0 else self._context({**job, "units": units}), attempts, fresh=turn > 0)
+                # 已經存檔的段落不在 partial 裡，要先排除
+                short = [k for k in dict.fromkeys(u[0] for u in units) if not self._done(k, level)
+                         and any(u[0] == k and u[1] not in self._partial.get((k, level), {}) for u in units)]
+                if not short:
+                    break
+                # 漏句：只重送有漏的段落，整段一起送模型才知道前後
+                units = [u for u in job["units"] if u[0] in short]
+        except Cancelled:
+            status, reason = "interrupted", self._why
+        except ModelError as e:
+            status, reason = "failed", str(e)
+            self._trouble(e)
+        finally:
+            watcher.set()
+        seconds = time.monotonic() - begin
+        with self._cv:
+            if status == "ok":
+                self._fill(job, model, version)
+                self.rate = self.rate * 0.7 + seconds / max(1, job["words"]) * 0.3
+            elif status == "failed":
+                # 模型當掉也算這一段的：連續兩次就先跳過，不讓一段有問題的文字把模型一直弄掛。
+                # 如果其實是顯示卡的問題，後面的段落也會當，由 engine 的次數上限停下來
+                for k in dict.fromkeys(u[0] for u in units):
+                    self._fails[(k, level)] = self._fails.get((k, level), 0) + 1
+            out = [self._result.get((u[0], u[1])) or self._partial.get((u[0], level), {}).get(u[1]) for u in job["units"]]
+            while len(self._partial) > PARTIAL_MAX:
+                self._partial.pop(next(iter(self._partial)))
+        source = [u[2] for u in job["units"]]
+        self.store.log(
+            at=time.time(), book_id=plan.book_id, title=plan.title, chapter=plan.paras[job["first"]]["chapter"], level=level, stage=job["stage"],
+            model=model, engine=self.engine.version, prompt=version, params={"temperature": 0.3, "retries": job["retries"], "batch_words": self.settings.get("batch_words")},
+            source=[[u[0], u[1], u[2]] for u in job["units"]], context=context, attempts=attempts, result=out,
+            checks=checks.inspect(level, source, out, self.dict) if status == "ok" else {}, words=job["words"], seconds=round(seconds, 2),
+            tok_s=next((a["tok_s"] for a in attempts if a.get("tok_s")), None), status=status, reason=reason)
+        if status == "failed":
+            self.hub.send("failed", level=level, keys=list(dict.fromkeys(u[0] for u in units)), message=reason)
+            time.sleep(0.5)
+        with self._cv:
+            self._running = None
+        self.hub.send("progress", **(self.progress() or {}))
+
+    def _guard(self, done):
+        while not done.wait(0.1):
+            self.check_running()
+
+    def _request(self, level, units, context, attempts, fresh):
+        """送一次。寫完的句子邊收邊放進 partial；fresh＝重送，比原本完整才換掉。"""
+        sents = [re.sub(r"\s*\[\d+\]", "", u[2]) for u in units]  # 原文的註腳號碼會跟句子編號混在一起
+        parser = Numbered(len(units))
+        call = self._begin(prompts.messages(level, sents, context), 300 + 4 * sum(segment.words(s) for s in sents))
+        record = {"units": [[u[0], u[1]] for u in units]}
+        attempts.append(record)
+        begin = time.monotonic()
+        got = {}
+
+        def take(found):
+            got.update(found)
+            if not found or fresh:
+                return
+            with self._cv:
+                for n, text in found.items():
+                    key, j, _ = units[n - 1]
+                    self._partial.setdefault((key, level), {})[j] = text
+                    self._settle(key, level)
+            self.hub.send("progress", **(self.progress() or {}))
+        try:
+            for piece in call.stream():
+                take(parser.feed(piece))
+            take(parser.finish(call.finish == "stop"))
+            if fresh:
+                self._better(level, units, got)
+        finally:
+            self._end_call()
+            record.update(raw=parser.raw, extra=parser.extra, finish=call.finish, timings=call.timings, seconds=round(time.monotonic() - begin, 2),
+                          tok_s=round(call.timings.get("predicted_per_second", 0), 1) or None)
+
+    def _better(self, level, units, got):
+        """重送的結果：每段各自比，漏得比較少才整段換掉。"""
+        with self._cv:
+            for key in dict.fromkeys(u[0] for u in units):
+                mine = {u[1]: got[n] for n, u in enumerate(units, 1) if u[0] == key and n in got}
+                asked = {u[1] for u in units if u[0] == key}
+                old = self._partial.setdefault((key, level), {})
+                if len(mine) > len(asked & old.keys()):
+                    for j in asked:
+                        old.pop(j, None)
+                    old.update(mine)
+                self._settle(key, level)
+
+    def _settle(self, key, level, gaps=False):
+        """整段都有了就存檔。gaps＝重送過還是漏，缺的記成 null，畫面顯示原文。"""
+        part = self._partial.get((key, level), {})
+        plan = self._running["plan"]
+        sents = next(p["sents"] for p in plan.paras if p["key"] == key)
+        if len(part) < len(sents) and not gaps:
+            return
+        out = [part.get(j) for j in range(len(sents))]
+        self.store.save(key, level, self.engine.model, prompts.version(level), out)
+        for j, t in enumerate(out):
+            self._result[(key, j)] = t
+        self._have.setdefault(level, set()).add(key)
+        self._forced.discard((key, level))
+        self._partial.pop((key, level), None)
+        self._fails.pop((key, level), None)
+        self.hub.send("para", level=level, key=key, out=out)
+
+    def _fill(self, job, model, version):
+        """正常做完，還有漏的補成 null。超長段落只送了一部分時，沒送的不算漏。"""
+        level = job["level"]
+        for key in dict.fromkeys(u[0] for u in job["units"]):
+            if self._done(key, level):
+                continue
+            sents = next(p["sents"] for p in job["plan"].paras if p["key"] == key)
+            part = self._partial.setdefault((key, level), {})
+            asked = {u[1] for u in job["units"] if u[0] == key}
+            if asked | part.keys() >= set(range(len(sents))):
+                self._settle(key, level, gaps=True)
+            else:
+                for j in asked - part.keys():
+                    part[j] = None

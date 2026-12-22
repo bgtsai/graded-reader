@@ -45,6 +45,7 @@ SPEC = {
     "library_path": _text(), "model_path": _text(), "llama_path": _text(),
     "notify_ready": _bool(True),
     "idle_quit_min": _int(10, 0, 240),      # 0＝不自動結束
+    "load_s": _int(120, 1, 3600),           # 上次載入花幾秒，用來估剩多久；程式自己更新
     "setup_done": _bool(False),
     "port": _int(0, 0, 65535),              # 0＝用預設值
     # 閱讀器（mod）自己的整包設定，內容由閱讀器管
