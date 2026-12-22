@@ -55,7 +55,7 @@ app.append(head, mine.sec, rest.sec, end);
 document.body.append(toast.node, drop);
 find.addEventListener('input', () => { drawShelf(); drawAll(); });
 langs.addEventListener('change', () => { lang = langs.value; keep({ shelf_lang: lang }); drawAll(); });
-new IntersectionObserver(([e]) => { if (e.isIntersecting) more(); }, { rootMargin: '900px' }).observe(end);
+const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) more(); }, { rootMargin: '900px' });
 const keep = (d) => api('PUT', '/api/settings', d).catch((e) => console.error('[gr] 沒有存到', e));
 
 // ---- 一本書 ----
@@ -159,6 +159,9 @@ function more() {
   rest.grid.append(...now.map((b) => tile({ ...b, on: !!b.book_id, cover: b.has_cover ? `/api/calibre/books/${b.id}/cover` : '' },
     async () => openBook(shelf.find((x) => x.id === b.book_id) ?? await put(b)),
     () => { const got = shelf.find((x) => x.id === b.book_id); return got ? remove(got) : put(b).then(() => toast.say(`已加入 ${b.title}`)); })));
+  // 只有「靠近／離開」改變時才會通知：畫完一批還是很近（螢幕很大、一開始就捲到底）要重新問一次
+  near.unobserve(end);
+  if (drawn < shown.length) near.observe(end);
 }
 
 // ---- 上架、下架 ----

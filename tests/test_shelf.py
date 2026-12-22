@@ -83,6 +83,10 @@ def shelf(c):
     c.shot("1_all")
     js("scrollTo(0, document.body.scrollHeight)")
     ok("捲到底再畫", until(f"document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > {n}"))
+    pg.set_viewport_size({"width": 2560, "height": 2400})
+    pg.reload()
+    ok("螢幕很大、一批畫不滿：自己接著畫", until(f"document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > {n}"), len(rest()))
+    pg.set_viewport_size({"width": 1100, "height": 800})
     ok("後畫的封面還沒載入", js("[...document.querySelectorAll('.gr-cover img')].every((i) => i.loading === 'lazy')"))
     js("scrollTo(0, 0)")
     ok("預設只列英文與沒標語言的", str(MANY + 4) in js("document.querySelectorAll('.s-part')[1].querySelector('.gr-row').innerText"), js("document.querySelectorAll('.s-part')[1].querySelector('.gr-row').innerText"))
@@ -184,8 +188,12 @@ def shelf(c):
     name("啟動模型").click()
     ok("啟動模型，狀態自己更新", until("/模型準備好了/.test(document.querySelector('dialog').innerText)", 10) and name("暫停模型").is_visible())
     c.shot("2_settings")
+    # 偶爾（約 100 次 1 次，只在 WebKit）沒有暫停，還沒找到原因：把點擊與請求記下來
+    asked = []
+    pg.on("request", lambda r: asked.append(r.url.rsplit("/", 1)[1]) if "/api/engine/" in r.url else None)
+    js("for (const t of ['mousedown', 'mouseup', 'click']) document.addEventListener(t, (e) => (window.clicks ??= []).push(`${t} ${e.target.textContent.slice(0, 20)}`), true)")
     name("暫停模型").click()
-    ok("暫停模型", until("/模型已暫停/.test(document.querySelector('dialog').innerText)"), [c.app.engine.state, js("document.querySelector('.s-engine')?.innerText")])
+    ok("暫停模型", until("/模型已暫停/.test(document.querySelector('dialog').innerText)"), [c.app.engine.state, js("document.querySelector('.s-engine')?.innerText"), js("window.clicks"), asked])
     if c.name != "webkit":  # 無頭 WebKit 不觸發下載事件
         with pg.expect_download() as d:
             name("匯出").click()
@@ -344,6 +352,7 @@ SHELF, SETUP = "web/shelf.js", "web/reader/setup.js"
 MUTANTS = [
     (SHELF, "const CHUNK = 60;", "const CHUNK = 60 ;", None),
     (SHELF, "if (e.isIntersecting) more();", "", "捲到底再畫"),
+    (SHELF, "if (drawn < shown.length) near.observe(end);", "", "螢幕很大、一批畫不滿"),
     (SHELF, "|| (lang === 'eng' && !b.langs.length)", "", "預設只列英文與沒標語言的"),
     (SHELF, ".normalize('NFD').replace(/\\p{M}/gu, '')", "", "搜尋：不分重音"),
     (SHELF, "if (b.info.kind === 'drm') { toast.say(LOCKED); return; }", "", "加密的書：說打不開"),

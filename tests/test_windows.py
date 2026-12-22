@@ -33,7 +33,7 @@ user32, shell32 = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("s
 ENUM = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 for name, result, args in (("PostMessageW", w.BOOL, (w.HWND, w.UINT, w.WPARAM, w.LPARAM)), ("SendMessageW", ctypes.c_ssize_t, (w.HWND, w.UINT, w.WPARAM, ctypes.c_void_p)),
                            ("GetClassNameW", ctypes.c_int, (w.HWND, w.LPWSTR, ctypes.c_int)), ("GetWindowTextW", ctypes.c_int, (w.HWND, w.LPWSTR, ctypes.c_int)),
-                           ("GetWindowThreadProcessId", w.DWORD, (w.HWND, ctypes.POINTER(w.DWORD))), ("IsWindowVisible", w.BOOL, (w.HWND,)), ("WindowFromPoint", w.HWND, (w.POINT,)), ("GetAncestor", w.HWND, (w.HWND, w.UINT)), ("GetWindowRect", w.BOOL, (w.HWND, ctypes.POINTER(w.RECT))),
+                           ("GetWindowThreadProcessId", w.DWORD, (w.HWND, ctypes.POINTER(w.DWORD))), ("IsWindowVisible", w.BOOL, (w.HWND,)), ("WindowFromPoint", w.HWND, (w.POINT,)), ("GetDlgItem", w.HWND, (w.HWND, ctypes.c_int)), ("GetAncestor", w.HWND, (w.HWND, w.UINT)), ("GetWindowRect", w.BOOL, (w.HWND, ctypes.POINTER(w.RECT))),
                            ("GetMenuItemCount", ctypes.c_int, (w.HMENU,)), ("GetMenuStringW", ctypes.c_int, (w.HMENU, w.UINT, w.LPWSTR, ctypes.c_int, w.UINT)),
                            ("GetMenuState", w.UINT, (w.HMENU, w.UINT, w.UINT)), 
                            ("EnumChildWindows", w.BOOL, (w.HWND, ENUM, w.LPARAM))):
@@ -222,7 +222,7 @@ def ask(x, kind, title, name, answer):
     if answer:
         user32.SendMessageW(edit_of(h), WM_SETTEXT, 0, ctypes.cast(ctypes.c_wchar_p(str(answer)), ctypes.c_void_p))
         time.sleep(0.3)
-    user32.PostMessageW(h, WM_COMMAND, 1 if answer else 2, 0)
+    user32.PostMessageW(user32.GetDlgItem(h, 1 if answer else 2), 0xF5, 0, 0)  # 按下那顆按鈕
     t.join(15)
     return box.get("got"), front
 
