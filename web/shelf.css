@@ -1,0 +1,27 @@
+html,body{margin:0;min-height:100%}
+.shelf{min-height:100vh;box-sizing:border-box;background:var(--gr-page)}
+.shelf [hidden]{display:none!important}
+#app{max-width:1280px;margin:0 auto;padding:var(--gr-s4) var(--gr-s6) calc(var(--gr-s6)*3)}
+.s-head{position:sticky;top:0;z-index:2;padding:var(--gr-s2) 0 var(--gr-s3);background:var(--gr-page)}
+.s-line{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2)}
+.s-line+.s-line{margin-top:var(--gr-s3);min-height:36px}
+.s-line .s-end{margin-left:auto}
+.shelf .s-find{flex:0 1 397px}
+.shelf .s-lang{flex:0 1 235px;cursor:pointer}
+.shelf .s-lang option{color:initial;background:initial}
+.shelf.gr-dark .s-lang option{color:var(--gr-fg);background:var(--gr-bg)}
+.s-part{margin-top:var(--gr-s4)}
+.s-part+.s-part{margin-top:var(--gr-s6);padding-top:calc(var(--gr-s6) - 1px);border-top:1px solid var(--gr-line)}
+.s-part>.gr-row{justify-content:flex-start;margin-bottom:var(--gr-s3)}
+/* 一格＝一本書寬，左右兩緣都對齊；一列放不滿時照樣靠左 */
+.s-grid{display:grid;grid-template-columns:repeat(auto-fill,calc(var(--gr-col)*2 + var(--gr-s2)));justify-content:space-between;gap:var(--gr-s6) var(--gr-s4)}
+.s-note{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2) var(--gr-s4)}
+.s-note p{margin:0}
+.s-drop{position:fixed;inset:var(--gr-s4);z-index:4;display:flex;align-items:center;justify-content:center;border:2px dashed var(--gr-accent);border-radius:var(--gr-r-panel);background:var(--gr-bg);pointer-events:none}
+/* 設定對話框 */
+.s-set .gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px)}
+.s-set .s-field+.gr-row,.s-set .gr-row+.gr-row,.s-set .s-field{margin-top:var(--gr-s2)}
+.s-set .s-field>label{display:block}
+.s-set .s-field>.gr-row{margin-top:var(--gr-s1)}
+.s-set .s-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-set .gr-row>div:first-child{flex:1 1 0}

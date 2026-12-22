@@ -10,9 +10,9 @@ export function coverWith(fn) { cover = fn; }
 /** 閱讀器交出來之後才會完成。 */
 export const attached = new Promise((r) => { ready = r; });
 
-/** onToolbar(工具列, 中間的空位)：閱讀器做好上方工具列時呼叫。 */
-export function install(onToolbar = () => {}) {
-  window.__gr = { shownText, attach, toolbar: onToolbar };
+/** onToolbar(工具列, 中間的空位)、onGroup(設定面板「改寫」分組的內容區)：閱讀器做好那一塊時呼叫。 */
+export function install(onToolbar = () => {}, onGroup = () => {}) {
+  window.__gr = { shownText, attach, toolbar: onToolbar, settingsGroup: onGroup };
 }
 
 function attach(m) {

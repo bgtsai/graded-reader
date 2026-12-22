@@ -46,6 +46,8 @@ SPEC = {
     "compare_gap": _int(48, 16, 160), "compare_margin": _int(48, 0, 200),
     "compare_dim": _int(0, 0, 60),          # 原文調淡的 %
     # 程式
+    "shelf_sort": _enum("added", ["added", "title", "author"]),
+    "shelf_lang": _text("eng"),             # 選書頁只列這種語言的書（沒標的也列），空的＝全部
     "library_path": _text(), "model_path": _text(), "llama_path": _text(),
     "notify_ready": _bool(True),
     "idle_quit_min": _int(10, 0, 240),      # 0＝不自動結束

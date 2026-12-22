@@ -343,7 +343,10 @@ def run(tmp):
     check("舊模型做的照樣用", c("POST", "/api/rewrite/get", {"keys": ["oldkey"], "level": "B1"})[1]["paras"] == {"oldkey": {"out": ["old one"], "model": "old.gguf:1", "prompt": "oldprompt", "current": False}})
 
     # ---- 中文對照 ----
+    n0 = len(requests())
     c("PUT", "/api/settings", {"batch_words": 100, "pages_stock": 3, "near_levels": 1})
+    idle()
+    check("改設定馬上生效：不用翻頁就去備別的難度", heads(requests()[n0:]) == [("A2", ["Redo"]), ("B2", ["Redo"])], heads(requests()[n0:]))
     n0 = len(requests())
     names = ["Z0", "Z1", "“Oh, no!”", "Z3", "Z4", "Z5"]
     d = plan(names, [[0], [1, 2], [3], [4], [5]], show=["simple", "zh"])

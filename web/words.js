@@ -1,9 +1,8 @@
 // 單詞本：清單、搜尋、依書篩選、排序；點開看每次點的句子。
-import { btn, el, seg, setOff } from '/ui/gr-ui.js';
+import { btn, el, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
 import { followScheme } from './theme.js';
 
-const UNDO_MS = 6000;
 const CHUNK = 200; // 一次畫這麼多列，捲到底再畫下一批
 const SORTS = {
   recent: (a, b) => b.added_at - a.added_at,
@@ -39,11 +38,10 @@ order.node.setAttribute('aria-label', '排序');
 order.node.classList.add('w-end');
 tools.append(find, books, order.node);
 head.append(top, tools);
-const list = el('ul', 'w-list'), empty = el('div', 'w-empty'), end = el('div'), toast = el('div', 'w-toast');
-toast.setAttribute('role', 'status');
-toast.hidden = empty.hidden = true;
+const list = el('ul', 'w-list'), empty = el('div', 'w-empty'), end = el('div'), toast = toaster();
+empty.hidden = true;
 app.append(head, list, empty, end);
-document.body.append(toast);
+document.body.append(toast.node);
 find.addEventListener('input', () => draw());
 books.addEventListener('change', () => draw());
 new IntersectionObserver(([e]) => { if (e.isIntersecting) more(); }, { rootMargin: '600px' }).observe(end);
@@ -137,13 +135,6 @@ function marked(node, text, word) {
 }
 
 // ---- 移除與復原 ----
-let undoTimer = 0;
-function say(text, button) {
-  clearTimeout(undoTimer);
-  toast.replaceChildren(el('span', '', text), ...(button ? [button] : []));
-  toast.hidden = false;
-  undoTimer = setTimeout(() => { toast.hidden = true; }, UNDO_MS);
-}
 async function remove(w) {
   try {
     await api('DELETE', `/api/words/${w.id}`);
@@ -151,14 +142,14 @@ async function remove(w) {
     opened = null;
     bookList();
     keepScroll(draw);
-    say(`已移除 ${w.word}`, btn('復原', async () => {
+    toast.say(`已移除 ${w.word}`, { button: btn('復原', async () => {
       try {
         await api('POST', `/api/words/${w.id}/restore`);
-        toast.hidden = true;
+        toast.hide();
         await load();
-      } catch (e) { say(e.message); }
-    }));
-  } catch (e) { say(`沒有移除：${e.message}`); }
+      } catch (e) { toast.say(e.message); }
+    }) });
+  } catch (e) { toast.say(`沒有移除：${e.message}`); }
 }
 /** 重畫時已經捲到的地方要先畫夠，不然會跳回上面。 */
 function keepScroll(fn) {

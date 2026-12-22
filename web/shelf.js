@@ -1,0 +1,271 @@
+// 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、開啟檔案。
+import { btn, dialog, el, icon, seg, toaster } from '/ui/gr-ui.js';
+import { api } from './reader/store.js';
+import { openProgram } from './program.js';
+import { followScheme } from './theme.js';
+
+const CHUNK = 60;           // 一次畫這麼多本，捲到底再畫下一批
+const LOOK_AGAIN_MS = 3000; // 書庫很慢，過一下再問
+const by = new Intl.Collator('zh-Hant', { numeric: true, sensitivity: 'base' });
+const SORTS = {
+  added: (a, b) => b.added - a.added || b.id - a.id,
+  title: (a, b) => by.compare(a.title_sort, b.title_sort),
+  author: (a, b) => by.compare(a.author_sort, b.author_sort) || by.compare(a.title_sort, b.title_sort),
+};
+const LOCKED = '這本書有加密（DRM），打不開。';
+const app = document.getElementById('app');
+let shelf = [], all = null, shown = [], drawn = 0, problem = null, sort = 'added', lang = 'eng', engine = { state: 'stopped', message: '' }, program = null;
+
+followScheme(document.body);
+const names = new Intl.DisplayNames(['zh-Hant'], { type: 'language', fallback: 'none' });
+const langName = (code) => { try { return names.of(code) || code; } catch { return code; } };
+
+// ---- 上方 ----
+const head = el('header', 's-head'), top = el('div', 's-line'), tools = el('div', 's-line'), toast = toaster();
+const file = el('input');
+file.type = 'file';
+file.accept = '.epub,application/epub+zip';
+file.multiple = true;
+file.hidden = true;
+const openBtn = btn('開啟檔案', () => file.click());
+openBtn.classList.add('s-end');
+top.append(el('h1', 'gr-t-page', '書架'), openBtn, btn('單詞本', () => { location.href = '/words'; }), btn('設定', () => settings()), file);
+const find = el('input', 'gr-input s-find');
+find.type = 'search';
+find.placeholder = '搜尋書名、作者、系列';
+find.setAttribute('aria-label', '搜尋書名、作者、系列');
+const langs = el('select', 'gr-input s-lang');
+langs.setAttribute('aria-label', '語言');
+const order = seg([['added', '最近加入'], ['title', '書名'], ['author', '作者']], sort, (v) => { sort = v; keep({ shelf_sort: v }); drawAll(); });
+order.node.setAttribute('aria-label', '排序');
+order.node.classList.add('s-end');
+tools.append(find, langs, order.node);
+head.append(top, tools);
+
+function part(title) {
+  const sec = el('section', 's-part'), row = el('div', 'gr-row'), count = el('span', 'gr-sm'), note = el('div', 's-note'), grid = el('div', 's-grid');
+  row.append(el('h2', 'gr-t-sec', title), count);
+  sec.append(row, note, grid);
+  return { sec, count, note, grid };
+}
+const mine = part('我的書架'), rest = part('全部書籍'), end = el('div'), drop = el('div', 's-drop gr-t-page', '放開就加入書架');
+drop.hidden = true;
+app.append(head, mine.sec, rest.sec, end);
+document.body.append(toast.node, drop);
+find.addEventListener('input', () => { drawShelf(); drawAll(); });
+langs.addEventListener('change', () => { lang = langs.value; keep({ shelf_lang: lang }); drawAll(); });
+new IntersectionObserver(([e]) => { if (e.isIntersecting) more(); }, { rootMargin: '900px' }).observe(end);
+const keep = (d) => api('PUT', '/api/settings', d).catch((e) => console.error('[gr] 沒有存到', e));
+
+// ---- 一本書 ----
+/** 開書或上下架時整格先鎖住，連按不會送兩次。 */
+async function busy(node, fn) {
+  if (node.dataset.busy) return;
+  node.dataset.busy = '1';
+  try { await fn(); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); } finally { delete node.dataset.busy; }
+}
+function tile({ title, author, note = '', series = '', cover, percent, on }, onOpen, onPick) {
+  const node = el('div', 'gr-book'), face = el('button', 'gr-cover', title);
+  face.type = 'button';
+  face.setAttribute('aria-label', `閱讀 ${title}`);
+  face.title = [title, author, series].filter(Boolean).join('\n');
+  face.addEventListener('click', () => busy(node, onOpen));
+  if (cover) {
+    const img = el('img');
+    img.loading = 'lazy'; // 要在 src 之前設，不然會先開始載入
+    img.alt = '';
+    img.addEventListener('error', () => img.remove()); // 沒有封面就露出下面的書名
+    img.src = cover;
+    face.append(img);
+  }
+  const pick = icon(on ? 'check' : 'plus', on ? `從書架移除 ${title}` : `加入書架 ${title}`, () => busy(node, onPick), 'gr-pick');
+  pick.setAttribute('aria-pressed', String(!!on));
+  pick.title = on ? '在書架上，按一下移除' : '加入書架';
+  node.append(face, pick, el('div', 'gr-name', title));
+  if (percent !== undefined) {
+    const bar = el('div', 'gr-bar'), full = el('span');
+    full.style.width = `${percent}%`;
+    bar.append(full);
+    node.append(bar);
+  }
+  node.append(el('div', 'gr-sm gr-line1', note || author || '　'));
+  return node;
+}
+
+function openBook(b) {
+  if (b.info.kind === 'drm') { toast.say(LOCKED); return; }
+  location.href = `/read/${b.id}`;
+}
+const about = (b) => {
+  const { kind, english } = b.info;
+  if (kind === 'drm') return '有加密，打不開';
+  const done = b.position ? `${Math.round((b.position.fraction ?? 0) * 100)}%` : '還沒讀';
+  return [kind === 'picture' ? '圖片書' : english === false ? '不是英文' : b.level, done].filter(Boolean).join('　');
+};
+
+function drawShelf() {
+  const list = shelf.filter((b) => matches(b.title, b.author));
+  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, on: true, cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b) }, () => openBook(b), () => remove(b))));
+  mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
+  mine.note.replaceChildren();
+  if (!shelf.length) mine.note.append(el('p', 'gr-sm', '還沒有書。點下面任何一本就能開始讀，也可以按〔開啟檔案〕，或把 EPUB 拖進這個視窗。'));
+  mine.sec.hidden = !list.length && !!shelf.length;
+  nothing();
+}
+const count = (n, total) => (n === total ? `${total.toLocaleString()} 本` : `${total.toLocaleString()} 本裡的 ${n.toLocaleString()} 本`);
+const plain = (s) => (s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); // Brontë 打 bronte 也找得到
+function matches(...where) {
+  const text = plain(where.join(' '));
+  return plain(find.value).split(/\s+/).every((w) => text.includes(w));
+}
+
+// ---- 全部書籍 ----
+function langList() {
+  const seen = new Set(all.flatMap((b) => b.langs));
+  seen.delete('eng');
+  langs.replaceChildren(new Option('英文（含沒標語言的）', 'eng'), new Option('全部語言', ''), ...[...seen].map((c) => [langName(c), c]).sort((a, b) => by.compare(a[0], b[0])).map(([n, c]) => new Option(n, c)));
+  if (![...langs.options].some((o) => o.value === lang)) lang = 'eng';
+  langs.value = lang;
+}
+function drawAll({ stay = false } = {}) {
+  const y = scrollY, n = drawn;
+  rest.grid.replaceChildren();
+  drawn = 0;
+  langs.hidden = order.node.hidden = !all?.length;
+  if (all) {
+    const inLang = all.filter((b) => !lang || b.langs.includes(lang) || (lang === 'eng' && !b.langs.length));
+    shown = inLang.filter((b) => matches(b.title, b.author, b.series)).sort(SORTS[sort]);
+    rest.count.textContent = count(shown.length, inLang.length);
+  } else { shown = []; rest.count.textContent = ''; }
+  rest.note.replaceChildren(...(problem ? trouble() : !all ? [el('p', 'gr-sm', '正在讀書庫')] : !all.length ? [el('p', 'gr-sm', '這個書庫裡沒有 EPUB 的書。')] : []));
+  more();
+  if (stay) { while (drawn < Math.min(n, shown.length)) more(); scrollTo(0, y); }
+  nothing();
+}
+function trouble() {
+  const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? '選好 Calibre 書庫，裡面的書就會列在這裡。' : problem.message);
+  return [text, btn('設定書庫', () => settings()), ...(problem.code === 'library_none' ? [] : [btn('再試一次', () => loadAll())])];
+}
+function nothing() {
+  const none = !!find.value.trim() && !!all?.length && !shown.length;
+  if (none && !rest.note.childElementCount) rest.note.append(el('p', 'gr-sm', lang ? '沒有符合的書。換個字找，或把語言改成「全部語言」。' : '沒有符合的書，換個字找。'));
+  // 書架有找到、書庫沒有：不用另外佔一塊
+  rest.sec.hidden = none && !mine.sec.hidden && !!shelf.length;
+}
+function more() {
+  const now = shown.slice(drawn, drawn + CHUNK);
+  drawn += now.length;
+  rest.grid.append(...now.map((b) => tile({ ...b, on: !!b.book_id, cover: b.has_cover ? `/api/calibre/books/${b.id}/cover` : '' },
+    async () => openBook(shelf.find((x) => x.id === b.book_id) ?? await put(b)),
+    () => { const got = shelf.find((x) => x.id === b.book_id); return got ? remove(got) : put(b).then(() => toast.say(`已加入 ${b.title}`)); })));
+}
+
+// ---- 上架、下架 ----
+async function put(b) {
+  const got = await api('POST', '/api/shelf', { calibre_id: b.id }), row = all?.find((x) => x.id === b.id);
+  if (row) row.book_id = got.id;
+  await loadShelf();
+  return got;
+}
+async function remove(b) {
+  // 現在的書庫裡有，才能按一下就接回來；自己開啟的檔案、書庫不在、換過書庫的都先問
+  const row = all?.find((x) => x.book_id === b.id);
+  if (!row) { ask(b); return; }
+  await drop1(b);
+  toast.say(`已從書架移除 ${b.title}`, { button: btn('復原', async () => { toast.hide(); try { await put(row); } catch (e) { toast.say(e.message); } }) });
+}
+async function drop1(b) {
+  await api('DELETE', `/api/shelf/${b.id}`);
+  await loadShelf();
+}
+function ask(b) {
+  const box = dialog('從書架移除？'), acts = el('div', 'gr-acts');
+  acts.append(btn('移除', async () => { box.close(); try { await drop1(b); } catch (e) { toast.say(e.message); } }), btn('取消', () => box.close()));
+  box.node.append(el('p', '', b.title), el('p', 'gr-sm', b.source === 'file' ? '這裡存的那份檔案會刪掉，你電腦上原本的檔案不受影響。讀到哪裡、書籤都留著，再開啟同一個檔案就會接回來。' : '現在讀不到書庫，移除後要等書庫連得上才能再加回來。讀到哪裡、書籤都留著。'), acts);
+  box.open();
+}
+
+// ---- 開啟檔案、拖進來 ----
+async function addFiles(files) {
+  const list = [...files].filter((f) => /\.epub$/i.test(f.name));
+  if (!list.length) { toast.say('只能開 EPUB 檔。'); return; }
+  const bad = [];
+  let got = null;
+  for (const [i, f] of list.entries()) {
+    toast.say(list.length > 1 ? `正在加入 ${i + 1}／${list.length}` : `正在加入 ${f.name}`, { ms: 0 });
+    try {
+      const r = await fetch('/api/shelf/file', { method: 'POST', body: f, headers: { 'X-Filename': encodeURIComponent(f.name) } }), d = await r.json();
+      if (!r.ok) throw Object.assign(new Error(d.message), { code: d.error });
+      got = d;
+    } catch (e) { bad.push(`${f.name}：${e.code ? e.message : '沒有傳成功'}`); }
+  }
+  await loadShelf().catch(() => {});
+  if (list.length === 1 && got) { toast.hide(); openBook(got); return; } // 開一個檔就是要讀它
+  toast.say([got ? `已加入 ${list.length - bad.length} 本` : '', ...bad.slice(0, 3), bad.length > 3 ? `還有 ${bad.length - 3} 個沒加入` : ''].filter(Boolean).join('　'), { ms: bad.length ? 12000 : 6000 });
+}
+file.addEventListener('change', () => { addFiles(file.files); file.value = ''; });
+let depth = 0; // 拖過裡面的元素時 enter／leave 會交錯出現，要數
+const carrying = (e) => e.dataTransfer?.types.includes('Files') && !document.querySelector('dialog[open]');
+addEventListener('dragenter', (e) => { if (carrying(e)) { e.preventDefault(); depth += 1; drop.hidden = false; } });
+addEventListener('dragleave', (e) => { if (carrying(e) && (depth -= 1) <= 0) { depth = 0; drop.hidden = true; } });
+// 不管放在哪裡都要擋：瀏覽器預設會直接打開那個檔案，把這一頁換掉
+addEventListener('drop', (e) => { if (!e.dataTransfer?.types.includes('Files')) return; e.preventDefault(); const ok = carrying(e); depth = 0; drop.hidden = true; if (ok) addFiles(e.dataTransfer.files); });
+addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+
+// ---- 讀資料 ----
+let shelfRun = 0, allRun = 0, later = 0;
+async function loadShelf() {
+  const run = shelfRun += 1, { books } = await api('GET', '/api/shelf');
+  if (run !== shelfRun) return;
+  shelf = books;
+  // 只看書號：換過書庫的話，兩個書庫的 calibre_id 會撞號
+  const here = new Set(shelf.map((b) => b.id));
+  for (const b of all ?? []) if (!here.has(b.book_id)) b.book_id = null;
+  drawShelf();
+  drawAll({ stay: true });
+}
+async function loadAll() {
+  clearTimeout(later);
+  const run = allRun += 1;
+  let books = null, bad = null;
+  try { ({ books } = await api('GET', '/api/calibre/books')); } catch (e) { bad = e; }
+  if (run !== allRun) return;
+  all = books;
+  if (bad?.code === 'library_loading' || bad?.code === 'library_busy') later = setTimeout(loadAll, LOOK_AGAIN_MS);
+  problem = !bad || bad.code === 'library_loading' ? null : bad.code ? bad : { message: '跟小程式連不上，確認它還開著。' };
+  if (all) langList();
+  drawAll({ stay: true });
+}
+let opening = false;
+async function settings() {
+  if (opening || document.querySelector('dialog[open]')) return;
+  opening = true;
+  try { program = await openProgram({ onLibrary: loadAll, engine: () => engine }); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); }
+  opening = false;
+}
+
+(async () => {
+  try {
+    const { values } = await api('GET', '/api/settings');
+    ({ shelf_sort: sort, shelf_lang: lang } = values);
+    order.set(sort);
+    await loadShelf();
+  } catch (e) {
+    console.error('[gr]', e);
+    head.hidden = rest.sec.hidden = true;
+    mine.note.replaceChildren(el('p', 'gr-is-bad', e.code ? e.message : '小程式沒有在執行，開啟後重新整理。'));
+    return;
+  }
+  loadAll();
+})();
+const again = () => { loadShelf().catch((e) => console.error('[gr]', e)); };
+addEventListener('pageshow', (e) => { if (e.persisted) { again(); loadAll(); } }); // 從書裡按上一頁回來
+document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); }); // 書開在別的分頁，進度可能變了
+
+const es = new EventSource('/api/events');
+es.onmessage = ({ data }) => {
+  const d = JSON.parse(data);
+  if (d.type !== 'hello' && d.type !== 'engine') return;
+  engine = d.type === 'hello' ? d.engine : d;
+  program?.engineChanged?.(engine);
+};

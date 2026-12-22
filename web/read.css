@@ -22,3 +22,12 @@ body{background:#1a1a1a}
 .cwfm-toolbar-top>button[hidden]{display:none!important}
 /* 從單詞本過來時的「預覽模式」：閱讀器放在上緣，會蓋住按鈕或剛跳到的那一行 */
 .cwfm-preview-bar{top:auto!important;bottom:56px}
+/* 設定面板的「改寫」分組。閱讀器的面板寬度固定是 4 格，跟這裡一樣 */
+.read-set .gr-row{margin-top:var(--gr-s2)}
+.read-set>div:first-child>.gr-row{margin-top:0}
+.read-set .gr-seg{margin-top:var(--gr-s1)}
+.read-set .gr-row>.gr-seg{margin-top:0}
+.read-set>div:first-child>.gr-sm{margin-top:var(--gr-s2);min-height:var(--gr-lh-sm)}
+.read-set .gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px)}
+.read-set [hidden]{display:none}
+.cwfm-settings-panel .read-set .gr-step>input{border:0;background:none;box-shadow:none}

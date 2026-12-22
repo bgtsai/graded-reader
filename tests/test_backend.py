@@ -159,6 +159,8 @@ def run(tmp, schema):
     c("PUT", f"/api/books/{k['id']}/state", {"bookmarks": None, "navhist": None})
     s, raw, h = c.raw("GET", f"/read/{k['id']}")
     check("閱讀頁網址", s == 200 and b"/web/read.js" in raw and h["Content-Type"].startswith("text/html"), (s, raw[:80]))
+    c("PUT", f"/api/books/{k['id']}/state", {"level": "B2"})
+    check("書架帶難度", c("GET", "/api/shelf")[1]["books"][0]["level"] == "B2")
     check("書架帶進度", c("GET", "/api/shelf")[1]["books"][0]["position"]["percent"] == 0.4)
     c("POST", "/api/shelf", {"calibre_id": 2})
     order = [b["title"] for b in c("GET", "/api/shelf")[1]["books"]]

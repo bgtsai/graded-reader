@@ -36,6 +36,11 @@ APP = [
     ("關於：版本", "row(t('about_version'), ", "row('閱讀器版本', "),
     ("關於：安裝方式", "row(t('about_install'), isDocker ? 'Docker' : t('about_tm_script'));", ""),
     ("關於：說明頁", "'https://github.com/bgtsai/calibre-web-foliate-docker'", "'https://github.com/bgtsai/graded-reader'"),
+    # 「改寫」分組放第一個；內容由 web/reader/setup.js 畫
+    ("改寫分組", "        beginGroup('group_theme');\n", "        beginGroup('group_rewrite');\n        window.__gr.settingsGroup(panelTarget);\n        beginGroup('group_theme');\n"),
+    ("改寫分組的名稱 中", "group_about: '關於',", "group_rewrite: '改寫', group_about: '關於',"),
+    ("改寫分組的名稱 英", "group_about: 'About',", "group_rewrite: 'Rewriting', group_about: 'About',"),
+    ("改寫分組下面的分隔線", "CWFM_SEC_SEP_AFTER = ['group_theme',", "CWFM_SEC_SEP_AFTER = ['group_rewrite', 'group_theme',"),
     ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || document.querySelector('.read-pop:not([hidden])')) return;"),
     ("上方工具列", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);\n        window.__gr.toolbar(bar, spacer);"),
     # 對位時找「前一個字、後一個字」不能找到藏起來的原文

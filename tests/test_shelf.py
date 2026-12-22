@@ -1,0 +1,389 @@
+"""選書頁、程式設定、閱讀頁設定裡的「改寫」分組。
+python3 tests/test_shelf.py [引擎…] [--shots 資料夾] [--mutants]。ONLY="程式片段|程式片段" 只跑幾條。"""
+import json
+import os
+import pathlib
+import sqlite3
+import sys
+import tempfile
+import time
+
+import test_flow as tf
+from test_flow import ENGINES, Case, sync_playwright
+from test_position import BAD, check
+
+import fixtures as fx
+
+MANY = 200
+FIRST = 60  # 一次畫幾本
+
+
+def big_library(folder):
+    """fx.library 再加：一本法文書、一本 DRM 書、一本 Brontë，和很多本湊數的。"""
+    fx.library(folder)
+    con = sqlite3.connect(folder / "metadata.db")
+    ex = con.execute
+    ex("INSERT INTO languages(id,lang_code) VALUES(2,'fra')")
+    books = [("Zazie", "Raymond Queneau", "fra", {"lang": "fr"}), ("Locked", "Some One", "eng", {"drm": "http://x/drm"}), ("Jane Eyre", "Charlotte Brontë", "eng", {})]
+    books += [(f"Filler {i:03}", f"Writer {i:03}", "eng", None) for i in range(MANY)]
+    for i, (title, author, lang, make) in enumerate(books, 10):
+        path = f"{author}/{title} ({i})"
+        ex("INSERT INTO books(id,title,sort,author_sort,path,uuid,timestamp) VALUES(?,?,?,?,?,?,?)", (i, title, title, author, path, f"u-{i}", f"2020-01-01 00:{i // 60:02}:{i % 60:02}+00:00"))
+        ex("INSERT INTO authors(id,name,sort) VALUES(?,?,?)", (i, author, author))
+        ex("INSERT INTO books_authors_link(book,author) VALUES(?,?)", (i, i))
+        ex("INSERT INTO books_languages_link(book,lang_code) VALUES(?,?)", (i, 2 if lang == "fra" else 1))
+        ex("INSERT INTO data(book,format,uncompressed_size,name) VALUES(?,'EPUB',1,'b')", (i,))
+        if make is not None:
+            (folder / path).mkdir(parents=True)
+            fx.epub(folder / path / "b.epub", title=title, author=author, **make)
+    con.commit()
+    con.close()
+
+
+TITLES = "(n) => [...document.querySelectorAll('.s-part')[n].querySelectorAll('.gr-name')].map((e) => e.textContent)"
+
+
+def shelf(c):
+    pg, js, ok, until = c.pg, c.js, c.ok, c.until
+    lib, name = c.tmp / "my lib", lambda t: pg.get_by_role("button", name=t, exact=True)
+    mine, rest = lambda: js(TITLES, 0), lambda: js(TITLES, 1)
+    saved = lambda k: c.app.settings.get(k)
+    toast = "(document.querySelector('.gr-toast')?.textContent ?? '')"
+    pg.goto(c.base + "/")
+    ok("還沒選書庫：說明與按鈕", until("/選好 Calibre 書庫/.test(document.body.innerText)") and name("設定書庫").is_visible())
+    ok("書架是空的有說明", "還沒有書" in js("document.body.innerText"))
+
+    # ---- 程式設定 ----
+    name("設定").click()
+    pg.wait_for_selector("dialog[open]")
+    ok("自動找到書庫", until(f"document.querySelector('dialog').innerText.includes({json.dumps(str(lib))})"))
+    ok("打開時不捲動後面", js("getComputedStyle(document.documentElement).overflowY") == "hidden")
+    js("document.body.classList.add('gr-dark')")
+    ok("深色時對話框的字也是淺的", js("getComputedStyle(document.querySelector('dialog h2')).color === getComputedStyle(document.body).color"))
+    c.shot("0_dark")
+    js("document.body.classList.remove('gr-dark')")
+    box = pg.get_by_label("書庫資料夾")
+    box.fill(str(c.tmp / "nowhere"))
+    name("儲存").first.click()
+    ok("書庫不對：當場講原因", until("/找不到書庫/.test(document.querySelector('dialog').innerText)"))
+    box.fill(f'  "{lib}" ')
+    box.press("Enter")
+    ok("書庫：Enter 就存，去掉前後引號", until("/讀到 \\d+ 本有 EPUB/.test(document.querySelector('dialog').innerText)") and saved("library_path") == str(lib) and box.input_value() == str(lib), saved("library_path"))
+    box.fill("改到一半")
+    pg.keyboard.press("Escape")
+    c.rest(150)
+    ok("Esc 關掉、沒按儲存就不存", until("!document.querySelector('dialog')") and saved("library_path") == str(lib))
+    ok("關掉後可以捲動", js("getComputedStyle(document.documentElement).overflowY") != "hidden")
+
+    # ---- 全部書籍 ----
+    ok("換書庫馬上列出來", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0"))
+    n = len(rest())
+    ok("只先畫一批", FIRST <= n < MANY, n)
+    c.shot("1_all")
+    js("scrollTo(0, document.body.scrollHeight)")
+    ok("捲到底再畫", until(f"document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > {n}"))
+    ok("後畫的封面還沒載入", js("[...document.querySelectorAll('.gr-cover img')].every((i) => i.loading === 'lazy')"))
+    js("scrollTo(0, 0)")
+    ok("預設只列英文與沒標語言的", str(MANY + 4) in js("document.querySelectorAll('.s-part')[1].querySelector('.gr-row').innerText"), js("document.querySelectorAll('.s-part')[1].querySelector('.gr-row').innerText"))
+    find = pg.get_by_label("搜尋書名、作者、系列")
+    find.fill("zazie")
+    ok("英文以外的先藏起來、有說明", rest() == [] and "全部語言" in js("document.querySelectorAll('.s-part')[1].innerText"))
+    ok("語言名稱是中文", "法文" in js("[...document.querySelector('.s-lang').options].map((o) => o.text).join()"))
+    pg.get_by_label("語言").select_option(label="法文")
+    ok("選語言", rest() == ["Zazie"], rest())
+    pg.get_by_label("語言").select_option("")
+    find.fill("bronte jane")
+    ok("搜尋：不分重音、書名作者混著打", rest() == ["Jane Eyre"], rest())
+    find.fill("")
+    name("書名").click()
+    ok("照書名排", rest()[:2] == ["Alice's Adventures", "Filler 000"], rest()[:2])
+    name("作者").click()
+    ok("照作者排", rest()[0] == "Jane Eyre", rest()[:2])
+    c.rest(200)
+    ok("排序與語言記住了", saved("shelf_sort") == "author" and saved("shelf_lang") == "")
+    pg.reload()
+    ok("重新整理後照舊", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0") and rest()[0] == "Jane Eyre" and js("document.querySelector('.s-lang').value") == "")
+
+    # ---- 上架、下架 ----
+    add = lambda t: pg.get_by_role("button", name=f"加入書架 {t}", exact=True)
+    out = lambda t: pg.get_by_role("button", name=f"從書架移除 {t}", exact=True)
+    find.fill("jane")
+    add("Jane Eyre").click()
+    ok("＋：加入書架、不離開這一頁", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and mine() == ["Jane Eyre"] and pg.url.rstrip("/") == c.base, mine())
+    ok("兩邊都變成 ✓", out("Jane Eyre").count() == 2, out("Jane Eyre").count())
+    book = c.app.books.shelf()[0]["id"]
+    c.app.books.set_state(book, {"position": {"cfi": "", "fraction": 0.42}, "level": "A2"})
+    out("Jane Eyre").first.click()
+    ok("Calibre 的書：不問就下架", until("/已從書架移除/.test(" + toast + ")") and mine() == [] and not js("!!document.querySelector('dialog')"))
+    name("復原").click()
+    ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and "A2　42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
+    ok("進度條", js("document.querySelector('.gr-bar span').style.width") == "42%")
+    find.fill("locked")
+    pg.get_by_role("button", name="閱讀 Locked", exact=True).last.click()
+    ok("加密的書：說打不開、不離開", until("/加密/.test(" + toast + ")") and pg.url.rstrip("/") == c.base)
+    find.fill("")
+
+    # ---- 開啟檔案、拖進來 ----
+    fx.epub(c.tmp / "own.epub", title="My Own File")
+    fx.epub(c.tmp / "own2.epub", title="Second File")
+    (c.tmp / "bad.epub").write_bytes(b"nothing")
+    pg.locator("input[type=file]").set_input_files([str(c.tmp / "own2.epub"), str(c.tmp / "bad.epub")])
+    ok("一次開兩個：好的加入、壞的講是哪一個", until("/已加入 1 本.*bad\\.epub/.test(" + toast + ")") and "Second File" in mine(), js(toast))
+    data = list((c.tmp / "own.epub").read_bytes())
+    drag = """([bytes, name]) => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array(bytes)], name));
+      const go = (t) => { const e = new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: d }); document.body.dispatchEvent(e); return e.defaultPrevented; };
+      go('dragenter'); const shown = !document.querySelector('.s-drop').hidden; go('dragover'); return [shown, go('drop'), document.querySelector('.s-drop').hidden]; }"""
+    ok("拖一個檔進來：有提示，不讓瀏覽器自己打開", js(drag, [data, "own.epub"]) == [True, True, True])
+    pg.wait_for_url("**/read/*", timeout=8000)
+    ok("開一個檔就直接讀", True)
+    pg.wait_for_function("window.__gr?.flow?.ch?.paras", timeout=15000)
+    pg.goto(c.base + "/")
+    until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0")
+    ok("剛讀的排最前面", mine()[0] == "My Own File", mine())
+    out("My Own File").click()
+    ok("自己的檔案：先問", js("document.querySelector('dialog')?.innerText.includes('My Own File')") is True)
+    name("取消").click()
+    ok("取消就留著", until("!document.querySelector('dialog')") and "My Own File" in mine())
+    out("My Own File").click()
+    name("移除").click()
+    ok("確定才移除", until("!/My Own File/.test(document.querySelector('.s-part').innerText)"))
+
+    # ---- 書庫不在 ----
+    os.rename(lib, c.tmp / "gone")
+    pg.reload()
+    ok("書庫不在：寫原因、可以再試", until("/找不到書庫/.test(document.body.innerText)") and name("再試一次").is_visible())
+    ok("書架照樣在", "Jane Eyre" in mine(), mine())
+    out("Jane Eyre").click()
+    ok("書庫不在時下架先問", js("/現在讀不到書庫/.test(document.querySelector('dialog')?.innerText)"))
+    name("取消").click()
+    os.rename(c.tmp / "gone", lib)
+    name("再試一次").click()
+    ok("再試就好了", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0"))
+    # 換到別的書庫：書號一樣但不是同一本
+    other = c.tmp / "other"
+    if not other.exists():
+        fx.library(other)
+        with sqlite3.connect(other / "metadata.db") as con:
+            con.execute("UPDATE books SET id=id+100, uuid=uuid||'x'")
+            con.execute("UPDATE data SET book=book+100")
+            con.execute("UPDATE books SET id=12 WHERE id=101")  # 跟 Jane Eyre 同號
+            con.execute("UPDATE data SET book=12 WHERE book=101")
+    c.app.settings.update({"library_path": str(other)})
+    pg.reload()
+    until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0")
+    js("document.dispatchEvent(new Event('visibilitychange'))")  # 書架重讀一次也不能弄混
+    c.rest(300)
+    ok("別的書庫同號的書不算在書架上", add("Pride and Prejudice").count() == 1 and add("Alice's Adventures").count() == 1)
+    c.app.settings.update({"library_path": str(lib)})
+
+    # ---- 設定裡的模型 ----
+    pg.reload()
+    until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0")
+    name("設定").click()
+    name("啟動模型").click()
+    ok("啟動模型，狀態自己更新", until("/模型準備好了/.test(document.querySelector('dialog').innerText)", 10) and name("暫停模型").is_visible())
+    c.shot("2_settings")
+    name("暫停模型").click()
+    ok("暫停模型", until("/模型已暫停/.test(document.querySelector('dialog').innerText)"))
+    if c.name != "webkit":  # 無頭 WebKit 不觸發下載事件
+        with pg.expect_download() as d:
+            name("匯出").click()
+        ok("匯出紀錄", d.value.suggested_filename.endswith(".zip"), d.value.suggested_filename)
+    picked = []
+    c.app.pick, c.app.can_pick = (lambda kind, start: picked.append((kind, start)) or str(other)), True
+    pg.keyboard.press("Escape")
+    name("設定").click()
+    pg.get_by_role("button", name="選擇", exact=True).first.click()
+    ok("〔選擇〕選好就存", until(f"document.querySelector('#s-library').value === {json.dumps(str(other))}") and saved("library_path") == str(other) and picked == [("library", str(lib))], picked)
+    pg.keyboard.press("Escape")
+    c.app.settings.update({"library_path": str(lib)})
+    # 格線：按鈕都是 1 格，沒有半像素
+    odd = js("[...document.querySelectorAll('.gr-btn')].filter((b) => b.offsetParent && b.getBoundingClientRect().width !== 73).map((b) => b.textContent)")
+    ok("按鈕都是一格寬", odd == [], odd)
+    pg.set_viewport_size({"width": 420, "height": 800})
+    c.rest(150)
+    ok("視窗窄也不會左右捲", js("document.documentElement.scrollWidth <= innerWidth"), js("document.documentElement.scrollWidth"))
+    c.shot("3_narrow")
+    pg.set_viewport_size({"width": 1100, "height": 800})
+
+
+def group(c):
+    """閱讀頁設定面板裡的「改寫」分組。"""
+    pg, js, ok, until = c.pg, c.js, c.ok, c.until
+    get = lambda k: c.app.settings.get(k)
+    c.app.engine.start()
+    c.app.settings.update({"dwell_ms": 100, "mode": "rewrite", "level": "B1"})
+    c.open(c.add(fx.rich_epub(c.tmp / "rich.epub", unique=True)))
+
+    def panel():
+        pg.mouse.move(300, 300)
+        pg.mouse.move(400, 3)
+        c.rest(350)
+        pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
+        pg.locator('.cwfm-sec-item[data-cwfm-sec="group_rewrite"]').click()
+        c.rest(250)
+    panel()
+    ok("第一個分組是「改寫」", js("document.querySelector('.cwfm-sec-item').textContent.trim()") == "改寫")
+    wide = js("(() => { const g = document.querySelector('.read-set'), r = g.getBoundingClientRect(); return [...g.querySelectorAll('*')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > r.right + 0.5).length })()")
+    ok("沒有東西超出面板", wide == 0, wide)
+    c.shot("4_group")
+    plus = lambda t: pg.get_by_role("button", name=f"{t}：增加", exact=True)
+    minus = lambda t: pg.get_by_role("button", name=f"{t}：減少", exact=True)
+    until("F.sent.length > 0")
+    for _ in range(3):
+        plus("最多備幾頁").click()
+    ok("按 ＋ 馬上算數", js("F.settings.pages_stock") == 9 and until("JSON.parse(F.sent).pages.length === 10"), js("[F.settings.pages_stock, JSON.parse(F.sent).pages.length]"))
+    c.rest(200)
+    ok("存進小程式", get("pages_stock") == 9, get("pages_stock"))
+    plus("停留幾秒才開始").click()
+    c.rest(150)
+    ok("秒存成毫秒，零頭對齊", get("dwell_ms") == 500 and pg.get_by_label("停留幾秒才開始", exact=True).input_value() == "0.5", get("dwell_ms"))
+    batch = pg.get_by_label("一批約幾個字", exact=True)
+    batch.fill("99999")
+    batch.press("Enter")
+    c.rest(150)
+    ok("超過範圍就用最大的", get("batch_words") == 800 and batch.input_value() == "800")
+    batch.fill("abc")
+    batch.press("Enter")
+    ok("不是數字就還原", batch.input_value() == "800")
+    for _ in range(4):
+        minus("漏句重送幾次").click(force=True)
+    c.rest(150)
+    ok("到底就停", get("retries") == 0)
+
+    # 快速鍵
+    key = lambda k: pg.locator(f'.read-set [data-key="{k}"]')
+    at = js("T.page?.() && F.pages[0].join()")
+    key("key_harder").click()
+    pg.keyboard.press("ArrowRight")
+    ok("閱讀器在用的鍵不能選，也不會翻頁", "往後翻頁" in js("document.querySelector('.read-set').innerText") and js("F.pages[0].join()") == at and get("key_harder") == "]")
+    pg.keyboard.press("Escape")
+    js("document.querySelector('.cwfm-fields-wrap').scrollTop = 0")
+    c.rest(100)
+    js("document.querySelector('[data-key=key_harder]').click(); document.querySelector('.cwfm-fields-wrap').scrollTop = 9999")
+    c.rest(150)  # 開頭捲出畫面，選鍵不能因此取消
+    pg.keyboard.press("[")
+    ok("自己重複的也不行", "更簡單" in js("document.querySelector('.read-set .gr-is-warn:not([hidden])')?.textContent ?? ''"))
+    pg.keyboard.press("Escape")
+    ok("Esc 只取消選鍵，不關面板", key("key_harder").inner_text() == "]" and js("!!document.querySelector('.cwfm-settings-panel.cwfm-open')"))
+    key("key_swap").click()
+    pg.keyboard.press("Space")
+    c.rest(200)
+    ok("選空白鍵：不會又變成按那顆按鈕", get("key_swap") == " " and key("key_swap").inner_text() == "空白鍵", key("key_swap").inner_text())
+    key("key_harder").click()
+    pg.keyboard.press("h")
+    c.rest(150)
+    ok("換好快速鍵", get("key_harder") == "h" and key("key_harder").inner_text() == "h")
+    level = pg.locator(".read-set").get_by_role("button", name="A2", exact=True)
+    level.click()
+    ok("在面板改難度", js("F.level") == "A2" and "英檢初級" in js("document.querySelector('.read-set').innerText"), js("F.level"))
+    # 分組與工具列互相對得上
+    pg.keyboard.press("Escape")
+    c.rest(300)
+    if js("!!document.querySelector('.cwfm-settings-panel.cwfm-open')"):
+        pg.locator(".cwfm-settings-panel .cwfm-panel-header button").last.click()
+        c.rest(300)
+    pg.keyboard.press("]")
+    ok("舊的鍵沒用了", js("F.level") == "A2")
+    pg.keyboard.press("h")
+    ok("新的鍵有用", js("F.level") == "B1", js("F.level"))
+    c.rest(600)
+
+    # 對照的項目馬上看得到
+    c.button("對照")
+    until("F.cmp.on && !!F.cmp.start")
+    left = "F.cmp.doc.querySelector('gr-cell').getBoundingClientRect().width"
+    was = js(left)
+    panel()
+    ok("打開時是現在的難度", js("document.querySelector('.read-set .gr-seg [aria-pressed=true]').textContent") == "B1")
+    for _ in range(2):
+        plus("左邊佔幾 %").click()
+    c.rest(250)
+    ok("左欄變寬", js(left) > was * 1.1, [was, js(left)])
+    pg.locator(".read-set").get_by_role("group", name="右邊放什麼").get_by_role("button", name="中文").click()
+    c.rest(200)
+    ok("右邊改中文", get("compare_right") == "zh" and js("F.kinds.join()") == "simple,zh")
+    c.shot("5_compare")
+    pg.get_by_role("button", name="恢復預設", exact=True).click()
+    c.rest(500)
+    want = {"pages_stock": 6, "dwell_ms": 1000, "batch_words": 350, "retries": 1, "key_harder": "]", "compare_ratio": 50, "compare_right": "original"}
+    got = {k: get(k) for k in want}
+    ok("恢復預設：小程式", got == want, got)
+    got = js("(ks) => Object.fromEntries(ks.map((k) => [k, F.settings[k]]))", list(want))
+    ok("恢復預設：這一頁也馬上照做", got == want and abs(js(left) - was) < 2 and pg.get_by_label("最多備幾頁", exact=True).input_value() == "6", got)
+    ok("難度不跟著重設", get("level") == "B1" and js("F.level") == "B1")
+    ok("這一組的字級與底色跟面板一致", js("document.querySelector('.read-set').classList.contains('gr-dark') === (document.documentElement.dataset.cwfmScheme === 'dark')"))
+
+    # DRM 的書直接打網址
+    book = c.add(fx.epub(c.tmp / "locked.epub", title="Locked 2", drm="http://x/drm"))
+    pg.goto(f"{c.base}/read/{book}")
+    ok("加密的書：閱讀頁說明原因", until("/加密/.test(document.body.innerText)") and not js("!!window.__gr"))
+    c.errs[:] = [e for e in c.errs if "加密" not in e and not e.endswith("/web/read.js")]  # 說明原因時會順便印出來
+
+
+def run(pw, name, tmp, mutant=None):
+    big_library(tmp / "my lib")
+    os.environ["CALIBRE_CONFIG_DIRECTORY"] = str(tmp)
+    (tmp / "global.py.json").write_text(json.dumps({"library_path": str(tmp / "my lib")}))
+    c = Case(pw, name, tmp, mutant)
+    try:
+        shelf(c)
+        group(c)
+        # 書庫不在、壞檔、沒封面的回應，瀏覽器自己會印一行
+        errs = [e for e in c.errs if "Failed to load resource" not in e]
+        c.ok("沒有錯誤訊息", not errs, errs[:4])
+    except Exception:
+        c.shot("stopped")
+        raise
+    finally:
+        c.close()
+
+
+SHELF, SETUP = "web/shelf.js", "web/reader/setup.js"
+MUTANTS = [
+    (SHELF, "const CHUNK = 60;", "const CHUNK = 60 ;", None),
+    (SHELF, "if (e.isIntersecting) more();", "", "捲到底再畫"),
+    (SHELF, "|| (lang === 'eng' && !b.langs.length)", "", "預設只列英文與沒標語言的"),
+    (SHELF, ".normalize('NFD').replace(/\\p{M}/gu, '')", "", "搜尋：不分重音"),
+    (SHELF, "if (b.info.kind === 'drm') { toast.say(LOCKED); return; }", "", "加密的書：說打不開"),
+    (SHELF, "if (!row) { ask(b); return; }", "", "自己的檔案：先問"),
+    (SHELF, "if (row) row.book_id = got.id;", "", "兩邊都變成 ✓"),
+    (SHELF, "if (!here.has(b.book_id)) b.book_id = null;", "b.book_id = shelf.find((x) => x.calibre_id === b.id)?.id ?? null;", "別的書庫同號"),
+    (SHELF, "e.preventDefault(); const ok", "const ok", "拖一個檔進來"),
+    ("ui/gr-ui.css", "color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "深色時對話框的字"),
+    ("web/program.js", "live.engineChanged(engine());", "live.engineChanged(engine()); live.engineChanged = () => {};", "啟動模型，狀態自己更新"),
+    (SETUP, "e.preventDefault(); // 選空白", "// 選空白", "選空白鍵"),
+    (SETUP, "if (own || theirs) {", "if (own) {", "閱讀器在用的鍵不能選"),
+    (SETUP, "}).observe(node);", "}).observe(first);", "自己重複的也不行"),
+    (SETUP, "    flow.tune(changes);\n", "", "按 ＋ 馬上算數"),
+    (SETUP, "if (a !== settings.compare_left || b !== settings.compare_right) flow.setSides(a, b);", "", "恢復預設：這一頁"),
+    ("web/reader/flow.js", "if (is('pages_stock')) this.refresh();", "", "按 ＋ 馬上算數"),
+    ("web/reader/flow.js", "'compare_dim')) this.cmp.again();", "'compare_dim')) ;", "左欄變寬"),
+]
+
+
+if __name__ == "__main__":
+    if tf.SHOTS:
+        tf.SHOTS.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as pw:
+        def once(name, mutant=None):
+            with tempfile.TemporaryDirectory() as t:
+                try:
+                    run(pw, name, pathlib.Path(t), mutant)
+                except Exception as e:  # noqa: BLE001 — 一種瀏覽器中斷，其他的照跑
+                    check(f"{name} 測試中斷", False, str(e))
+        for name in ENGINES:
+            begin = time.time()
+            once(name)
+            print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
+        if "--mutants" in sys.argv and not BAD:
+            missed, only = 0, os.environ.get("ONLY", "")
+            for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|"))]:
+                BAD.clear()
+                once(ENGINES[0], m)
+                hit = any(m[3] in b for b in BAD) if m[3] else not BAD
+                missed += not hit
+                print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)
+            BAD[:] = ["反證"] * missed
+    print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
+    sys.exit(bool(BAD))

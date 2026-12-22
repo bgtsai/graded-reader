@@ -54,6 +54,87 @@ export function toggle(value, onChange, label) {
   return { node: b, set };
 }
 
+const ICON = { minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18' };
+export function icon(name, label, onClick, cls = 'gr-raised') {
+  const b = el('button', `gr-icon ${cls}`);
+  b.type = 'button';
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name]}"/></svg>`;
+  b.setAttribute('aria-label', label);
+  b.title = label;
+  b.addEventListener('click', (e) => { if (!off(b)) onClick?.(e); });
+  return b;
+}
+/** 整數設定。unit：畫面上的 1 等於存的多少（1000 ＝ 存毫秒、顯示秒）。 */
+export function stepper({ min, max, step = 1, unit = 1 }, value, onChange, label) {
+  const box = el('div', 'gr-step'), input = el('input');
+  input.type = 'text';
+  input.inputMode = 'decimal';
+  input.setAttribute('role', 'spinbutton');
+  input.setAttribute('aria-label', label);
+  input.setAttribute('aria-valuemin', min / unit);
+  input.setAttribute('aria-valuemax', max / unit);
+  // 用按鈕調時落在 step 的倍數上，不會因為手打過一個零頭就一路帶著
+  const turn = (d) => put(d > 0 ? Math.floor(value / step + 1) * step : Math.ceil(value / step - 1) * step);
+  const less = icon('minus', `${label}：減少`, () => turn(-1)), more = icon('plus', `${label}：增加`, () => turn(1));
+  less.removeAttribute('title');
+  more.removeAttribute('title');
+  function set(v) {
+    value = v;
+    input.value = String(v / unit);
+    input.setAttribute('aria-valuenow', v / unit);
+    less.setAttribute('aria-disabled', String(v <= min));
+    more.setAttribute('aria-disabled', String(v >= max));
+  }
+  function put(v) {
+    const was = value;
+    set(Math.min(max, Math.max(min, v)));
+    if (value !== was) onChange(value);
+  }
+  const typed = () => { const n = Number(input.value.trim()); if (input.value.trim() && Number.isFinite(n)) put(Math.round(n * unit)); else set(value); };
+  input.addEventListener('change', typed);
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') typed();
+    else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); typed(); turn(e.key === 'ArrowUp' ? 1 : -1); }
+  });
+  box.append(less, input, more);
+  set(value);
+  return { node: box, set };
+}
+/** 對話框。用瀏覽器內建的 dialog：焦點留在裡面、Esc 關閉、在所有東西上面。 */
+export function dialog(title, onClose) {
+  const d = el('dialog', 'gr-dialog'), head = el('div', 'gr-row'), html = document.documentElement;
+  head.append(el('h2', 'gr-t-page', title), icon('close', '關閉', () => d.close()));
+  d.setAttribute('aria-label', title);
+  d.append(head);
+  let down = null;
+  d.addEventListener('pointerdown', (e) => { down = e.target; });
+  // 在框外按下並放開才關；從框裡拖選文字拖到外面不算
+  d.addEventListener('click', (e) => { if (e.target === d && down === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } });
+  d.addEventListener('close', () => { html.style.overflow = document.body.style.paddingRight = ''; d.remove(); onClose?.(); });
+  return { node: d, close: () => d.close(), open() {
+    // 後面的頁面不捲動；捲軸收起來的寬度補回去，畫面才不會跳
+    const bar = innerWidth - html.clientWidth;
+    document.querySelector('.gr').append(d);
+    html.style.overflow = 'hidden';
+    if (bar) document.body.style.paddingRight = `${bar}px`;
+    d.showModal();
+  } };
+}
+/** 畫面下方的短訊息，可以帶一顆按鈕。 */
+export function toaster() {
+  const node = el('div', 'gr-toast');
+  let timer = 0;
+  node.setAttribute('role', 'status');
+  node.hidden = true;
+  return { node, hide() { node.hidden = true; }, say(text, { button, ms = 6000 } = {}) {
+    clearTimeout(timer);
+    node.replaceChildren(el('span', '', text), ...(button ? [button] : []));
+    node.hidden = false;
+    if (ms) timer = setTimeout(() => { node.hidden = true; }, ms);
+  } };
+}
+
 // 進度光圈：從上方正中間順時針。路徑照視窗大小重畫，線寬 4 整條在畫面內（中心離邊 2px）。
 const NS = 'http://www.w3.org/2000/svg';
 export function ring() {

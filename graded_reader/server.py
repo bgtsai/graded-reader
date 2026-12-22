@@ -13,7 +13,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import __version__, export, prompts, segment
+from . import __released__, __version__, export, pick, prompts, segment
 from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
 from .db import Database
@@ -58,6 +58,7 @@ class App:
         except Exception as e:  # noqa: BLE001 — 沒有詞典照樣能看書，原因留在狀態裡
             self.dict_error = f"詞典打不開：{e}"
             print(self.dict_error, file=sys.stderr)
+        self.pick, self.can_pick = pick.pick, pick.available()
         self.hub = Hub()
         self.rewriter = None
         self.engine = Engine(self.settings, folder, self._engine_changed)
@@ -101,7 +102,7 @@ def route(method, pattern):
 
 @route("GET", r"/api/status")
 def status(app, req):
-    return {"version": __version__, "data_version": app.db.version, "dictionary": app.dict is not None, "dictionary_error": app.dict_error}
+    return {"version": __version__, "released": __released__, "can_pick": app.can_pick, "data_version": app.db.version, "dictionary": app.dict is not None, "dictionary_error": app.dict_error}
 
 
 @route("GET", r"/api/settings")
@@ -111,7 +112,11 @@ def get_settings(app, req):
 
 @route("PUT", r"/api/settings")
 def put_settings(app, req):
-    return {"values": app.settings.update(req.json_object())}
+    # Windows 的「複製路徑」前後有引號
+    d = {k: v.strip().strip('"').strip() if k.endswith("_path") and isinstance(v, str) else v for k, v in req.json_object().items()}
+    values = app.settings.update(d)
+    app.rewriter.wake()  # 要備幾頁可能變了
+    return {"values": values}
 
 
 @route("POST", r"/api/settings/reset")
@@ -119,7 +124,14 @@ def reset_settings(app, req):
     keys = req.json_object().get("keys")
     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
         raise HttpError(400, "keys 要是設定名稱的清單")
-    return {"values": app.settings.reset(keys)}
+    values = app.settings.reset(keys)
+    app.rewriter.wake()
+    return {"values": values}
+
+
+@route("POST", r"/api/pick/(library|model|llama)")
+def pick_path(app, req, kind):
+    return {"path": app.pick(kind, app.settings.get(kind + "_path"))}
 
 
 @route("GET", r"/api/calibre/libraries")
@@ -557,6 +569,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(404, str(e), "not_found")
         except LibraryError as e:
             self._fail(503, str(e), "library_" + e.state)
+        except pick.CannotPick as e:
+            self._fail(409, str(e), "cannot_pick")
         except BadEpub as e:
             self._fail(422, str(e), "bad_epub")
         except NotReady as e:

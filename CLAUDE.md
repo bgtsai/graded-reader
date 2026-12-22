@@ -16,10 +16,12 @@
   - `rewrite.py`：排程與存檔。寫好的句子先放 `_partial`，隨時可以中斷再接著做；查字用 `ask()` 插隊，同一個 slot 只留最新的問題；沒事做時才跑 `idle_job`，有人要用就中斷。
   - 中文對照（`ZH`）當成第五種「難度」走同一套排程、存檔、漏句處理；`settings.LEVELS` 是使用者能選的，`WORK` 多一個 ZH。`Plan.show` 是畫面上要的（simple／zh），一頁一頁兩種都備齊才做下一頁。輸出過 `traditional()`；翻好一段就抄進 `answer`（`words.keep`），整句卡片與單詞本直接用。
   - `prompts.py`：提示詞，版本＝內容雜湊，改了字版本自己會變。
+  - `pick.py`：開 Windows 的選檔視窗（tkinter），網頁拿不到完整路徑所以由小程式開；開不了就請使用者貼上路徑。
   - `checks.py` 只記錄不處理；`export.py` 匯出紀錄；`events.py` 推狀態給頁面。
 - `build/make_dict.py`：產生 `build/out/dict.db`（不進 repo）。
 - `build/make_reader.py`：從 calibre-web-foliate-mod 組出 `web/vendor/reader.js`（不進 repo，mod 還沒有授權檔）。要改閱讀器的接點只改這裡的替換表，每處要剛好命中 1 次。
-- `web/`：頁面。`read.html`＋`read.js`＝閱讀頁（網址 `/read/<書號>`），`reader/` 是模組：
+- `web/`：頁面。`index.html`＋`shelf.js`＝選書頁（網址 `/`）：我的書架、全部書籍（一次畫 60 本）、搜尋、語言、排序、開檔與拖曳；`program.js`＝選書頁的〔設定〕對話框（書庫、模型、匯出、關於）。
+  `read.html`＋`read.js`＝閱讀頁（網址 `/read/<書號>`），`reader/` 是模組：
   - `paras.js`：哪些算一段、段落文字與節點的對應。註腳號碼不算進文字。
   - `position.js`：段落換成改寫版的 DOM（`<p><gr-p><gr-s>…</gr-p><gr-o>原本內容</gr-o></p>`），畫面位置與原文 CFI 互換。
   - `bridge.js`：接上閱讀器；換段落一律走 `change()`，它會停在原本的字。
@@ -27,6 +29,7 @@
   - `flow.js`：改寫流程的大腦。每一段是「該顯示的樣子」就是 `fine(i)`；`swap(at)` 把準備好的全部換上；`state()` 算出圓點、光圈、文字。要改「什麼時候換」只改這裡。
   - `chapters.js`：各章切好的句子、各級改寫的存檔；`pages.js`：量目前頁與後面幾頁有哪些段落。
   - `bar.js`：工具列中間那一組、狀態面板、光圈、提示（只負責畫）；`input.js`：書頁點擊與快速鍵；點一下、點兩下、拖曳都在這裡分。
+  - `setup.js`：閱讀器設定面板裡的「改寫」分組（分組由 `make_reader.py` 的接點建立）。所有人讀同一個 `flow.settings` 物件，改數值一律走 `flow.tune()`、改左右走 `flow.setSide()`、改難度走 `flow.setLevel()`；新設定加在 `NUMBERS`，範圍來自 `settings.py`。
   - `compare.js`：對照模式。蓋在書上的一個 iframe（`read-compare`，在翻頁區與工具列下面），自己排頁；下面的書保持原文、`visibility:hidden`，只負責章節、樣式、CFI。位置是 `{b 第幾塊, n 第幾句}`；`fill(from, stop)` 排一頁，`turn()` 翻頁，`report()` 替閱讀器發 `relocate`（書自己發的在捕獲階段擋掉），`range()` 透過 `bridge.coverWith` 變成「這一頁看得到哪裡」，所以書籤、進度、目錄不用另外處理。`flow.want`＝使用者選的模式，`flow.mode`＝現在的（窗寬不到 900 會先退回改寫）。畫的內容一律用 `flow.outOf(i)`，不直接讀存檔。左右各放什麼看設定 `compare_left`／`compare_right`（simple、original、zh），換邊一律走 `flow.setSides()`。
   - `flow.kinds`＝畫面上有哪幾種要等模型（simple、zh），`wanted／fine／ready／pending／outOf` 都可以帶種類。哪一種在這一頁先齊就先亮綠圈、先換。左右是改寫和中文時，改寫還沒好的段落先放原文（`readsOriginal`），不留白。
   - `card.js`：查字卡片（單字、整句、選到的範圍），`place()` 決定放哪裡；`words.js`：點到的是哪個字。標記用 CSS Highlight，不動書的內容。
@@ -53,7 +56,7 @@ git clone --depth 1 https://github.com/bgtsai/calibre-web-foliate-mod ../calibre
 python3 build/make_reader.py ../calibre-web-foliate-mod     # 閱讀器，mod 改版時連 MOD_REF 一起換
 python3 -m graded_reader --data /tmp/gr                     # 開伺服器
 ```
-測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_compare.py`（對照模式，各約 45 秒；`--mutants` 約 7 分鐘）、`tests/test_zh.py`（對照的中文，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
+測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_compare.py`（對照模式，各約 45 秒；`--mutants` 約 7 分鐘）、`tests/test_zh.py`（對照的中文，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_shelf.py`（選書頁、程式設定、「改寫」分組，各約 20 秒；`--mutants` 約 6 分鐘）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
 新的 Playwright 要先 `python3 -m playwright install firefox webkit`。
 
 書的內文、改寫紀錄、單詞本都只留在使用者電腦，不進 repo，測試只用公版書。

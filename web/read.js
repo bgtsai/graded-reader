@@ -2,6 +2,7 @@ import { btn, el } from '/ui/gr-ui.js';
 import { Bar } from './reader/bar.js';
 import { attached, install } from './reader/bridge.js';
 import { Flow } from './reader/flow.js';
+import { setupGroup } from './reader/setup.js';
 import { Card } from './reader/card.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
@@ -18,6 +19,7 @@ function fail(message) {
 try {
   const [book, settings] = await Promise.all([api('POST', `/api/books/${id}/open`, {}), api('GET', '/api/settings')]);
   document.title = book.title;
+  if (book.info.kind === 'drm') throw Object.assign(new Error('這本書有加密（DRM），打不開。'), { code: 'drm' });
   const reader = settings.values.reader;
   window.__cwfmBoot = {
     bookId: id,
@@ -32,7 +34,8 @@ try {
     // 書籤與跳轉紀錄閱讀器會逐筆送 /api/reader，這裡不用再存
   });
   const bar = new Bar();
-  install((...a) => bar.toolbar(...a));
+  let group = null;
+  install((...a) => bar.toolbar(...a), (box) => { group = box; });
   let card = null;
   attached.then((mod) => {
     const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, level: book.state.level ?? settings.values.level, onState: (s) => { bar.show(s); card?.setEngine(s.engineState); } });
@@ -44,6 +47,7 @@ try {
     mod.view.addEventListener('load', () => setTimeout(paint));
     document.addEventListener('cwfm:gm-set', () => setTimeout(paint)); // 使用者改了配色
     setTimeout(paint);
+    bar.setGroup(setupGroup(group, flow, settings.spec));
     attachInput(flow, bar, mod.view, card);
     flow.start();
     window.__gr.flow = flow; // 測試用

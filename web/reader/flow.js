@@ -416,8 +416,10 @@ export class Flow {
   // ---- 使用者的動作 ----
   /** 換難度：-1 更簡單、1 更難。 */
   step(d) {
-    const lv = LEVELS[LEVELS.indexOf(this.level) + d];
-    if (!lv || this.blocked) return;
+    this.setLevel(LEVELS[LEVELS.indexOf(this.level) + d]);
+  }
+  setLevel(lv) {
+    if (!lv || this.blocked || lv === this.level) return;
     this.level = lv;
     this.told = false;
     // 翻回去的頁可以留著舊的難度，但從這一頁開始都要新的
@@ -440,6 +442,15 @@ export class Flow {
     if (this.kinds.includes('simple') && this.waiting('simple')) this.replace(null);
     this.refresh(true);
     this.chapters.ahead(ch.index + 1, this.levels).then(() => this.soon()).catch(() => {});
+  }
+
+  /** 設定面板改了數值（已經合法）：馬上照新的做。存檔由面板負責。 */
+  tune(changes) {
+    Object.assign(this.settings, changes);
+    const is = (...names) => names.some((n) => n in changes);
+    if (is('compare_ratio', 'compare_gap', 'compare_margin', 'compare_dim')) this.cmp.again();
+    if (is('pages_stock')) this.refresh(); // 要告訴小程式的頁數變了
+    else if (is('redo_on_back')) this.update();
   }
 
   setMode(mode) {

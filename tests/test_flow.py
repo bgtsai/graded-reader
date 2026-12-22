@@ -47,9 +47,10 @@ class Case:
         self.ctx = self.br.new_context(viewport={"width": 1100, "height": 800}, locale="zh-TW")
         if mutant:
             file, old, new = mutant[:3]
-            code = (ROOT / "web/reader" / file).read_text(encoding="utf-8")
+            file = file if "/" in file else f"web/reader/{file}"
+            code = (ROOT / file).read_text(encoding="utf-8")
             assert code.count(old) == 1, old
-            self.ctx.route(f"**/web/reader/{file}", lambda r: r.fulfill(body=code.replace(old, new), content_type="text/javascript"))
+            self.ctx.route(f"**/{file}", lambda r: r.fulfill(body=code.replace(old, new), content_type="text/css" if file.endswith(".css") else "text/javascript"))
         self.pg = self.ctx.new_page()
         self.pg.set_default_timeout(6000)
         self.errs = []
@@ -80,8 +81,12 @@ class Case:
         """等到成立；等不到回傳 False，由呼叫的檢查報錯。"""
         end = time.time() + seconds
         while time.time() < end:
-            if self.js(code):
-                return True
+            try:
+                if self.js(code):
+                    return True
+            except Exception as e:  # noqa: BLE001 — 正在換頁，等新的一頁
+                if "context was destroyed" not in str(e) and "navigat" not in str(e):
+                    raise
             self.pg.wait_for_timeout(30)
         return False
 
