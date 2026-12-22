@@ -1,8 +1,9 @@
 // 改寫的流程：目前頁的狀態、什麼時候換成改寫、告訴小程式接下來要改哪些。
 // 原則：已經在看的頁不會自己換掉。翻頁、跳轉、使用者自己換難度時，準備好的直接就是改寫；
 // 正在看的頁等使用者點一下才換。
-import { change, place } from './bridge.js';
+import { change, coverWith, place } from './bridge.js';
 import { Chapters } from './chapters.js';
+import { Compare, MIN_WIDTH } from './compare.js';
 import { pagesFrom } from './pages.js';
 import { offsetIn, paraText, paragraphs, pointAt } from './paras.js';
 import { sentenceAt, spansOf } from './position.js';
@@ -14,6 +15,7 @@ const FRESH_GREEN_MS = 500;  // 剛變綠的這段時間，點下去多半是想
 const JUMP_WAIT_MS = 1500;   // 跳到別章時，最多等這麼久把那章的改寫讀好
 const SCROLL_REST_MS = 400;
 const HOLD_MS = 1500;
+const SIZE_WAIT_MS = 200;
 const BEFORE_CHARS = 3000;
 const SENTENCE_BEFORE_CHARS = 600;
 const COMMON = /\b(the|and|of|to|a|in|he|she|it|was|is|that|you|i)\b/gi;
@@ -28,11 +30,14 @@ export class Flow {
     Object.assign(this, { mod, bookId, title, settings, level, onState });
     this.view = mod.view;
     this.renderer = mod.view.renderer;
-    this.mode = settings.mode === 'original' ? 'original' : 'rewrite';
+    this.want = settings.mode; // 使用者選的；視窗太窄時對照放不下，mode 會先退回改寫
+    this.mode = this.fitting();
+    this.other = 'rewrite';    // 按快速鍵關掉對照時回到哪一種
     this.client = crypto.randomUUID();
     this.chapters = new Chapters(this.view);
     this.ch = null;            // 開著的那一章 { index, doc, els, paras, texts }
     this.shown = new WeakMap(); // 段落 → 顯示的是哪一級
+    this.outs = new WeakMap(); // 段落 → 顯示的內容
     this.stale = new WeakSet(); // 段落 → 要換掉（重新改寫、換難度）
     this.pages = [[]];
     this.engine = { state: 'stopped', message: '' };
@@ -40,7 +45,13 @@ export class Flow {
     this.sent = '';
     this.greenAt = 0;
     this.blocked = '';
+    this.cmp = new Compare(this);
+    coverWith(() => this.cmp.range());
   }
+
+  get narrow() { return innerWidth < MIN_WIDTH; }
+  /** 現在真的能用哪一種。 */
+  fitting() { return this.want === 'compare' && (this.narrow || this.blocked) ? 'rewrite' : this.want; }
 
   start() {
     const { view, renderer } = this;
@@ -55,8 +66,10 @@ export class Flow {
     this.scroller = window.__cwfm.shadowMap.get(renderer).getElementById('container');
     this.scroller.addEventListener('scroll', () => this.restSoon(), { passive: true });
     this.wrapTurns();
+    addEventListener('resize', () => { clearTimeout(this.sizeTimer); this.sizeTimer = setTimeout(() => this.fit(), SIZE_WAIT_MS); });
     const now = renderer.getContents()[0];
     if (now) this.enter(now.doc, now.index);
+    if (this.mode === 'compare') this.cmp.open(renderer.getVisibleRange());
     this.listen();
     for (const kind of ['beforeunload', 'pagehide']) addEventListener(kind, () => { this.leaving = true; });
     addEventListener('pageshow', () => { this.leaving = false; });
@@ -68,16 +81,21 @@ export class Flow {
     this.pages = [[]];
     this.ch = { index, doc, els, texts: null, paras: null };
     const mine = this.ch;
+    this.cmp.leave();
     this.checkLanguage(els);
+    if (this.mode !== this.fitting()) this.fit();
     if (c) {
       // 在排版之前就換好，打開就是改寫
       Object.assign(mine, c);
-      place(this.take());
+      const list = this.take();
+      if (this.mode === 'rewrite') place(list);
     }
     this.chapters.read(index, els, this.level).then(async (r) => {
       if (this.ch !== mine) return;
       Object.assign(mine, r);
-      this.arrive();
+      // 開書時閱讀器自己跳到上次的位置，那一次沒有經過下面的 goTo
+      if (this.cmp.on && !this.cmp.start && this.cmp.target === null && !this.going) this.cmp.land(this.renderer.getVisibleRange());
+      else if (!this.cmp.draw()) this.arrive();
       this.refresh(!c);
       for (const i of [index + 1, index - 1]) await this.chapters.ahead(i, this.level);
       this.soon(); // 這一章剩不到幾頁時，後面幾頁在下一章
@@ -111,33 +129,43 @@ export class Flow {
 
   /** 這一章所有準備好、還沒換的段落，標成已經換了。 */
   take(which = () => true) {
-    if (!this.ch?.paras || this.mode !== 'rewrite') return [];
+    if (!this.ch?.paras || this.mode === 'original') return [];
     const out = [];
     this.ch.els.forEach((p, i) => {
       if (!this.wanted(i) || this.fine(i) || !this.ready(i) || !which(i)) return;
       const { key, sentences } = this.ch.paras[i];
       out.push({ p, sentences, out: this.chapters.get(key, this.level) });
+      this.outs.set(p, this.chapters.get(key, this.level));
       this.shown.set(p, this.level);
       this.stale.delete(p);
     });
     return out;
   }
 
+  /** 對照模式要畫的內容；還沒有就回傳 undefined。 */
+  outOf(i) { const p = this.ch.els[i]; return this.shown.has(p) ? this.outs.get(p) : undefined; }
+
   /** 把準備好的都換上，at 那一句排在頁首。回傳有沒有換。 */
-  swap(at = this.pageStart()) {
+  swap(at) {
+    if (this.cmp.on) {
+      if (!this.cmp.start || !this.take().length) return false;
+      this.cmp.show(this.cmp.start, 'anchor');
+      return true;
+    }
+    at ??= this.pageStart();
     const list = this.take();
     if (list.length) change(list, at);
     return !!list.length;
   }
   /** 還在捲就重新等；改寫好一段時已經在等的話不延後，不然一直有新的就一直輪不到。 */
   restSoon(moving = true) {
-    if (!this.renderer.scrolled || (!moving && this.scrollTimer)) return;
+    if (!this.renderer.scrolled || this.cmp.on || (!moving && this.scrollTimer)) return;
     clearTimeout(this.scrollTimer);
     this.scrollTimer = setTimeout(() => { this.scrollTimer = 0; this.swapAround(); }, SCROLL_REST_MS);
   }
   /** 捲動模式沒有「翻到下一頁」的時機：停下來時把畫面外的先換好，看得到的不動。 */
   swapAround() {
-    if (!this.renderer.scrolled || !this.ch?.paras) return;
+    if (!this.renderer.scrolled || this.cmp.on || !this.ch?.paras) return;
     this.refresh();
     const seen = new Set(this.pages[0].map((i) => this.ch.els[i])), { els } = this.ch;
     const keep = els.find((p) => seen.has(p)), top = () => keep.getBoundingClientRect().top + this.ch.doc.defaultView.frameElement.getBoundingClientRect().top;
@@ -178,12 +206,14 @@ export class Flow {
       try { await move(distance); } finally { busy = false; }
     };
     renderer.next = turn((distance) => {
+      if (this.cmp.on) return this.cmp.turn(1);
       const from = renderer.start, moved = next(distance); // 同一章裡，位置在這一行就已經換好了
       // 停在新的一頁、畫面還沒畫出來時換上改寫，看不到原文閃過去
       if (!renderer.scrolled && renderer.start !== from && renderer.page <= renderer.pages - 2) this.swap();
       return moved;
     });
     renderer.prev = turn((distance) => {
+      if (this.cmp.on) return this.cmp.turn(-1);
       // 先換好、這一頁的開頭不動，前一頁的結尾才會剛好接到這裡
       if (!renderer.scrolled && renderer.page > 1) this.swap();
       return prev(distance);
@@ -191,12 +221,16 @@ export class Flow {
     renderer.goTo = async (target) => {
       this.release?.();
       const nav = await target;
-      if (nav && this.mode === 'rewrite') {
-        if (nav.index === this.ch?.index) this.swap();
+      if (nav && this.mode !== 'original') {
+        if (nav.index === this.ch?.index) { if (!this.cmp.on) this.swap(); }
         else if (nav.index >= 0) await Promise.race([this.chapters.ahead(nav.index, this.level).catch(() => {}), wait(JUMP_WAIT_MS)]);
       }
       this.jumped = true;
-      return goTo(nav);
+      this.going = true;
+      let done;
+      try { done = await goTo(nav); } finally { this.going = false; }
+      if (this.cmp.on && nav && nav.index === this.ch?.index) this.cmp.land(nav.end ? 'end' : nav.anchor);
+      return done;
     };
   }
 
@@ -209,8 +243,9 @@ export class Flow {
   /** 重新量這一頁，告訴小程式。now：不等停留時間。 */
   refresh(now = false) {
     clearTimeout(this.timer);
-    if (!this.ch?.paras) return;
-    this.pages = pagesFrom(this.renderer, this.ch.doc, this.ch.els, 1 + this.settings.pages_stock);
+    if (!this.ch?.paras || !this.ch.doc.defaultView) return; // 還在讀、或正在換到別章
+    const count = 1 + this.settings.pages_stock;
+    this.pages = this.cmp.on ? this.cmp.pages(count) : pagesFrom(this.renderer, this.ch.doc, this.ch.els, count);
     this.tell(now);
     this.update();
   }
@@ -227,7 +262,7 @@ export class Flow {
     if (!left.length) return gaps ? S('warn', '已改寫', { gaps }) : S('ok', '已改寫', { gaps });
     if (left.every((i) => this.ready(i))) return S('ok', '改寫好了，點一下書頁就換', { ring: 1, green: true, gaps });
     const shown = left.map((i) => this.shown.get(this.ch.els[i])).find(Boolean);
-    const original = left.some((i) => !this.shown.has(this.ch.els[i]));
+    const original = !this.cmp.on && left.some((i) => !this.shown.has(this.ch.els[i]));
     if (this.error) return S('bad', this.error, { gaps, original });
     const e = this.engine;
     if (e.state !== 'ready') {
@@ -246,6 +281,7 @@ export class Flow {
   about(s) { return s >= 90 ? `${Math.round(s / 60)} 分` : `${Math.max(1, Math.round(s))} 秒`; }
   /** 這一段在目前頁上有幾句是補的原文。 */
   gapsOf(i) {
+    if (this.cmp.on) return this.cmp.gaps(i);
     const gaps = spansOf(this.ch.els[i])?.filter((s) => s.classList.contains('gr-gap')) ?? [];
     return gaps.length && pagesFrom(this.renderer, this.ch.doc, gaps, 1)[0].length;
   }
@@ -254,7 +290,8 @@ export class Flow {
     const s = this.state();
     if (s.green && !this.green) this.greenAt = performance.now();
     this.green = !!s.green;
-    this.onState({ ...s, level: this.level, mode: this.mode, blocked: this.blocked, engineState: this.engine, ahead: this.told && this.mode === 'rewrite' ? this.progress?.ahead ?? null : null });
+    this.cmp.status(s.green ? '改寫好了，點一下就換' : s.engine || s.kind === 'bad' ? s.text.replace(/，約.*$/, '') : '改寫中');
+    this.onState({ ...s, level: this.level, mode: this.mode, narrow: this.narrow, blocked: this.blocked, engineState: this.engine, ahead: this.told && this.mode !== 'original' ? this.progress?.ahead ?? null : null });
   }
 
   trouble(e) {
@@ -266,7 +303,7 @@ export class Flow {
 
   // ---- 告訴小程式接下來要改哪些 ----
   tell(now) {
-    if (this.blocked || this.mode !== 'rewrite') return;
+    if (this.blocked || this.mode === 'original') return;
     const { ch } = this, paras = [], place = new Map();
     const add = (c, i, name) => {
       const id = `${name} ${i}`;
@@ -365,22 +402,41 @@ export class Flow {
     if (this.level !== level || this.ch !== ch) return;
     // 使用者自己要換的，整頁都有存檔就直接換，不用再點
     const left = this.pending();
-    if (this.mode === 'rewrite' && left.length && left.every((i) => this.ready(i))) this.replace(null);
+    if (this.mode !== 'original' && left.length && left.every((i) => this.ready(i))) this.replace(null);
     this.refresh(true);
     this.chapters.ahead(ch.index + 1, level).then(() => this.soon()).catch(() => {});
   }
 
   setMode(mode) {
-    if (mode === this.mode) return;
-    this.mode = mode;
-    this.settings.mode = mode;
+    if (mode === this.want) return;
+    this.want = this.settings.mode = mode;
     api('PUT', '/api/settings', { mode }).catch((e) => console.error('[gr] 沒有存到', e));
-    const at = this.pageStart();
-    if (mode === 'original') {
-      const list = (this.ch?.els ?? []).filter((p) => this.shown.has(p));
-      for (const p of list) { this.shown.delete(p); this.stale.delete(p); }
-      if (list.length) change(list.map((p) => ({ p, out: null })), at);
-    } else this.swap(at);
+    this.fit();
+  }
+  toggleCompare() {
+    if (this.want === 'compare') this.setMode(this.other);
+    else if (!this.narrow && !this.blocked) this.setMode('compare');
+  }
+
+  /** 換成現在該用的那一種：使用者選了別的、或是視窗變得放不下對照。 */
+  fit() {
+    const mode = this.fitting(), was = this.mode;
+    if (mode === was) { this.update(); return; }
+    const compared = this.cmp.on, at = compared ? this.cmp.leaveAt() : this.pageStart();
+    if (was !== 'compare') this.other = was;
+    this.mode = mode;
+    this.onMove?.();
+    const list = compared ? [] : (this.ch?.els ?? []).filter((p) => this.shown.has(p));
+    this.shown = new WeakMap();
+    this.stale = new WeakSet();
+    // 對照時下面那本書是原文；離開對照時書還停在進來的地方，所以一定要重新對位
+    if (compared) this.cmp.close();
+    const back = list.map((p) => ({ p, out: null })), put = mode === 'rewrite' ? this.take() : [];
+    if (mode === 'compare') {
+      const r = this.renderer.getVisibleRange();
+      if (back.length) change(back, at);
+      this.cmp.open(at ? this.view.resolveCFI(at).anchor : r);
+    } else if (at && (compared || back.length || put.length)) change([...back, ...put], at);
     this.refresh(true);
   }
 
@@ -394,6 +450,14 @@ export class Flow {
 
   /** 換成改寫；hit＝點到的句子，排到頁首，並標出來讓眼睛找得到。 */
   replace(hit) {
+    if (this.cmp.on) {
+      // 原文就在旁邊，頁首不動；點到的那句被擠到下一頁才跟過去
+      this.onMove?.();
+      if (!this.swap() || !hit) return;
+      if (!this.cmp.find2(hit).length) this.cmp.show(this.cmp.pointOf(hit), 'page');
+      this.mark(hit);
+      return;
+    }
     if (hit && this.fine(hit.i)) hit = null; // 點到的那段本來就是改寫，不用移動
     const at = hit ? this.cfiOf(hit) : this.pageStart();
     const mark = hit ?? this.sentenceAtStart();
@@ -418,8 +482,10 @@ export class Flow {
   /** 這一句的改寫（不管現在顯示的是不是它）；沒有改寫或是漏句回傳空字串。 */
   simpler({ i, n }) { return this.chapters.get(this.ch.paras[i].key, this.level)?.[n] ?? ''; }
 
+  inCompare(node) { return this.cmp.on && node?.ownerDocument === this.cmp.doc; }
   /** 書裡的一點是哪一段第幾句。 */
   sentenceOf(node, offset) {
+    if (this.inCompare(node)) return this.cmp.hit(node);
     const e = node?.nodeType === 1 ? node : node?.parentElement;
     const i = this.ch?.paras ? this.ch.els.findIndex((p) => p.contains(e)) : -1;
     if (i < 0) return null;
@@ -429,6 +495,7 @@ export class Flow {
   }
   sentenceUnder({ target, clientX: x, clientY: y }) {
     const { doc } = this.ch;
+    if (this.inCompare(target)) return this.cmp.hit(target);
     if (target.ownerDocument !== doc || !this.ch.els.some((p) => p.contains(target))) return null; // 點在空白或標題
     const c = doc.caretPositionFromPoint?.(x, y), r = c ? null : doc.caretRangeFromPoint?.(x, y);
     return c ? this.sentenceOf(c.offsetNode, c.offset) : r ? this.sentenceOf(r.startContainer, r.startOffset) : null;
@@ -439,11 +506,13 @@ export class Flow {
   }
 
   mark({ i, n }) {
-    const s = spansOf(this.ch.els[i])?.[n], keep = this.settings.mark_seconds * 1000;
-    if (!s || !keep) return;
-    s.classList.add('gr-mark');
-    setTimeout(() => s.classList.add('gr-fade'), keep);
-    setTimeout(() => s.classList.remove('gr-mark', 'gr-fade'), keep + 700);
+    const one = spansOf(this.ch.els[i])?.[n], all = this.cmp.on ? this.cmp.find2({ i, n }).map((x) => x.el) : one ? [one] : [], keep = this.settings.mark_seconds * 1000;
+    if (!keep) return;
+    const mine = this.cmp.marked = this.cmp.on ? { i, n } : null; // 對照重新排過也還在
+    const now = () => (mine ? (this.cmp.marked === mine ? this.cmp.find2(mine).map((x) => x.el) : []) : all);
+    for (const s of all) s.classList.add('gr-mark');
+    setTimeout(() => { for (const s of now()) s.classList.add('gr-fade'); }, keep);
+    setTimeout(() => { for (const s of now()) s.classList.remove('gr-mark', 'gr-fade'); if (mine && this.cmp.marked === mine) this.cmp.marked = null; }, keep + 700);
   }
 
   /** 重新改寫這一頁；keys 給了就只做那幾段（重試）。 */
@@ -465,7 +534,19 @@ export class Flow {
     }
   }
   gapKeys() { return this.pages[0].filter((i) => this.gapsOf(i)).map((i) => this.ch.paras[i].key); }
-  keyOf(node) { return this.ch?.paras[this.ch.els.findIndex((p) => p.contains(node))]?.key; }
+  keyOf(node) {
+    if (this.inCompare(node)) return this.ch.paras[this.cmp.hit(node)?.i]?.key;
+    return this.ch?.paras[this.ch.els.findIndex((p) => p.contains(node))]?.key;
+  }
+
+  /** 對照左右對調。 */
+  flip() {
+    const { compare_left: a, compare_right: b } = this.settings, now = { compare_left: b, compare_right: a };
+    Object.assign(this.settings, now);
+    api('PUT', '/api/settings', now).catch((e) => console.error('[gr] 沒有存到', e));
+    this.onMove?.();
+    this.cmp.again();
+  }
 
   async restartEngine() {
     try { this.engine = await api('POST', '/api/engine/start', {}); this.error = ''; this.refresh(true); } catch (e) { this.trouble(e); }

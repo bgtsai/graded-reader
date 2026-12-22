@@ -26,6 +26,7 @@
   - `flow.js`：改寫流程的大腦。每一段是「該顯示的樣子」就是 `fine(i)`；`swap(at)` 把準備好的全部換上；`state()` 算出圓點、光圈、文字。要改「什麼時候換」只改這裡。
   - `chapters.js`：各章切好的句子、各級改寫的存檔；`pages.js`：量目前頁與後面幾頁有哪些段落。
   - `bar.js`：工具列中間那一組、狀態面板、光圈、提示（只負責畫）；`input.js`：書頁點擊與快速鍵；點一下、點兩下、拖曳都在這裡分。
+  - `compare.js`：對照模式。蓋在書上的一個 iframe（`read-compare`，在翻頁區與工具列下面），自己排頁；下面的書保持原文、`visibility:hidden`，只負責章節、樣式、CFI。位置是 `{b 第幾塊, n 第幾句}`；`fill(from, stop)` 排一頁，`turn()` 翻頁，`report()` 替閱讀器發 `relocate`（書自己發的在捕獲階段擋掉），`range()` 透過 `bridge.coverWith` 變成「這一頁看得到哪裡」，所以書籤、進度、目錄不用另外處理。`flow.want`＝使用者選的模式，`flow.mode`＝現在的（窗寬不到 900 會先退回改寫）。畫的內容一律用 `flow.outOf(i)`，不直接讀存檔。左右各放什麼看設定 `compare_left`／`compare_right`。
   - `card.js`：查字卡片（單字、整句、選到的範圍），`place()` 決定放哪裡；`words.js`：點到的是哪個字。標記用 CSS Highlight，不動書的內容。
   - 左右翻頁區是蓋在書上的透明層，滑鼠移到字上時 `input.js` 的 `onHover` 會讓它讓開。
   - `web/words.*`＝單詞本（網址 `/words`）；〔到書裡看〕用閱讀器的 `#cfi=` 預覽，不動閱讀進度。`web/theme.js`：沒有閱讀器的頁面跟著上次閱讀的深淺。
@@ -50,7 +51,7 @@ git clone --depth 1 https://github.com/bgtsai/calibre-web-foliate-mod ../calibre
 python3 build/make_reader.py ../calibre-web-foliate-mod     # 閱讀器，mod 改版時連 MOD_REF 一起換
 python3 -m graded_reader --data /tmp/gr                     # 開伺服器
 ```
-測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
+測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_compare.py`（對照模式，各約 45 秒；`--mutants` 約 7 分鐘）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
 新的 Playwright 要先 `python3 -m playwright install firefox webkit`。
 
 書的內文、改寫紀錄、單詞本都只留在使用者電腦，不進 repo，測試只用公版書。

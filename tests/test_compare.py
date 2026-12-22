@@ -1,0 +1,331 @@
+"""對照模式：左右同一批句子、對齊、不切句、翻頁不漏不重複、位置、點字兩邊標記、視窗太窄。
+python3 tests/test_compare.py [引擎…] [--shots 資料夾] [--mutants（ONLY="程式片段|程式片段" 只跑幾個）]。先跑 build/make_reader.py 與 build/make_dict.py。"""
+import os
+import pathlib
+import sys
+import tempfile
+import time
+
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+import fixtures as fx  # noqa: E402
+from test_flow import ENGINES, SHOTS, Case  # noqa: E402
+from test_position import BAD, check  # noqa: E402
+
+MORE = """async () => {
+  T.words = await import('/web/reader/words.js');
+  const C = window.C = F.cmp;
+  C.rowsNow = () => [...C.page.querySelectorAll('gr-row')];
+  // 這一頁：每一列左右各有哪些句子、上緣差多少、有沒有超出
+  window.look = () => {
+    const box = C.page.getBoundingClientRect(), bottom = C.top + C.height;
+    return C.rowsNow().map((r) => {
+      const [a, b] = r.children, sent = (c) => [...c.querySelectorAll('gr-s')].map((s) => C.who.get(s).n), first = (c) => { const e = c.querySelector('p,h1,table,div,li,blockquote') ?? c.firstElementChild; return (e.getClientRects()[0] ?? c.querySelector('gr-s,gr-wait').getClientRects()[0]) };
+      return { b: C.who.get(a).b, i: C.who.get(a).i ?? null, left: sent(a), right: sent(b), wait: !!r.querySelector('gr-wait'), dy: Math.abs(first(a).top - first(b).top),
+        over: r.getBoundingClientRect().bottom > bottom + 1, sides: [a.dataset.side, b.dataset.side], text: [a.textContent.trim(), b.textContent.trim()] };
+    });
+  };
+  // 從頭到尾每一句一個代號
+  window.units = () => C.blocks.flatMap((x, b) => Array.from({ length: C.count(b) }, (_, n) => b + ':' + n));
+  window.mine = () => { const out = []; for (let { b, n } = C.start; b < C.end.b || (b === C.end.b && n < C.end.n);) { out.push(b + ':' + n); if (++n >= C.count(b)) { b++; n = 0; } } return out; };
+  // 畫面上真的有的（不是算出來的）
+  window.drawn = () => look().flatMap((r) => (r.i === null || r.wait && !r.right.length ? [r.b + ':0'] : r.right.map((n) => r.b + ':' + n)));
+}"""
+
+
+def run(pw, name, tmp, mutant=None):
+    c = Case(pw, name, tmp, mutant)
+    c.app.settings.update({"mode": "compare"})
+    try:
+        steps(c)
+        c.ok("沒有錯誤訊息", not c.errs, c.errs[:4])
+    except Exception:
+        c.shot("stopped")
+        raise
+    finally:
+        c.close()
+
+
+def opened(c, book):
+    c.open(book)
+    c.js(MORE)
+    c.until("C.start || F.mode !== 'compare'", 5)
+    c.rest(200)
+
+
+def click_at(c, side, i, n, k=0):
+    """點對照頁上第 i 段第 n 句的第 k 個字。"""
+    x, y = c.js("""([side, i, n, k]) => { const s = C.find2({ i, n }).find((x) => x.side === side).el, r = C.doc.createRange(), w = C.doc.createTreeWalker(s, 4), all = [];
+      for (let t = w.nextNode(); t; t = w.nextNode()) for (const m of t.data.matchAll(/[A-Za-z]{3,}/g)) all.push([t, m.index, m[0].length]);
+      const [t, a, l] = all[k]; r.setStart(t, a); r.setEnd(t, a + l); const b = r.getClientRects()[0], f = C.frame.getBoundingClientRect(); return [b.left + f.left + b.width / 2, b.top + f.top + b.height / 2] }""", [side, i, n, k])
+    c.pg.mouse.click(x, y)
+
+
+def sound(c, label):
+    rows = c.js("look()")
+    tall = c.js("C.page.dataset.tall !== undefined")
+    c.ok(f"{label}：兩邊同一批句子", all(r["wait"] or r["left"] == r["right"] for r in rows), rows[:3])
+    c.ok(f"{label}：每段開頭對齊", all(r["dy"] <= 1.5 for r in rows), [r["dy"] for r in rows])
+    c.ok(f"{label}：沒有超出頁尾", tall or not any(r["over"] for r in rows), rows[-1])
+    c.ok(f"{label}：畫的跟算的一樣", c.js("drawn().join()") == c.js("mine().join()"), (c.js("drawn()"), c.js("mine()")))
+
+
+def steps(c):
+    js, ok, pg = c.js, c.ok, c.pg
+    book = c.add(fx.rich_epub(c.tmp / "rich.epub", unique=True))
+    c.ctl(load_s=7, delay=0.1)
+    c.app.engine.start()
+    opened(c, book)
+
+    # ---- 還沒改寫好 ----
+    ok("一打開就是對照", js("F.mode === 'compare' && C.on && !!C.start"), js("[F.mode, C.on, C.start]"))
+    rows = js("look()")
+    ok("改寫那邊留白、原文照常", all(r["wait"] for r in rows if r["i"] is not None and r["b"]) and "Chapter 1" in rows[0]["text"][0] and len(rows) > 2, ([r["b"] for r in rows], js("[C.top, C.height, C.geometry, C.page.querySelector('img')?.outerHTML]")))
+    ok("留白寫模型的狀態", "模型" in js("C.waits[0].textContent"), js("C.waits[0].textContent"))
+    c.shot("1_loading")
+    ok("模型好了寫改寫中", c.until("C.waits[0]?.textContent === '改寫中' && ringNow() === 'busy'", 15), js("[C.waits[0]?.textContent, ringNow()]"))
+    c.shot("2_busy")
+    sound(c, "改寫中")
+    before = js("drawn().join()")
+    c.ctl(delay=0.005)
+    ok("好了亮綠圈", c.until("S().green", 20) and js("ringNow()") == "ok", js("S()"))
+    ok("好了也不會自己換", js("C.waits.length > 0 && drawn().join()") == before)
+    c.rest(700)
+    start = js("C.start")
+    target = js("() => { const s = C.spans.filter((x) => x.side === 'original')[3]; return [s.i, s.n] }")
+    click_at(c, "original", *target)
+    c.rest(100)
+    ok("點一下左右一起排好、頁首不動", js("C.waits.length") == 0 and js("C.start") == start and js("look().some((r) => r.text[0].startsWith('B1~'))"), js("look()")[:2])
+    ok("點到的那句兩邊都標", js("C.doc.querySelectorAll('.gr-mark').length") == 2, js("C.doc.querySelectorAll('.gr-mark').length"))
+    ok("標記連斜體字一起", js("[...C.doc.querySelectorAll('.gr-mark *')].every((e) => getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)')"))
+    ok("圖片跟書裡一樣大", js("(() => { const a = T.doc().querySelector('img'), l = [...C.page.querySelectorAll('img')]; return l.length === 2 && l.every((x) => x.offsetWidth === a.offsetWidth && x.offsetHeight === a.offsetHeight) })()"))
+    sound(c, "改寫好")
+    c.shot("3_both")
+    ok("下面那本書沒有動過", js("T.doc().querySelectorAll('gr-p').length") == 0)
+
+    # ---- 點字 ----
+    c.rest(900)
+    click_at(c, "original", *target, 1)
+    c.rest(500)
+    got = js("""() => { const w = [...C.doc.querySelectorAll('gr-w')].map((e) => { const r = e.getBoundingClientRect(), x = T.words.wordAt({ target: C.doc.body, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 });
+        return [C.who.get(x.range.startContainer.parentElement.closest('gr-s')).side, x.word]; });
+      return { s: [...C.doc.querySelectorAll('.gr-lit')].map((e) => C.who.get(e).side).sort(), w } }""")
+    ok("點字：句子兩邊都標、字兩邊都標", (got["s"] == ["original", "simple"] and len(got["w"]) >= 2 and len({x[1].lower() for x in got["w"]}) == 1 and {x[0] for x in got["w"]} == {"original", "simple"}), got)
+    ok("單字卡片出來、不蓋住那一句", js("""([i, n]) => { const k = document.querySelector('.read-card:not([hidden])')?.getBoundingClientRect(), f = C.frame.getBoundingClientRect(), s = C.find2({ i, n }).find((x) => x.side === 'original').el;
+      return !!k && ![...s.getClientRects()].some((r) => r.bottom + f.top > k.top + 1 && r.top + f.top < k.bottom - 1 && r.right > k.left && r.left < k.right) }""", target))
+    c.shot("4_word")
+    word = c.app.db.all("SELECT * FROM click ORDER BY id DESC LIMIT 1")
+    cfi = word and word[0]["cfi"]
+    ok("單詞本記到原文的位置", cfi and js("([cfi, t]) => { const h = F.sentenceOf(...(() => { const r = T.v.resolveCFI(cfi).anchor(T.doc()); return [r.startContainer, r.startOffset] })()); return h && h.i === t[0] && h.n === t[1] }", [cfi, target]), cfi)
+    pages = js("(async () => { const a = []; for (let k = 0; k < 3; k++) { C.again(); await new Promise((r) => setTimeout(r, 60)); a.push(JSON.stringify(C.end)); } return a })()")
+    ok("重新排幾次頁界都一樣", len(set(pages)) == 1, pages)
+    pg.keyboard.press("Escape")
+    ok("Esc 關卡片（焦點在對照頁裡）", pg.locator(".read-card:visible").count() == 0)
+
+    # ---- 一路翻到底再翻回來 ----
+    c.until("F.progress?.ahead >= 6", 25)
+    js("T.v.goTo('OEBPS/text/c1.xhtml')")
+    c.rest(400)
+    units, seen, pages = js("units()"), [], []
+    ok("從章首開始", js("C.start") == {"b": 0, "n": 0}, js("C.start"))
+    bad = []
+    for _ in range(60):
+        here = js("drawn()")
+        rows = js("look()")
+        if any(not r["wait"] and r["left"] != r["right"] or r["dy"] > 1.5 or r["over"] for r in rows):
+            bad.append(rows)
+        seen += here
+        pages.append(here)
+        js("T.v.next()")
+        c.until(f"!C.start || F.ch.index !== 0 || drawn()[0] !== {here[0]!r}", 3)
+        if js("F.ch.index") != 0:
+            break
+    ok("一路翻到底：不漏、不重複、照順序", seen == units, ([u for u in units if u not in seen][:5], len(seen), len(units)))
+    ok("每一頁都對齊、沒超出", not bad, bad[:1])
+    ok("翻了好幾頁", len(pages) > 4, len(pages))
+    c.until("C.start", 5)
+    ok("接到下一章的開頭", js("F.ch.index") == 1 and js("C.start") == {"b": 0, "n": 0}, js("[F.ch.index, C.start]"))
+    js("T.v.prev()")
+    ok("往回翻到上一章的最後", c.until("F.ch.index === 0 && C.start", 5) and js("drawn().at(-1)") == units[-1], js("drawn()"))
+    back = [js("drawn()")]
+    for _ in range(60):
+        if js("!C.start.b && !C.start.n"):
+            break
+        js("T.v.prev()")
+        c.rest(30)
+        back.append(js("drawn()"))
+    holes = [(b[-1], a[0]) for a, b in zip(back, back[1:]) if units.index(b[-1]) < units.index(a[0]) - 1]
+    ok("倒著翻回章首，中間沒有漏", back[-1][0] == units[0] and not holes, holes[:3])
+    waste = [i for i, (a, b) in enumerate(zip(back, back[1:])) if units.index(b[-1]) != units.index(a[0]) - 1]
+    ok("倒著排也剛好接上（只有章首那頁可以重疊）", all(i == len(back) - 2 for i in waste), waste)
+    js("T.v.next()")
+    c.rest(60)
+    a = js("drawn()")
+    js("T.v.next()")
+    c.rest(60)
+    js("T.v.prev()")
+    c.rest(60)
+    ok("剛走過的頁往回翻，頁界一樣", js("drawn()") == a, (a, js("drawn()")))
+
+    # ---- 操作 ----
+    f = js("(() => { const b = C.frame.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2] })()")
+    pg.mouse.move(*f)
+    at = js("drawn()[0]")
+    pg.mouse.wheel(0, 100)
+    ok("滾輪翻頁", c.until(f"drawn()[0] !== {at!r}", 2))
+    c.rest(300)
+    pg.mouse.click(f[0], f[1])  # 焦點進到對照頁裡
+    c.rest(400)
+    pg.keyboard.press("Escape")
+    at = js("drawn()[0]")
+    pg.keyboard.press("ArrowRight")
+    ok("焦點在對照頁裡，方向鍵翻頁", c.until(f"drawn()[0] !== {at!r}", 2))
+    c.rest(300)
+
+    # ---- 位置 ----
+    first = js("[C.start, C.blocks[C.start.b].i]")
+    hit = {"i": first[1], "n": first[0]["n"]}
+    ok("書籤指的是這一頁的第一句", js("F.sentenceAtStart()") == hit, (hit, js("F.sentenceAtStart()")))
+    c.rest(500)
+    opened(c, book)
+    ok("重開在同一句", js("C.start") == first[0], (first, js("C.start")))
+    c.until("F.pages[0].every((i) => !F.wanted(i) || F.fine(i))", 5)
+    for _ in range(3):  # 離開進來的地方，下面那本書還停在原處
+        js("T.v.next()")
+        c.rest(150)
+    first = js("[C.start, C.blocks[C.start.b].i]")
+    hit = {"i": first[1], "n": first[0]["n"]}
+    pg.keyboard.press("\\")
+    c.rest(400)
+    seen_now = "(([i, n]) => { const s = T.Q.spansOf(F.ch.els[i])?.[n], p = F.ch.els[i], b = T.box(), f = T.doc().defaultView.frameElement.getBoundingClientRect(); let rects; if (s) rects = [...s.getClientRects()]; else { const q = T.P.pointAt(p, F.ch.paras[i].sentences[n][0]), r = T.doc().createRange(); r.setStart(q.node, q.offset); r.setEnd(q.node, q.offset + 1); rects = [...r.getClientRects()]; } return rects.some((c) => c.left + f.left >= b.left - 1 && c.left + f.left < b.right) })(%s)"
+    ok("快速鍵關掉對照：回到改寫、那一句還在畫面上", js("F.mode === 'rewrite' && !C.on && getComputedStyle(T.v).visibility === 'visible'") and js(seen_now % [hit["i"], hit["n"]]) and js("levels()").startswith("B1"), (js("F.mode"), js("levels()"), js("T.page()")[:80]))
+    at = js("F.sentenceAtStart()")
+    pg.keyboard.press("\\")
+    c.rest(300)
+    ok("再按一次回到對照、同一句開頭", js("C.on") and js("[C.blocks[C.start.b].i, C.start.n]") == [at["i"], at["n"]], (at, js("C.start")))
+    c.button("原文")
+    ok("切到原文：同一句、沒有改寫", js("F.mode") == "original" and js("T.doc().querySelectorAll('gr-p').length") == 0 and js(seen_now % [at["i"], at["n"]]), js("T.page()")[:80])
+    c.button("對照")
+    ok("從原文切回來", js("C.on && C.start") and js("[C.blocks[C.start.b].i, C.start.n]") == [at["i"], at["n"]], (at, js("C.start")))
+    was = js("[T.v.lastLocation.fraction, F.pageStart()]")
+    js("T.r.render()")
+    c.rest(200)
+    ok("下面那本書自己重排，進度不受影響", js("[T.v.lastLocation.fraction, F.pageStart()]") == was, (was, js("[T.v.lastLocation.fraction, F.pageStart()]")))
+    js("T.v.goTo('OEBPS/text/c2.xhtml#mark3')")
+    ok("目錄跳到章中間", c.until("F.ch.index === 1 && C.start && C.blocks[C.start.b].el.contains(T.doc().getElementById('mark3'))", 6), js("C.start"))
+    js("T.v.goToFraction(0.5)")
+    c.rest(500)
+    ok("進度條跳到中間", js("F.ch.index") == 1 and 0.3 < js("T.v.lastLocation.fraction") < 0.7, js("T.v.lastLocation.fraction"))
+
+    # ---- 換難度、對調、視窗大小 ----
+    c.until("S().green || S().kind === 'ok'", 20)
+    pg.keyboard.press("Enter")
+    c.rest()
+    c.ctl(delay=0.03)
+    pg.keyboard.press("]")
+    pg.keyboard.press("]")  # B2 已經預先改寫好了，要跳到還沒有的那一級
+    c.rest(700)
+    ok("換難度：還沒好時照樣看舊的", js("look().some((r) => r.text[0].startsWith('B1~'))") and "先顯示 B1" in js("S().text"), js("S()"))
+    js("C.again()")
+    c.rest(100)
+    ok("重新排版也還是舊的那一級", js("look().some((r) => r.text[0].startsWith('B1~'))"), js("look()")[:2])
+    c.ctl(delay=0.003)
+    c.until("S().green", 20)
+    pg.keyboard.press("Enter")
+    ok("Enter 換成新的一級", js("look()[0].text[0].startsWith('C1~')"), (js("S()"), js("F.progress"), js("F.pages.slice(0, 3)"), js("look()[0].text[0]")[:60]))
+    for _ in range(3):  # 新的比較短，頁尾可能多放進一段還沒好的，那一段再等一次
+        if js("!look().some((r) => r.text[0].startsWith('B1~'))"):
+            break
+        c.until("S().green", 10)
+        pg.keyboard.press("Enter")
+    ok("整頁都換了", js("!look().some((r) => r.text[0].startsWith('B1~'))"), js("look()")[-1:])
+    sound(c, "換難度後")
+    at = js("C.start")
+    c.button()
+    pg.locator(".read-pop:visible").get_by_role("button", name="左右對調").click()
+    c.rest(200)
+    ok("左右對調", js("look()[0].sides") == ["original", "simple"] and js("C.start") == at and c.app.settings.get("compare_left") == "original", js("look()[0]"))
+    sound(c, "對調後")
+    js("F.flip()")
+    c.rest(200)
+    pg.set_viewport_size({"width": 1300, "height": 620})
+    c.rest(500)
+    ok("改視窗大小：頁首不變", js("C.start") == at, (at, js("C.start")))
+    sound(c, "改大小後")
+    pg.set_viewport_size({"width": 860, "height": 800})
+    c.until("F.mode === 'rewrite'", 5)
+    c.rest(200)
+    ok("太窄：先回到改寫、按鈕停用寫原因", js("F.mode === 'rewrite' && !C.on") and js("(() => { const b = [...document.querySelectorAll('.read-center .gr-seg > button')][1]; return b.getAttribute('aria-disabled') === 'true' && b.title.includes('窄') })()"), js("F.mode"))
+    pg.set_viewport_size({"width": 1100, "height": 800})
+    c.until("C.on && C.start", 5)
+    ok("變寬：自己回到對照", js("F.mode === 'compare' && C.on && !!C.start") and c.app.settings.get("mode") == "compare")
+
+    # ---- 深色、大字：一句比一頁高 ----
+    js("() => { T.r.setStyles?.('html,body{background:#111!important;color:#ddd!important}p,li,div,h1,td{line-height:1.5!important}p{text-align:justify}'); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })) }")
+    c.rest(400)
+    ok("書頁配色跟著換", js("getComputedStyle(C.frame).backgroundColor") == "rgb(17, 17, 17)", js("getComputedStyle(C.frame).backgroundColor"))
+    c.shot("5_dark")
+    pg.set_viewport_size({"width": 1000, "height": 420})
+    js("() => { T.r.setStyles?.('p,li,div,h1,td{font-size:58px!important;line-height:1.5!important}'); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })) }")
+    c.rest(700)
+    js("T.v.goTo('OEBPS/text/c1.xhtml')")
+    c.rest(400)
+    order, tall, stay = [], 0, True
+    for _ in range(40):
+        d = js("drawn()")
+        if not order or order[-1] != d:
+            order.append(d)
+        room = js("C.room(1)")
+        js("T.v.next()")
+        c.rest(25)
+        if room:
+            tall += 1
+            stay = stay and js("drawn()") == d and js("C.page.scrollTop > 0")
+    flat = [u for d in order for u in d]
+    ok("一句比一頁高：可以捲、翻頁先捲完、不會卡住", tall > 0 and len(order) > 5 and flat == units[:len(flat)], (tall, len(order), flat[:12]))
+    c.shot("6_tall")
+    ok("還沒捲到底，按下一頁是往下捲", stay)
+
+
+# 每一條改壞一處，後面是該抓到它的檢查；第一條什麼都沒改壞，要全部通過
+MUTANTS = [
+    ("compare.js", "this.trail = [];\n    this.showBefore(now, 'page');", "this.trail = []; // 沒有改壞\n    this.showBefore(now, 'page');", None),
+    ("compare.js", "if (before(this.fill(spots[k]), to)) hi = k; else lo = k;", "lo = k;", "中間沒有漏"),
+    ("compare.js", "end = at + k < this.count(b) ? { b, n: at + k } : { b: b + 1, n: 0 };", "end = { b: b + 1, n: 0 };", "一路翻到底"),
+    ("compare.js", "if (this.on && !e.detail.compare) e.stopImmediatePropagation();", "", "進度不受影響"),
+    ("compare.js", "if (this.fits(one.row)) continue;", "if (b < from.b + 6) continue;", "沒超出"),
+    ("compare.js", "if (this.room(d)) { page.scrollTop += d * page.clientHeight * SCROLL_STEP; return; }", "", "往下捲"),
+    ("compare.js", "if (!lo) page.dataset.tall = '';", "", "一句比一頁高"),
+    ("flow.js", "return this.shown.has(p) ? this.outs.get(p) : undefined;", "return this.chapters.get(this.ch.paras[i].key, this.level);", "還是舊的那一級"),
+    ("flow.js", "if (!this.swap() || !hit) return;", "this.take(); this.cmp.show(hit ? this.cmp.pointOf(hit) : this.cmp.start, 'page'); if (!hit) return;", "頁首不動"),
+    ("flow.js", "const compared = this.cmp.on, at = compared ? this.cmp.leaveAt() : this.pageStart();", "const compared = this.cmp.on, at = null;", "那一句還在畫面上"),
+    ("card.js", "flatMap((e) => findWord(e, word)) : [];", "flatMap(() => []) : [];", "字兩邊都標"),
+    ("compare.js", "for (const [k, v] of [['width', `${w}px`], ['height', 'auto'], ['aspect-ratio', `${w} / ${h}`]]) x.style.setProperty(k, v, 'important');", "", "倒著翻回章首"),
+]
+
+if __name__ == "__main__":
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as pw:
+        def once(name, mutant=None):
+            with tempfile.TemporaryDirectory() as t:
+                try:
+                    run(pw, name, pathlib.Path(t), mutant)
+                except Exception as e:  # noqa: BLE001 — 一種瀏覽器中斷，其他的照跑
+                    check(f"{name} 測試中斷", False, str(e))
+        for name in ENGINES:
+            begin = time.time()
+            once(name)
+            print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
+        if "--mutants" in sys.argv and not BAD:
+            missed, only = 0, os.environ.get("ONLY", "")
+            for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split('|'))]:
+                BAD.clear()
+                once(ENGINES[0], m)
+                hit = any(m[3] in b for b in BAD) if m[3] else not BAD
+                missed += not hit
+                print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)
+            BAD[:] = ["反證"] * missed
+    print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
+    sys.exit(bool(BAD))

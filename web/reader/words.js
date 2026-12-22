@@ -54,6 +54,12 @@ export function wordAt(e) {
   return null;
 }
 
+/** 一句裡所有同樣的字（不管大小寫）。 */
+export function findWord(el, word) {
+  const { text, nodes } = textOf(el), want = word.toLowerCase();
+  return [...text.matchAll(WORD)].filter((m) => m[0].replace(/\u00ad/g, '').toLowerCase() === want).map((m) => rangeOf(nodes, m.index, m.index + m[0].length));
+}
+
 /** 標題、表格這些沒有切句的地方：取點到的那一句。 */
 export function looseSentence(node, offset) {
   const block = node.parentElement.closest(BLOCK), { text, nodes } = textOf(block), pos = (nodes.find(([n]) => n === node)?.[1] ?? 0) + offset;

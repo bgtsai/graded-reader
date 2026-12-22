@@ -3,7 +3,7 @@ import { btn, el, setOff } from '/ui/gr-ui.js';
 import { pointAt } from './paras.js';
 import { spansOf } from './position.js';
 import { api } from './store.js';
-import { caretAt, looseSentence, wordAt } from './words.js';
+import { caretAt, findWord, looseSentence, wordAt } from './words.js';
 
 const DOUBLE_MS = 300;     // 等這麼久確定不是點兩下，才加入單詞本、才問模型
 const GAP_PX = 8, EDGE_PX = 8;
@@ -54,6 +54,16 @@ export class Card {
     all.set(name, new win.Highlight(range));
     this.lit = { clear: () => { all.delete(name); this.lit = null; } };
   }
+  /** 對照模式：同一句左右各一份，兩邊都標；另一邊也有同一個字就一起標。 */
+  both(where, range, word) {
+    const { flow } = this;
+    if (!where?.hit || !flow.cmp.on) { this.light(word ? 'gr-word' : 'gr-sentence', range); return; }
+    const here = flow.cmp.find2(where.hit).map((x) => x.el), same = word ? here.filter((e) => !e.contains(range.startContainer)).flatMap((e) => findWord(e, word)) : [];
+    // 對照的頁面是我們自己排的，字直接蓋一塊底色：用 CSS Highlight 的話，WebKit 會畫到別的段落上
+    const boxes = word ? flow.cmp.cover([range, ...same]) : [];
+    for (const e of here) e.classList.add('gr-lit');
+    this.lit = { clear: () => { for (const b of boxes) b.remove(); for (const e of here) e.classList.remove('gr-lit'); this.lit = null; } };
+  }
 
   // ---- 三種 ----
   word(e) {
@@ -61,7 +71,7 @@ export class Card {
     if (!hit) return;
     const at = caretAt(e), where = this.where(at.node, at.offset);
     this.show(hit.range, where, '單字');
-    this.light('gr-word', hit.range);
+    this.both(where, hit.range, hit.word);
     this.fill(hit.word, where, true, hit.named);
   }
 
@@ -80,7 +90,7 @@ export class Card {
     const where = this.where(at.node, at.offset);
     if (!where?.text || !/[a-zà-ÿ]/i.test(where.text)) return;
     const mine = this.show(where.range, where, '整句');
-    this.light('gr-sentence', where.range);
+    this.both(where, where.range);
     this.zh = el('div', 'gr-ctx');
     this.zh.dataset.part = 'zh';
     const acts = el('div', 'gr-acts');
@@ -94,11 +104,12 @@ export class Card {
   /** 那一點在哪一句：原文、畫面上的那一句、位置。 */
   where(node, offset) {
     const { flow } = this, hit = flow.sentenceOf(node, offset), index = flow.ch.index;
-    const cfi = (r) => { const x = r.cloneRange(); x.collapse(true); return this.view.getCFI(index, x); };
+    const cfi = (r) => { if (flow.inCompare(node)) return flow.cmp.cfiOf(node); const x = r.cloneRange(); x.collapse(true); return this.view.getCFI(index, x); };
     if (!hit) {
       const s = looseSentence(node, offset);
       return s && { text: s.text, shown: s.text, before: '', level: '', cfi: cfi(s.range), range: s.range };
     }
+    if (flow.inCompare(node)) return this.whereInCompare(node, hit, cfi());
     const p = flow.ch.els[hit.i], span = spansOf(p)?.[hit.n], { text, before } = flow.original(hit), r = p.ownerDocument.createRange();
     if (span) r.selectNodeContents(span); else {
       const [a, b] = flow.ch.paras[hit.i].sentences[hit.n], from = pointAt(p, a), to = pointAt(p, b, true);
@@ -107,6 +118,13 @@ export class Card {
     }
     const level = span && !span.classList.contains('gr-gap') ? flow.shown.get(p) ?? '' : '';
     return { text, before, hit, level, key: flow.ch.paras[hit.i].key, shown: level ? span.firstChild.data : text, cfi: cfi(r), range: r };
+  }
+
+  whereInCompare(node, hit, cfi) {
+    const { flow } = this, one = flow.cmp.find2(hit).find((x) => x.side === hit.side), { text, before } = flow.original(hit), r = node.ownerDocument.createRange();
+    r.selectNodeContents(one?.el ?? node);
+    const level = one && hit.side === 'simple' && !one.gap ? flow.shown.get(flow.ch.els[hit.i]) ?? '' : '';
+    return { text, before, hit, level, key: flow.ch.paras[hit.i].key, shown: level ? one.el.firstChild.data : text, cfi, range: r };
   }
 
   // ---- 單字卡的內容 ----

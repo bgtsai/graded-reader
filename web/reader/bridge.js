@@ -2,9 +2,11 @@
 import { CSS, Positions, cfiFilter, restore, show, shownText } from './position.js';
 
 export const positions = new Positions();
-let mod = null, ready;
+let mod = null, ready, cover = () => null;
 let pinned = null; // 捲動模式剛換完內容時要停的位置；閱讀器自己記的可能是捲動前的
 const PIN_MS = 300; // 換完後瀏覽器還會再排一次
+/** 對照模式開著時，「這一頁看得到哪裡」由它回答（fn 回傳原文的範圍，沒開就回傳 null）。 */
+export function coverWith(fn) { cover = fn; }
 /** 閱讀器交出來之後才會完成。 */
 export const attached = new Promise((r) => { ready = r; });
 
@@ -35,7 +37,7 @@ function attach(m) {
   // 重新排版後要停在哪個字。閱讀器自己的對位關掉、或是捲動模式時，它回傳 null，由這裡補
   const { renderer } = view;
   const visible = renderer.getVisibleRange.bind(renderer);
-  renderer.getVisibleRange = () => firstChar(renderer, visible());
+  renderer.getVisibleRange = () => cover() ?? firstChar(renderer, visible());
   const align = renderer.cwfmResolveAnchor;
   renderer.cwfmResolveAnchor = () => {
     const r = align();

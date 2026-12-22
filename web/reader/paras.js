@@ -1,6 +1,6 @@
 // 哪些是「一段」，以及段落的文字。文字的位置（UTF-16）跟小程式切句的位置是同一套。
 const PARA = 'p,li,dd,dt,blockquote,div,section,article,body,td';
-const BLOCK = 'p,li,dd,dt,blockquote,div,section,article,h1,h2,h3,h4,h5,h6,table,ul,ol,dl,pre,figure,hr,aside,header,footer,nav';
+export const BLOCK = 'p,li,dd,dt,blockquote,div,section,article,h1,h2,h3,h4,h5,h6,table,ul,ol,dl,pre,figure,hr,aside,header,footer,nav';
 const NEVER = 'table,pre,code,figure,figcaption,nav,h1,h2,h3,h4,h5,h6,caption,header,footer,math,svg,cwfm-ins';
 const POEM_BREAKS = 2; // 一段裡有這麼多個換行就當成詩，不改寫
 

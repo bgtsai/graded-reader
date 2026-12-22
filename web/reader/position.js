@@ -7,9 +7,12 @@ import { isNote, offsetIn, paraText, pointAt } from './paras.js';
 
 export const CSS = `gr-o{display:none!important}
 gr-s.gr-mark{background:var(--gr-mark)!important;border-radius:4px;transition:background .6s}
+gr-s.gr-mark *{background:transparent!important}
 gr-s.gr-mark.gr-fade{background:transparent!important}
 gr-s.gr-gap{text-decoration:underline dashed 2px var(--gr-gap)!important;text-underline-offset:.25em;cursor:help}
 ::highlight(gr-word){background-color:var(--gr-word)}
+gr-s.gr-lit{background:var(--gr-mark)!important}
+gr-s.gr-lit *{background:transparent!important}
 ::highlight(gr-sentence){background-color:var(--gr-mark)}
 @media (prefers-reduced-motion:reduce){gr-s.gr-mark{transition:none}}`;
 const isEl = (n) => n?.nodeType === 1;
@@ -58,7 +61,7 @@ export function restore(p) {
 }
 
 /** 圖片與註腳連結抄一份放在那一句的最後面。 */
-function keepExtras(p, sentences, spans) {
+export function keepExtras(p, sentences, spans) {
   for (const el of p.querySelectorAll('img,svg,a[href]')) {
     if (el.parentElement.closest('a[href],svg')) continue;
     if (el.localName === 'a' && !isNote(el) && !el.querySelector('img,svg')) continue; // 一般文字的連結，改寫後沒有對應的字

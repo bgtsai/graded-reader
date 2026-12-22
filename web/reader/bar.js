@@ -11,7 +11,7 @@ const WORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
   + '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-1.5A2 2 0 0 1 6 17h14"/><path d="m9 13 3-7 3 7"/><path d="M10 11h4"/></svg>';
 const NOTICE_MS = 6000;
 const GAP_PX = 16; // 跟左右圖示至少隔這麼遠
-const NO_COMPARE = '對照模式還沒做好';
+const TOO_NARROW = '視窗太窄，放不下左右兩頁';
 
 /** 書頁底色是深是淺：透明就往外找，都沒有就是白色。 */
 function paperIsDark(doc) {
@@ -74,9 +74,11 @@ export class Bar {
     this.harder2 = btn('更難', () => this.flow.step(1));
     this.again = btn('重新改寫', () => this.flow.redo());
     this.retry = btn('重試', () => this.doRetry());
+    this.flipRow = el('div', 'gr-acts');
+    this.flipRow.append(btn('左右對調', () => this.flow.flip()));
     const acts = el('div', 'gr-acts');
     acts.append(this.easier2, this.harder2, this.again, this.retry);
-    this.panel.append(this.title, this.now, this.engineLine, this.aheadLine, this.gapLine, this.timeLine, this.modeRow, acts);
+    this.panel.append(this.title, this.now, this.engineLine, this.aheadLine, this.gapLine, this.timeLine, this.modeRow, acts, this.flipRow);
   }
 
   /** 閱讀器做好工具列時呼叫。 */
@@ -149,9 +151,10 @@ export class Bar {
   paint(doc) {
     this.doc = doc;
     if (!doc.defaultView) return;
+    const docs = [doc, this.flow?.cmp.doc].filter(Boolean);
     this.paper.classList.toggle('gr-paper-dark', paperIsDark(doc));
     const from = getComputedStyle(this.paper);
-    for (const name of ['--gr-mark', '--gr-gap', '--gr-word']) doc.documentElement.style.setProperty(name, from.getPropertyValue(name));
+    for (const name of ['--gr-mark', '--gr-gap', '--gr-word', '--gr-blend']) for (const d of docs) d.documentElement.style.setProperty(name, from.getPropertyValue(name));
   }
 
   show(s) {
@@ -164,7 +167,7 @@ export class Bar {
     for (const b of [this.harder, this.harder2]) setOff(b, s.blocked || i === LEVELS.length - 1, s.blocked || '已經是最難的一級');
     for (const g of [this.seg, this.segInPanel]) {
       g.set(s.mode);
-      setOff(g.button('compare'), true, s.blocked || NO_COMPARE);
+      setOff(g.button('compare'), s.blocked || s.narrow, s.blocked || TOO_NARROW);
       for (const m of ['rewrite', 'original']) setOff(g.button(m), s.blocked, s.blocked);
     }
     this.ring.set(s.ring === null ? 'off' : s.green ? 'ok' : 'busy', s.ring ?? 0);
@@ -174,10 +177,11 @@ export class Bar {
     line(this.now, s.text);
     this.now.classList.toggle('gr-is-bad', s.kind === 'bad');
     const e = s.engineState;
-    line(this.engineLine, !s.engine && !s.blocked && s.mode === 'rewrite' && e.state !== 'ready' ? e.message : '');
+    line(this.engineLine, !s.engine && !s.blocked && s.mode !== 'original' && e.state !== 'ready' ? e.message : '');
     line(this.aheadLine, s.ahead === null ? '' : `往後備好 ${s.ahead} 頁`);
     line(this.gapLine, s.gaps ? `這一頁有 ${s.gaps} 句沒改寫成功，顯示原文` : '');
-    setOff(this.again, s.blocked || s.mode !== 'rewrite', s.blocked || '現在看的是原文');
+    this.flipRow.hidden = s.mode !== 'compare';
+    setOff(this.again, s.blocked || s.mode === 'original', s.blocked || '現在看的是原文');
     this.retry.hidden = !(s.failed || s.gaps || e.state === 'error' || e.state === 'stopped' || e.state === 'paused') || !!s.blocked;
 
     // 模型沒好、眼前又是原文時講一聲；同一件事只講一次

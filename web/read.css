@@ -10,6 +10,10 @@ body{background:#1a1a1a}
 .read-pop[hidden]{display:none}
 .read-pop .gr-btn[hidden],.read-pop .gr-row[hidden],.read-pop .gr-sm[hidden]{display:none}
 .read-card{overflow-y:auto;overscroll-behavior:contain}
+/* 對照：蓋在書上面，在閱讀器的翻頁區與工具列（999990 起）下面 */
+.read-compare{position:fixed;z-index:1000;display:block;border:0;color-scheme:normal}
+.read-compare[hidden]{display:none}
+.read-pop .gr-acts[hidden]{display:none}
 .read-notice{position:fixed;z-index:999997;top:56px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:var(--gr-s2) var(--gr-s4);border-radius:var(--gr-r);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);pointer-events:none;transition:opacity .2s}
 .read-notice[data-off]{opacity:0;visibility:hidden}
 .read-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;--gr-fg:#8a8a86}

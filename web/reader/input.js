@@ -14,10 +14,14 @@ export function attachInput(flow, bar, view, card) {
 
   /** 閱讀器的左右點擊區會翻頁，那一下不能又拿來換改寫。 */
   function inTurnZone(e) {
-    const s = window.__cwfm.settings, zone = Math.min(s.tapZoneWidthPx ?? 80, innerWidth / 2);
-    if (!s.tapZoneEnabled || s.flow === 'scrolled' || e.pointerType === 'mouse') return false;
+    const s = window.__cwfm.settings, zone = Math.min(s.tapZoneWidthPx ?? 80, innerWidth / 2), mine = flow.inCompare(e.target);
+    if (!s.tapZoneEnabled || (s.flow === 'scrolled' && !mine) || e.pointerType === 'mouse') return false;
     const f = e.target.ownerDocument.defaultView.frameElement, x = e.clientX + (f ? f.getBoundingClientRect().left : 0);
-    return x <= zone || x >= innerWidth - zone;
+    const left = x <= zone;
+    if (!left && x < innerWidth - zone) return false;
+    // 觸控：閱讀器只認書上的點擊，對照的頁面要自己翻
+    if (mine && e.pointerType) { if (left !== !!s.reverseTapZones) view.goLeft(); else view.goRight(); }
+    return true;
   }
 
   function onClick(e) {
@@ -66,7 +70,7 @@ export function attachInput(flow, bar, view, card) {
   function onKey(e) {
     if (e.key === 'Escape' && bar.open) { bar.closePops(); return; }
     if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing || typing(e.target) || document.querySelector(BUSY)) return;
-    const act = { [settings.key_easier]: () => flow.step(-1), [settings.key_harder]: () => flow.step(1), [settings.key_swap]: () => flow.press() }[e.key];
+    const act = { [settings.key_easier]: () => flow.step(-1), [settings.key_harder]: () => flow.step(1), [settings.key_swap]: () => flow.press(), [settings.key_compare]: () => flow.toggleCompare() }[e.key];
     // 焦點在按鈕或連結上時，Enter 是按那顆按鈕
     if (!act || (e.key === 'Enter' && e.target.closest?.('button,a[href],[role="button"]'))) return;
     if (act() !== false) e.preventDefault();
@@ -75,7 +79,7 @@ export function attachInput(flow, bar, view, card) {
   /** 左右翻頁區是蓋在書上面的透明層，視窗窄時會蓋到字。滑鼠移到字上就讓開，移到空白再放回來：點字查字、點空白翻頁。 */
   function onHover(e) {
     if (e.pointerType !== 'mouse' || e.buttons) return;
-    const zones = [...document.querySelectorAll('.cwfm-tap-zone')], book = view.renderer.getContents()[0]?.doc, f = book?.defaultView?.frameElement?.getBoundingClientRect();
+    const zones = [...document.querySelectorAll('.cwfm-tap-zone')], book = flow.cmp.on ? flow.cmp.doc : view.renderer.getContents()[0]?.doc, f = book?.defaultView?.frameElement?.getBoundingClientRect();
     if (!f) return;
     const inBook = e.target.ownerDocument === book, x = inBook ? e.clientX : e.clientX - f.left, y = inBook ? e.clientY : e.clientY - f.top;
     const over = inBook || e.target.closest?.('.cwfm-tap-zone')
@@ -87,13 +91,14 @@ export function attachInput(flow, bar, view, card) {
   const attach = (doc) => {
     doc.addEventListener('pointermove', onHover, { passive: true });
     doc.addEventListener('click', onClick);
-    doc.addEventListener('keydown', onKey);
+    if (doc !== flow.cmp.doc) doc.addEventListener('keydown', onKey); // 對照的框會把按鍵轉給外層
     if (doc === document) return;
     doc.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
     doc.addEventListener('pointerup', onUp);
     doc.addEventListener('wheel', () => bar.closePops(), { passive: true });
   };
   attach(document);
+  attach(flow.cmp.doc);
   view.addEventListener('load', ({ detail: { doc } }) => attach(doc));
   for (const { doc } of view.renderer.getContents()) attach(doc);
 }
