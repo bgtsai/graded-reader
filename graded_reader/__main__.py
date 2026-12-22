@@ -20,7 +20,10 @@ def keep_log(folder):
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "graded-reader.log"
     if path.exists() and path.stat().st_size > LOG_MAX:
-        os.replace(path, folder / "graded-reader.old.log")
+        try:
+            os.replace(path, folder / "graded-reader.old.log")
+        except PermissionError:
+            pass  # 已經有一份在執行、正在寫這個檔（Windows 換不掉）：接著寫就好，不能因此打不開
     sys.stdout = sys.stderr = open(path, "a", encoding="utf-8", buffering=1)
     print(f"---- {time.strftime('%Y-%m-%d %H:%M:%S')} graded-reader {__version__}")
 

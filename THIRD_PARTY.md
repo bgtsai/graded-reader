@@ -1,10 +1,24 @@
 # 第三方資料與套件
 
-| 名稱 | 用途 | 授權 |
-|---|---|---|
-| [ECDICT](https://github.com/skywind3000/ECDICT) | 英漢詞典、詞頻、變化形（建置時轉成繁體） | MIT |
-| [CMUdict](https://github.com/cmusphinx/cmudict) | 補 ECDICT 沒有的音標 | BSD 2-Clause 樣式，見該 repo 的 LICENSE |
-| [OpenCC](https://github.com/BYVoid/OpenCC) | 只在建置詞典時使用 | Apache-2.0 |
-| [Pillow](https://github.com/python-pillow/Pillow) | 封面縮圖 | MIT-CMU |
+放在這個 repo 或打包進下載檔的東西。打包時 `build/pack.py` 會把右欄的授權檔放進 `licenses` 資料夾，少一個就停下來。
 
-ECDICT 附的 `lemma.en.txt` 限研究與教育用途，沒有使用。打包時要把上面各項的授權檔一起放進去。
+| 名稱 | 用途 | 授權 | 授權檔 |
+|---|---|---|---|
+| graded-reader | 這個程式 | MIT | `licenses/graded-reader.txt` |
+| [ECDICT](https://github.com/skywind3000/ECDICT) | 英漢詞典、詞頻、變化形（建置時轉成繁體） | MIT | `licenses/ECDICT.txt` |
+| [CMUdict](https://github.com/cmusphinx/cmudict) | 補 ECDICT 沒有的音標 | BSD 2-Clause 樣式 | `licenses/CMUdict.txt` |
+| [OpenCC](https://github.com/BYVoid/OpenCC) | 簡繁對照的資料（詞典建置時、閱讀器裡） | Apache-2.0 | `licenses/OpenCC.txt` |
+| [opencc-js](https://github.com/nk2028/opencc-js) | 閱讀器的簡繁轉換 | MIT | `licenses/opencc-js.txt` |
+| [calibre-web-foliate-mod](https://github.com/bgtsai/calibre-web-foliate-mod) | 閱讀器的介面（同一個作者） | 還沒定 | |
+| [foliate-js](https://github.com/johnfactotum/foliate-js) | 閱讀器的排版引擎 | MIT | `licenses/foliate-js.txt` |
+| [zip.js](https://github.com/gildas-lormeau/zip.js) | foliate-js 用來讀 EPUB | BSD 3-Clause | `licenses/zip.js.txt` |
+| [fflate](https://github.com/101arrowz/fflate) | foliate-js 附的解壓縮 | MIT | `licenses/fflate.txt` |
+| [PDF.js](https://github.com/mozilla/pdf.js) | foliate-js 附的，這裡沒有用到 | Apache-2.0 | `licenses/pdf.js.txt` |
+| [Pillow](https://github.com/python-pillow/Pillow) | 封面縮圖 | MIT-CMU | `licenses/Pillow.txt` |
+| [Python](https://www.python.org/) | 執行環境，含它附的 OpenSSL、SQLite 等 | PSF License 等 | `licenses/Python.txt` |
+| [Tcl/Tk](https://www.tcl-lang.org/) | 選檔視窗 | BSD 樣式 | `licenses/Tcl-Tk.txt` |
+| [PyInstaller](https://pyinstaller.org/) | 打包；exe 開頭那一小段是它的 | GPL-2.0，附例外：打包出來的程式可以用任何授權 | `licenses/PyInstaller.txt` |
+
+ECDICT 附的 `lemma.en.txt` 限研究與教育用途，沒有使用。
+
+llama.cpp（MIT）與模型不在下載檔裡，第一次使用時由使用者自己選或另外下載。

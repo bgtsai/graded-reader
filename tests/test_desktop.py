@@ -17,6 +17,7 @@ import zipfile
 
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1])
 sys.path.insert(0, str(ROOT))
+WINDOWS = os.name == "nt"
 BAD, ONLY = [], os.environ.get("ONLY", "")  # ONLY="檢查名稱|…" 只跑幾條反證
 
 
@@ -224,9 +225,14 @@ def process(desktop, tmp):
     data, home = tmp / "one", tmp / "bin"
     home.mkdir()
     opened = tmp / "opened.txt"
-    (home / "browser").write_text(f"#!/bin/sh\necho \"$1\" >> '{opened}'\n")
-    (home / "browser").chmod(0o755)
-    env = {**os.environ, "BROWSER": str(home / "browser"), "PYTHONPATH": str(ROOT)}
+    if WINDOWS:
+        (home / "browser.cmd").write_text(f'@echo %1>>"{opened}"\n', encoding="mbcs")
+        browser = (home / "browser.cmd").as_posix() + " %s"
+    else:
+        (home / "browser").write_text(f"#!/bin/sh\necho \"$1\" >> '{opened}'\n")
+        (home / "browser").chmod(0o755)
+        browser = str(home / "browser")
+    env = {**os.environ, "BROWSER": browser, "PYTHONPATH": str(ROOT)}
     cmd = [sys.executable, "-m", "graded_reader", "--data", str(data), "--port", "0"]
     pages = lambda: opened.read_text().split() if opened.exists() else []
     first = subprocess.Popen(cmd, env=env, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -247,7 +253,7 @@ def process(desktop, tmp):
         except desktop.Another as e:
             check("別的版本在執行：講清楚", real in str(e) and "結束" in str(e), e)
         desktop.__version__ = real
-        first.send_signal(signal.SIGKILL)
+        first.kill()
         first.wait()
         again = desktop.Instance(data)
         check("當掉之後可以再開", again.take(lambda u: check("不要打開已經不在的網址", False, u)) is True)
@@ -260,6 +266,10 @@ def process(desktop, tmp):
         again.release()
         third = subprocess.Popen(cmd, env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         until(lambda: len(pages()) == 3, 15)
+        if WINDOWS:  # 沒有 Ctrl+C 可以送；正常結束由 test_windows.py 按小圖示的〔結束〕測
+            third.kill()
+            third.wait()
+            return
         third.send_signal(signal.SIGINT)
         check("正常結束：門牌拿掉", third.wait(15) == 0 and not (data / "running.json").exists())
     finally:

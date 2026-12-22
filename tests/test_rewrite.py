@@ -138,7 +138,7 @@ def run(tmp):
     c("POST", "/api/engine/start")
     check("沒選模型", state() == "none")
     model = tmp / "模型 fake.gguf"
-    c("PUT", "/api/settings", {"model_path": str(model), "llama_path": str(HERE / "fake_llama.py"), "dwell_ms": 0})
+    c("PUT", "/api/settings", {"model_path": str(model), "llama_path": os.environ.get("FAKE_LLAMA") or str(HERE / "fake_llama.py"), "dwell_ms": 0})
     check("模型檔不在有說明", c("POST", "/api/engine/start")[1]["state"] == "error" and str(model) in app.engine.message)
     model.write_bytes(b"GGUF")
     s, d = c("POST", "/api/engine/start")
@@ -424,6 +424,14 @@ def run(tmp):
     pid = log("start")[-1]["pid"]
 
     def alive(p):
+        if os.name == "nt":  # Windows 的 os.kill(p, 0) 會真的把它關掉
+            import ctypes
+            k = ctypes.WinDLL("kernel32")
+            k.OpenProcess.restype = ctypes.c_void_p
+            h = ctypes.c_void_p(k.OpenProcess(0x100000, False, p))
+            running = bool(h) and k.WaitForSingleObject(h, 0) == 0x102
+            h and k.CloseHandle(h)
+            return running
         try:
             os.kill(p, 0)
             return True
@@ -567,7 +575,7 @@ if __name__ == "__main__":
                 real(pathlib.Path(t), sys.argv[i + 1], sys.argv[i + 2])
         except BaseException:
             print(f"測試中斷；已找到 {BAD}", flush=True)
-            subprocess.run(["pkill", "-f", f"{t}/"])
+            os.name == "nt" or subprocess.run(["pkill", "-f", f"{t}/"])
             raise
     print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
     if BAD:

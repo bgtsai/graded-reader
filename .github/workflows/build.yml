@@ -1,0 +1,113 @@
+name: 打包
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ECDICT_REF: 39cfb9672c0906b63569e0453c2e6abfb9ab182a
+  CMUDICT_REF: 74790861f652b15e4ac49015a90074ad62a27690
+  PYINSTALLER: "6.22.3"
+  PYTHON: "3.13"
+
+jobs:
+  parts:
+    name: 詞典與閱讀器
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+      - name: 抓來源
+        run: |
+          get() { git init -q "../src/$1"; git -C "../src/$1" fetch -q --depth 1 "https://github.com/$2" "$3"; git -C "../src/$1" checkout -q FETCH_HEAD; }
+          get ecdict skywind3000/ECDICT "$ECDICT_REF"
+          get cmudict cmusphinx/cmudict "$CMUDICT_REF"
+          get mod bgtsai/calibre-web-foliate-mod "$(sed -n 's/^MOD_REF = "\([0-9a-f]*\)".*/\1/p' build/make_reader.py)"
+      - run: pip install -q opencc
+      - run: python build/make_dict.py ../src/ecdict ../src/cmudict
+      - run: python build/make_reader.py ../src/mod
+      - uses: actions/upload-artifact@v7
+        with:
+          name: parts
+          path: |
+            build/out/dict.db
+            web/vendor/reader.js
+          retention-days: 1
+          if-no-files-found: error
+
+  exe:
+    name: 打包並在 Windows 上實際跑
+    needs: parts
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: parts
+      - run: pip install -q -r requirements.txt pyinstaller==$env:PYINSTALLER psutil playwright
+      - run: python build/pack.py out
+      - name: 準備測試
+        run: |
+          python -m PyInstaller tests/fake_llama.py --name llama-server --onedir --console --noconfirm --distpath fake --workpath fake/work --specpath fake --log-level WARN
+          python -m playwright install firefox
+          curl.exe -sSfL --retry 3 -o small.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
+          # 測試用另一份：交出去的那份要是乾淨的。路徑故意有中文與空白
+          Copy-Item -Recurse out "$env:RUNNER_TEMP\程式 資料夾"
+      - name: 實際跑
+        run: python -u tests/test_windows.py "$env:RUNNER_TEMP\程式 資料夾\graded-reader\graded-reader.exe" fake/llama-server --shots shots --gguf small.gguf
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-shots
+          path: shots
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: graded-reader-windows
+          path: out
+          retention-days: 90
+          if-no-files-found: error
+
+  source:
+    name: 原本的檢查在 Windows 上跑
+    needs: parts
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: parts
+      - run: pip install -q -r requirements.txt pyinstaller==$env:PYINSTALLER playwright
+      - run: python -m playwright install firefox
+      - run: python -m PyInstaller tests/fake_llama.py --name llama-server --onedir --console --noconfirm --distpath fake --workpath fake/work --specpath fake --log-level WARN
+      - name: 檢查
+        run: |
+          $env:FAKE_LLAMA = "$pwd\fake\llama-server"
+          $bad = @()
+          foreach ($t in "backend", "rewrite", "desktop") { "== $t"; python -u "tests/test_$t.py"; if ($LASTEXITCODE) { $bad += $t } }
+          foreach ($t in "flow", "shelf", "words", "compare", "zh") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
+          if ($bad) { "沒過：$bad"; exit 1 }
+          exit 0

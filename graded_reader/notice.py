@@ -1,5 +1,6 @@
 """要告訴使用者的事：正在看我們的頁面就在頁面上說，不然跳一次系統通知。"""
 import itertools
+import sys
 import threading
 
 SEEN_WAIT_S = 1.5  # 頁面多久沒回應，就當作使用者在別的地方
@@ -23,7 +24,8 @@ class Notice:
         self._waiting[number] = seen
         self.hub.send("notice", id=number, text=text)
         if not seen.wait(SEEN_WAIT_S) and self.popup:
-            self.popup(text)
+            if self.popup(text) is False:
+                print(f"系統通知跳不出來：{text}", file=sys.stderr)
         del self._waiting[number]
 
     def seen(self, number):

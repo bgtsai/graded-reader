@@ -39,7 +39,7 @@ class Case:
         self.app = srv.App(tmp / "data")
         model = tmp / "fake.gguf"
         model.write_bytes(b"GGUF" + b"0" * 100)
-        self.app.settings.update({"model_path": str(model), "llama_path": str(HERE / "fake_llama.py"), "mark_seconds": 1, "dwell_ms": 100, "setup_done": True, "tips_seen": True})
+        self.app.settings.update({"model_path": str(model), "llama_path": os.environ.get("FAKE_LLAMA") or str(HERE / "fake_llama.py"), "mark_seconds": 1, "dwell_ms": 100, "setup_done": True, "tips_seen": True})
         self.server = srv.make_server(self.app, 0)
         srv.serve_in_background(self.server)
         self.base = f"http://127.0.0.1:{self.server.server_port}"

@@ -14,7 +14,7 @@ CTL = os.environ["FAKE_CTL"]
 
 def ctl():
     try:
-        with open(CTL) as f:
+        with open(CTL, encoding="utf-8") as f:
             return json.load(f)
     except ValueError:  # 剛好讀到寫一半
         time.sleep(0.02)
@@ -22,7 +22,7 @@ def ctl():
 
 
 def log(**d):
-    with open(CTL + ".log", "a") as f:
+    with open(CTL + ".log", "a", encoding="utf-8") as f:
         f.write(json.dumps({"t": time.time(), **d}, ensure_ascii=False) + "\n")
 
 
