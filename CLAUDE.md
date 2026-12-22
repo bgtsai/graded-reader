@@ -22,6 +22,11 @@
   - `position.js`：段落換成改寫版的 DOM（`<p><gr-p><gr-s>…</gr-p><gr-o>原本內容</gr-o></p>`），畫面位置與原文 CFI 互換。
   - `bridge.js`：接上閱讀器；換段落一律走 `change()`，它會停在原本的字。
   - `store.js`：呼叫 API；`saver()` 只送最新的一份，關頁面也送得完。
+  - `flow.js`：改寫流程的大腦。每一段是「該顯示的樣子」就是 `fine(i)`；`swap(at)` 把準備好的全部換上；`state()` 算出圓點、光圈、文字。要改「什麼時候換」只改這裡。
+  - `chapters.js`：各章切好的句子、各級改寫的存檔；`pages.js`：量目前頁與後面幾頁有哪些段落。
+  - `bar.js`：工具列中間那一組、狀態面板、光圈、提示（只負責畫）；`input.js`：書頁點擊與快速鍵。
+  - 換的時機：翻頁（`renderer.next/prev` 包了一層）、跳轉（`renderer.goTo`）、章節載入（排版之前 `place()`）都在畫面畫出來之前換好；停在這一頁時只有使用者點了才換。
+  - 捲動模式：停下來 0.4 秒才換畫面外的段落，看得到的不動。閱讀器報的位置可能是捲動前的，要停在哪裡一律自己給 `at`。
 - `ui/`：設計系統，規則見 `docs/設計系統.md`。畫任何畫面先用它。
 - `model-test/`：挑模型用的測試；改寫提示詞以 `model_test.ps1` 的 `$SystemTpl`、`$Levels` 為起點。
 
@@ -41,7 +46,7 @@ git clone --depth 1 https://github.com/bgtsai/calibre-web-foliate-mod ../calibre
 python3 build/make_reader.py ../calibre-web-foliate-mod     # 閱讀器，mod 改版時連 MOD_REF 一起換
 python3 -m graded_reader --data /tmp/gr                     # 開伺服器
 ```
-測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
+測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）。
 新的 Playwright 要先 `python3 -m playwright install firefox webkit`。
 
 書的內文、改寫紀錄、單詞本都只留在使用者電腦，不進 repo，測試只用公版書。

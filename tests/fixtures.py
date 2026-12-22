@@ -48,8 +48,9 @@ def epub(path, title="Pride and Prejudice", author="Jane Austen", lang="en", cha
     return path
 
 
-def rich_epub(path, repeat=6):
-    """排版花樣多的書：長段落、行內標記、清單、引文、註腳、圖片、詩、段落裡的錨點。"""
+def rich_epub(path, repeat=6, unique=False):
+    """排版花樣多的書：長段落、行內標記、清單、引文、註腳、圖片、詩、段落裡的錨點。
+    unique：每一段的內文都不一樣（內文一樣的段落只會改寫一次，測不到「還沒改寫好」）。"""
     para = [f"<p>{t.replace('&', '&amp;')}</p>" for t in ENGLISH]
     note = ('<p class="ind">It was a <em>very</em> long walk, and the <b>old man</b> did not say much.<sup><a id="r1" href="#n1">1</a></sup> '
             'He stopped twice. <a id="mark"/>Then he looked at the river, <i>slowly</i>, and he smiled at the child. '
@@ -59,7 +60,10 @@ def rich_epub(path, repeat=6):
              '<div>This text is inside a plain box. It has two sentences.</div>'
              '<p>Roses are red,<br/>violets are blue,<br/>sugar is sweet,<br/>and so are you.</p>'
              '<table><tr><td>Nothing in this table should change at all.</td></tr></table>')
-    body = "".join(note.replace('id="r1"', f'id="r{k}"').replace('id="mark"', f'id="mark{k}"') + "".join(para) + extra for k in range(repeat))
+    body = "".join(note.replace('id="r1"', f'id="r{k}"').replace('id="mark"', f'id="mark{k}"') + "".join(p.replace("<p>", f"<p>Part {k} of chapter CH. ") if unique else p for p in para)
+                   + (extra.replace("The first", f"In part {k} of chapter CH the first").replace("“Do you", f"“In part {k} of chapter CH do you").replace("This text", f"Part {k} of chapter CH: this text") if unique else extra) for k in range(repeat))
+    if unique:
+        body = body.replace("It was a <em>very", "Chapter CH. It was a <em>very")
     page = ('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><style>.ind{text-indent:2em}p{margin:0 0 .5em;text-align:justify}</style></head>'
             '<body><h1>Chapter %d</h1>' + body + '<p id="n1">1. A note about the walk.</p></body></html>')
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
@@ -67,7 +71,7 @@ def rich_epub(path, repeat=6):
         z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles>'
                    '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
         for i in (1, 2, 3):
-            z.writestr(f"OEBPS/text/c{i}.xhtml", page % i)
+            z.writestr(f"OEBPS/text/c{i}.xhtml", (page % i).replace("chapter CH", f"chapter {i}").replace("Chapter CH", f"Chapter {i}"))
         z.writestr("OEBPS/img/cover.png", png())
         nav = "".join(f'<li><a href="text/c{i}.xhtml">Chapter {i}</a></li>' for i in (1, 2, 3)) + '<li><a href="text/c2.xhtml#mark3">Middle</a></li>'
         z.writestr("OEBPS/nav.xhtml", '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>nav</title></head>'

@@ -1,5 +1,8 @@
 import { btn, el } from '/ui/gr-ui.js';
-import { install } from './reader/bridge.js';
+import { Bar } from './reader/bar.js';
+import { attached, install } from './reader/bridge.js';
+import { Flow } from './reader/flow.js';
+import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
 
 const id = Number(location.pathname.split('/')[2]);
@@ -27,7 +30,20 @@ try {
     else if (key === `cwfm-position-${id}`) saveState({ position: value });
     // 書籤與跳轉紀錄閱讀器會逐筆送 /api/reader，這裡不用再存
   });
-  install();
+  const bar = new Bar();
+  install((...a) => bar.toolbar(...a));
+  attached.then((mod) => {
+    const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, level: book.state.level ?? settings.values.level, onState: (s) => bar.show(s) });
+    bar.flow = flow;
+    flow.onMove = () => bar.closePops();
+    const paint = () => { const c = mod.view.renderer.getContents()[0]; if (c) bar.paint(c.doc); };
+    mod.view.addEventListener('load', () => setTimeout(paint));
+    document.addEventListener('cwfm:gm-set', () => setTimeout(paint)); // 使用者改了配色
+    setTimeout(paint);
+    attachInput(flow, bar, mod.view);
+    flow.start();
+    window.__gr.flow = flow; // 測試用
+  }).catch((e) => console.error('[gr] 改寫接不上', e));
   await import('./vendor/reader.js');
 } catch (e) {
   console.error(e);

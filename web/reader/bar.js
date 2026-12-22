@@ -1,0 +1,213 @@
+// 閱讀頁自己的介面：工具列中間那一組、狀態面板、光圈、提示。只負責畫，事情交給 Flow。
+import { btn, el, pill, ring, seg, setOff } from '/ui/gr-ui.js';
+import { api } from './store.js';
+import { LEVELS } from './flow.js';
+
+const ENGLISH_TEST = { A2: '英檢初級', B1: '英檢中級', B2: '英檢中高級', C1: '英檢高級' };
+const SHELF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+  + '<path d="M4 4v16"/><path d="M9 4v16"/><path d="m14 4.5 5.5 15"/><path d="M3 20h18"/></svg>';
+const NOTICE_MS = 6000;
+const GAP_PX = 16; // 跟左右圖示至少隔這麼遠
+const NO_COMPARE = '對照模式還沒做好';
+
+/** 書頁底色是深是淺：透明就往外找，都沒有就是白色。 */
+function paperIsDark(doc) {
+  for (const e of [doc.body, doc.documentElement]) {
+    const [r, g, b, a = 1] = doc.defaultView.getComputedStyle(e).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0];
+    if (a > 0.5) return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
+  }
+  return false;
+}
+
+export class Bar {
+  constructor() {
+    this.ring = ring();
+    this.paper = document.documentElement;
+    this.paper.classList.add('gr-paper');
+    const go = (d) => () => this.flow?.step(d);
+    this.easier = btn('更簡單', go(-1));
+    this.harder = btn('更難', go(1));
+    this.pill = pill(() => this.togglePanel());
+    this.pill.node.setAttribute('aria-expanded', 'false');
+    this.pill.set('idle', 'B1');
+    const modes = () => seg([['rewrite', '改寫'], ['compare', '對照'], ['original', '原文']], 'rewrite', (m) => { this.flow?.setMode(m); });
+    this.seg = modes();
+    this.segInPanel = modes();
+    this.center = el('div', 'gr read-center');
+    this.center.append(this.easier, this.pill.node, this.harder, this.seg.node);
+    this.notice = el('div', 'gr read-notice');
+    this.notice.setAttribute('role', 'status');
+    this.notice.dataset.off = '';
+    this.buildPanel();
+    this.gap = el('div', 'gr gr-panel read-pop');
+    this.gap.hidden = true;
+    const acts = el('div', 'gr-acts');
+    acts.append(btn('重試', () => { this.closePops(); this.flow.redo([this.gapKey], 'retry'); }));
+    this.gap.append(el('div', '', '這一句沒有改寫成功，先顯示原文。'), acts);
+    // 用滑鼠按過之後不要留著焦點，不然接著按 Enter 會變成再按一次那顆按鈕
+    for (const n of [this.center, this.panel, this.gap]) n.addEventListener('click', (e) => { if (e.detail) document.activeElement?.blur(); });
+    document.body.append(this.ring.node, this.notice, this.panel, this.gap);
+    this.watchTheme();
+    addEventListener('resize', () => this.closePops());
+    document.addEventListener('pointerdown', (e) => { this.wasOpen = this.open; if (!e.target.closest?.('.read-pop') && !this.pill.node.contains(e.target)) this.closePops(); }, true);
+  }
+
+  buildPanel() {
+    this.panel = el('div', 'gr gr-panel read-pop');
+    this.panel.setAttribute('role', 'dialog');
+    this.panel.setAttribute('aria-label', '改寫狀態');
+    this.panel.hidden = true;
+    const line = () => el('div', 'gr-sm');
+    this.title = el('div', 'gr-t-sec');
+    this.now = el('div');
+    this.engineLine = line();
+    this.aheadLine = line();
+    this.gapLine = line();
+    this.gapLine.classList.add('gr-is-warn');
+    this.timeLine = line();
+    this.modeRow = el('div', 'gr-acts');
+    this.modeRow.append(this.segInPanel.node);
+    this.easier2 = btn('更簡單', () => this.flow.step(-1));
+    this.harder2 = btn('更難', () => this.flow.step(1));
+    this.again = btn('重新改寫', () => this.flow.redo());
+    this.retry = btn('重試', () => this.doRetry());
+    const acts = el('div', 'gr-acts');
+    acts.append(this.easier2, this.harder2, this.again, this.retry);
+    this.panel.append(this.title, this.now, this.engineLine, this.aheadLine, this.gapLine, this.timeLine, this.modeRow, acts);
+  }
+
+  /** 閱讀器做好工具列時呼叫。 */
+  toolbar(bar, spacer) {
+    const shelf = el('button');
+    shelf.type = 'button';
+    shelf.innerHTML = SHELF;
+    shelf.title = '書架';
+    shelf.setAttribute('aria-label', '書架');
+    shelf.addEventListener('click', () => { location.href = '/'; });
+    bar.prepend(shelf);
+    spacer.after(this.center);
+    this.spacer = spacer;
+    new ResizeObserver(() => this.fit()).observe(spacer);
+    addEventListener('resize', () => this.fit());
+    this.fit();
+  }
+
+  /** 放在視窗正中間；左右圖示擠過來時依序：縮小間距、藏〔更簡單〕〔更難〕、分段選項搬進面板。 */
+  fit() {
+    const { center, spacer } = this;
+    if (!spacer) return;
+    const r = spacer.getBoundingClientRect(), room = r.width - GAP_PX * 2;
+    const steps = [
+      () => { center.classList.remove('read-tight'); this.hide(false, false); },
+      () => center.classList.add('read-tight'),
+      () => this.hide(true, false),
+      () => this.hide(true, true),
+    ];
+    for (const s of steps) { s(); if (center.offsetWidth <= room) break; }
+    const w = center.offsetWidth, mid = document.documentElement.clientWidth / 2;
+    center.style.left = `${Math.round(Math.max(r.left + GAP_PX, Math.min(mid - w / 2, r.right - GAP_PX - w)))}px`;
+  }
+  hide(steps, modes) {
+    this.easier.hidden = this.harder.hidden = steps;
+    this.seg.node.hidden = modes;
+    this.modeRow.hidden = !modes;
+  }
+
+  watchTheme() {
+    const html = document.documentElement;
+    const set = () => {
+      const dark = html.dataset.cwfmScheme === 'dark';
+      for (const n of [this.center, this.panel, this.gap, this.notice]) n.classList.toggle('gr-dark', dark);
+      if (this.doc) this.paint(this.doc);
+    };
+    new MutationObserver(set).observe(html, { attributes: true, attributeFilter: ['data-cwfm-scheme'] });
+    set();
+  }
+
+  /** 光圈與句子標記的顏色看書頁底色。書的文件讀不到這裡的樣式，把算好的值交過去。 */
+  paint(doc) {
+    this.doc = doc;
+    if (!doc.defaultView) return;
+    this.paper.classList.toggle('gr-paper-dark', paperIsDark(doc));
+    const from = getComputedStyle(this.paper);
+    for (const name of ['--gr-mark', '--gr-gap']) doc.documentElement.style.setProperty(name, from.getPropertyValue(name));
+  }
+
+  show(s) {
+    this.last = s;
+    const i = LEVELS.indexOf(s.level);
+    this.pill.set(s.kind, s.level);
+    this.pill.node.title = s.text;
+    this.pill.node.setAttribute('aria-label', `${s.level}，${s.text}`);
+    for (const b of [this.easier, this.easier2]) setOff(b, s.blocked || i === 0, s.blocked || '已經是最簡單的一級');
+    for (const b of [this.harder, this.harder2]) setOff(b, s.blocked || i === LEVELS.length - 1, s.blocked || '已經是最難的一級');
+    for (const g of [this.seg, this.segInPanel]) {
+      g.set(s.mode);
+      setOff(g.button('compare'), true, s.blocked || NO_COMPARE);
+      for (const m of ['rewrite', 'original']) setOff(g.button(m), s.blocked, s.blocked);
+    }
+    this.ring.set(s.ring === null ? 'off' : s.green ? 'ok' : 'busy', s.ring ?? 0);
+
+    const line = (n, text) => { n.textContent = text ?? ''; n.hidden = !text; };
+    line(this.title, `${s.level}（${ENGLISH_TEST[s.level]}）`);
+    line(this.now, s.text);
+    this.now.classList.toggle('gr-is-bad', s.kind === 'bad');
+    const e = s.engineState;
+    line(this.engineLine, !s.engine && !s.blocked && s.mode === 'rewrite' && e.state !== 'ready' ? e.message : '');
+    line(this.aheadLine, s.ahead === null ? '' : `往後備好 ${s.ahead} 頁`);
+    line(this.gapLine, s.gaps ? `這一頁有 ${s.gaps} 句沒改寫成功，顯示原文` : '');
+    setOff(this.again, s.blocked || s.mode !== 'rewrite', s.blocked || '現在看的是原文');
+    this.retry.hidden = !(s.failed || s.gaps || e.state === 'error' || e.state === 'stopped' || e.state === 'paused') || !!s.blocked;
+
+    // 模型沒好、眼前又是原文時講一聲；同一件事只講一次
+    const why = s.original && s.engine ? s.text.replace(/，約.*$/, '') : '';
+    if (why !== this.told) {
+      this.told = why;
+      clearTimeout(this.noticeTimer);
+      if (why) {
+        this.notice.textContent = `目前顯示原文：${why}`;
+        delete this.notice.dataset.off;
+        this.noticeTimer = setTimeout(() => { this.notice.dataset.off = ''; }, NOTICE_MS);
+      } else this.notice.dataset.off = '';
+    }
+  }
+
+  doRetry() {
+    const s = this.last;
+    if (s.engineState.state !== 'ready') this.flow.restartEngine();
+    else this.flow.redo(s.failed ?? this.flow.gapKeys(), 'retry');
+  }
+
+  togglePanel() {
+    if (!this.panel.hidden) return this.closePops();
+    this.closePops();
+    this.panel.hidden = false;
+    this.pill.node.setAttribute('aria-expanded', 'true');
+    const p = this.pill.node.getBoundingClientRect();
+    this.place(this.panel, p.left + p.width / 2, p.bottom + GAP_PX);
+    this.timeLine.hidden = true;
+    api('GET', '/api/rewrite/stats').then(({ batch_s: s }) => {
+      if (s) { this.timeLine.textContent = `最近每批約 ${Math.round(s)} 秒`; this.timeLine.hidden = false; }
+    }).catch((e) => console.error('[gr]', e));
+  }
+
+  /** 點了漏句：說明＋重試，放在那一句下面。 */
+  openGap(key, rect) {
+    this.closePops();
+    this.gapKey = key;
+    this.gap.hidden = false;
+    this.place(this.gap, rect.left + rect.width / 2, rect.bottom + 8, rect.top - 8);
+  }
+
+  place(pop, x, below, above) {
+    const w = pop.offsetWidth, h = pop.offsetHeight, vw = document.documentElement.clientWidth;
+    pop.style.left = `${Math.round(Math.max(8, Math.min(x - w / 2, vw - w - 8)))}px`;
+    pop.style.top = `${Math.round(above !== undefined && below + h > innerHeight - 8 ? Math.max(8, above - h) : below)}px`;
+  }
+
+  get open() { return !this.panel.hidden || !this.gap.hidden; }
+  closePops() {
+    this.panel.hidden = this.gap.hidden = true;
+    this.pill.node.setAttribute('aria-expanded', 'false');
+  }
+}

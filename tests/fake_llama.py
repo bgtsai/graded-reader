@@ -99,6 +99,8 @@ class H(http.server.BaseHTTPRequestHandler):
                 if k and dropped.get((k, level[1]), 0) < c["drop"][k]:
                     dropped[(k, level[1])] = dropped.get((k, level[1]), 0) + 1
                     continue
+                if c.get("shrink"):  # 長短跟原文不同，排版才會真的變
+                    s = " ".join(s.split()[:3 + int(num) * 5 % 17])
                 out(f"[{num}] {level[1]}~{s}\n")
             d = {"choices": [{"finish_reason": "stop", "index": 0, "delta": {}}],
                  "timings": {"predicted_n": n, "predicted_per_second": 33.0}}

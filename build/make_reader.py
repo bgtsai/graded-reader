@@ -26,6 +26,18 @@ APP = [
     # 位置由 gm-set 事件存進小程式，沒有「雲端」那一份
     ("不送 Calibre-Web 的進度", "return st ? !!st.autoSyncEnabled : (INITIAL_SETTINGS ? INITIAL_SETTINGS.autoSyncEnabled !== false : true);", "return false;"),
     ("沒有伺服器錯誤紀錄", "if (CWFM_API) {\n            beginGroup('group_errlog');", "if (false) {\n            beginGroup('group_errlog');"),
+    # 第一次使用的排版預設：書是英文，字距不能照中文介面加寬
+    ("英文書的排版預設", "const isZh = CWFM_LOCALE === 'zh';\n            const out = {", "const isZh = false;\n            const out = {"),
+    # 這裡用不到的介面：沒有雲端進度、教學講的是 mod 的功能、關於寫的是 Docker
+    ("不要雲端開關 頭", "const autoSyncCheckbox = addCheckboxField(", "if (false) { const autoSyncCheckbox = addCheckboxField("),
+    ("不要雲端開關 尾", "cloudFirstCheckbox.closest('.cwfm-field').appendChild(hint);\n        }", "cloudFirstCheckbox.closest('.cwfm-field').appendChild(hint);\n        } }"),
+    ("不要教學分組", "{\n            beginGroup('group_tutorial');", "if (false) {\n            beginGroup('group_tutorial');"),
+    ("不自動開始教學", "if (!noTut && ", "if (false && "),
+    ("關於：版本", "row(t('about_version'), ", "row('閱讀器版本', "),
+    ("關於：安裝方式", "row(t('about_install'), isDocker ? 'Docker' : t('about_tm_script'));", ""),
+    ("關於：說明頁", "'https://github.com/bgtsai/calibre-web-foliate-docker'", "'https://github.com/bgtsai/graded-reader'"),
+    ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || document.querySelector('.read-pop:not([hidden])')) return;"),
+    ("上方工具列", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);\n        window.__gr.toolbar(bar, spacer);"),
     # 對位時找「前一個字、後一個字」不能找到藏起來的原文
     ("往後找字 1", "const tw0 = " + WALK + ";\n            if (child)", "const tw0 = " + WALK_SHOWN + ";\n            if (child)"),
     ("往後找字 2", "const tw = " + WALK + ";\n        while (n) {", "const tw = " + WALK_SHOWN + ";\n        while (n) {"),

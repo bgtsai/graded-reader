@@ -84,8 +84,8 @@
 .gr-sec{margin-top:var(--gr-s3);padding-top:calc(var(--gr-s3) - 1px);border-top:1px solid var(--gr-line)}
 .gr-acts{display:flex;gap:var(--gr-s2);margin-top:var(--gr-s3)}
 
-/* 進度光圈：四周一圈，不擋點擊 */
-.gr-ring{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:999990;opacity:0;transition:opacity .2s}
+/* 進度光圈：四周一圈，不擋點擊。要在閱讀器工具列（999999）上面：從上緣中間開始亮，被蓋住就看不到前三成 */
+.gr-ring{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1000000;opacity:0;transition:opacity .2s}
 .gr-ring[data-state="busy"],.gr-ring[data-state="ok"]{opacity:1}
 .gr-ring path{fill:none;stroke-width:4px}
 .gr-ring .gr-ring-t{stroke:var(--gr-ring-track)}

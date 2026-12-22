@@ -19,6 +19,7 @@ from graded_reader import server as srv  # noqa: E402
 SHOTS = pathlib.Path(sys.argv[sys.argv.index("--shots") + 1]) if "--shots" in sys.argv else None
 ENGINES = [a for a in sys.argv[1:] if a in ("firefox", "chromium", "webkit")] or ["firefox", "chromium", "webkit"]
 BAD = []
+QUIET = ("ResizeObserver loop", "due to access control checks")  # 後者：WebKit 換頁時切斷請求會印這行
 
 
 def check(name, ok, got=""):
@@ -149,6 +150,7 @@ def open_book(pg, base, book, help=True):
     pg.wait_for_selector("#cwfm-loading", state="detached", timeout=30000)
     pg.wait_for_selector(".cwfm-toolbar-top", state="attached", timeout=15000)
     pg.wait_for_timeout(800)
+    pg.evaluate("document.querySelector('.read-notice')?.remove()")  # 過幾秒會自己收起來，比畫面時會算成有動
     if help:
         pg.evaluate(HELP)
 
@@ -172,7 +174,7 @@ def engine(pw, name, base, app, book, mutant=None):
     pg.set_default_timeout(15000)
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)) if "ResizeObserver loop" not in str(e) else None)
-    pg.on("console", lambda m: errs.append(f"{m.text} {m.location.get('url')}") if m.type == "error" and "ResizeObserver loop" not in m.text else None)
+    pg.on("console", lambda m: errs.append(f"{m.text} {m.location.get('url')}") if m.type == "error" and not any(x in m.text for x in QUIET) else None)
     app.books.set_state(book, {"position": None, "bookmarks": None, "navhist": None})
     app.settings.reset(["reader"])
     open_book(pg, base, book)
@@ -306,7 +308,7 @@ def engine(pw, name, base, app, book, mutant=None):
 
 # 每一條改壞一處，後面是該抓到它的檢查（名稱的一部分）
 MUTANTS = [
-    ("bridge.js", "let mod = null, ready;", "let mod = null, ready; // 沒有改壞", None),  # 對照：什麼都沒壞就要全部通過
+    ("bridge.js", "let mod = null, ready;\n", "let mod = null, ready; // 沒有改壞\n", None),  # 對照：什麼都沒壞就要全部通過
     ("bridge.js", "  settle(changes);", "", "原文頁：畫面沒有動"),  # 攔網址時瀏覽器不用快取，圖片一定晚到
     ("position.js", "if (n.localName === 'gr-p') return NodeFilter.FILTER_REJECT;", "", "中斷"),
     ("position.js", "if (n.localName === 'gr-o') return NodeFilter.FILTER_SKIP;", "", "中斷"),

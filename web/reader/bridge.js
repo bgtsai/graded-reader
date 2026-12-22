@@ -3,11 +3,14 @@ import { CSS, Positions, cfiFilter, restore, show, shownText } from './position.
 
 export const positions = new Positions();
 let mod = null, ready;
+let pinned = null; // 捲動模式剛換完內容時要停的位置；閱讀器自己記的可能是捲動前的
+const PIN_MS = 300; // 換完後瀏覽器還會再排一次
 /** 閱讀器交出來之後才會完成。 */
 export const attached = new Promise((r) => { ready = r; });
 
-export function install() {
-  window.__gr = { shownText, attach };
+/** onToolbar(工具列, 中間的空位)：閱讀器做好上方工具列時呼叫。 */
+export function install(onToolbar = () => {}) {
+  window.__gr = { shownText, attach, toolbar: onToolbar };
 }
 
 function attach(m) {
@@ -37,7 +40,7 @@ function attach(m) {
   renderer.cwfmResolveAnchor = () => {
     const r = align();
     if (r) return r;
-    const cfi = renderer.scrolled ? view.lastLocation?.cfi : m.getLock();
+    const cfi = renderer.scrolled ? pinned ?? view.lastLocation?.cfi : m.getLock();
     const c = renderer.getContents()[0];
     if (!cfi || !c) return null;
     try {
@@ -45,6 +48,7 @@ function attach(m) {
       return nav.index === c.index ? nav.anchor(c.doc) : null;
     } catch (e) { console.error('[gr] 找不到原本的位置', e); return null; }
   };
+  renderer.addEventListener('relocate', ({ detail: { reason } }) => { if (reason !== 'anchor') pinned = null; });
   view.addEventListener('load', ({ detail: { doc } }) => prepare(doc));
   const now = renderer.getContents()[0];
   if (now) prepare(now.doc);
@@ -77,13 +81,25 @@ function prepare(doc) {
   (doc.head ?? doc.documentElement).append(s);
 }
 
+/** 只換內容、不重新排版：章節剛載入、還沒排版時用。 */
+export function place(changes) {
+  for (const { p, sentences, out } of changes) if (out) show(p, sentences, out); else restore(p);
+}
+
 /** 換一批段落，畫面停在原本的字。changes：[{ p, sentences, out }]，out 是 null 就換回原文。
     at：改停在這個位置（原文的 CFI）。 */
 export function change(changes, at) {
   mod.removeMarker('換改寫'); // 對位用的標記可能插在這些段落裡
-  for (const { p, sentences, out } of changes) if (out) show(p, sentences, out); else restore(p);
-  if (at) mod.setLock(at);
-  mod.view.renderer.render();
+  place(changes);
+  const { view } = mod, { renderer } = view;
+  if (at) { mod.setLock(at); pinned = at; }
+  renderer.render();
+  // 捲動模式排好之後停在 lastLocation，不看鎖定的位置，要自己捲過去
+  if (at && renderer.scrolled) {
+    renderer.scrollToAnchor(view.resolveCFI(at).anchor(renderer.getContents()[0].doc));
+    pinned = at; // 上面那一行會被當成跳轉而清掉
+  }
+  setTimeout(() => { if (pinned === at) pinned = null; }, PIN_MS);
   settle(changes);
 }
 

@@ -5,7 +5,11 @@
 // 位置就跟沒動過的書一樣，書籤、進度、目錄永遠指著原文。
 import { isNote, offsetIn, paraText, pointAt } from './paras.js';
 
-export const CSS = 'gr-o{display:none!important}';
+export const CSS = `gr-o{display:none!important}
+gr-s.gr-mark{background:var(--gr-mark)!important;border-radius:4px;transition:background .6s}
+gr-s.gr-mark.gr-fade{background:transparent!important}
+gr-s.gr-gap{text-decoration:underline dashed 2px var(--gr-gap)!important;text-underline-offset:.25em;cursor:help}
+@media (prefers-reduced-motion:reduce){gr-s.gr-mark{transition:none}}`;
 const isEl = (n) => n?.nodeType === 1;
 const elOf = (n) => (isEl(n) ? n : n?.parentElement);
 
@@ -66,7 +70,7 @@ function keepExtras(p, sentences, spans) {
   }
 }
 
-function sentenceAt(sentences, offset) {
+export function sentenceAt(sentences, offset) {
   const i = sentences.findIndex(([, b]) => offset < b);
   return i < 0 ? sentences.length - 1 : i;
 }

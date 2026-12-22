@@ -1,4 +1,15 @@
 html,body{margin:0;height:100%}
 body{background:#1a1a1a}
+/* 上方工具列中間那一組：位置與要不要收起來由 bar.js 算 */
+.read-center{position:absolute;top:0;height:48px;display:flex;align-items:center;gap:var(--gr-s2)}
+.read-center .gr-seg{margin-left:var(--gr-s4)}
+.read-center.read-tight .gr-seg{margin-left:0}
+.read-center [hidden]{display:none!important}
+.read-pop,.read-notice{box-sizing:border-box}
+.read-pop{position:fixed;z-index:1000001}
+.read-pop[hidden]{display:none}
+.read-pop .gr-btn[hidden],.read-pop .gr-row[hidden],.read-pop .gr-sm[hidden]{display:none}
+.read-notice{position:fixed;z-index:999997;top:56px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:var(--gr-s2) var(--gr-s4);border-radius:var(--gr-r);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);pointer-events:none;transition:opacity .2s}
+.read-notice[data-off]{opacity:0;visibility:hidden}
 .read-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;--gr-fg:#8a8a86}
 .read-failed{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--gr-s4);padding:var(--gr-s6);background:var(--gr-page);text-align:center}
