@@ -1,6 +1,6 @@
 """打包好的 exe 在 Windows 上真的跑一遍：小圖示、選單、通知、只開一份、選檔視窗、連接埠、當掉與關機、下載、閱讀頁。
 python tests/test_windows.py <graded-reader.exe> <假的 llama-server.exe 的資料夾> [--shots 資料夾] [--gguf 真的小模型]
-全部從外面操作，跟使用者一樣；程式裡沒有為了測試加的東西。只能在 Windows 跑，會重開檔案總管。"""
+全部從外面操作，跟使用者一樣；程式裡沒有為了測試加的東西。只能在 Windows 跑，會關掉開著的瀏覽器。"""
 import ctypes
 import faulthandler
 import http.client
@@ -27,15 +27,15 @@ from graded_reader.server import DEFAULT_PORT  # noqa: E402
 
 BAD = []
 SHOTS = pathlib.Path(sys.argv[sys.argv.index("--shots") + 1]) if "--shots" in sys.argv else None
-GGUF = sys.argv[sys.argv.index("--gguf") + 1] if "--gguf" in sys.argv else None
+GGUF = str(pathlib.Path(sys.argv[sys.argv.index("--gguf") + 1]).resolve()) if "--gguf" in sys.argv else None
 
 user32, shell32 = ctypes.WinDLL("user32", use_last_error=True), ctypes.WinDLL("shell32")
 ENUM = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
 for name, result, args in (("PostMessageW", w.BOOL, (w.HWND, w.UINT, w.WPARAM, w.LPARAM)), ("SendMessageW", ctypes.c_ssize_t, (w.HWND, w.UINT, w.WPARAM, ctypes.c_void_p)),
                            ("GetClassNameW", ctypes.c_int, (w.HWND, w.LPWSTR, ctypes.c_int)), ("GetWindowTextW", ctypes.c_int, (w.HWND, w.LPWSTR, ctypes.c_int)),
-                           ("GetWindowThreadProcessId", w.DWORD, (w.HWND, ctypes.POINTER(w.DWORD))), ("IsWindowVisible", w.BOOL, (w.HWND,)), ("GetForegroundWindow", w.HWND, ()),
+                           ("GetWindowThreadProcessId", w.DWORD, (w.HWND, ctypes.POINTER(w.DWORD))), ("IsWindowVisible", w.BOOL, (w.HWND,)), ("WindowFromPoint", w.HWND, (w.POINT,)), ("GetAncestor", w.HWND, (w.HWND, w.UINT)), ("GetWindowRect", w.BOOL, (w.HWND, ctypes.POINTER(w.RECT))),
                            ("GetMenuItemCount", ctypes.c_int, (w.HMENU,)), ("GetMenuStringW", ctypes.c_int, (w.HMENU, w.UINT, w.LPWSTR, ctypes.c_int, w.UINT)),
-                           ("GetMenuState", w.UINT, (w.HMENU, w.UINT, w.UINT)), ("GetDlgItem", w.HWND, (w.HWND, ctypes.c_int)),
+                           ("GetMenuState", w.UINT, (w.HMENU, w.UINT, w.UINT)), 
                            ("EnumChildWindows", w.BOOL, (w.HWND, ENUM, w.LPARAM))):
     f = getattr(user32, name)
     f.restype, f.argtypes = result, args
@@ -188,7 +188,25 @@ class Exe:
         self.proc.wait(20)
 
 
-def ask(x, kind, title, name, answer, field):
+def edit_of(dialog):
+    """最下面那個輸入框＝檔名或資料夾。"""
+    found = []
+
+    def each(h, _):
+        if text_of(h, user32.GetClassNameW) == "Edit" and user32.IsWindowVisible(h):
+            b = w.RECT()
+            user32.GetWindowRect(h, ctypes.byref(b))
+            found.append((b.top, h))
+        return True
+    user32.EnumChildWindows(dialog, ENUM(each), 0)
+    return max(found)[1] if found else None
+
+
+def same(got, path):
+    return bool(got) and bool(got[1].get("path")) and os.path.samefile(got[1]["path"], path)
+
+
+def ask(x, kind, title, name, answer):
     """網頁按〔選擇…〕→ 小程式開視窗 → 填路徑按確定。answer＝None 是按取消。回傳 (網頁拿到的, 視窗有沒有在最前面)。"""
     box = {}
     t = threading.Thread(target=lambda: box.update(got=x("POST", f"/api/pick/{kind}", {})), daemon=True)
@@ -197,10 +215,12 @@ def ask(x, kind, title, name, answer, field):
     if not h:
         return None, False
     time.sleep(1)
-    front = user32.GetForegroundWindow() == h
+    b = w.RECT()
+    user32.GetWindowRect(h, ctypes.byref(b))
+    front = user32.GetAncestor(user32.WindowFromPoint(w.POINT((b.left + b.right) // 2, b.top + 12)), 2) == h
     shot(name)
     if answer:
-        user32.SendMessageW(user32.GetDlgItem(h, field), WM_SETTEXT, 0, ctypes.cast(ctypes.c_wchar_p(str(answer)), ctypes.c_void_p))
+        user32.SendMessageW(edit_of(h), WM_SETTEXT, 0, ctypes.cast(ctypes.c_wchar_p(str(answer)), ctypes.c_void_p))
         time.sleep(0.3)
     user32.PostMessageW(h, WM_COMMAND, 1 if answer else 2, 0)
     t.join(15)
@@ -320,12 +340,12 @@ def main(exe, fake, tmp):
     check("選單〔開啟紀錄資料夾〕", folder, all_titles())
 
     # ---- 選檔視窗 ----
-    got, front = ask(x, "model", "選模型檔", "pick_file", model, 1148)
-    check("選檔案", got and str(model) in str(got[1].values()).replace("\\\\", "\\"), got)
+    got, front = ask(x, "model", "選模型檔", "pick_file", model)
+    check("選檔案", same(got, model), got)
     check("選檔視窗在最前面", front)
-    got, front = ask(x, "library", "選 Calibre 書庫的資料夾", "pick_folder", library, 1152)
-    check("選資料夾", got and str(library) in str(got[1].values()).replace("\\\\", "\\"), got)
-    got, _ = ask(x, "library", "選 Calibre 書庫的資料夾", "pick_cancel", None, 0)
+    got, front = ask(x, "library", "選 Calibre 書庫的資料夾", "pick_folder", library)
+    check("選資料夾", same(got, library), got)
+    got, _ = ask(x, "library", "選 Calibre 書庫的資料夾", "pick_cancel", None)
     check("按取消不出錯", got and got[0] == 200 and not any(got[1].values()), got)
 
     # ---- 只開一份 ----
@@ -342,11 +362,13 @@ def main(exe, fake, tmp):
     reader(x, book, ctl)
 
     # ---- 檔案總管重開 ----
-    subprocess.run(["taskkill", "/f", "/im", "explorer.exe"], capture_output=True)
-    gone = until(lambda: x.icon() is None, 10)
-    if not any(p.name().lower() == "explorer.exe" for p in psutil.process_iter()):
-        subprocess.Popen(["explorer.exe"])
-    check("檔案總管重開：小圖示自己回來", gone is not False and until(x.icon, 40), gone)
+    # 測試的電腦重開檔案總管後工作列不會回來，所以改成：從外面拿掉圖示，再送工作列重開時的那個訊息
+    class Gone(ctypes.Structure):
+        _fields_ = [("cbSize", w.DWORD), ("hWnd", w.HWND), ("uID", w.UINT), ("rest", ctypes.c_byte * 952)]
+    shell32.Shell_NotifyIconW(2, ctypes.byref(Gone(976, x.tray, 1)))
+    gone = until(lambda: x.icon() is None, 5)
+    user32.PostMessageW(x.tray, user32.RegisterWindowMessageW("TaskbarCreated"), 0, 0)
+    check("檔案總管重開：小圖示自己回來", gone and until(x.icon), gone)
 
     # ---- 當掉、關機、結束 ----
     kids = x.models()
@@ -384,7 +406,7 @@ def main(exe, fake, tmp):
         shot("alert_other_version")
         check("別的版本在執行：跳訊息講清楚", "9.9" in said and "結束" in said, said)
         if h:
-            user32.PostMessageW(h, WM_COMMAND, 1, 0)
+            user32.PostMessageW(h, WM_COMMAND, 2, 0)  # 只有一顆〔確定〕的訊息視窗，那顆的代號是 2
         check("按確定就結束", until(lambda: v.poll() is not None) and v.returncode == 1, v.poll())
         v.poll() is None and v.kill()
         server.shutdown()
