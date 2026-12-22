@@ -35,7 +35,7 @@ def steps(c):
     c.app.engine.start()
 
     def sent():
-        return [json.loads(x) for x in pathlib.Path(str(c.tmp / "ctl.json") + ".log").read_text().splitlines()]
+        return [json.loads(x) for x in pathlib.Path(str(c.tmp / "ctl.json") + ".log").read_text(encoding="utf-8").splitlines()]
 
     def pick(row, text):
         c.button()

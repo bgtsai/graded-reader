@@ -212,7 +212,7 @@ def downloads(mod, tmp):
     srv.shutdown()
     srv.server_close()
     d.start(str(tmp / "e"), ["model"])
-    check("連不上：試幾次就放棄、講原因", end() and d.state == "error" and "下載不下來" in d.message, d.message)
+    check("連不上：試幾次就放棄、講原因", until(lambda: not d.busy, 40) and d.state == "error" and "下載不下來" in d.message, d.message)
     try:
         d.where("models")
         check("要完整路徑", False)

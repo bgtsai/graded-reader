@@ -2,9 +2,12 @@
 import http.client
 import json
 import re
+import select
 import socket
+import time
 
 QUIET_S = 180  # 這麼久沒有新的字，當成當住了
+LOOK_S = 0.05  # 等字的時候多久看一次有沒有被中斷
 
 
 class Cancelled(Exception):
@@ -19,6 +22,20 @@ class Hung(ModelError):
     pass
 
 
+class _Line(socket.socket):
+    """等字的時候也看得到中斷。不能從別的執行緒 shutdown() 叫醒它：Linux 可以，Windows 不會醒。"""
+    call = None
+
+    def recv_into(self, *a):
+        end = time.monotonic() + self.call.quiet_s
+        while not self.call.cancelled:
+            if select.select([self], [], [], LOOK_S)[0]:
+                return super().recv_into(*a)
+            if time.monotonic() > end:
+                raise TimeoutError
+        raise Cancelled
+
+
 class Call:
     """一次請求。cancel() 可以從別的執行緒呼叫：關掉連線，llama-server 就會停止產生。"""
     def __init__(self, port, key, messages, max_tokens, temperature=0.3, quiet_s=None):
@@ -28,23 +45,18 @@ class Call:
                      "cache_prompt": False, "chat_template_kwargs": {"enable_thinking": False}}
         self.finish, self.timings = None, {}
         self.cancelled = False
-        self._sock = None
 
     def cancel(self):
         self.cancelled = True
-        s = self._sock
-        if s:
-            try:
-                s.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
 
     def stream(self):
         """一段一段吐出文字。"""
         con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=self.quiet_s)
         try:
-            con.connect()
-            self._sock = con.sock
+            con.sock = _Line(socket.AF_INET, socket.SOCK_STREAM)
+            con.sock.call = self
+            con.sock.settimeout(self.quiet_s)
+            con.sock.connect(("127.0.0.1", self.port))
             if self.cancelled:
                 raise Cancelled
             con.request("POST", "/v1/chat/completions", json.dumps(self.body).encode(),

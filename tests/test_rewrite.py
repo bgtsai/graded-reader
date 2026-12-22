@@ -122,7 +122,7 @@ def run(tmp):
 
     def log(kind=None):
         p = pathlib.Path(str(ctl) + ".log")
-        rows = [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+        rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
         return [r for r in rows if kind in r] if kind else rows
 
     def requests():
@@ -529,7 +529,7 @@ MUTANTS = [
     ("rewrite.py", "self.hub.gone_for(plan.client) > GONE_S:\n                return self._int", "False:\n                return self._int", "頁面關掉後停止預先改寫"),
     ("rewrite.py", "(0 if now else self.settings", "(0 if True else self.settings", "快速翻頁不送"),
     ("rewrite.py", " and (key, level) not in self._forced", "", "重新改寫蓋掉舊的"),
-    ("llm.py", "s.shutdown(socket.SHUT_RDWR)", "pass", "模型還沒開口也能中斷"),
+    ("llm.py", "while not self.call.cancelled:", "while True:", "模型還沒開口也能中斷"),
     ("llm.py", "max(self._from, len(self.raw) - 5)", "len(self.raw)", "讀編號，一次 1 字"),
     ("engine.py", "if len(self._crashes) > CRASHES_MAX or hint:", "if len(self._crashes) > CRASHES_MAX:", "記憶體不夠直接說，不重試"),
     ("engine.py", "if p and p.poll() is None:\n            p.kill()", "if False:\n            p.kill()", "暫停會關掉模型"),

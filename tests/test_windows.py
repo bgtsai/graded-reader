@@ -208,7 +208,7 @@ def ask(x, kind, title, name, answer, field):
 
 def main(exe, fake, tmp):
     opened, ctl = tmp / "opened.txt", tmp / "ctl.json"
-    (tmp / "open.cmd").write_text(f'@echo %1>>"{opened}"\n', encoding="mbcs")
+    (tmp / "open.cmd").write_text('@echo %1>>"%~dp0opened.txt"\n')
     ctl.write_text(json.dumps({"delay": 0.01, "shrink": True}))
     calibre, library = tmp / "calibre", fx.library(tmp / "Calibre 書庫 #1")
     calibre.mkdir()

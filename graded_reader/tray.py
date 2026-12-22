@@ -79,6 +79,7 @@ class Tray:
         self.menu, self.tip, self.on_open, self.on_end_session = menu, tip, on_open, on_end_session
         self._proc = WNDPROC(self._message)  # 要留著，不然被回收後 Windows 會叫到不存在的函式
         self._class = f"{NAME}-{id(self)}"
+        self._taskbar = user32.RegisterWindowMessageW("TaskbarCreated")  # 要在建視窗之前：建立的時候就會收到訊息
         here = kernel32.GetModuleHandleW(None)
         c = WNDCLASS(lpfnWndProc=self._proc, hInstance=here, lpszClassName=self._class)
         if not user32.RegisterClassW(ctypes.byref(c)):
@@ -87,7 +88,6 @@ class Tray:
         self.hwnd = user32.CreateWindowExW(0, self._class, NAME, 0, 0, 0, 0, 0, None, None, here, None)
         if not self.hwnd:
             raise ctypes.WinError(ctypes.get_last_error())
-        self._taskbar = user32.RegisterWindowMessageW("TaskbarCreated")
         size = user32.GetSystemMetrics
         self.icon, self.big = (user32.LoadImageW(None, str(icon), IMAGE_ICON, n, n, LR_LOADFROMFILE) for n in (size(SM_CXSMICON), size(SM_CXICON)))
         self.shown = self._add()

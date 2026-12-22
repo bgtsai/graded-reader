@@ -88,9 +88,9 @@ def run(tmp, schema):
     check("沒裝 Calibre 找到空的", cal.find_libraries(cfg) == [])
     (cfg / "global.py.json").write_text(json.dumps({"library_path": "/b"}))
     (cfg / "gui.json").write_text(json.dumps({"library_usage_stats": {"/a": 2, "/b": 9, "/c": 5}}))
-    check("找書庫：目前的在前、不重複", cal.find_libraries(cfg) == ["/b", "/c", "/a"], cal.find_libraries(cfg))
-    (cfg / "gui.json").write_text("{壞掉")
-    check("Calibre 設定壞掉不出錯", cal.find_libraries(cfg) == ["/b"])
+    check("找書庫：目前的在前、不重複", cal.find_libraries(cfg) == [os.path.normpath(p) for p in ("/b", "/c", "/a")], cal.find_libraries(cfg))
+    (cfg / "gui.json").write_text("{壞掉", encoding="utf-8")
+    check("Calibre 設定壞掉不出錯", cal.find_libraries(cfg) == [os.path.normpath("/b")])
 
     lib = fx.library(tmp / "Calibre 書庫 #1", schema)
     before = tree(lib)

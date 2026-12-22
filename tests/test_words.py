@@ -47,7 +47,7 @@ def run(pw, name, tmp, mutant=None):
 
 def asks(c, what):
     p = pathlib.Path(str(c.tmp / "ctl.json") + ".log")
-    rows = [json.loads(x) for x in p.read_text().splitlines()] if p.exists() else []
+    rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
     return [r["user"] for r in rows if r.get("user") and what in r["user"]]
 
 
