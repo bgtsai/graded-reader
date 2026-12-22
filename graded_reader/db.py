@@ -1,0 +1,117 @@
+"""主資料庫。改結構一律在 MIGRATIONS 後面加一段，不改已經發布過的段落。"""
+import contextlib
+import json
+import pathlib
+import sqlite3
+import threading
+import time
+
+BACKUPS_KEPT = 5
+
+MIGRATIONS = [
+    # 1：設定、書、每本書的狀態（位置、書籤…）
+    """
+    CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE book(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      source TEXT NOT NULL,        -- calibre／file
+      source_key TEXT NOT NULL,    -- calibre 的書 uuid／檔案內容的 sha256
+      calibre_id INTEGER,
+      title TEXT NOT NULL, author TEXT NOT NULL DEFAULT '',
+      info TEXT NOT NULL DEFAULT '{}',
+      file_stamp TEXT NOT NULL DEFAULT '',  -- 來源檔的大小與修改時間，變了就重抄
+      on_shelf INTEGER NOT NULL DEFAULT 1,
+      added_at REAL NOT NULL, read_at REAL,
+      UNIQUE(source, source_key));
+    CREATE TABLE book_state(
+      book_id INTEGER NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+      key TEXT NOT NULL, value TEXT NOT NULL, updated_at REAL NOT NULL,
+      PRIMARY KEY(book_id, key));
+    """,
+]
+
+
+class TooNew(Exception):
+    pass
+
+
+class Database:
+    def __init__(self, path):
+        self.path = pathlib.Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
+        # 伺服器一個請求一條執行緒；全部共用一條連線、用鎖排隊，不會有「資料庫被鎖住」
+        self._con = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
+        self._con.row_factory = sqlite3.Row
+        try:
+            self._con.execute("PRAGMA foreign_keys=ON")
+            self._migrate()
+            self._con.execute("PRAGMA journal_mode=WAL")
+            self._con.execute("PRAGMA synchronous=NORMAL")
+        except BaseException:
+            self._con.close()
+            raise
+
+    @property
+    def version(self):
+        return self._con.execute("PRAGMA user_version").fetchone()[0]
+
+    def _migrate(self):
+        now, target = self.version, len(MIGRATIONS)
+        if now > target:
+            raise TooNew(f"資料是較新版的程式建立的（資料版本 {now}，這個程式只認得到 {target}），請用新版程式開啟。")
+        if now == target:
+            return
+        if now > 0:
+            self._backup(now)
+        for i in range(now, target):
+            # user_version 跟結構在同一個交易裡：中途斷電不會停在改一半的狀態
+            try:
+                self._con.executescript(f"BEGIN;{MIGRATIONS[i]};PRAGMA user_version={i + 1};COMMIT;")
+            except BaseException:
+                if self._con.in_transaction:
+                    self._con.execute("ROLLBACK")
+                raise
+
+    def _backup(self, version):
+        folder = self.path.parent / "backups"
+        folder.mkdir(exist_ok=True)
+        out = folder / f"{self.path.stem}_v{version}_{time.strftime('%Y%m%d-%H%M%S')}.db"
+        dst = sqlite3.connect(out)
+        try:
+            self._con.backup(dst)
+        finally:
+            dst.close()
+        for old in sorted(folder.glob(f"{self.path.stem}_v*.db"), key=lambda p: p.stat().st_mtime)[:-BACKUPS_KEPT]:
+            old.unlink(missing_ok=True)
+
+    def all(self, sql, args=()):
+        with self._lock:
+            return [dict(r) for r in self._con.execute(sql, args).fetchall()]
+
+    def one(self, sql, args=()):
+        rows = self.all(sql, args)
+        return rows[0] if rows else None
+
+    def run(self, sql, args=()):
+        with self._lock:
+            return self._con.execute(sql, args).lastrowid
+
+    @contextlib.contextmanager
+    def tx(self):
+        with self._lock:
+            self._con.execute("BEGIN IMMEDIATE")
+            try:
+                yield self
+            except BaseException:
+                self._con.execute("ROLLBACK")
+                raise
+            self._con.execute("COMMIT")
+
+    def close(self):
+        with self._lock:
+            self._con.close()
+
+
+def dumps(v):
+    return json.dumps(v, ensure_ascii=False, separators=(",", ":"))

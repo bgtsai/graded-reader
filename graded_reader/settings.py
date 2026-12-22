@@ -1,0 +1,110 @@
+"""設定。每項都有預設值與合法範圍；資料庫只存跟使用者改過的，預設值以後調整時沒改過的人會跟著變。"""
+import json
+
+from .db import dumps
+
+LEVELS = ["A2", "B1", "B2", "C1"]
+
+
+def _int(default, lo, hi):
+    return {"default": default, "type": "int", "min": lo, "max": hi}
+
+
+def _bool(default):
+    return {"default": default, "type": "bool"}
+
+
+def _enum(default, options):
+    return {"default": default, "type": "enum", "options": options}
+
+
+def _text(default=""):
+    return {"default": default, "type": "text"}
+
+
+SPEC = {
+    # 閱讀頁
+    "level": _enum("B1", LEVELS),
+    "mode": _enum("rewrite", ["rewrite", "compare", "original"]),
+    "pages_first": _int(2, 1, 10),          # 目前頁之後先備好幾頁
+    "pages_stock": _int(6, 1, 30),          # 備到幾頁就停
+    "near_levels": _int(1, 0, 3),           # 上下各幾級也預先改寫
+    "near_pages": _int(1, 0, 5),
+    "dwell_ms": _int(1000, 0, 10000),       # 停留多久才送
+    "batch_words": _int(350, 100, 800),
+    "retries": _int(1, 0, 3),
+    "mark_seconds": _int(4, 0, 30),
+    "redo_on_back": _bool(True),
+    "key_easier": _text("["), "key_harder": _text("]"),
+    "key_compare": _text("\\"), "key_swap": _text("Enter"),
+    "compare_flip": _bool(False),
+    "compare_ratio": _int(50, 30, 70),      # 左欄佔的 %
+    "compare_gap": _int(48, 16, 160), "compare_margin": _int(48, 0, 200),
+    "compare_dim": _int(0, 0, 60),          # 原文調淡的 %
+    # 程式
+    "library_path": _text(), "model_path": _text(), "llama_path": _text(),
+    "notify_ready": _bool(True),
+    "idle_quit_min": _int(10, 0, 240),      # 0＝不自動結束
+    "setup_done": _bool(False),
+    "port": _int(0, 0, 65535),              # 0＝用預設值
+    # 閱讀器（mod）自己的整包設定，內容由閱讀器管
+    "reader": {"default": {}, "type": "json"},
+}
+
+
+class BadSetting(ValueError):
+    pass
+
+
+def check(key, value):
+    if key not in SPEC:
+        raise BadSetting(f"沒有這個設定：{key}")
+    s = SPEC[key]
+    kind = s["type"]
+    if kind == "int":
+        # bool 是 int 的子類別，要先擋掉
+        if isinstance(value, bool) or not isinstance(value, int) or not s["min"] <= value <= s["max"]:
+            raise BadSetting(f"{key} 要是 {s['min']}～{s['max']} 的整數")
+    elif kind == "bool" and not isinstance(value, bool):
+        raise BadSetting(f"{key} 要是 true 或 false")
+    elif kind == "enum" and value not in s["options"]:
+        raise BadSetting(f"{key} 只能是 {'、'.join(s['options'])}")
+    elif kind == "text" and not isinstance(value, str):
+        raise BadSetting(f"{key} 要是文字")
+    elif kind == "json" and not isinstance(value, dict):
+        raise BadSetting(f"{key} 要是物件")
+    return value
+
+
+class Settings:
+    def __init__(self, db):
+        self.db = db
+
+    def all(self):
+        out = {k: s["default"] for k, s in SPEC.items()}
+        for r in self.db.all("SELECT key, value FROM setting"):
+            try:
+                out[r["key"]] = check(r["key"], json.loads(r["value"]))
+            except ValueError:
+                pass  # 舊版留下、現在不合法的值：當成沒設定，用預設值
+        return out
+
+    def get(self, key):
+        return self.all()[key]
+
+    def update(self, changes):
+        for k, v in changes.items():
+            check(k, v)  # 全部合法才寫，不寫一半
+        with self.db.tx():
+            for k, v in changes.items():
+                self.db.run("INSERT INTO setting VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, dumps(v)))
+        return self.all()
+
+    def reset(self, keys):
+        for k in keys:
+            if k not in SPEC:
+                raise BadSetting(f"沒有這個設定：{k}")
+        with self.db.tx():
+            for k in keys:
+                self.db.run("DELETE FROM setting WHERE key=?", (k,))
+        return self.all()

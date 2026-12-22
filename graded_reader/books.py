@@ -1,0 +1,279 @@
+"""我的書架：Calibre 的書與自己開啟的檔案。上架時抄一份 EPUB 到資料夾，書庫不在也能讀。"""
+import hashlib
+import io
+import json
+import os
+import shutil
+import tempfile
+import threading
+import time
+
+from . import calibre as cal
+from .db import dumps
+from .epub import BadEpub, Epub
+
+COVER_SIZE = (308, 448)  # 畫面上 154×224，兩倍給高解析度螢幕
+COPY_CHUNK = 1 << 20
+
+
+class NotFound(Exception):
+    pass
+
+
+class Books:
+    def __init__(self, db, settings, folder):
+        self.db, self.settings = db, settings
+        self.calibre = cal.Calibre()
+        self.files = folder / "books"
+        self.covers = folder / "covers"
+        self.files.mkdir(parents=True, exist_ok=True)
+        self.covers.mkdir(parents=True, exist_ok=True)
+        for left in self.files.glob("*.part"):  # 上次抄到一半就關掉的
+            left.unlink(missing_ok=True)
+        self._lock = threading.RLock()  # 同一本書不同時抄兩次
+
+    @property
+    def library(self):
+        return self.settings.get("library_path")
+
+    # ---- 清單 ----
+    def shelf(self):
+        rows = self.db.all("SELECT b.*, s.value AS position FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position'"
+                           " WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
+        return [self._public(r) for r in rows]
+
+    def _public(self, r):
+        out = {k: r[k] for k in ("id", "source", "calibre_id", "title", "author", "added_at", "read_at")}
+        out["on_shelf"] = bool(r["on_shelf"])
+        out["info"] = json.loads(r["info"])
+        out["position"] = json.loads(r["position"]) if r.get("position") else None
+        return out
+
+    def calibre_books(self):
+        """全部書籍。讀不到時丟 LibraryError，由呼叫端寫明原因。"""
+        shelf = {r["source_key"]: r["id"] for r in self.db.all("SELECT id, source_key FROM book WHERE source='calibre' AND on_shelf=1")}
+        out = []
+        for b in self.calibre.books(self.library).values():
+            row = {k: v for k, v in b.items() if k not in ("path", "file", "uuid")}
+            row["book_id"] = shelf.get(self._key(b))
+            out.append(row)
+        return out
+
+    def _key(self, b):
+        return b["uuid"] or f"{os.path.normcase(self.library)}#{b['id']}"
+
+    def get(self, book_id):
+        r = self.db.one("SELECT b.*, s.value AS position FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position' WHERE b.id=?", (book_id,))
+        if not r:
+            raise NotFound("沒有這本書。")
+        return r
+
+    def public(self, book_id):
+        return self._public(self.get(book_id))
+
+    # ---- 上架 ----
+    def add_calibre(self, calibre_id):
+        b = self.calibre.books(self.library).get(calibre_id)
+        if not b:
+            raise NotFound("Calibre 書庫裡沒有這本書，或它沒有 EPUB。")
+        src = self.calibre.file_of(self.library, b)
+        with self._lock:
+            old = self.db.one("SELECT id, file_stamp FROM book WHERE source='calibre' AND source_key=?", (self._key(b),))
+            try:
+                stamp = _stamp(src)
+                if not (old and old["file_stamp"] == stamp and self._file(old["id"]).exists()):
+                    part = self._copy(src)
+                else:
+                    part = None
+            except OSError as e:
+                raise NotFound("讀不到這本書的檔案。書庫的硬碟或 NAS 沒有開的話，開了再試一次。") from e
+            return self._store("calibre", self._key(b), b["id"], b["title"], b["author"], stamp, part)
+
+    def add_file(self, stream, length, name=""):
+        part = self._part()
+        digest = hashlib.sha256()
+        try:
+            with open(part, "wb") as f:
+                left = length
+                while left:
+                    chunk = stream.read(min(COPY_CHUNK, left))
+                    if not chunk:
+                        raise BadEpub("檔案沒有傳完，請再試一次。")
+                    digest.update(chunk)
+                    f.write(chunk)
+                    left -= len(chunk)
+        except BaseException:
+            _remove(part)
+            raise
+        stem = os.path.splitext(name)[0]
+        with self._lock:
+            return self._store("file", digest.hexdigest(), None, None, None, "", part, stem)
+
+    def _store(self, source, key, calibre_id, title, author, stamp, part, fallback=""):
+        """part＝剛抄好的檔（None＝沿用原本那份）。檔案沒問題才寫資料庫。"""
+        try:
+            info = None
+            if part:
+                with Epub(part) as e:
+                    info = e.info()
+                    title = title or e.title or fallback or "沒有書名"
+                    author = e.author if author is None else author
+            with self.db.tx():
+                old = self.db.one("SELECT id FROM book WHERE source=? AND source_key=?", (source, key))
+                if old:
+                    book_id = old["id"]
+                    self.db.run("UPDATE book SET on_shelf=1, calibre_id=?, title=COALESCE(?,title), author=COALESCE(?,author),"
+                                " added_at=CASE on_shelf WHEN 1 THEN added_at ELSE ? END WHERE id=?",
+                                (calibre_id, title, author, time.time(), book_id))
+                else:
+                    book_id = self.db.run("INSERT INTO book(source,source_key,calibre_id,title,author,added_at) VALUES(?,?,?,?,?,?)",
+                                          (source, key, calibre_id, title, author or "", time.time()))
+                if part:
+                    try:
+                        os.replace(part, self._file(book_id))
+                    except PermissionError:
+                        # Windows：舊的那份正在被讀，換不掉。先用舊的，stamp 不更新，下次開書會再試
+                        if not self._file(book_id).exists():
+                            raise
+                    else:
+                        self.db.run("UPDATE book SET info=?, file_stamp=? WHERE id=?", (dumps(info), stamp, book_id))
+                        self._forget_cover(book_id)
+            return self.public(book_id)
+        finally:
+            if part:
+                _remove(part)
+
+    def _part(self):
+        fd, path = tempfile.mkstemp(suffix=".part", dir=self.files)
+        os.close(fd)
+        return path
+
+    def _copy(self, src):
+        part = self._part()
+        try:
+            with open(src, "rb") as a, open(part, "wb") as b:
+                shutil.copyfileobj(a, b, COPY_CHUNK)
+            return part
+        except BaseException:
+            _remove(part)
+            raise
+
+    def remove(self, book_id):
+        """下架只刪抄來的檔；位置、書籤留著，再上架會接回來。"""
+        self.get(book_id)
+        with self._lock:
+            self.db.run("UPDATE book SET on_shelf=0, file_stamp='' WHERE id=?", (book_id,))
+            _remove(self._file(book_id))
+            self._forget_cover(book_id)
+
+    # ---- 讀 ----
+    def _file(self, book_id):
+        return self.files / f"{book_id}.epub"
+
+    def open(self, book_id):
+        """要開始讀了：Calibre 那邊換過檔就重抄，書庫連不上就用手上這份。"""
+        r = self.get(book_id)
+        if r["source"] == "calibre":
+            try:
+                cal.with_timeout(lambda: self._refresh(r), cal.FILE_WAIT_S)
+            except (cal.LibraryError, NotFound, BadEpub, OSError):
+                pass
+        if not self._file(book_id).exists():
+            raise NotFound("這本書的檔案不在了。書庫的硬碟或 NAS 沒有開的話，開了再試一次。")
+        self.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), book_id))
+        return self.public(book_id)
+
+    def _refresh(self, r):
+        for b in self.calibre.books(self.library).values():
+            if self._key(b) == r["source_key"]:
+                self.add_calibre(b["id"])
+                return
+
+    def file(self, book_id):
+        self.get(book_id)
+        p = self._file(book_id)
+        if not p.exists():
+            raise NotFound("這本書的檔案不在了。")
+        return p
+
+    # ---- 每本書的狀態 ----
+    def state(self, book_id):
+        self.get(book_id)
+        return {r["key"]: json.loads(r["value"]) for r in self.db.all("SELECT key, value FROM book_state WHERE book_id=?", (book_id,))}
+
+    def set_state(self, book_id, changes):
+        self.get(book_id)
+        with self.db.tx():
+            for k, v in changes.items():
+                if v is None:
+                    self.db.run("DELETE FROM book_state WHERE book_id=? AND key=?", (book_id, k))
+                else:
+                    self.db.run("INSERT INTO book_state VALUES(?,?,?,?) ON CONFLICT(book_id,key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                                (book_id, k, dumps(v), time.time()))
+
+    # ---- 封面 ----
+    def _forget_cover(self, book_id):
+        for p in self.covers.glob(f"b{book_id}.*"):
+            p.unlink(missing_ok=True)
+
+    def cover(self, book_id):
+        def make():
+            with Epub(self.file(book_id)) as e:
+                return e.cover()
+        return self._thumb(self.covers / f"b{book_id}.jpg", make)
+
+    def calibre_cover(self, calibre_id):
+        b = self.calibre.books(self.library).get(calibre_id)
+        if not b or not b["has_cover"]:
+            raise NotFound("沒有封面。")
+        # 檔名帶修改時間：在 Calibre 換了封面就自動重做。換過的舊檔在這裡順手清掉
+        stem = "c" + hashlib.sha256(self._key(b).encode()).hexdigest()[:16]
+        out = self.covers / f"{stem}_{b['modified']}.jpg"
+        if not out.exists():
+            for old in self.covers.glob(f"{stem}_*"):
+                old.unlink(missing_ok=True)
+
+        def make():
+            try:
+                with open(self.calibre.cover_of(self.library, b), "rb") as f:
+                    return f.read()
+            except OSError:
+                raise NotFound("讀不到封面。") from None
+        return self._thumb(out, make)
+
+    def _thumb(self, out, make):
+        if out.exists():
+            return out
+        raw = make()
+        if not raw:
+            raise NotFound("沒有封面。")
+        from PIL import Image  # 要用才載入，啟動快一點
+        try:
+            with Image.open(io.BytesIO(raw)) as im:
+                im.draft("RGB", COVER_SIZE)
+                im = im.convert("RGB")
+                im.thumbnail(COVER_SIZE)
+                buf = io.BytesIO()
+                im.save(buf, "JPEG", quality=85)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
+            raise NotFound("封面圖讀不出來。") from e
+        fd, tmp = tempfile.mkstemp(suffix=".part", dir=self.covers)
+        with os.fdopen(fd, "wb") as f:
+            f.write(buf.getvalue())
+        try:
+            os.replace(tmp, out)
+        except PermissionError:  # 兩個請求同時做同一張，另一個先放好了
+            _remove(tmp)
+        return out
+
+
+def _stamp(path):
+    st = os.stat(path)
+    return f"{st.st_size}-{st.st_mtime_ns}"
+
+
+def _remove(path):
+    try:
+        os.unlink(path)
+    except OSError:
+        pass

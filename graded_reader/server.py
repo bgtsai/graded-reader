@@ -1,0 +1,390 @@
+"""本機伺服器。只聽 127.0.0.1，並擋掉別的網站與改過 DNS 的網址（DNS rebinding）。"""
+import http.server
+import json
+import os
+import re
+import socket
+import socketserver
+import sys
+import threading
+import traceback
+import urllib.parse
+
+from . import __version__
+from .books import Books, NotFound
+from .calibre import LibraryError, find_libraries
+from .db import Database
+from .dictionary import Dictionary
+from .epub import BadEpub
+from .paths import dict_path, resource_dir
+from .settings import SPEC, BadSetting, Settings
+
+DEFAULT_PORT = 43117
+PORT_TRIES = 20
+MAX_JSON = 8 << 20
+MAX_EPUB = 1 << 30
+
+# 不用 mimetypes：Windows 會去讀登錄檔，.js 常被別的程式改成 text/plain，module script 就載不進來
+TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+         ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
+         ".ico": "image/x-icon", ".woff2": "font/woff2", ".epub": "application/epub+zip"}
+STATIC = {"ui": "ui", "web": "web"}  # 網址第一段 → 程式資料夾裡的位置
+
+
+class HttpError(Exception):
+    def __init__(self, status, message, code="error"):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+class App:
+    """程式的全部狀態；伺服器只負責把網址對到這裡。"""
+    def __init__(self, folder, dictionary=None):
+        self.folder = folder
+        folder.mkdir(parents=True, exist_ok=True)
+        self.db = Database(folder / "graded-reader.db")
+        self.settings = Settings(self.db)
+        self.books = Books(self.db, self.settings, folder)
+        self.dict, self.dict_error = None, ""
+        try:
+            self.dict = Dictionary(dictionary or dict_path())
+        except Exception as e:  # noqa: BLE001 — 沒有詞典照樣能看書，原因留在狀態裡
+            self.dict_error = f"詞典打不開：{e}"
+            print(self.dict_error, file=sys.stderr)
+
+    def close(self):
+        self.db.close()
+        if self.dict:
+            self.dict.close()
+
+
+ROUTES = []
+
+
+def route(method, pattern):
+    def wrap(fn):
+        ROUTES.append((method, re.compile(pattern), fn))
+        return fn
+    return wrap
+
+
+@route("GET", r"/api/status")
+def status(app, req):
+    return {"version": __version__, "data_version": app.db.version, "dictionary": app.dict is not None, "dictionary_error": app.dict_error}
+
+
+@route("GET", r"/api/settings")
+def get_settings(app, req):
+    return {"values": app.settings.all(), "spec": SPEC}
+
+
+@route("PUT", r"/api/settings")
+def put_settings(app, req):
+    return {"values": app.settings.update(req.json_object())}
+
+
+@route("POST", r"/api/settings/reset")
+def reset_settings(app, req):
+    keys = req.json_object().get("keys")
+    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
+        raise HttpError(400, "keys 要是設定名稱的清單")
+    return {"values": app.settings.reset(keys)}
+
+
+@route("GET", r"/api/calibre/libraries")
+def libraries(app, req):
+    return {"found": find_libraries(), "current": app.settings.get("library_path")}
+
+
+@route("GET", r"/api/calibre/books")
+def calibre_books(app, req):
+    return {"books": app.books.calibre_books()}
+
+
+@route("GET", r"/api/calibre/books/(\d+)/cover")
+def calibre_cover(app, req, calibre_id):
+    return req.file(app.books.calibre_cover(int(calibre_id)), cache=True)
+
+
+@route("GET", r"/api/shelf")
+def shelf(app, req):
+    return {"books": app.books.shelf()}
+
+
+@route("POST", r"/api/shelf")
+def shelf_add(app, req):
+    cid = req.json_object().get("calibre_id")
+    if isinstance(cid, bool) or not isinstance(cid, int):
+        raise HttpError(400, "少了 calibre_id")
+    return app.books.add_calibre(cid)
+
+
+@route("POST", r"/api/shelf/file")
+def shelf_file(app, req):
+    n = req.length(MAX_EPUB)
+    book = app.books.add_file(req.rfile, n, urllib.parse.unquote(req.headers.get("X-Filename", "")))
+    req.body_read = True
+    return book
+
+
+@route("DELETE", r"/api/shelf/(\d+)")
+def shelf_remove(app, req, book_id):
+    app.books.remove(int(book_id))
+    return {}
+
+
+@route("GET", r"/api/books/(\d+)")
+def book(app, req, book_id):
+    return {**app.books.public(int(book_id)), "state": app.books.state(int(book_id))}
+
+
+@route("POST", r"/api/books/(\d+)/open")
+def book_open(app, req, book_id):
+    return {**app.books.open(int(book_id)), "state": app.books.state(int(book_id))}
+
+
+@route("PUT", r"/api/books/(\d+)/state")
+def book_state(app, req, book_id):
+    app.books.set_state(int(book_id), req.json_object())
+    return {}
+
+
+@route("GET", r"/api/books/(\d+)/cover")
+def book_cover(app, req, book_id):
+    return req.file(app.books.cover(int(book_id)), cache=True)
+
+
+@route("GET", r"/api/books/(\d+)/file\.epub")
+def book_file(app, req, book_id):
+    return req.file(app.books.file(int(book_id)))
+
+
+@route("GET", r"/api/dict")
+def dict_lookup(app, req):
+    if not app.dict:
+        raise HttpError(503, app.dict_error, "no_dictionary")
+    return app.dict.lookup(req.query.get("w", "")[:200])
+
+
+SENT = object()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "graded-reader"
+    sys_version = ""
+    timeout = 60  # 開著不說話的連線佔一條執行緒，到時間就關
+    app = None
+
+    def log_message(self, *a):
+        pass
+
+    # ---- 讀請求 ----
+    def length(self, limit):
+        if self.headers.get("Transfer-Encoding"):
+            raise HttpError(411, "請求要有長度")
+        try:
+            n = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            n = -1
+        if n < 0:
+            raise HttpError(400, "請求長度不對")
+        if n > limit:
+            raise HttpError(413, "檔案太大")
+        return n
+
+    def json_object(self):
+        raw = self.rfile.read(self.length(MAX_JSON))
+        self.body_read = True
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            raise HttpError(400, "內容要是 JSON 物件")
+        return data
+
+    def _guard(self):
+        port = self.server.server_port
+        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        host = self.headers.get("Host", "")
+        if host not in hosts:
+            raise HttpError(403, "網址不對", "forbidden")
+        origin = self.headers.get("Origin")
+        if origin is not None and origin != f"http://{host}":
+            raise HttpError(403, "不接受別的網站", "forbidden")
+        # 不帶 Origin 的跨站請求（<img>、<script>）。使用者自己打網址或點書籤是 none；
+        # 從別的網頁點連結進來只放行開頁面，不放行 API
+        site = self.headers.get("Sec-Fetch-Site")
+        opening = self.headers.get("Sec-Fetch-Mode") == "navigate" and self.command == "GET" and not self.path.startswith("/api/")
+        if site not in (None, "same-origin", "none") and not opening:
+            raise HttpError(403, "不接受別的網站", "forbidden")
+
+    # ---- 回應 ----
+    def _head(self, status, kind, size, extra=()):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(size))
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for k, v in extra:
+            self.send_header(k, v)
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+
+    def send_json(self, data, status=200):
+        raw = json.dumps(data, ensure_ascii=False).encode()
+        self._head(status, TYPES[".json"], len(raw), [("Cache-Control", "no-store")])
+        if self.command != "HEAD":
+            self.wfile.write(raw)
+
+    def file(self, path, cache=False):
+        """cache：網址對應的內容可能會換，所以每次都來問，沒變就回 304。"""
+        with open(path, "rb") as f:
+            st = os.fstat(f.fileno())
+            size = st.st_size
+            tag = f'"{size:x}-{st.st_mtime_ns:x}"'
+            extra = [("ETag", tag), ("Cache-Control", "no-cache" if cache else "no-store"), ("Accept-Ranges", "bytes")]
+            if cache and self.headers.get("If-None-Match") == tag:
+                self.send_response(304)
+                for k, v in extra:
+                    self.send_header(k, v)
+                self.end_headers()
+                return SENT
+            start, end, status = 0, size, 200
+            m = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+            if m and (m[1] or m[2]):
+                if m[1]:
+                    start, end = int(m[1]), min(size, int(m[2]) + 1) if m[2] else size
+                else:
+                    start = max(0, size - int(m[2]))
+                if start >= end:
+                    self._head(416, TYPES[".json"], 0, [("Content-Range", f"bytes */{size}")])
+                    return SENT
+                status = 206
+                extra.append(("Content-Range", f"bytes {start}-{end - 1}/{size}"))
+            kind = TYPES.get(os.path.splitext(path)[1].lower(), "application/octet-stream")
+            self._head(status, kind, end - start, extra)
+            if self.command != "HEAD":
+                f.seek(start)
+                left = end - start
+                while left:
+                    chunk = f.read(min(1 << 18, left))
+                    if not chunk:
+                        self.close_connection = True
+                        break
+                    self.wfile.write(chunk)
+                    left -= len(chunk)
+        return SENT
+
+    def _static(self, path):
+        first, _, rest = path.lstrip("/").partition("/")
+        if path == "/":
+            first, rest = "web", "index.html"
+        if first in STATIC and rest:
+            root = os.path.realpath(resource_dir() / STATIC[first])
+            full = os.path.realpath(os.path.join(root, rest))
+            # 磁碟代號、NAS 路徑、.. 都會讓結果跑到 root 外面
+            if full.startswith(root + os.sep) and os.path.isfile(full):
+                return self.file(full, cache=True)
+        raise HttpError(404, "沒有這個頁面", "not_found")
+
+    def _handle(self):
+        self.body_read = False
+        method = "GET" if self.command == "HEAD" else self.command
+        try:
+            self._guard()
+            url = urllib.parse.urlsplit(self.path)
+            path = urllib.parse.unquote(url.path)
+            self.query = dict(urllib.parse.parse_qsl(url.query, keep_blank_values=True))
+            known = False
+            for m, pattern, fn in ROUTES:
+                hit = pattern.fullmatch(path)
+                if not hit:
+                    continue
+                known = True
+                if m == method:
+                    out = fn(self.app, self, *hit.groups())
+                    return None if out is SENT else self._reply(out)
+            if known:
+                raise HttpError(405, "不支援這個動作")
+            if method != "GET" or path.startswith("/api/"):
+                raise HttpError(404, "沒有這個頁面", "not_found")
+            self._static(path)
+        except HttpError as e:
+            self._fail(e.status, str(e), e.code)
+        except NotFound as e:
+            self._fail(404, str(e), "not_found")
+        except LibraryError as e:
+            self._fail(503, str(e), "library_" + e.state)
+        except BadEpub as e:
+            self._fail(422, str(e), "bad_epub")
+        except BadSetting as e:
+            self._fail(400, str(e), "bad_setting")
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True  # 頁面關了或換頁，正常
+        except Exception as e:  # noqa: BLE001 — 一個請求出錯不影響其他的，原因印出來
+            traceback.print_exc()
+            self._fail(500, f"程式出錯：{type(e).__name__}: {e}", "crash")
+        return None
+
+    def _reply(self, out):
+        self._drain()
+        self.send_json(out)
+
+    def _fail(self, status, message, code):
+        self._drain()
+        try:
+            self.send_json({"error": code, "message": message}, status)
+        except OSError:
+            self.close_connection = True
+
+    def _drain(self):
+        """內容沒讀完就回應的話，剩下的會被當成下一個請求；直接關連線。"""
+        if not self.body_read and (self.headers.get("Content-Length", "0") != "0" or self.headers.get("Transfer-Encoding")):
+            self.close_connection = True
+
+    do_GET = do_HEAD = do_POST = do_PUT = do_DELETE = _handle
+
+
+class Server(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    # Windows 的 SO_REUSEADDR 會讓兩個程式同時佔用同一個埠；Linux 要開才不會卡在 TIME_WAIT
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        # 不走 HTTPServer.server_bind：它會反查主機名稱，有些電腦的 DNS 會讓啟動卡好幾秒
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
+
+
+def make_server(app, port=None):
+    """port 沒給就用設定或預設值，被占用往後找，都不行就讓系統挑。"""
+    if port is None:
+        first = app.settings.get("port") or DEFAULT_PORT
+        ports = [p for p in range(first, first + PORT_TRIES) if p < 65536] + [0]
+    else:
+        ports = [port]
+    handler = type("BoundHandler", (Handler,), {"app": app})
+    for p in ports:
+        try:
+            return Server(("127.0.0.1", p), handler)
+        except OSError:
+            if p == ports[-1]:
+                raise
+    return None
+
+
+def serve_in_background(server):
+    t = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True)
+    t.start()
+    return t
