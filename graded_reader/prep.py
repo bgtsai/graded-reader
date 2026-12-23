@@ -124,6 +124,13 @@ class Prep:
         words = sum(size.get(k, 0) for k in keys)
         return words, round(words * self.rewriter.rate[kind == ZH])
 
+    def sizes(self, book_id):
+        """這本書每一段的 (身分, 字數)。"""
+        with self._lock:
+            o = self._out.get(book_id)
+        o = o or Outline(self.books.file(book_id))
+        return list(zip(o.keys, o.words))
+
     @property
     def on(self):
         return self.settings.get("prep")

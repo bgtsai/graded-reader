@@ -16,7 +16,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import __released__, __version__, export, pick, prompts, segment, vault
+from . import __released__, __version__, export, newbook, pick, prompts, segment, vault
 from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
 from .carry import Carry
@@ -34,7 +34,7 @@ from .place import SETTINGS, Place, PlaceError
 from .prep import BadChoice, Prep
 from .prompts import SENSE, SENTENCE, BadPrompt, Prompts
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
-from .settings import LEVELS, SPEC, WORK, BadSetting, Settings, check
+from .settings import LEVELS, SPEC, WORK, ZH, BadSetting, Settings, check
 from .llm import ModelError, Numbered
 from .remote import models
 from .review import WAYS, Review
@@ -853,6 +853,39 @@ def add_feedback(app, d):
 def feedback(app, req):
     add_feedback(app, req.json_object())
     return {}
+
+
+def _book_paras(app, book_id):
+    """這本書值得做的段落：[(身分, 字數)]"""
+    return [(k, n) for k, n in app.prep.sizes(book_id) if n]
+
+
+@route("GET", r"/api/books/(\d+)/newbook")
+def newbook_info(app, req, book_id):
+    """每一種還有幾段沒做好：{難度: [沒做好, 全部]}"""
+    rows, out = _book_paras(app, int(book_id)), {}
+    for kind in WORK:
+        keys = {k for k, n in rows if kind == ZH or n >= segment.MIN_WORDS}
+        out[kind] = [len(keys) - len(app.rewriter.store.have(list(keys), kind) & keys), len(keys)]
+    return {"kinds": out}
+
+
+@route("GET", r"/api/books/(\d+)/newbook/([A-Z0-9]+)\.epub")
+def newbook_file(app, req, book_id, kind):
+    if kind not in (*WORK, newbook.BOTH):
+        raise HttpError(400, "沒有這一種。")
+    book, level = app.books.public(int(book_id)), ZH if kind == newbook.BOTH else kind
+    fd, path = tempfile.mkstemp(suffix=".part", dir=app.folder)
+    os.close(fd)
+
+    def get(keys):
+        return {k: r["out"] for k, r in app.rewriter.store.get(keys, level, app.engine.model, app.prompts.version(level)).items()}
+    try:
+        newbook.write(app.books.file(int(book_id)), path, kind, get)
+        name = export.file_name(f"{book['title']}（{newbook.label(kind)}）") + ".epub"
+        return req.file(path, extra=[("Content-Disposition", f"attachment; filename=\"book-{book_id}-{kind}.epub\"; filename*=UTF-8''{urllib.parse.quote(name)}")])
+    finally:
+        os.unlink(path)
 
 
 @route("GET", r"/api/export/records\.zip")

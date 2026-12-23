@@ -106,6 +106,8 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
     paint();
   }));
   node.append(list, foot, paused, said);
+  const save = here ? saveAs(book, prep) : null; // 存成檔案只在自己的電腦上
+  if (save) node.append(save.node);
 
   /** 還沒做的要多久、多少錢。 */
   const need = (kind, words) => {
@@ -138,5 +140,47 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
   }
   paint();
   d.open();
-  return { event: paint };
+  return { event() { paint(); save?.look(); } };
+}
+
+const LOOK_MS = 5000; // 對話框開著時，多久重數一次還有幾段沒做好
+/** 另存成 EPUB：把做好的放回原本的書，存成新的一本。 */
+function saveAs(book, prep) {
+  const node = el('section', 'gr-sec'), row = el('div', 'gr-row'), pick = el('select', 'gr-input r-kind'), note = el('div', 'gr-sm r-left');
+  const go = btn('另存', () => {
+    const a = el('a');
+    a.href = `/api/books/${book.id}/newbook/${pick.value}.epub`;
+    a.download = '';
+    a.click();
+    note.textContent = '正在做這個檔，好了會出現在瀏覽器的下載。';
+    busy = Date.now();
+  });
+  let kinds = null, last = 0, busy = 0, own = false;
+  pick.setAttribute('aria-label', '要存哪一種');
+  pick.addEventListener('change', () => { own = true; busy = 0; say(); });
+  row.append(pick, go);
+  node.append(el('h3', 'gr-t-sec', '另存成 EPUB'), row, note);
+  const made = (k) => kinds[k][1] - kinds[k][0];
+  function say() {
+    const has = !!pick.value;
+    setOff(go, !has, '還沒有做好的可以存');
+    pick.disabled = !has;
+    if (!has) { note.textContent = '還沒有做好的。準備好一種之後，可以存成新的一本 EPUB，放到別的閱讀器看。'; return; }
+    if (Date.now() - busy < LOOK_MS) return;
+    const [left, all] = kinds[pick.value === 'BOTH' ? 'ZH' : pick.value];
+    note.textContent = `${left ? `全部 ${all.toLocaleString()} 段裡有 ${left.toLocaleString()} 段還沒做好，那幾段放原文。` : `${all.toLocaleString()} 段都做好了。`}圖片、目錄、排版照原本的書，書名後面加（${{ ZH: '中文', BOTH: '英中對照' }[pick.value] ?? pick.value}）。`;
+  }
+  async function look(now = false) {
+    if (!now && Date.now() - last < LOOK_MS) return;
+    last = Date.now();
+    try { ({ kinds } = await api('GET', `/api/books/${book.id}/newbook`)); } catch (e) { note.textContent = e.message; return; }
+    const list = KINDS.filter(made).flatMap((k) => (k === 'ZH' ? [['ZH', '中文'], ['BOTH', '原文＋中文']] : [[k, `改寫 ${k}`]])), was = own || pick.value ? pick.value : prep().detail[book.id].level;
+    if ([...pick.options].map((o) => o.value).join() !== (list.map(([v]) => v).join() || '')) {
+      pick.replaceChildren(...(list.length ? list.map(([v, t]) => new Option(t, v)) : [new Option('還沒有', '')]));
+      pick.value = list.some(([v]) => v === was) ? was : list[0]?.[0] ?? '';
+    }
+    say();
+  }
+  look(true);
+  return { node, look };
 }

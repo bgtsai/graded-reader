@@ -18,10 +18,13 @@ LETTER = re.compile(r"\s*[a-z]\s*", re.I | re.A)
 
 
 class Node:
-    __slots__ = ("name", "href", "up", "kids")
+    """at～stop 是整個元素在原始檔裡的位置，inner～end 是標籤中間的內容（另存成 EPUB 時只換那一塊，其他原封不動）。"""
+    __slots__ = ("name", "href", "up", "kids", "attrs", "at", "inner", "end", "stop")
 
-    def __init__(self, name, up, href=False):
-        self.name, self.up, self.href, self.kids = name, up, href, []
+    def __init__(self, name, up, attrs=()):
+        self.name, self.up, self.attrs, self.kids = name, up, dict(attrs), []
+        self.href = "href" in self.attrs
+        self.at = self.inner = self.end = self.stop = 0
 
     def walk(self):
         """裡面的元素，照順序，不含自己。"""
@@ -42,6 +45,9 @@ class Node:
         return "".join(k if isinstance(k, str) else k.content() for k in self.kids)
 
 
+TAG = re.compile(rb"""<(?:"[^"]*"|'[^']*'|[^>"'])*>""")
+
+
 def _xml(raw):
     root = Node("", None)
     now = [root]
@@ -51,15 +57,24 @@ def _xml(raw):
     p.SetParamEntityParsing(xml.parsers.expat.XML_PARAM_ENTITY_PARSING_NEVER)
 
     def start(name, attrs):
-        n = Node(name.rsplit(":", 1)[-1], now[-1], "href" in attrs)
+        n = Node(name.rsplit(":", 1)[-1], now[-1], attrs)
+        n.at = p.CurrentByteIndex
+        tag = TAG.match(raw, n.at)
+        n.inner = n.end = n.stop = tag.end() if tag else n.at
         now[-1].kids.append(n)
         now.append(n)
+
+    def end(name):
+        n = now.pop()
+        if raw[n.inner - 2:n.inner] != b"/>":
+            n.end = p.CurrentByteIndex
+            n.stop = raw.find(b">", n.end) + 1
 
     def skipped(name, is_parameter):
         if not is_parameter:
             now[-1].kids.append(html.entities.html5.get(name + ";", ""))
     p.StartElementHandler = start
-    p.EndElementHandler = lambda name: now.pop()
+    p.EndElementHandler = end
     p.CharacterDataHandler = lambda data: now[-1].kids.append(data)
     p.SkippedEntityHandler = skipped
     p.Parse(raw, True)
@@ -72,13 +87,31 @@ class _Loose(html.parser.HTMLParser):
         super().__init__(convert_charrefs=True)
         self.root = Node("", None)
         self.now = self.root
+        self.lines = [0]
+
+    def feed(self, text):
+        self.size = len(text)
+        self.lines += [m.end() for m in re.finditer("\n", text)]
+        super().feed(text)
+
+    def close(self):
+        super().close()
+        while self.now.up:
+            self.now.end = self.now.stop = self.size
+            self.now = self.now.up
+
+    def _at(self):
+        line, column = self.getpos()
+        return self.lines[line - 1] + column
 
     def handle_starttag(self, tag, attrs):
         if tag in CLOSES_P:
             self._close("p", BLOCK - {"p"})
         if tag in ("li", "td", "dd", "dt"):
             self._close(tag, {"ul", "ol", "table", "dl"})
-        n = Node(tag, self.now, any(k == "href" for k, _ in attrs))
+        n = Node(tag, self.now, ((k, v or "") for k, v in attrs))
+        n.at = self._at()
+        n.inner = n.end = n.stop = n.at + len(self.get_starttag_text())
         self.now.kids.append(n)
         if tag not in VOID:
             self.now = n
@@ -86,18 +119,23 @@ class _Loose(html.parser.HTMLParser):
     handle_startendtag = handle_starttag
 
     def handle_endtag(self, tag):
-        self._close(tag, set())
+        self._close(tag, set(), len(tag) + 3)
 
     def handle_data(self, data):
         self.now.kids.append(data)
 
-    def _close(self, tag, walls):
+    def _close(self, tag, walls, own=0):
+        """own＝結束標籤自己多長，0＝沒寫結束標籤，被別的標籤關掉。"""
         n = self.now
         while n.up and n.name != tag:
             if n.name in walls:
                 return
             n = n.up
         if n.up:
+            at, k = self._at(), self.now
+            while k is not n.up:
+                k.end, k.stop = at, at + (own if k is n else 0)
+                k = k.up
             self.now = n.up
 
 
@@ -137,8 +175,13 @@ def text_of(e, note=False):
 
 def paragraphs(raw):
     """一個內文檔的段落文字，照順序。"""
+    return [text for _, text in elements(tree(raw))]
+
+
+def elements(root):
+    """[(元素, 文字)]"""
     out = []
-    for e in tree(raw).walk():
+    for e in root.walk():
         if e.name not in PARA or e.inside(NEVER):
             continue
         breaks, solid = 0, True
@@ -151,7 +194,7 @@ def paragraphs(raw):
             continue
         text = text_of(e)
         if text.strip():
-            out.append(text)
+            out.append((e, text))
     return out
 
 

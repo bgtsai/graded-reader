@@ -118,6 +118,7 @@ def pages(c, book):
         "設定 換位置": lambda: (go("/"), click("設定"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 用外部 API": lambda: (source(1), go("/"), click("設定"), source(0)),
         "要準備什麼": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300)),
+        "要準備什麼 另存": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
         "要準備什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name="改寫 A2", exact=True).click(), source(0)),
         "新增外部 API": lambda: (go("/"), click("設定"), click("新增")),
         "編輯外部 API": lambda: (go("/"), click("設定"), click("編輯 Gemini 便宜的那一個"), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),

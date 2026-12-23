@@ -1,5 +1,6 @@
 """匯出改寫紀錄：一個 zip，給 Claude 或別的程式讀，比較換模型、改提示詞前後的差別。"""
 import json
+import re
 import zipfile
 
 from .settings import WORK
@@ -83,3 +84,13 @@ def write(db, path):
         for name, sql in (("prompts.json", "SELECT version, text FROM prompt"), ("models.json", "SELECT id, sha256 FROM model")):
             z.writestr(name, json.dumps(dict(tuple(r.values()) for r in db.all(sql)), ensure_ascii=False, indent=1))
         z.writestr("summary.json", json.dumps(summary(db), ensure_ascii=False, indent=1))
+
+
+RESERVED = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)(?:\..*)?", re.I)
+
+
+def file_name(title):
+    """書名變成 Windows 收的檔名，不含副檔名。"""
+    name = re.sub(r'[\\/:*?"<>|\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]', " ", title)
+    name = " ".join(name.split())[:120].strip(" .") or "book"
+    return f"_{name}" if RESERVED.fullmatch(name) else name
