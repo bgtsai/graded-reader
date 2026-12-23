@@ -179,7 +179,7 @@ def steps(c):
     js("[...document.querySelectorAll('dialog h3')].find((e) => e.textContent === '背景準備').scrollIntoView()")
     c.rest(200)
     c.shot("2_program")
-    pg.get_by_role("button", name="正在讀的", exact=True).click()
+    pg.get_by_role("button", name="目前", exact=True).click()
     c.rest(300)
     ok("只做正在讀的書", app.settings.get("prep_scope") == "current" and [x["id"] for x in app.prep._wanted(app.prep._books())] == [a])
 

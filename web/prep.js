@@ -12,17 +12,17 @@ export function prepText(p) {
   return `${p.state === 'work' ? '正在準備' : '等模型：'}《${p.title}》${p.percent}%，約剩 ${span(p.eta_s)}${more}`;
 }
 
-/** 兩列：開關、範圍；下面一行是現在的狀態。save(改了什麼)。回傳 set(設定值)、tell(狀態)。 */
+/** 兩列：開關、範圍；下面是說明與現在的狀態。save(改了什麼)。回傳 set(設定值)、tell(狀態)。 */
 export function prepRows(box, values, save) {
   const row = (name, control) => { const r = el('div', 'gr-row'); r.append(el('div', '', name), control); box.append(r); return r; };
   const on = toggle(values.prep, (v) => { save({ prep: v }); show(v); }, '背景準備');
   row('空閒時把整本做完', on.node);
-  const scope = seg([['current', '正在讀的'], ['shelf', '全部']], values.prep_scope, (v) => save({ prep_scope: v }));
+  const scope = seg([['current', '目前'], ['shelf', '全部']], values.prep_scope, (v) => save({ prep_scope: v }));
   scope.node.setAttribute('aria-label', '準備哪些書');
-  const which = row('準備哪些書', scope.node), said = el('div', 'gr-sm');
+  const which = row('準備哪些書', scope.node), told = el('div', 'gr-sm', '目前＝最後讀的那一本，全部＝沒讀完的都做。'), said = el('div', 'gr-sm');
   said.setAttribute('role', 'status');
-  box.append(said);
-  const show = (v) => { which.hidden = said.hidden = !v; };
+  box.append(told, said);
+  const show = (v) => { which.hidden = told.hidden = said.hidden = !v; };
   show(values.prep);
   return {
     set(v) { on.set(v.prep); scope.set(v.prep_scope); show(v.prep); },
