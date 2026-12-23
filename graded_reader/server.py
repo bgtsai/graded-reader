@@ -1,4 +1,5 @@
 """本機伺服器。只聽 127.0.0.1，並擋掉別的網站與改過 DNS 的網址（DNS rebinding）。"""
+import http.cookies
 import http.server
 import json
 import os
@@ -22,11 +23,12 @@ from .download import DownloadError, Downloader
 from .engine import Engine, sha256_of
 from .epub import BadEpub
 from .events import Hub
+from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
 from .paths import dict_path, resource_dir
 from .prep import Prep
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
-from .settings import SPEC, WORK, BadSetting, Settings
+from .settings import SPEC, WORK, BadSetting, Settings, check
 from .review import WAYS, Review
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
 
@@ -39,7 +41,7 @@ MAX_EPUB = 1 << 30
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
          ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
          ".zip": "application/zip", ".ico": "image/x-icon", ".woff2": "font/woff2", ".epub": "application/epub+zip"}
-STATIC = {"ui": "ui", "web": "web"}  # 網址第一段 → 程式資料夾裡的位置
+STATIC = {"ui": "ui", "web": "web", "old": "web-old"}  # 網址第一段 → 程式資料夾裡的位置
 
 
 class HttpError(Exception):
@@ -75,6 +77,7 @@ class App:
         self.rewriter.on_chinese = self.words.keep
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
         self.prep.start()
+        self.lan = Lan(self, lambda port: Server(("0.0.0.0", port), type("LanHandler", (Handler,), {"app": self, "lan": True})))
 
     def start_engine(self):
         self.notice.engine_started()
@@ -121,6 +124,7 @@ class App:
         self._closed, closed = True, self._closed
         if closed:  # 關機時會先收一次
             return
+        self.lan.stop()
         self.hub.close()
         self.download.stop()
         self.prep.close()
@@ -143,16 +147,18 @@ def route(method, pattern):
 
 @route("GET", r"/api/status")
 def status(app, req):
-    return {"version": __version__, "released": __released__, "can_pick": app.can_pick, "data_version": app.db.version, "dictionary": app.dict is not None, "dictionary_error": app.dict_error}
+    return {"here": req.device is None, "version": __version__, "released": __released__, "can_pick": app.can_pick, "data_version": app.db.version, "dictionary": app.dict is not None, "dictionary_error": app.dict_error}
 
 
 @route("GET", r"/api/settings")
 def get_settings(app, req):
-    return {"values": app.settings.all(), "spec": SPEC}
+    return {"values": app.lan.settings(req.device) if req.device else app.settings.all(), "spec": SPEC, "here": req.device is None}
 
 
 @route("PUT", r"/api/settings")
 def put_settings(app, req):
+    if req.device:
+        return {"values": device_settings(app, req.device, req.json_object())}
     # Windows 的「複製路徑」前後有引號
     d = {k: v.strip().strip('"').strip() if k.endswith("_path") and isinstance(v, str) else v for k, v in req.json_object().items()}
     values = app.settings.update(d)
@@ -161,12 +167,35 @@ def put_settings(app, req):
     return {"values": values}
 
 
+def device_settings(app, device, d):
+    """其他裝置改設定：閱讀器排版這些記在那台自己的份，共用的改主要那份，其他的不行。"""
+    bad, mine, shared = app.lan.split(d)
+    if bad:
+        raise HttpError(403, "這個設定要在電腦上改。", "forbidden")
+    for k in mine:
+        check(k, d[k])
+    if shared:
+        app.settings.update({k: d[k] for k in shared})
+        app.rewriter.wake()
+        app.prep.changed()
+    app.lan.put(device, {k: d[k] for k in mine})
+    return app.lan.settings(device)
+
+
 @route("POST", r"/api/settings/reset")
 def reset_settings(app, req):
     keys = req.json_object().get("keys")
     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
         raise HttpError(400, "keys 要是設定名稱的清單")
-    values = app.settings.reset(keys)
+    if req.device:
+        bad, mine, shared = app.lan.split(keys)
+        if bad:
+            raise HttpError(403, "這個設定要在電腦上改。", "forbidden")
+        app.lan.reset(req.device, mine)
+        app.settings.reset(shared)
+        values = app.lan.settings(req.device)
+    else:
+        values = app.settings.reset(keys)
     app.rewriter.wake()
     app.prep.changed()
     return {"values": values}
@@ -241,6 +270,8 @@ def book_state(app, req, book_id):
     app.books.set_state(int(book_id), d)
     if "level" in d:
         app.prep.changed()
+    if d.get("position"):
+        app.hub.send("place", book_id=int(book_id), position=d["position"])
     return {}
 
 
@@ -433,7 +464,8 @@ def download_do(app, req, what):
 
 @route("POST", r"/api/notice/(\d+)/seen")
 def notice_seen(app, req, number):
-    app.notice.seen(int(number))
+    if req.device is None:  # 別的裝置看到不算：使用者人可能在電腦前面，通知照樣要跳
+        app.notice.seen(int(number))
     return {}
 
 
@@ -527,32 +559,93 @@ def export_records(app, req):
         os.unlink(path)
 
 
+# ---- 其他裝置 ----
+@route("GET", r"/api/lan")
+def lan_info(app, req):
+    return app.lan.info()
+
+
+@route("PUT", r"/api/lan")
+def lan_set(app, req):
+    on = req.json_object().get("on")
+    if not isinstance(on, bool):
+        raise HttpError(400, "on 要是 true 或 false")
+    app.lan.set(on)
+    return app.lan.info()
+
+
+@route("POST", r"/api/lan/invite")
+def lan_invite(app, req):
+    """現在的配對碼，以及每個網址的 QR code。對話框開著時才有。"""
+    i = app.lan.invite()
+    if not i:
+        raise HttpError(409, "還沒有打開。")
+    import segno
+    urls = [f"{u}pair#{i['key']}" for u in app.lan.info()["urls"]]
+    return {"code": i["code"], "until": i["until"], "qr": [segno.make(u, error="m", micro=False).svg_inline(scale=1, border=4, omitsize=True, dark="#000", light="#fff") for u in urls]}
+
+
+@route("DELETE", r"/api/lan/invite")
+def lan_uninvite(app, req):
+    app.lan.uninvite()
+    return {}
+
+
+@route("DELETE", r"/api/lan/devices/(\d+)")
+def lan_remove(app, req, device):
+    app.lan.remove(int(device))
+    return {}
+
+
+@route("GET", r"/pair")
+def pair_page(app, req):
+    return req.file(resource_dir() / "web" / "pair.html", cache=True)
+
+
+@route("POST", r"/api/pair")
+def pair(app, req):
+    if not req.lan:
+        raise HttpError(404, "沒有這個頁面", "not_found")
+    d = req.json_object()
+    if not all(isinstance(d.get(k, ""), str) and len(d.get(k, "")) < 100 for k in ("key", "code")):
+        raise HttpError(400, "內容不對")
+    got = app.lan.pair(d.get("key", ""), d.get("code", ""), req.headers.get("User-Agent", ""), d.get("touch") is True)
+    if isinstance(got, str):
+        raise HttpError(403, got, "pair_failed")
+    req.cookie = got[0]
+    return {"name": got[1]}
+
+
 @route("GET", r"/api/events")
 def events(app, req):
     """開著的頁面一條連線。連上先給完整狀態，之後有變才送；沒事每 PING_S 秒送一行，斷線才發現得了。"""
+    app.lan.reading += req.lan
     q = app.hub.join(req.query.get("client", "")[:100])
     try:
         req.close_connection = True
         req.start_stream("text/event-stream; charset=utf-8")
         first = {"type": "hello", "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot(), "prep": app.prep.status()}
-        req.wfile.write(sse(first))
+        req.wfile.write(sse(first, req.veil))
         while True:
             try:
                 e = q.get(timeout=PING_S)
             except queue.Empty:
+                if not req.welcome():
+                    return SENT
                 req.wfile.write(b": ping\n\n")
                 continue
-            if e is None:
+            if e is None or not req.welcome():
                 return SENT
-            req.wfile.write(sse(e))
+            req.wfile.write(sse(e, req.veil))
     except OSError:
         return SENT
     finally:
+        app.lan.reading -= req.lan
         app.hub.leave(q)
 
 
-def sse(d):
-    return f"data: {json.dumps(d, ensure_ascii=False)}\n\n".encode()
+def sse(d, veil):
+    return f"data: {veil(json.dumps(d, ensure_ascii=False))}\n\n".encode()
 
 
 PING_S = 5
@@ -565,6 +658,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
     sys_version = ""
     timeout = 60  # 開著不說話的連線佔一條執行緒，到時間就關
     app = None
+    lan = False       # True＝聽區域網路的那個伺服器
+    device = None     # 配對過的裝置的編號；None＝就在這台電腦上
+    cookie = None     # 剛配對好，要給出去的 cookie
 
     def log_message(self, *a):
         pass
@@ -594,9 +690,47 @@ class Handler(http.server.BaseHTTPRequestHandler):
             raise HttpError(400, "內容要是 JSON 物件")
         return data
 
+    def _token(self):
+        try:
+            c = http.cookies.SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
+        except http.cookies.CookieError:
+            return ""
+        return c.value if c else ""
+
+    def welcome(self):
+        return not self.lan or self.app.lan.welcome(self.device, self.server)
+
+    def veil(self, text):
+        return self.app.lan.veil(text) if self.lan else text
+
+    def _guard_lan(self, path):
+        """其他裝置：先認裝置，再看這個網址給不給。回傳 False＝已經回應過了。"""
+        if self.app.lan.server is not self.server:
+            self.close_connection = True  # 已經關掉了，舊的連線不能再用
+            raise HttpError(403, "電腦那邊關掉了。", "lan_off")
+        self.device = self.app.lan.known(self._token())
+        if OPEN.fullmatch(path):
+            return True
+        if self.device is None:
+            if self.command == "GET" and not path.startswith("/api/"):
+                self._head(302, TYPES[".html"], 0, [("Location", "/pair"), ("Cache-Control", "no-store")])
+                return False
+            raise HttpError(401, "這台裝置還沒配對。", "pair")
+        method = "GET" if self.command == "HEAD" else self.command
+        if not any(m == method and p.fullmatch(path) for m, p in ALLOW):
+            raise HttpError(403, "這個要在電腦上做。", "forbidden")
+        return True
+
     def _guard(self):
         port = self.server.server_port
-        hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        if self.lan:
+            # 只收同一個網路的，而且網址一定是這台電腦的位址（改 DNS 指過來的不算）
+            if not near(self.client_address[0]):
+                self.close_connection = True
+                raise HttpError(403, "只收同一個網路的裝置", "forbidden")
+            hosts = {f"{self.connection.getsockname()[0]}:{port}"}
+        else:
+            hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         host = self.headers.get("Host", "")
         if host not in hosts:
             raise HttpError(403, "網址不對", "forbidden")
@@ -621,6 +755,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         for k, v in extra:
             self.send_header(k, v)
+        # 每次開頁面都重新算一年，常用的裝置不會突然要重新配對
+        token = self.cookie or (self._token() if self.device and kind == TYPES[".html"] else "")
+        if token:
+            self.send_header("Set-Cookie", f"{COOKIE}={token}; Max-Age={COOKIE_S}; Path=/; HttpOnly; SameSite=Lax")
         if self.close_connection:
             self.send_header("Connection", "close")
         self.end_headers()
@@ -632,7 +770,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.end_headers()
 
     def send_json(self, data, status=200):
-        raw = json.dumps(data, ensure_ascii=False).encode()
+        raw = self.veil(json.dumps(data, ensure_ascii=False)).encode()
         self._head(status, TYPES[".json"], len(raw), [("Cache-Control", "no-store")])
         if self.command != "HEAD":
             self.wfile.write(raw)
@@ -687,13 +825,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         raise HttpError(404, "沒有這個頁面", "not_found")
 
     def _handle(self):
-        self.body_read = False
+        self.body_read, self.device, self.cookie = False, None, None  # 同一條連線會處理好幾個請求
         method = "GET" if self.command == "HEAD" else self.command
         try:
             self._guard()
             url = urllib.parse.urlsplit(self.path)
             path = urllib.parse.unquote(url.path)
             self.query = dict(urllib.parse.parse_qsl(url.query, keep_blank_values=True))
+            if self.lan and not self._guard_lan(path):
+                return None
             known = False
             for m, pattern, fn in ROUTES:
                 hit = pattern.fullmatch(path)

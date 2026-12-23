@@ -92,6 +92,17 @@ MIGRATIONS = [
       before TEXT NOT NULL);       -- 作答前的 review，null＝第一次
     CREATE INDEX review_log_word ON review_log(word_id);
     """,
+    # 5：同一個 Wi-Fi 的其他裝置，以及它們各自的設定
+    """
+    CREATE TABLE device(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      hash TEXT NOT NULL UNIQUE,   -- cookie 的 sha256，拿到資料庫也連不進來
+      name TEXT NOT NULL, added_at REAL NOT NULL, seen_at REAL NOT NULL);
+    CREATE TABLE device_setting(
+      device_id INTEGER NOT NULL REFERENCES device(id) ON DELETE CASCADE,
+      key TEXT NOT NULL, value TEXT NOT NULL,
+      PRIMARY KEY(device_id, key));
+    """,
 ]
 
 

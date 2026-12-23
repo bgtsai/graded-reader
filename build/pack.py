@@ -12,8 +12,8 @@ sys.path.insert(0, str(ROOT))
 from graded_reader import __version__  # noqa: E402
 
 NAME = "graded-reader"
-DATA = [("web", "web"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/icon.ico", "ui"), ("build/out/dict.db", "build/out")]
-NEEDED = ["web/vendor/reader.js", "build/out/dict.db"]
+DATA = [("web", "web"), ("web-old", "web-old"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/icon.ico", "ui"), ("build/out/dict.db", "build/out")]
+NEEDED = ["web/vendor/reader.js", "web-old/web/vendor/reader.js", "build/out/dict.db"]
 README = """graded-reader {version}
 
 雙擊 graded-reader.exe。瀏覽器會自己打開，右下角會多一個小圖示（沒看到的話，按一下「^」就在裡面）。
@@ -21,6 +21,8 @@ README = """graded-reader {version}
 
 第一次執行，Windows 可能會說「Windows 已保護您的電腦」，因為這個程式沒有買簽章。
 按〔其他資訊〕，再按〔仍要執行〕。
+
+要用平板、手機讀：在書架按〔其他裝置〕。Windows 問要不要允許時，選〔允許〕（私人網路）。
 
 要更新：先結束程式，把整個資料夾換成新的。書架、單詞本、改寫紀錄放在另一個地方（%LOCALAPPDATA%\\graded-reader），不會不見。
 
@@ -50,6 +52,7 @@ def licenses(folder):
     shutil.copy(ROOT / "LICENSE", folder / "graded-reader.txt")
     shutil.copy(ROOT / "THIRD_PARTY.md", folder / "THIRD_PARTY.md")
     package_license("pillow", folder / "Pillow.txt")
+    package_license("segno", folder / "segno.txt")
     package_license("pyinstaller", folder / "PyInstaller.txt")
     base = pathlib.Path(sys.base_prefix)
     shutil.copy(base / "LICENSE.txt", folder / "Python.txt")

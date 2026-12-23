@@ -1,0 +1,230 @@
+"""同一個 Wi-Fi 的其他裝置。另外開一個埠聽區域網路，本機那個（127.0.0.1）完全不動。
+
+沒配對過的只看得到輸入配對碼的頁面；配對後裝置拿一年的 cookie，資料庫只存雜湊。
+其他裝置能用的網址一條一條列在 ALLOW，沒列的都不行，所以新增網址時預設是關的。"""
+import hashlib
+import ipaddress
+import json
+import re
+import secrets
+import socket
+import threading
+import time
+
+from .settings import SPEC
+
+PORT = 43217
+PORT_TRIES = 20
+COOKIE = "gr_device"
+COOKIE_S = 365 * 86400
+INVITE_S = 600         # 配對碼與 QR 多久失效；對話框開著時會自己換新的
+WRONG_MAX, LOCK_S = 10, 600
+SEEN_EVERY_S = 60
+
+ALLOW = [(m, re.compile(p)) for m, p in [
+    ("GET", r"/|/read/\d+|/words|/review"),
+    ("GET", r"/api/(status|settings|shelf|calibre/books|calibre/books/\d+/cover|prep|dict|words|words/\d+|review|review/count|events|rewrite/stats)"),
+    ("PUT", r"/api/settings"), ("POST", r"/api/settings/reset"),
+    ("POST", r"/api/shelf|/api/shelf/file"), ("DELETE", r"/api/shelf/\d+"),
+    ("GET", r"/api/books/\d+(/cover|/file\.epub)?"), ("POST", r"/api/books/\d+/open"), ("PUT", r"/api/books/\d+/state"),
+    ("GET", r"/api/reader/book/\d+"), ("PUT", r"/api/reader/book/\d+/(navhist|bookmark/[\w-]{1,80})"), ("DELETE", r"/api/reader/book/\d+/bookmark/[\w-]{1,80}"),
+    ("POST", r"/api/text/split|/api/rewrite/(get|redo)|/api/ask/(sense|sentence)|/api/feedback"), ("PUT", r"/api/rewrite/plan"),
+    ("POST", r"/api/words|/api/words/state|/api/words/\d+/restore|/api/review|/api/review/undo"), ("DELETE", r"/api/words/\d+"),
+    ("POST", r"/api/engine/(start|pause)|/api/notice/\d+/seen"),
+]]
+OPEN = re.compile(r"/pair|/api/pair|/(ui|web|old)/.+")  # 還沒配對也能拿：配對頁，以及本來就公開的程式檔
+
+# 每台裝置各自記的設定；其他的共用
+OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "mode", "tips_seen", "shelf_sort", "shelf_lang", "review_way"}
+OWN_FRESH = {"reader", "tips_seen"}  # 第一次用時不沿用電腦的：電腦大螢幕的排版放到平板、手機上不合適
+SHARED = {"level", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "prep_scope", "mark_seconds",
+          "redo_on_back", "review_new", "auto_add"}
+HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port"}
+
+
+def addresses():
+    """這台電腦在區域網路上的位址，最可能的在前。"""
+    out = []
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))  # 不會真的送出東西，只是問系統會從哪個位址出去
+            out.append(s.getsockname()[0])
+        except OSError:
+            pass
+    try:
+        out += socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        pass
+    return [a for a in dict.fromkeys(out) if near(a) and not ipaddress.ip_address(a).is_loopback]
+
+
+def near(address):
+    """家裡的位址：私人網段。169.254 是沒拿到位址時系統自己編的，連不到。"""
+    try:
+        a = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return a.is_loopback or a.is_private and not a.is_link_local
+
+
+def device_name(agent, touch):
+    for want, name in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Macintosh", "iPad" if touch else "Mac"), ("Windows", "Windows"), ("CrOS", "Chromebook"), ("Linux", "Linux")):
+        if want in agent:
+            break
+    else:
+        name = "裝置"
+    for want, browser in (("Aloha", "Aloha"), ("Edg", "Edge"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("SamsungBrowser", "Samsung"), ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari")):
+        if want in agent:
+            return f"{name}（{browser}）"
+    return name
+
+
+def _hash(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+class Lan:
+    def __init__(self, app, make):
+        """make(port)：開一個聽區域網路的伺服器。"""
+        self.app, self.db, self.make = app, app.db, make
+        self._lock = threading.RLock()
+        self.server, self.error = None, ""
+        self._invite = None       # {key, code, until}
+        self._wrong, self._locked = 0, 0.0
+        self._seen, self._cache = {}, {}
+        self.reading = 0          # 其他裝置現在開著幾頁
+
+    # ---- 開關 ----
+    @property
+    def on(self):
+        return self.server is not None
+
+    def start(self):
+        with self._lock:
+            if self.server:
+                return
+            self.error = ""
+            for port in [*range(PORT, PORT + PORT_TRIES), 0]:
+                try:
+                    self.server = self.make(port)
+                    break
+                except OSError as e:
+                    self.error = f"開不起來：{e}"
+            if self.server:
+                self.error = ""
+                threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
+
+    def stop(self):
+        with self._lock:
+            server, self.server, self._invite = self.server, None, None
+        if server:
+            server.shutdown()
+            server.server_close()
+
+    def set(self, on):
+        self.app.settings.update({"lan": on})
+        self.start() if on else self.stop()
+        self.app.hub.send("lan")
+
+    # ---- 配對 ----
+    def _fresh(self):
+        self._invite = {"key": secrets.token_urlsafe(16), "code": f"{secrets.randbelow(10**6):06}", "until": time.time() + INVITE_S}
+        return self._invite
+
+    def invite(self):
+        with self._lock:
+            if not self.on:
+                return None
+            i = self._invite
+            return i if i and i["until"] - time.time() > INVITE_S / 2 else self._fresh()
+
+    def uninvite(self):
+        with self._lock:
+            self._invite = None
+
+    def pair(self, key, code, agent, touch):
+        """成功回傳 (cookie, 名字)；不成功回傳要給使用者看的原因。"""
+        now = time.time()
+        with self._lock:
+            i = self._invite if self._invite and self._invite["until"] > now else None
+            if key:
+                if not i or not secrets.compare_digest(key.encode(), i["key"].encode()):
+                    return "這個 QR code 已經失效了，回電腦重新打開〔其他裝置〕再掃一次。"
+            else:
+                if now < self._locked:
+                    return f"猜錯太多次，{int((self._locked - now) // 60) + 1} 分鐘後再試，或改用掃 QR code。"
+                if not i:
+                    return "電腦上的〔其他裝置〕要開著，才能配對。"
+                if not secrets.compare_digest(code.encode(), i["code"].encode()):
+                    self._wrong += 1
+                    if self._wrong >= WRONG_MAX:
+                        self._wrong, self._locked = 0, now + LOCK_S
+                        self._fresh()
+                    return "配對碼不對，看電腦上現在顯示的那一組。"
+            self._wrong = 0
+            token, name = secrets.token_urlsafe(32), device_name(agent, touch)
+            self.db.run("INSERT INTO device(hash,name,added_at,seen_at) VALUES(?,?,?,?)", (_hash(token), name, now, now))
+            self._fresh()  # 一組只能用一次
+        self.app.hub.send("lan")
+        return token, name
+
+    def known(self, token):
+        """這個 cookie 是哪台裝置；不認得是 None。"""
+        if not token or len(token) > 100:
+            return None
+        h = _hash(token)
+        with self._lock:
+            if h not in self._cache:
+                r = self.db.one("SELECT id FROM device WHERE hash=?", (h,))
+                if not r:
+                    return None  # 亂猜的不留在記憶體
+                self._cache[h] = r["id"]
+            i, now = self._cache[h], time.time()
+            if now - self._seen.get(i, 0) > SEEN_EVERY_S:
+                self._seen[i] = now
+                self.db.run("UPDATE device SET seen_at=? WHERE id=?", (now, i))
+            return i
+
+    def remove(self, device):
+        with self._lock:
+            self.db.run("DELETE FROM device WHERE id=?", (device,))
+            self._cache = {h: i for h, i in self._cache.items() if i != device}
+        self.app.hub.send("lan")
+
+    def welcome(self, device, server):
+        """連著的這一條還能不能用：區域網路關了、裝置被移除就不行。"""
+        with self._lock:
+            return self.server is server and device in self._cache.values()
+
+    def info(self):
+        port = self.server.server_port if self.server else 0
+        return {"on": self.on, "error": self.error, "urls": [f"http://{a}:{port}/" for a in addresses()] if self.on else [],
+                "devices": self.db.all("SELECT id, name, added_at, seen_at FROM device ORDER BY seen_at DESC")}
+
+    # ---- 各自的設定 ----
+    def settings(self, device):
+        mine = {r["key"]: json.loads(r["value"]) for r in self.db.all("SELECT key, value FROM device_setting WHERE device_id=?", (device,))}
+        out = {k: v for k, v in self.app.settings.all().items() if k not in HIDDEN}
+        return {**out, **{k: SPEC[k]["default"] for k in OWN_FRESH}, **{k: v for k, v in mine.items() if k in OWN}}
+
+    def split(self, keys):
+        """要改的設定分成 (自己的, 共用的)；有不能改的就回傳它。"""
+        bad = next((k for k in keys if k not in OWN and k not in SHARED), None)
+        return bad, [k for k in keys if k in OWN], [k for k in keys if k in SHARED]
+
+    def put(self, device, changes):
+        with self.db.tx():
+            for k, v in changes.items():
+                self.db.run("INSERT INTO device_setting VALUES(?,?,?) ON CONFLICT(device_id,key) DO UPDATE SET value=excluded.value", (device, k, json.dumps(v, ensure_ascii=False)))
+
+    def reset(self, device, keys):
+        for k in keys:
+            self.db.run("DELETE FROM device_setting WHERE device_id=? AND key=?", (device, k))
+
+    def veil(self, text):
+        """送給其他裝置的內容裡，電腦上的路徑換掉（錯誤訊息裡會有）。"""
+        paths = {*(self.app.settings.get(k) for k in HIDDEN if k.endswith("_path")), str(self.app.folder)}
+        for p in sorted(paths, key=len, reverse=True):  # 長的先換，不然換掉資料夾後會剩下檔名
+            if p and len(p) > 3:
+                text = text.replace(json.dumps(p, ensure_ascii=False)[1:-1], "（電腦上的檔案）")
+        return text

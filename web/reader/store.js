@@ -2,6 +2,7 @@
 export async function api(method, url, body, opts = {}) {
   const r = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body), ...opts });
   const data = await r.json().catch(() => null);
+  if (r.status === 401) location.href = '/pair'; // 這台裝置在電腦上被移除了
   if (!r.ok) throw Object.assign(new Error(data?.message || `小程式回應 ${r.status}`), { code: data?.error, status: r.status });
   return data;
 }

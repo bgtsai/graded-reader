@@ -15,6 +15,7 @@
 | [fflate](https://github.com/101arrowz/fflate) | foliate-js 附的解壓縮 | MIT | `licenses/fflate.txt` |
 | [PDF.js](https://github.com/mozilla/pdf.js) | foliate-js 附的，這裡沒有用到 | Apache-2.0 | `licenses/pdf.js.txt` |
 | [Pillow](https://github.com/python-pillow/Pillow) | 封面縮圖 | MIT-CMU | `licenses/Pillow.txt` |
+| [segno](https://github.com/heuer/segno) | 畫 QR code | BSD 3-Clause | `licenses/segno.txt` |
 | [Python](https://www.python.org/) | 執行環境，含它附的 OpenSSL、SQLite 等 | PSF License 等 | `licenses/Python.txt` |
 | [Tcl/Tk](https://www.tcl-lang.org/) | 選檔視窗 | BSD 樣式 | `licenses/Tcl-Tk.txt` |
 | [PyInstaller](https://pyinstaller.org/) | 打包；exe 開頭那一小段是它的 | GPL-2.0，附例外：打包出來的程式可以用任何授權 | `licenses/PyInstaller.txt` |

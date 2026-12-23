@@ -383,6 +383,7 @@ export class Flow {
   listen() {
     let first = true;
     const es = live((e) => {
+      this.onEvent?.(e);
       if (e.type === 'hello') {
         this.engine = e.engine;
         this.error = '';

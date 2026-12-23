@@ -22,3 +22,11 @@ html,body{margin:0;min-height:100%}
 .s-set .gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px)}
 .s-set .gr-row+.gr-row,.s-set .gr-sec>.gr-sm+.gr-row{margin-top:var(--gr-s2)}
 .s-set .gr-row>div:first-child{flex:1 1 0}
+/* 其他裝置：左邊 QR 兩格多，右邊說明 */
+.l-join{display:flex;flex-wrap:wrap;gap:var(--gr-s4)}
+.l-qr{flex:0 0 auto;width:194px;height:194px;border-radius:var(--gr-r);overflow:hidden;background:#fff}
+.l-qr svg{display:block;width:100%;height:100%}
+.l-text{flex:1 1 200px;min-width:0}
+.l-gap{margin-top:var(--gr-s3)}
+.l-url{overflow-wrap:anywhere;user-select:all}
+.l-code{letter-spacing:.2em;font-variant-numeric:tabular-nums}

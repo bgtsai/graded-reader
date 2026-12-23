@@ -335,6 +335,39 @@ def main(exe, fake, tmp):
     check("暫停後變成〔啟動模型〕", x.menu()[1][0] == "啟動模型")
     x.menu("啟動模型")
     check("選單〔啟動模型〕", until(lambda: x.state() == "ready", 30), x.state())
+    # ---- 背景準備 ----
+    ready = lambda: x("GET", "/api/prep")[1]
+    check("沒有頁面也在準備整本書", until(lambda: ready()["state"] in ("work", "done"), 15), ready())
+    if ready()["state"] == "work":
+        asleep = until(lambda: "graded-reader" in subprocess.run(["powercfg", "/requests"], capture_output=True, text=True, errors="replace").stdout, 12)
+        check("還在做的時候不讓電腦睡著", asleep or ready()["state"] == "done", ready())
+    check("整個書架做完", until(lambda: ready()["state"] == "done", 90), ready())
+    check("做完就讓電腦睡", until(lambda: "graded-reader" not in subprocess.run(["powercfg", "/requests"], capture_output=True, text=True, errors="replace").stdout, 15))
+    x.menu("背景準備（開／關）：開")
+    check("選單可以關掉背景準備", until(lambda: ready()["state"] == "off") and x.menu()[2][0].endswith("關"), ready())
+    x.menu("背景準備（開／關）：關")
+
+    # ---- 其他裝置 ----
+    s, lan = x("PUT", "/api/lan", {"on": True})
+    check("打開其他裝置：有網址", s == 200 and lan["on"] and lan["urls"], lan)
+    s, invite = x("POST", "/api/lan/invite", {})
+    check("exe 裡畫得出 QR", s == 200 and invite["qr"][0].startswith("<svg"), str(invite)[:200])
+    host, port = lan["urls"][0][7:-1].split(":")
+    def near(method, path, body=None, cookie=""):
+        con = http.client.HTTPConnection(host, int(port), timeout=10)
+        con.request(method, path, None if body is None else json.dumps(body), {"Cookie": cookie} if cookie else {})
+        r = con.getresponse()
+        out = r.status, r.read(), r.getheader("Set-Cookie")
+        con.close()
+        return out
+    check("從區域網路位址連：沒配對讀不到", near("GET", "/api/words")[0] == 401)
+    s, _, cookie = near("POST", "/api/pair", {"code": invite["code"]})
+    check("用配對碼配對", s == 200 and cookie, s)
+    got = near("GET", "/api/shelf", cookie=(cookie or "").split(";")[0])
+    check("配對後看得到書架", got[0] == 200 and b"title" in got[1], got[0])
+    check("舊 iPad 用的那一份也在", near("GET", "/old/web/vendor/reader.js")[0] == 200)
+    x("PUT", "/api/lan", {"on": False})
+
     x.menu("開啟紀錄資料夾")
     folder = until(lambda: next((t for t in all_titles() if t.startswith("logs")), None), 15)
     check("選單〔開啟紀錄資料夾〕", folder, all_titles())

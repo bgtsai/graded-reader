@@ -2,6 +2,7 @@
 import { btn, dialog, el, icon, seg, toaster } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
+import { openLan } from './lan.js';
 import { openProgram } from './program.js';
 import { followScheme } from './theme.js';
 
@@ -30,9 +31,11 @@ file.multiple = true;
 file.hidden = true;
 const openBtn = btn('開啟檔案', () => file.click());
 openBtn.classList.add('s-end');
+const others = btn('其他裝置', () => settings(openLan)); // 只有在電腦上才有
+others.hidden = true;
 const review = btn('複習', () => { location.href = '/review'; });
 const countReview = () => api('GET', '/api/review/count').then(({ due, new: fresh }) => { review.textContent = due + fresh ? `複習 ${due + fresh}` : '複習'; }).catch((e) => console.error('[gr]', e));
-top.append(el('h1', 'gr-t-page', '書架'), openBtn, review, btn('單詞本', () => { location.href = '/words'; }), btn('設定', () => settings()), file);
+top.append(el('h1', 'gr-t-page', '書架'), openBtn, review, btn('單詞本', () => { location.href = '/words'; }), others, btn('設定', () => settings()), file);
 const find = el('input', 'gr-input s-find');
 find.type = 'search';
 find.placeholder = '搜尋書名、作者、系列';
@@ -148,8 +151,8 @@ function drawAll({ stay = false } = {}) {
   nothing();
 }
 function trouble() {
-  const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? '選好 Calibre 書庫，裡面的書就會列在這裡。' : problem.message);
-  return [text, btn('設定書庫', () => settings()), ...(problem.code === 'library_none' ? [] : [btn('再試一次', () => loadAll())])];
+  const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? (others.hidden ? '在電腦上' : '') + '選好 Calibre 書庫，裡面的書就會列在這裡。' : problem.message);
+  return [text, ...(others.hidden ? [] : [btn('設定書庫', () => settings())]), ...(problem.code === 'library_none' ? [] : [btn('再試一次', () => loadAll())])];
 }
 function nothing() {
   const none = !!find.value.trim() && !!all?.length && !shown.length;
@@ -245,16 +248,17 @@ async function loadAll() {
   drawAll({ stay: true });
 }
 let opening = false;
-async function settings() {
+async function settings(open = openProgram) {
   if (opening || document.querySelector('dialog[open]')) return;
   opening = true;
-  try { program = await openProgram({ onLibrary: loadAll, engine: () => engine, prep: () => prep }); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); }
+  try { program = open === openLan ? await openLan(() => { program = null; }) : await openProgram({ onLibrary: loadAll, engine: () => engine, prep: () => prep }); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); }
   opening = false;
 }
 
 (async () => {
   try {
-    const { values } = await api('GET', '/api/settings');
+    const { values, here } = await api('GET', '/api/settings');
+    others.hidden = !here;
     ({ shelf_sort: sort, shelf_lang: lang } = values);
     order.set(sort);
     await loadShelf();

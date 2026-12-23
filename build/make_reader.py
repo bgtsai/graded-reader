@@ -57,6 +57,10 @@ BUNDLE = [
     ("PDF 樣式 1", 'await Ac(vc("text_layer_builder.css"))', '""'),
     ("PDF 樣式 2", 'await Ac(vc("annotation_layer_builder.css"))', '""'),
     # 換章節時新的一章還沒載入，這時改視窗大小或樣式會去排一份空的文件；載入完本來就會再排一次
+    # 往回看的正規表示式，舊的 Safari 一讀到就整份載不進來
+    ("CSS 前綴", 'replace(/(?<=[{\\s;])-epub-/gi, "")', 'replace(/([{\\s;])-epub-/gi, "$1")'),
+    # 其他裝置用 http 的區域網路網址開，沒有 crypto.subtle（web/boot.js 補）
+    ("字型解密", "globalThis.crypto.subtle.digest(", "window.grDigest("),
     ("還沒載入不排版", "  render() {\n    this.cwfmLayoutChangedAt = Date.now();\n", "  render() {\n    if (this.#Os && !this.#Os.document?.body) return;\n    this.cwfmLayoutChangedAt = Date.now();\n"),
     ("已經拿掉的不排版", "  expand() {\n    this.cwfmLayoutChangedAt = Date.now();\n", "  expand() {\n    if (!this.document?.body) return;\n    this.cwfmLayoutChangedAt = Date.now();\n"),
 ]

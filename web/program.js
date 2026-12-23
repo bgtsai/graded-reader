@@ -9,7 +9,7 @@ const REPO = 'https://github.com/bgtsai/graded-reader';
 
 /** onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
 export async function openProgram({ onLibrary, engine, prep }) {
-  const [from, { spec }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from;
+  const [from, { spec, here }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from;
   const live = {};
   const put = (d, said) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = `沒有存到：${e.message}`; said.hidden = false; });
   const box = dialog('設定', () => { live.event = null; });
@@ -23,21 +23,25 @@ export async function openProgram({ onLibrary, engine, prep }) {
   };
 
   // ---- 書庫、模型 ----
-  from.library(part('Calibre 書庫', '只讀取，不會改動你的書庫。'), { onLibrary });
-  const model = part('模型');
-  from.model(model);
-  model.append(el('div', 'gr-sm', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
-  from.event({ type: 'engine', ...engine() });
+  // 電腦上的路徑、小程式本身的設定，只有在電腦上才看得到、改得了
+  if (here) {
+    from.library(part('Calibre 書庫', '只讀取，不會改動你的書庫。'), { onLibrary });
+    const model = part('模型');
+    from.model(model);
+    model.append(el('div', 'gr-sm', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
+    from.event({ type: 'engine', ...engine() });
+  }
 
   // ---- 背景準備 ----
   const ahead = part('背景準備', '模型閒著時，從正在讀的地方開始，把整本接著改寫、翻完。翻頁和查字永遠優先。'), wrong = el('div', 'gr-sm gr-is-bad');
   const rows = prepRows(ahead, values, (d) => put(d, wrong)), awake = el('div', 'gr-row');
   awake.append(el('div', '', '還沒做完時不讓電腦睡著'), toggle(values.prep_awake, (v) => put({ prep_awake: v }, wrong), '還沒做完時不讓電腦睡著').node);
   wrong.hidden = true;
+  awake.hidden = !here;
   ahead.append(awake, wrong);
   rows.tell(prep());
   live.event = (e) => {
-    from.event(e);
+    if (here) from.event(e);
     if (e.type === 'hello' || e.type === 'prep') rows.tell(e.type === 'hello' ? e.prep : e);
   };
 
@@ -48,13 +52,14 @@ export async function openProgram({ onLibrary, engine, prep }) {
   const { min, max } = spec.idle_quit_min;
   row('頁面全關幾分鐘後結束', stepper({ min, max, step: 5 }, values.idle_quit_min, (v) => put({ idle_quit_min: v }, said), '頁面全關幾分鐘後結束').node);
   said.hidden = true;
-  run.append(said, el('div', 'gr-sm', '0＝不自動結束，要自己從右下角的小圖示按〔結束〕。背景準備還沒做完時不會結束。'));
+  run.append(said, el('div', 'gr-sm', '0＝不自動結束，要自己從右下角的小圖示按〔結束〕。背景準備還沒做完、或讓其他裝置連著時不會結束。'));
 
   // ---- 匯出 ----
   const out = part('改寫紀錄'), exp = el('div', 'gr-row');
   const dump = btn('匯出', () => { const a = el('a'); a.href = '/api/export/records.zip'; a.download = ''; a.click(); });
   exp.append(el('div', 'gr-sm', '一個 zip，給 Claude 比較不同模型與提示詞的效果。裡面有書的內文，不要公開。'), dump);
   out.append(exp);
+  run.hidden = out.hidden = !here;
 
   // ---- 關於 ----
   const about = part('關於'), link = (text, href) => { const a = el('a', 'gr-link', text); a.href = href; a.target = '_blank'; a.rel = 'noreferrer'; return a; };

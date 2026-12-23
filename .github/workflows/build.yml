@@ -16,6 +16,7 @@ env:
   CMUDICT_REF: 74790861f652b15e4ac49015a90074ad62a27690
   PYINSTALLER: "6.22.3"
   PYTHON: "3.13"
+  ESBUILD: "0.28.2"
 
 jobs:
   parts:
@@ -36,12 +37,17 @@ jobs:
       - run: pip install -q opencc
       - run: python build/make_dict.py ../src/ecdict ../src/cmudict
       - run: python build/make_reader.py ../src/mod
+      - name: 舊 iPad 用的一份
+        run: |
+          npm install --silent --prefix ../esbuild "esbuild@$ESBUILD"
+          python build/make_old.py ../esbuild/node_modules/.bin/esbuild
       - uses: actions/upload-artifact@v7
         with:
           name: parts
           path: |
             build/out/dict.db
             web/vendor/reader.js
+            web-old
           retention-days: 1
           if-no-files-found: error
 
@@ -108,6 +114,6 @@ jobs:
           $env:FAKE_LLAMA = "$pwd\fake\llama-server"
           $bad = @()
           foreach ($t in "backend", "rewrite", "desktop") { "== $t"; python -u "tests/test_$t.py"; if ($LASTEXITCODE) { $bad += $t } }
-          foreach ($t in "flow", "shelf", "words", "compare", "zh") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
+          foreach ($t in "flow", "shelf", "words", "compare", "zh", "prep", "review", "lan") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
           if ($bad) { "沒過：$bad"; exit 1 }
           exit 0

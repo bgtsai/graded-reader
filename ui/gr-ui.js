@@ -120,8 +120,33 @@ export function dialog(title, onClose) {
     document.body.append(d);
     html.style.overflow = 'hidden';
     if (bar) document.body.style.paddingRight = `${bar}px`;
-    d.showModal();
+    if (d.showModal) d.showModal(); else plain(d);
   } };
+}
+/** 沒有 <dialog> 的瀏覽器（iOS 15.4 以前）：自己墊一層暗的、Esc 關閉、焦點留在裡面。 */
+function plain(d) {
+  const shade = el('div', 'gr-shade'), from = document.activeElement;
+  d.setAttribute('open', '');
+  d.setAttribute('role', 'dialog');
+  d.setAttribute('aria-modal', 'true');
+  d.classList.add('gr-plain');
+  d.tabIndex = -1;
+  d.before(shade);
+  const key = (e) => { if (e.key === 'Escape') d.close(); };
+  const stay = (e) => { if (!d.contains(e.target)) d.focus(); };
+  d.close = () => {
+    if (!d.hasAttribute('open')) return;
+    d.removeAttribute('open');
+    shade.remove();
+    document.removeEventListener('keydown', key);
+    document.removeEventListener('focusin', stay);
+    d.dispatchEvent(new Event('close'));
+    from?.focus?.();
+  };
+  shade.addEventListener('click', () => d.close());
+  document.addEventListener('keydown', key);
+  document.addEventListener('focusin', stay);
+  d.focus();
 }
 /** 畫面下方的短訊息，可以帶一顆按鈕。 */
 export function toaster() {

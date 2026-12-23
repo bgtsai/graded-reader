@@ -41,6 +41,8 @@ class Program:
         self.over = threading.Event()
         self.tray = None
         serve_in_background(self.server)
+        if self.app.settings.get("lan"):
+            self.app.lan.start()
 
     def quit(self):
         self.over.set()
@@ -50,14 +52,14 @@ class Program:
     def watch(self):
         """頁面全關一段時間就結束；順便更新小圖示的說明。"""
         app, told = self.app, ""
-        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.prep.busy())
+        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.prep.busy() or app.lan.on)
         while not self.over.wait(desktop.TICK_S):
             if idle.due():
                 print("頁面都關了，自動結束。", flush=True)
                 self.quit()
             if WINDOWS:
                 from .tray import keep_awake
-                keep_awake(app.settings.get("prep_awake") and app.prep.busy())
+                keep_awake(bool(app.lan.reading) or app.settings.get("prep_awake") and app.prep.busy())
             if self.tray and desktop.tip(app) != told:
                 told = desktop.tip(app)
                 self.tray.refresh()
