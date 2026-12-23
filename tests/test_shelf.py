@@ -7,6 +7,7 @@ import pathlib
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 
 import test_flow as tf
@@ -14,6 +15,7 @@ from test_flow import ENGINES, Case, sync_playwright
 from test_position import BAD, check
 
 import fixtures as fx
+from graded_reader import place  # noqa: E402 — 路徑在 test_position 裡設好了
 
 MANY = 200
 FIRST = 60  # 一次畫幾本
@@ -216,6 +218,53 @@ def shelf(c):
     pg.set_viewport_size({"width": 1100, "height": 800})
 
 
+def places(c):
+    """〔設定〕的「資料放在哪裡」。"""
+    pg, js, ok, until, app = c.pg, c.js, c.ok, c.until, c.app
+    name = lambda t: pg.locator("dialog").get_by_role("button", name=t, exact=True)
+    pg.goto(c.base + "/")
+    until("document.querySelectorAll('.gr-book').length > 0")
+    name_of = lambda t: pg.get_by_role("button", name=t, exact=True)
+    name_of("設定").click()
+    sec = "[...document.querySelectorAll('dialog .gr-sec')].find((s) => s.querySelector('h3')?.textContent === '資料放在哪裡')"
+    text = f"({sec}?.innerText ?? '')"
+    ok("資料在哪裡、用了多少、剩多少", until(f"/用了 [\\d.]+ MB，磁碟剩 [\\d.]+ GB/.test({text})") and pg.locator("#s-data").input_value() == str(app.place.data), js(text))
+    ok("新下載的模型、設定的位置也寫了", until(f"/那裡有 .*正在用的模型不會搬/.test({text}) && {text}.includes('固定跟著程式')") and pg.get_by_label("新下載的模型").is_visible(), js(text))
+    ok("沒改過不能按更換", name("更換").get_attribute("aria-disabled") == "true" and not name("改回預設").is_visible())
+    box = pg.locator("#s-data")
+    home, to = app.place.home, c.tmp / "新的 位置"
+    to.mkdir()
+    (to / "別的.txt").write_text("x")
+    box.fill("//nas/books")
+    box.press("Enter")
+    ok("網路磁碟：講原因", until(f"/NAS/.test({text})"), js(text))
+    name("取消").click()
+    ok("取消：回到現在的位置", box.input_value() == str(home) and not name("取消").is_visible())
+    app.pick = lambda kind, start: str(to) if kind == "data" else ""
+    pg.locator(".s-field", has=pg.locator("#s-data")).get_by_role("button", name="選擇", exact=True).click()
+    ok("先說會放在哪裡、要複製多少", until(f"{text}.includes({json.dumps(str(to / place.SUB))}) && /要複製 .*剩 /.test({text})"), js(text))
+    js(f"{sec}.scrollIntoView()")
+    c.shot("6_place_ask")
+    gate, copy = threading.Event(), place.copy_file
+    place.copy_file = lambda a, b: (gate.wait(8), copy(a, b))
+    name("搬過去").click()
+    ok("搬的時候：進度、可以停止", until(f"{sec}.querySelector('.gr-bar').offsetHeight > 0") and name("停止").is_visible(), js(text))
+    c.shot("7_place_moving")
+    gate.set()
+    ok("搬好了：換成新的位置", until(f"/搬好了/.test({text})") and app.place.data == to / place.SUB and until(f"document.querySelector('#s-data').value === {json.dumps(str(to / place.SUB))}"), js(text))
+    place.copy_file = copy
+    ok("寫出之前的在哪裡", until(f"{text}.includes({json.dumps(f'之前的那一份還在 {home}')})"), js(text))
+    name("知道了").click()
+    name("改回預設").click()
+    ok("那裡已經有一份：說清楚兩種選擇", until(f"/已經有一份書架：\\d+ 本書/.test({text})") and name("用那一份").is_visible() and name("搬過去").is_visible(), js(text))
+    js(f"{sec}.scrollIntoView()")
+    c.shot("8_place_has")
+    name("用那一份").click()
+    ok("沒辦法自己重開時：說下次開就是", until(f"/下次開程式就是那一份/.test({text})") and place.read(home) == home, js(text))
+    place.note(home, to / place.SUB, home)
+    pg.keyboard.press("Escape")
+
+
 def group(c):
     """閱讀頁設定面板裡我們自己的設定：改寫與翻譯、快速鍵、對照的版面。"""
     pg, js, ok, until = c.pg, c.js, c.ok, c.until
@@ -343,6 +392,7 @@ def run(pw, name, tmp, mutant=None):
     c = Case(pw, name, tmp, mutant)
     try:
         shelf(c)
+        places(c)
         group(c)
         # 書庫不在、壞檔、沒封面的回應，瀏覽器自己會印一行
         errs = [e for e in c.errs if "Failed to load resource" not in e]
@@ -368,6 +418,9 @@ MUTANTS = [
     (SHELF, "e.preventDefault(); const ok", "const ok", "拖一個檔進來"),
     ("ui/gr-ui.css", "color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "深色時對話框的字"),
     ("web/program.js", "if (here) from.event(e);", "", "啟動模型，狀態自己更新"),
+    ("web/place.js", "if (e.type === 'moving' && now) paint(e);", "", "搬好了：換成新的位置"),
+    ("web/place.js", "back.hidden = now.default;", "back.hidden = false;", "沒改過不能按更換"),
+    ("web/place.js", "tell(old, now.before &&", "tell(old, '' &&", "寫出之前的在哪裡"),
     (SETUP, "e.preventDefault(); // 選空白", "// 選空白", "選空白鍵"),
     (SETUP, "if (own || theirs) {", "if (own) {", "閱讀器在用的鍵不能選"),
     (SETUP, "    flow.tune(changes);\n", "", "按 ＋ 馬上算數"),

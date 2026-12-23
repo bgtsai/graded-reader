@@ -3,6 +3,7 @@ import { btn, dialog, el, stepper, toggle } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
 import { prepRows } from './prep.js';
 import { modelSources } from './models.js';
+import { dataPlace } from './place.js';
 import { Sources } from './sources.js';
 import { showTips } from './tips.js';
 
@@ -11,7 +12,7 @@ const REPO = 'https://github.com/bgtsai/graded-reader';
 /** onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
 export async function openProgram({ onLibrary, engine, prep, onClose }) {
   const [from, { spec, here }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from;
-  const live = {};
+  const live = {}, models = el('div');
   const put = (d, said) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = `沒有存到：${e.message}`; said.hidden = false; });
   const box = dialog('設定', () => { live.event = null; onClose?.(); });
   box.node.classList.add('s-set');
@@ -29,7 +30,7 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
     from.library(part('Calibre 書庫', '只讀取，不會改動你的書庫。'), { onLibrary });
     const model = part('模型');
     const local = el('div', 'm-local'), foot = el('div');
-    from.model(local, foot);
+    from.model(local, foot, models, () => live.place?.again());
     local.append(el('div', 'gr-sm m-about', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
     // 換了來源，背景準備的說明也不一樣（外部 API 要錢，逐本選了才做）
     await modelSources(model, local, values, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
@@ -54,8 +55,12 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
   rows.tell(prep());
   live.event = (e) => {
     if (here) from.event(e);
+    live.place?.event(e);
     if (e.type === 'hello' || e.type === 'prep') rows.tell(e.type === 'hello' ? e.prep : e);
   };
+
+  // ---- 資料放在哪裡 ----
+  if (here) live.place = dataPlace(part('資料放在哪裡', '換位置時先複製、核對過才改用新的，原本的不會刪。'), models, status.can_pick, status.run);
 
   // ---- 小程式 ----
   const run = part('小程式'), said = el('div', 'gr-sm gr-is-bad');

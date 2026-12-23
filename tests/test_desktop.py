@@ -155,7 +155,7 @@ def downloads(mod, tmp):
     mod.ITEMS[:] = [{"id": i, "label": i, "file": p[1:], "size": len(files[p]), "url": f"http://127.0.0.1:{srv.server_port}{p}", "sha256": hashlib.sha256(files[p]).hexdigest()} for i, p in (("llama", "/l.zip"), ("model", "/m.gguf"))]
     mod.RETRY_S, mod.EVERY_S, mod.CHUNK = 0.05, 0, 1 << 16
     done, states = [], []
-    d = mod.Downloader(tmp, lambda: states.append(dict(d.snapshot())), done.append)
+    d = mod.Downloader(tmp / "models", lambda: states.append(dict(d.snapshot())), done.append)
     both = ["llama", "model"]
     end = lambda: until(lambda: not d.busy)
 

@@ -100,6 +100,15 @@ class Settings:
     def __init__(self, db):
         self.db = db
 
+    def split(self, main):
+        """設定以前跟書架放在同一個資料庫。第一次開時抄過來，舊的那張表留著不動。"""
+        with self.db.tx():
+            if self.db.one("SELECT 1 FROM about WHERE key='split'"):
+                return
+            for r in main.all("SELECT key, value FROM setting"):
+                self.db.run("INSERT OR IGNORE INTO setting VALUES(?,?)", (r["key"], r["value"]))
+            self.db.run("INSERT INTO about VALUES('split','1')")
+
     def all(self):
         out = {k: s["default"] for k, s in SPEC.items()}
         for r in self.db.all("SELECT key, value FROM setting"):

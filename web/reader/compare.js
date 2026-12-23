@@ -1,7 +1,7 @@
 // 對照模式：左右兩頁、同一批句子、每段開頭對齊、不切斷句子。
 // 閱讀器只會把一份內容排成多欄，所以另外用一個蓋在書上的框自己排頁；下面那本書保持原文，負責章節、樣式與位置（CFI）。
 // 位置一律是 { b 第幾塊, n 第幾句 }；一塊＝一段、一個標題、一張圖或一個表格。
-import { status } from './bridge.js';
+import { top as clear } from './bridge.js';
 import { BLOCK, offsetIn, paraText, pointAt } from './paras.js';
 import { CSS, keepExtras, sentenceAt } from './position.js';
 import { type } from './type.js';
@@ -18,6 +18,7 @@ const SCROLL_STEP = 0.85;       // 一句比一頁還高時，按翻頁先捲這
 const SWIPE_PX = 50;
 const BIG = 1.2;                 // 比內文大這麼多倍才算首字放大
 const CAP = { latin: 0.74, han: 0.96 }; // 一個字實際有字級的多高（英文大寫、中文），多留一點
+const UNIT = 200;                // 量字型時用幾 px，大一點才準
 const HAN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 const PAGE_CSS = `html,body{display:block!important;margin:0!important;padding:0!important;border:0!important;width:auto!important;max-width:none!important;height:100%!important;overflow:hidden!important}
@@ -86,8 +87,9 @@ function bigLetterOf(el) {
     look: Object.fromEntries(['font-family', 'font-style', 'font-weight', 'text-transform', ...(from.color === own.color ? [] : ['color'])].map((k) => [k, from.getPropertyValue(k)])) };
 }
 
-/** 把第一個字換成自己的元件：高度剛好是整數行，字縮放到放得進去，所以不會凸到外面，每種瀏覽器都一樣。 */
-function enlarge(root, big) {
+/** 把第一個字換成自己的元件：高度剛好是整數行。這裡先照一般字型估大小，放進頁面後 fitLetter() 再照真的字型量。
+    font＝使用者自己選的字型：放大的字也跟著用，不用書替英文首字挑的那一種。 */
+function enlarge(root, big, font) {
   let t = firstText(root);
   if (!t) return;
   if (big.tag) { // 書包住那個字的標籤拿掉，不然會放大兩次
@@ -102,7 +104,7 @@ function enlarge(root, big) {
   const box = root.ownerDocument.createElement('gr-big'), cap = HAN.test(m[2]) ? CAP.han : CAP.latin, put = (k, v) => box.style.setProperty(k, v, 'important');
   t.replaceWith(box);
   box.append(t);
-  for (const [k, v] of Object.entries(big.look)) put(k, v);
+  for (const [k, v] of Object.entries(big.look)) if (k !== 'font-family' || !(font || HAN.test(m[2]))) put(k, v);
   if (big.float === 'none') { put('display', 'inline'); put('font-size', `${big.size}em`); put('line-height', '1'); return; } // 只是比較大，沒有讓文字繞著排
   const need = big.size * cap / big.line, lines = need <= 1.2 ? 1 : Math.max(2, Math.round(need)), tall = lines * big.line, size = Math.min(big.size, tall / cap);
   put('float', big.float);
@@ -111,6 +113,25 @@ function enlarge(root, big) {
   put('line-height', `${tall / size}em`);
   put('margin', `0 ${big.gap}em 0 0`);
   put('padding', '0');
+  box.dataset.lines = lines;
+}
+
+/** 放大的字：上緣對齊第一行的字頭，底部對齊最後一行的字腳。每種字型上下留的空白差很多（使用者自己裝的中文字型尤其是），
+    照固定比例算會凸出頁首被切掉，所以量這個字真正有墨水的範圍。 */
+function fitLetter(box) {
+  const doc = box.ownerDocument, css = (e) => doc.defaultView.getComputedStyle(e), mine = css(box), body = css(box.parentElement), n = +box.dataset.lines;
+  const pen = (doc.grPen ??= doc.createElement('canvas').getContext('2d')), size = parseFloat(body.fontSize), line = parseFloat(body.lineHeight);
+  const upper = mine.textTransform === 'uppercase', text = upper ? box.textContent.toUpperCase() : box.textContent, han = HAN.test(text), like = han ? '國' : 'H';
+  const ink = (s, t) => { pen.font = `${s.fontStyle} ${s.fontWeight} ${UNIT}px ${s.fontFamily}`; const m = pen.measureText(t); return { up: m.actualBoundingBoxAscent / UNIT, down: m.actualBoundingBoxDescent / UNIT, above: m.fontBoundingBoxAscent / UNIT, below: m.fontBoundingBoxDescent / UNIT }; };
+  const a = ink(mine, text), b = ink(body, like), up = han ? a.up : Math.max(a.up, ink(mine, like).up), down = han ? a.down : 0; // 英文的 Q、J 尾巴照樣可以垂下去
+  if (!line || !(up + down > 0.2) || !(a.above > 0) || !(b.up > 0)) return; // 量不到（很舊的瀏覽器）就用估的
+  const first = (line - (b.above + b.below) * size) / 2 + b.above * size, top = first - b.up * size; // 第一行的基線、字頭
+  const foot = first + (n - 1) * line + (han ? b.down * size : 0), big = (foot - top) / (up + down), base = foot - down * big;
+  const put = (k, v) => box.style.setProperty(k, `${v}px`, 'important');
+  put('font-size', big);
+  put('height', n * line);
+  put('line-height', Math.max(0, 2 * base + (a.below - a.above) * big)); // 行高怎麼給，基線才會剛好落在 base
+  put('margin-right', big * parseFloat(box.style.marginRight));
 }
 
 /** 抄出來的東西：不能帶程式，也不能有重複的 id。圖片先寫好尺寸，不然載好之前量到的高度是錯的，頁界會跑掉。
@@ -253,7 +274,7 @@ export class Compare {
   // ---- 樣式 ----
   measure() {
     const { view } = this, { compare_edge: edge } = this.flow.settings, o = view.getBoundingClientRect(), f = this.flow.ch.doc.defaultView.frameElement.getBoundingClientRect(), { scrolled } = view.renderer;
-    const top = (edge && Math.max(edge, status())) || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : f.top - o.top), bottom = edge || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : o.bottom - f.bottom);
+    const top = (edge && Math.max(edge, clear(window.__cwfm.settings.autoHideToolbar, edge))) || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : f.top - o.top), bottom = edge || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : o.bottom - f.bottom);
     return { o, top, bottom, key: [o.left, o.top, o.width, o.height, top, bottom].join() };
   }
   dress() {
@@ -372,7 +393,7 @@ export class Compare {
       top.removeAttribute('id');
       // 搬出來之後書的樣式可能認錯（:first-child），所以一律關掉，要放大的自己放
       top.classList.add('gr-plain');
-      if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, top.matches('.gr-zh:not(h1,h2,h3,h4,h5,h6)') ? { ...style.big, line: type.of(window.__cwfm.settings, 'zh').lineSpacing } : style.big);
+      if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, top.matches('.gr-zh:not(h1,h2,h3,h4,h5,h6)') ? { ...style.big, line: type.of(window.__cwfm.settings, 'zh').lineSpacing } : style.big, type.of(window.__cwfm.settings, top.matches('.gr-zh') ? 'zh' : 'en').fontFamily);
       const put = (k, v) => top.style.setProperty(k, v, 'important');
       put('margin-top', '0');
       put('margin-bottom', '0');
@@ -419,6 +440,7 @@ export class Compare {
       for (const s of one.spans.filter((x) => x.n >= last)) s.el.remove();
       one.spans = one.spans.filter((x) => x.n < last);
       page.append(one.row);
+      one.row.querySelectorAll('gr-big[data-lines]').forEach(fitLetter);
       rows.push(one);
       this.below = one.bottom;
       if (this.fits(one.row)) continue;

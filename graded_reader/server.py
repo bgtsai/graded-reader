@@ -19,7 +19,7 @@ import urllib.parse
 from . import __released__, __version__, export, pick, prompts, segment, vault
 from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
-from .db import Database
+from .db import SETTING_MIGRATIONS, Database
 from .dictionary import Dictionary
 from .download import DownloadError, Downloader
 from .engine import Engine, sha256_of
@@ -28,7 +28,8 @@ from .events import Hub
 from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
-from .paths import dict_path, resource_dir
+from .paths import DB, dict_path, resource_dir
+from .place import SETTINGS, Place, PlaceError
 from .prep import BadChoice, Prep
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
 from .settings import SPEC, WORK, BadSetting, Settings, check
@@ -58,13 +59,19 @@ class HttpError(Exception):
 
 class App:
     """程式的全部狀態；伺服器只負責把網址對到這裡。"""
-    def __init__(self, folder, dictionary=None):
+    def __init__(self, folder, dictionary=None, program=None):
         self.folder, self._closed, self._told_error = folder, False, ""
         folder.mkdir(parents=True, exist_ok=True)
         self.journal = Journal(folder, f"graded-reader {__version__}（{__released__}）　{platform.platform()}")
-        self.db = Database(folder / "graded-reader.db")
-        self.settings = Settings(self.db)
-        self.books = Books(self.db, self.settings, folder)
+        self.run, self.restart = os.urandom(4).hex(), None  # restart()：整個重開（__main__.py 接上），沒有接就是 None
+        self.place = Place(folder, program)
+        self.place.app = self
+        self.db = Database(self.place.data / DB)
+        self.base = Database(folder / SETTINGS, SETTING_MIGRATIONS)
+        self.settings = Settings(self.base)
+        self.settings.split(self.db)
+        self.place.follow(self.base, self.settings)
+        self.books = Books(self.db, self.settings, self.place.data)
         self.dict, self.dict_error = None, ""
         try:
             self.dict = Dictionary(dictionary or dict_path())
@@ -74,7 +81,7 @@ class App:
         self.pick, self.can_pick = pick.pick, pick.available()
         self.hub = Hub()
         self.notice = Notice(self.hub, self.settings)
-        self.download = Downloader(folder, self._download_changed, self._downloaded)
+        self.download = Downloader(self.place.models, self._download_changed, self._downloaded)
         self.rewriter = None
         self.local = self.engine = Engine(self.settings, self.journal, self._engine_changed)  # engine＝現在用的那一個來源
         self.sources = Sources(self.db, self.journal)
@@ -164,10 +171,13 @@ class App:
         self.lan.stop()
         self.hub.close()
         self.download.stop()
+        self.place.stop()
         self.prep.close()
         self.rewriter.close()
         self.engine.stop()
         self.db.close()
+        self.base.close()
+        self.place.close()
         if self.dict:
             self.dict.close()
         self.journal.close()
@@ -185,7 +195,7 @@ def route(method, pattern):
 
 @route("GET", r"/api/status")
 def status(app, req):
-    return {"here": req.device is None, "version": __version__, "released": __released__, "can_pick": app.can_pick, "data_version": app.db.version, "dictionary": app.dict is not None, "dictionary_error": app.dict_error}
+    return {"here": req.device is None, "run": app.run, "version": __version__, "released": __released__, "can_pick": app.can_pick, "data_version": app.db.version, "dictionary": app.dict is not None, "dictionary_error": app.dict_error}
 
 
 @route("GET", r"/api/settings")
@@ -239,9 +249,34 @@ def reset_settings(app, req):
     return {"values": values}
 
 
-@route("POST", r"/api/pick/(library|model|llama|download)")
+@route("POST", r"/api/pick/(library|model|llama|download|data)")
 def pick_path(app, req, kind):
-    return {"path": app.pick(kind, app.settings.get(kind + "_path"))}
+    return {"path": app.pick(kind, str(app.place.data) if kind == "data" else app.settings.get(kind + "_path"))}
+
+
+# ---- 資料放在哪裡。只有在電腦上能看、能改（lan.py 沒有列） ----
+@route("GET", r"/api/place")
+def place_info(app, req):
+    return app.place.info()
+
+
+@route("POST", r"/api/place/(look|move|use|stop)")
+def place_do(app, req, what):
+    """look 只看會怎樣；move 搬過去（over＝那裡原本的改名留著）；use 改用那裡的那一份。"""
+    if what == "stop":
+        app.place.stop()
+        return app.place.snapshot()
+    d = req.json_object()
+    path = d.get("path", "")
+    if not isinstance(path, str):
+        raise HttpError(400, "path 要是文字")
+    path = path.strip().strip('"').strip()
+    if what == "look":
+        return app.place.look(path)
+    if what == "use":
+        return {"restarting": app.place.adopt(path)}
+    app.place.start(path, d.get("over") is True)
+    return app.place.snapshot()
 
 
 @route("GET", r"/api/calibre/libraries")
@@ -1017,6 +1052,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(422, str(e), "bad_epub")
         except DownloadError as e:
             self._fail(409, str(e), "download")
+        except PlaceError as e:
+            self._fail(409, str(e), "place")
         except BadSource as e:
             self._fail(400, str(e), "bad_source")
         except NotReady as e:

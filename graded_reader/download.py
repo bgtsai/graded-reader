@@ -36,8 +36,8 @@ class DownloadError(Exception):
 
 class Downloader:
     """on_change()：進度變了；on_done({設定鍵: 路徑})：全部下載好，路徑可以直接寫進設定。"""
-    def __init__(self, folder, on_change, on_done):
-        self.default, self.on_change, self.on_done = folder / "models", on_change, on_done
+    def __init__(self, default, on_change, on_done):
+        self.default, self.on_change, self.on_done = default, on_change, on_done
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread = None

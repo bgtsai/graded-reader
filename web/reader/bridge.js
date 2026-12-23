@@ -17,11 +17,13 @@ export const attached = new Promise((r) => { ready = r; });
 // iPad 全螢幕時系統的時間、電量和三個小圓點還在，疊在網頁最上面，網頁量不到它的高度（safe-area 是 0）。read.css 的 --gr-status 要一樣
 const STATUS_PX = 24, BAR_PX = 48, BAR_NEAR_PX = 8;
 const status = () => (document.documentElement.classList.contains('cwfm-ipad-fs') ? STATUS_PX : 0);
-/** 書的字從上緣算起要讓開多少：系統那一列，加上一直顯示的工具列。 */
-const top = (hides) => status() + (hides ? 0 : BAR_PX);
-/** 照螢幕算高度時，最多能排多高。上下留一樣多。 */
-const room = (hides, height) => (hides && !status() ? Infinity : height - 2 * (top(hides) + (hides ? 0 : BAR_NEAR_PX)));
-export { status };
+/** 書的字從上緣算起要讓開多少：系統那一列，加上工具列。工具列會自己收起來時本來可以不讓，
+    但上緣留的空白（want）原本就放得下 48 的工具列的話，iPad 全螢幕時工具列低了 24，也要跟著讓，叫出來才不會蓋到第一行。 */
+const free = (hides, want) => hides && !(status() && want >= BAR_PX - BAR_NEAR_PX);
+const top = (hides, want = 0) => status() + (free(hides, want) ? 0 : BAR_PX);
+/** 照螢幕算高度時，最多能排多高（want＝想排多高）。上下留一樣多。 */
+const room = (hides, height, want = height) => { const edge = (height - want) / 2; return hides && !status() ? Infinity : height - 2 * (top(hides, edge) + (free(hides, edge) ? 0 : BAR_NEAR_PX)); };
+export { top };
 
 /** onToolbar(工具列, 中間的空位)：閱讀器做好那一塊時呼叫。panel：重新分類設定面板的那個物件。 */
 export function install(onToolbar, panel) {

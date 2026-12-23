@@ -342,14 +342,20 @@ def steps(c):
 def touch(c):
     """手指點左右翻頁。iOS Safari 的 click 說不準是手指還是滑鼠（舊的沒有 pointerType、新的一律說 mouse），只有 pointerdown 可靠。"""
     c.pg.set_viewport_size({"width": 1100, "height": 800})
+    c.js("(() => { __cwfm.settings.tapZoneWidthPx = 45; __gr.panel.apply(); })()")
     c.rest(500)
     tap = """([x, kind]) => { const e = C.page, o = { bubbles: true, cancelable: true, clientX: x, clientY: 400, detail: 1 }, down = new C.doc.defaultView.PointerEvent('pointerdown', { ...o, pointerType: 'touch', isPrimary: true });
       const click = new C.doc.defaultView.MouseEvent('click', o); Object.defineProperty(click, 'pointerType', { value: kind }); e.dispatchEvent(down); e.dispatchEvent(click); }"""
     for kind in (None, "mouse", "touch"):
         at = c.js("C.start")
         c.js(tap, [1080, kind])
-        arrow = c.until("(() => { const a = document.querySelector('.cwfm-page-anim'), x = a?.getContext('2d').getImageData(0, 0, a.width, a.height).data; for (let i = 3; i < x?.length; i += 4) if (x[i] > 20) return true; return false; })()", 1)
-        c.ok(f"手指翻頁也會閃箭頭（{kind}）", arrow)
+        # 要看畫面上有沒有，不能只看畫布：畫布有畫，但整個被對照的頁面蓋住過
+        ink, begin = 0, time.monotonic()
+        while time.monotonic() - begin < 0.6:
+            im = Image.open(io.BytesIO(c.pg.screenshot(clip={"x": 1055, "y": 370, "width": 45, "height": 60}))).convert("L")
+            ink = max(ink, sum(v < 150 for v in im.tobytes()))
+        arrow = ink > 20
+        c.ok(f"手指翻頁也會閃箭頭（{kind}）", arrow, ink)
         c.rest(400)
         there = c.js("C.start")
         c.js(tap, [20, kind])
@@ -361,7 +367,7 @@ def cap(c):
     """首字放大的書：兩種寫法、幾種字級與視窗高度，放大的字都要整個在頁面裡、剛好佔整數行。
     書把那個字的行高寫得很小，交給瀏覽器排的話 Chrome、Safari 會往上凸，在頁首被切掉。"""
     c.app.settings.update({"mode": "compare", "compare_left": "zh", "compare_right": "simple"})
-    for way in (True, "tag"):
+    for way in ("tag", True):  # odd() 要用樣式那一種：標籤那一種本來就會跟著換字型
         opened(c, c.add(fx.rich_epub(c.tmp / f"cap{way}.epub", unique=True, cap=way)))
         for left, right in (("zh", "simple"), ("simple", "original")):
             c.js("([a, b]) => F.setSides(a, b)", [left, right])
@@ -381,6 +387,26 @@ def cap(c):
                     c.ok(f"{name}：字沒有凸出去、也沒有變太小", ink and ink[0] >= 12 - g["h"] * .05 and ink[-1] - ink[0] > g["h"] * .5, (ink[:1], ink[-1:], g))
         c.shot(f"7_cap_{way}")
         sound(c, "首字放大")
+    odd(c)
+
+
+def odd(c):
+    """使用者自己選的字型：放大的字要用同一種；上下留白很怪的字型，字頭也要跟第一行對齊、不會凸到頁首外面。"""
+    c.js("([a, b]) => F.setSides(a, b)", ["zh", "simple"])
+    strange = "" if c.name == "webkit" else "ascent-override:60%;descent-override:60%"  # WebKit 不認這兩個，只檢查有沒有換字型
+    c.js("""(more) => { const s = F.ch.doc.createElement('style'); s.textContent = `@font-face{font-family:Odd;src:local("Noto Sans CJK TC"),local("Noto Sans CJK TC Regular"),local("Microsoft JhengHei"),local("Microsoft JhengHei UI"),local("Arial");${more}}`; F.ch.doc.head.append(s);
+      for (const t of Object.values(__cwfm.settings.grType)) { t.fontFamily = 'Odd'; t.fontSize = 180; t.lineSpacing = 1.5; } __gr.type.load(__cwfm.settings); __gr.panel.apply(); C.again(true); }""", strange)
+    c.rest(900)
+    got = c.js("""() => [...C.rowsNow()[0].children].map((cell) => { const b = cell.querySelector('gr-big'), p = b.parentElement, css = (e) => C.doc.defaultView.getComputedStyle(e), r = b.getBoundingClientRect(), f = C.frame.getBoundingClientRect(), q = cell.getBoundingClientRect();
+      return { font: css(b).fontFamily, body: css(p).fontFamily, size: parseFloat(css(p).fontSize), line: parseFloat(css(p).lineHeight), x: f.left + r.left, y: f.top + r.top, w: r.width, h: r.height, right: f.left + q.right }; })""")
+    c.shot("8_odd")
+    for g, side in zip(got, ("中文", "改寫")):
+        c.ok(f"自己選的字型，首字也用同一種（{side}）", "Odd" in g["font"] and g["font"] == g["body"], g)
+        im = Image.open(io.BytesIO(c.pg.screenshot())).convert("L")
+        im = im.crop((0, int(g["y"]) - 20, im.width, int(g["y"] + g["h"])))
+        top = lambda x, w: next((k for k in range(im.height) if min(im.crop((int(x), k, int(x + w), k + 1)).tobytes()) < 110), None)
+        big, small = top(g["x"], g["w"]), top(g["x"] + g["w"] + 14, min(120, g["right"] - g["x"] - g["w"] - 14))
+        c.ok(f"上下留白很怪的字型：字頭跟第一行對齊（{side}）", big is not None and small is not None and abs(big - small) <= g["size"] * .14, (big, small, g))
 
 
 # 每一條改壞一處，後面是該抓到它的檢查；第一條什麼都沒改壞，要全部通過
@@ -400,6 +426,9 @@ MUTANTS = [
     ("compare.js", "if (style.big && !from && !top.querySelector('gr-wait')) enlarge(", "if (false) enlarge(", "首字放大"),
     ("input.js", "|| by === 'mouse') return false;", "|| e.pointerType === 'mouse') return false;", "手指點右邊"),
     ("compare.js", "top.classList.add('gr-plain');", "", "首字放大"),
+    ("compare.js", "forEach(fitLetter);", "forEach(() => {});", "字頭跟第一行對齊"),
+    ("compare.js", " || !(font || HAN.test(m[2])))", ")", "首字也用同一種"),
+    ("compare.js", "f.className = 'read-compare';", "f.className = 'read-compare'; setInterval(() => { const a = document.querySelector('.cwfm-page-anim'); a?.style.setProperty('z-index', '50', 'important'); }, 5);", "手指翻頁也會閃箭頭"),
     ("bar.js", "const onLeft = last?.mode === 'compare' &&", "const onLeft = false && last?.mode === 'compare' &&", "難度在改寫那一頁上方"),
 ]
 

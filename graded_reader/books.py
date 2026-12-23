@@ -26,13 +26,19 @@ class Books:
     def __init__(self, db, settings, folder):
         self.db, self.settings = db, settings
         self.calibre = cal.Calibre()
-        self.files = folder / "books"
-        self.covers = folder / "covers"
-        self.files.mkdir(parents=True, exist_ok=True)
-        self.covers.mkdir(parents=True, exist_ok=True)
+        self.use(folder)
         for left in self.files.glob("*.part"):  # 上次抄到一半就關掉的
             left.unlink(missing_ok=True)
         self._lock = threading.RLock()  # 同一本書不同時抄兩次
+
+    def use(self, folder):
+        self.files, self.covers = folder / "books", folder / "covers"
+        self.files.mkdir(parents=True, exist_ok=True)
+        self.covers.mkdir(parents=True, exist_ok=True)
+
+    def hold(self):
+        """搬到別的地方時握著，這段時間不能加書、換書。"""
+        return self._lock
 
     @property
     def library(self):
@@ -115,6 +121,9 @@ class Books:
         """part＝剛抄好的檔（None＝沿用原本那份）。檔案沒問題才寫資料庫。"""
         try:
             info = None
+            if part and os.path.dirname(part) != str(self.files):  # 等鎖的時候書搬到別的磁碟了，換名字不能跨磁碟
+                stale, part = part, self._copy(part)
+                _remove(stale)
             if part:
                 with Epub(part) as e:
                     info = e.info()
@@ -261,7 +270,7 @@ class Books:
             back = ImageEnhance.Brightness(ImageOps.fit(im, (ICON, ICON)).filter(ImageFilter.GaussianBlur(ICON / 12))).enhance(0.6)
             front = ImageOps.contain(im, (ICON, ICON), Image.Resampling.LANCZOS)
         back.paste(front, ((ICON - front.width) // 2, (ICON - front.height) // 2))
-        fd, tmp = tempfile.mkstemp(suffix=".part", dir=self.covers)
+        fd, tmp = tempfile.mkstemp(suffix=".part", dir=out.parent)
         with os.fdopen(fd, "wb") as f:
             back.save(f, "PNG")
         os.replace(tmp, out)
@@ -302,7 +311,7 @@ class Books:
                 im.save(buf, "JPEG", quality=85)
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
             raise NotFound("封面圖讀不出來。") from e
-        fd, tmp = tempfile.mkstemp(suffix=".part", dir=self.covers)
+        fd, tmp = tempfile.mkstemp(suffix=".part", dir=out.parent)
         with os.fdopen(fd, "wb") as f:
             f.write(buf.getvalue())
         try:

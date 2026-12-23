@@ -223,7 +223,7 @@ class Lan:
 
     def veil(self, text):
         """送給其他裝置的內容裡，電腦上的路徑換掉（錯誤訊息裡會有）。"""
-        paths = {*(self.app.settings.get(k) for k in HIDDEN if k.endswith("_path")), str(self.app.folder)}
+        paths = {*(self.app.settings.get(k) for k in HIDDEN if k.endswith("_path")), str(self.app.folder), str(self.app.place.data)}
         for p in sorted(paths, key=len, reverse=True):  # 長的先換，不然換掉資料夾後會剩下檔名
             if p and len(p) > 3:
                 text = text.replace(json.dumps(p, ensure_ascii=False)[1:-1], "（電腦上的檔案）")

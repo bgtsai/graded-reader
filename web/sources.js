@@ -5,7 +5,7 @@ import { api } from './reader/store.js';
 
 const PAUSED = ['paused', 'stopped', 'none', 'error'];
 const BUSY = ['running', 'checking'];
-const gb = (n) => (n < 2 ** 30 ? `${Math.round(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`); // 照 Windows 的算法
+export const gb = (n) => (n < 2 ** 30 ? `${Math.round(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`); // 照 Windows 的算法
 export const tell = (node, text, bad) => { node.textContent = text; node.classList.toggle('gr-is-bad', !!bad); node.hidden = !text; };
 
 export class Sources {
@@ -91,8 +91,8 @@ export class Sources {
     }
   }
 
-  /** 模型：兩個路徑、下載（放進 sec）、狀態與啟動（放進 foot）。 */
-  model(sec, foot = sec) {
+  /** 模型：兩個路徑、下載（放進 sec）、狀態與啟動（放進 foot）。apart＝下載的位置放在別段（〔設定〕的「資料放在哪裡」）。 */
+  model(sec, foot = sec, apart = null, moved = () => {}) {
     const { values } = this, start = async () => { await api('POST', '/api/engine/start', {}); look(); };
     const fields = [this.path(sec, 'model', '模型檔（.gguf）', start), this.path(sec, 'llama', 'llama.cpp 資料夾', start)];
 
@@ -103,7 +103,7 @@ export class Sources {
       try { paint(await api('POST', `/api/download/${BUSY.includes(now.state) ? 'stop' : 'start'}`, {})); } catch (e) { tell(text, e.message, true); }
     });
     box.append(el('div', '', '還沒有的話，可以在這裡下載'));
-    const place = this.path(box, 'download', '放在哪個資料夾', async () => { await look(); });
+    const place = this.path(apart ?? box, 'download', apart ? '新下載的模型' : '放在哪個資料夾', async () => { await look(); moved(); });
     text.setAttribute('role', 'status');
     bar.append(full);
     row.append(text, act);
@@ -133,7 +133,7 @@ export class Sources {
         tell(text, `${d.message}　${gb(d.done)}／${gb(d.total)}${d.eta_s ? `　約 ${span(d.eta_s)}` : ''}`);
       } else if (d.state === 'error') tell(text, d.message, true);
       else if (!room.fits) tell(text, `還要 ${gb(room.left)}，這個磁碟只剩 ${gb(room.free)}。換一個資料夾。`, true);
-      else tell(text, room.left ? `${d.message}要下載 ${gb(room.left)}，這個磁碟剩 ${gb(room.free)}。` : '這個資料夾已經有了，按〔下載〕會檢查一次再直接使用。');
+      else tell(text, room.left ? `${d.message}要下載 ${gb(room.left)}，這個磁碟剩 ${gb(room.free)}。${apart ? `會放在 ${room.folder}` : ''}` : '這個資料夾已經有了，按〔下載〕會檢查一次再直接使用。');
     };
 
     // ---- 狀態 ----
@@ -146,7 +146,8 @@ export class Sources {
     this.watch.push((download) => {
       const e = this.engine;
       tell(state, e.eta_s ? `${e.message}，約 ${span(e.eta_s)}` : e.message, e.state === 'error');
-      go.textContent = PAUSED.includes(e.state) ? '啟動模型' : '暫停模型';
+      const word = PAUSED.includes(e.state) ? '啟動模型' : '暫停模型';
+      if (go.textContent !== word) go.textContent = word; // 按下去到放開之間字被重寫，WebKit 會當成沒按到
       setOff(go, e.state === 'none', '先選好模型檔與 llama.cpp 資料夾');
       if (download) paint(download);
     });

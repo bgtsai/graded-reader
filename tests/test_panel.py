@@ -296,6 +296,10 @@ def run(c):
             c.rest(900)
             t = js(TOPS)
             ok(f"iPad 全螢幕（工具列{'會收' if hides else '一直在'}、高 {size}）：按鈕和字都讓開", t["buttons"] >= 26 and t["bar"] >= 71 and min(t["text"], t["page"]) >= (24 if hides else 80), t)
+    js("(() => { __cwfm.settings.targetContentHeightPx = 590; __gr.panel.apply(); })()")  # 上下原本留 50：放得下 48 的工具列
+    c.rest(900)
+    t = js(TOPS)
+    ok("iPad 全螢幕（工具列會收，留白原本放得下工具列）：叫出來不會蓋到第一行", min(t["text"], t["page"]) >= t["bar"] >= 71, t)
     if SHOTS:
         pg.mouse.move(400, 30)
         c.rest(300)

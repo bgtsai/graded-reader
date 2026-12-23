@@ -8,6 +8,7 @@ KINDS = {  # 種類 → (標題, 檔案類型；None＝選資料夾)
     "model": ("選模型檔", [("模型檔", "*.gguf"), ("全部檔案", "*.*")]),
     "llama": ("選 llama.cpp 的資料夾", None),
     "download": ("選下載要放的資料夾", None),
+    "data": ("選放書架、單詞本、改寫的資料夾", None),
 }
 _one = threading.Lock()
 

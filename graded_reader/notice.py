@@ -15,8 +15,9 @@ class Notice:
         self._fresh = False
         self._last = ""
 
-    def say(self, text):
-        if self.settings.get("notify_ready"):
+    def say(self, text, always=False):
+        """always＝關掉通知的人也要知道（例如資料換了位置）。"""
+        if always or self.settings.get("notify_ready"):
             threading.Thread(target=self._say, args=(text,), daemon=True).start()
 
     def _say(self, text):

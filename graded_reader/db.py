@@ -1,6 +1,7 @@
 """主資料庫。改結構一律在 MIGRATIONS 後面加一段，不改已經發布過的段落。"""
 import contextlib
 import json
+import os
 import pathlib
 import sqlite3
 import threading
@@ -126,34 +127,54 @@ MIGRATIONS = [
     """,
 ]
 
+# 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用
+SETTING_MIGRATIONS = [
+    """
+    CREATE TABLE setting(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE about(key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- split＝舊的抄過了、program＝上次的程式資料夾
+    """,
+]
+
 
 class TooNew(Exception):
     pass
 
 
 class Database:
-    def __init__(self, path):
-        self.path = pathlib.Path(path)
+    def __init__(self, path, migrations=None):
+        self.path, self.migrations = pathlib.Path(path), MIGRATIONS if migrations is None else migrations
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()
         # 伺服器一個請求一條執行緒；全部共用一條連線、用鎖排隊，不會有「資料庫被鎖住」
-        self._con = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
-        self._con.row_factory = sqlite3.Row
+        self._con = _connect(self.path)
         try:
-            self._con.execute("PRAGMA foreign_keys=ON")
             self._migrate()
-            self._con.execute("PRAGMA journal_mode=WAL")
-            self._con.execute("PRAGMA synchronous=NORMAL")
+            _tune(self._con)
         except BaseException:
             self._con.close()
             raise
+
+    def move(self, path, commit):
+        """換到別的地方。抄好、核對過才 commit()（記下新位置），再改用新的；中間任何一步失敗都還是用原本的。
+        全程握著鎖，別的執行緒等一下就好，不會有東西寫進舊的那份。"""
+        with self._lock:
+            copy_db(self._con, path)
+            new = _connect(path)
+            try:
+                _tune(new)
+                commit()
+            except BaseException:
+                new.close()
+                raise
+            old, self._con, self.path = self._con, new, pathlib.Path(path)
+        old.close()
 
     @property
     def version(self):
         return self._con.execute("PRAGMA user_version").fetchone()[0]
 
     def _migrate(self):
-        now, target = self.version, len(MIGRATIONS)
+        now, target = self.version, len(self.migrations)
         if now > target:
             raise TooNew(f"資料是較新版的程式建立的（資料版本 {now}，這個程式只認得到 {target}），請用新版程式開啟。")
         if now == target:
@@ -163,7 +184,7 @@ class Database:
         for i in range(now, target):
             # user_version 跟結構在同一個交易裡：中途斷電不會停在改一半的狀態
             try:
-                self._con.executescript(f"BEGIN;{MIGRATIONS[i]};PRAGMA user_version={i + 1};COMMIT;")
+                self._con.executescript(f"BEGIN;{self.migrations[i]};PRAGMA user_version={i + 1};COMMIT;")
             except BaseException:
                 if self._con.in_transaction:
                     self._con.execute("ROLLBACK")
@@ -207,6 +228,44 @@ class Database:
     def close(self):
         with self._lock:
             self._con.close()
+
+
+def _connect(path):
+    con = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+
+def _tune(con):
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("PRAGMA synchronous=NORMAL")
+
+
+def _count(con):
+    tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+    return con.execute("PRAGMA user_version").fetchone()[0], {t: con.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0] for t in tables}
+
+
+def copy_db(con, path):
+    """把開著的資料庫抄成一個檔。不能直接複製檔案：最近寫的還在 -wal 裡。打得開、每張表筆數都一樣才換上名字。"""
+    path = pathlib.Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + ".part")
+    part.unlink(missing_ok=True)
+    dst = sqlite3.connect(part)
+    try:
+        con.backup(dst)
+        dst.execute("PRAGMA journal_mode=DELETE")
+        if dst.execute("PRAGMA quick_check").fetchone()[0] != "ok" or _count(dst) != _count(con):
+            raise sqlite3.DatabaseError("抄過去的資料庫跟原本的不一樣，那個磁碟可能有問題")
+    finally:
+        dst.close()
+    with open(part, "r+b") as f:
+        os.fsync(f.fileno())
+    for tail in ("-wal", "-shm"):  # 以前留下的，跟新的檔對不上
+        path.with_name(path.name + tail).unlink(missing_ok=True)
+    os.replace(part, path)
 
 
 def dumps(v):

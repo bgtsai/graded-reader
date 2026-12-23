@@ -37,6 +37,8 @@ html.cwfm-ipad-fs .cwfm-toolbar-top{padding-top:calc(8px + var(--gr-status))}
 html.cwfm-ipad-fs :is(.cwfm-toolbar-top-bg,.cwfm-autohide-zone.cwfm-top){height:calc(48px + var(--gr-status))}
 html.cwfm-ipad-fs .cwfm-panel{top:calc(48px + var(--gr-status))}
 html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
+/* 翻頁時的箭頭：閱讀器原本放在 50，會被對照的頁面（1000）整個蓋住；要在它和點擊區上面、面板下面 */
+.cwfm-page-anim{z-index:999991!important}
 /* 點擊區比箭頭窄時，箭頭跟著縮 */
 .cwfm-tap-chevron{max-width:100%;object-fit:contain}
 .gr-no-arrow .cwfm-tap-chevron{display:none!important}

@@ -452,6 +452,27 @@ def main(exe, fake, tmp):
         server.shutdown()
     (data / "running.json").unlink(missing_ok=True)
 
+    # ---- 沒有指定位置：資料長在程式旁邊，以前的自己搬過來 ----
+    program, local = tmp / "D 磁碟/graded reader", tmp / "local"
+    shutil.copytree(exe.parent, program)
+    shutil.copytree(data, local / "graded-reader", ignore=shutil.ignore_patterns("running.*"))
+    count = len(list((data / "books").glob("*.epub")))
+    p = Exe(program / exe.name, program / "data", **{**env, "GRADED_READER_DATA": "", "LOCALAPPDATA": str(local)})
+    check("資料放在程式資料夾", p.ready() and (program / "data/graded-reader.db").exists(), (p.port, list(program.iterdir())))
+    s, got = p("GET", "/api/shelf")
+    check("以前的書架自己搬過來、原本的還在", len(got["books"]) == count > 0 and len(list((program / "data/books").glob("*.epub"))) == count and (local / "graded-reader/graded-reader.db").exists(), got)
+    s, got = p("GET", "/api/place")
+    check("看得到放在哪裡、模型的預設位置", got["beside"] and got["default"] and pathlib.Path(got["models"]["folder"]) == program / "models" and got["before"], got)
+    got, _ = ask(p, "data", "選放書架、單詞本、改寫的資料夾", "pick_data", tmp)
+    check("選資料的資料夾", same(got, tmp), got)
+    p("POST", "/api/place/move", {"path": str(tmp / "另一個 位置")})
+    check("開著的時候換位置", until(lambda: p("GET", "/api/place")[1]["move"]["state"] in ("done", "error"), 60) and p("GET", "/api/place")[1]["data"] == str(tmp / "另一個 位置"), p("GET", "/api/place")[1])
+    s, got = p("POST", "/api/place/use", {"path": str(program / "data")})
+    check("改用另一份：自己重開，同一個網址", s == 200 and got["restarting"] and until(lambda: back(p) == str(program / "data"), 30), got)
+    p.menu("結束")
+    check("重開後小圖示照樣能結束", until(lambda: p.proc.poll() is not None, 20) and p.proc.returncode == 0, p.proc.poll())
+    p.kill()
+
     # ---- 頁面全關自動結束、真的預設瀏覽器 ----
     env.pop("BROWSER")
     q = Exe(exe, data, **env)
@@ -471,6 +492,13 @@ def main(exe, fake, tmp):
 
     if GGUF:
         real(exe, tmp, env)
+
+
+def back(x):
+    try:
+        return x("GET", "/api/place")[1]["data"]
+    except (OSError, http.client.HTTPException, KeyError):
+        return None
 
 
 def cmd(p):

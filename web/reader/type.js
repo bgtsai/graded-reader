@@ -64,7 +64,7 @@ export class Type {
 .gr-zh{${text}}
 .gr-zh gr-p{display:block;font-size:${zh.fontSize / base.fontSize}em!important;${text}}
 .gr-zh:not(h1,h2,h3,h4,h5,h6) gr-p{line-height:${zh.lineSpacing}!important}
-${font ? `.gr-zh gr-p,.gr-zh gr-p *{font-family:${font}!important}` : ''}`;
+${font ? `.gr-zh gr-p,.gr-zh gr-p *,.gr-zh::first-letter{font-family:${font}!important}` : ''}`;
   }
   /** 畫面上用到的上傳字型。load(編號)＝從瀏覽器裡拿出檔案。 */
   async faces(settings, load, formats) {

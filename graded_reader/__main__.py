@@ -7,12 +7,13 @@ import threading
 import time
 import traceback
 
-from . import __version__, desktop
-from .paths import data_dir, resource_dir
+from . import __version__, desktop, place
+from .paths import data_dir, program_dir, resource_dir, user_dir
 from .server import App, make_server, serve_in_background
 
 LOG_MAX = 1 << 20
 WINDOWS = os.name == "nt"
+PORT_WAIT_S = 5        # 重開時等原本的埠放出來
 
 
 def keep_log(folder):
@@ -30,10 +31,11 @@ def keep_log(folder):
 
 class Program:
     """開著的這一份。quit() 哪裡呼叫都可以：小圖示、自動結束、關機、Ctrl+C。"""
-    def __init__(self, folder, port=None):
-        self.app = App(folder)
+    def __init__(self, folder, port=None, program=None, again=False):
+        self.app, self.again = App(folder, program=program), False
+        self.app.restart = self.restart
         try:
-            self.server = make_server(self.app, port)
+            self.server = same_port(self.app, port) if again else make_server(self.app, port)
         except OSError:
             self.app.close()
             raise
@@ -49,10 +51,16 @@ class Program:
         if self.tray:
             self.tray.close()
 
+    def restart(self):
+        """結束後在同一個行程裡再開一次（main 的迴圈）。慢一點才關，讓頁面先收到回應。"""
+        self.again = True
+        threading.Timer(0.3, self.quit).start()
+        return True
+
     def watch(self):
         """頁面全關一段時間就結束；順便更新小圖示的說明。"""
         app, told = self.app, ""
-        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.prep.busy() or app.lan.on)
+        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.place.busy or app.prep.busy() or app.lan.on)
         while not self.over.wait(desktop.TICK_S):
             if idle.due():
                 print("頁面都關了，自動結束。", flush=True)
@@ -63,6 +71,9 @@ class Program:
             if self.tray and desktop.tip(app) != told:
                 told = desktop.tip(app)
                 self.tray.refresh()
+        if WINDOWS:
+            from .tray import keep_awake
+            keep_awake(False)
 
     def run(self, on_ready):
         """跑到有人叫 quit() 為止。"""
@@ -91,6 +102,17 @@ class Program:
         self.app.close()
 
 
+def same_port(app, port):
+    """重開時用回原本的埠，開著的頁面才接得上；一直不放就換一個。"""
+    end = time.monotonic() + PORT_WAIT_S
+    while time.monotonic() < end:
+        try:
+            return make_server(app, port)
+        except OSError:
+            time.sleep(0.2)
+    return make_server(app)
+
+
 def main(argv=None):
     a = argparse.ArgumentParser(prog="graded-reader")
     a.add_argument("--port", type=int)
@@ -102,21 +124,40 @@ def main(argv=None):
     mine = desktop.Instance(folder)
     if not mine.take(show):
         return
-    program = None
+    program, held, told, port = None, None, "", args.port
+    where = None if args.data else program_dir()
+    beside = where and folder == where / "data"
+    use = folder
     try:
-        program = Program(folder, args.port)
+        if beside:
+            use, held, told = place.settle(folder, user_dir())
+        while True:
+            again = program is not None
+            program = Program(use, port, where, again)
 
-        def ready(port):
-            mine.announce(port)
-            print(f"graded-reader {__version__}  {desktop.url(port)}", flush=True)
-            show(desktop.url(port))
-        program.run(ready)
+            def ready(now):
+                mine.announce(now)
+                print(f"graded-reader {__version__}  {desktop.url(now)}", flush=True)
+                if beside and use == folder:
+                    place.remember(user_dir(), folder)
+                if not again or now != port:
+                    show(desktop.url(now))
+                if told and not again:
+                    print(told, flush=True)
+                    program.app.notice.say(told, True)
+            program.run(ready)
+            port = program.port
+            if not program.again:
+                break
+            program.close()
     except KeyboardInterrupt:
         pass
     finally:
         mine.leaving()
         if program:
             program.close()
+        if held:
+            held.release()
         mine.release()
 
 
@@ -134,7 +175,7 @@ def start():
         if not (WINDOWS and frozen):
             sys.exit(str(e))
         from .tray import alert
-        alert(str(e) if isinstance(e, desktop.Another) else f"程式開不起來：{type(e).__name__}: {e}\n\n紀錄在 {data_dir() / 'logs'}")
+        alert(str(e) if isinstance(e, (desktop.Another, place.PlaceError)) else f"程式開不起來：{type(e).__name__}: {e}\n\n紀錄在 {data_dir() / 'logs'}")
         sys.exit(1)
 
 

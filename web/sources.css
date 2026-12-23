@@ -7,6 +7,13 @@
 .s-get>.gr-row{margin-top:var(--gr-s2)}
 .s-get .gr-row>div:first-child,.s-engine>div:first-child{flex:1 1 0}
 .s-get [hidden],.s-get[hidden]{display:none}
+/* 資料放在哪裡（place.js） */
+.gr .p-acts{justify-content:flex-start;margin-top:var(--gr-s3)}
+.gr .p-acts>div:first-child{flex:none}
+.p-path{overflow-wrap:anywhere}
+.s-field+.gr-sm,.s-get+.gr-sm,.gr-sm+.gr-sm.p-path{margin-top:var(--gr-s2)}
+.gr-sec>div:not([class])+.gr-sm{margin-top:var(--gr-s1)}
+.gr-sec>div:not([class])>.s-field{margin-top:var(--gr-s3)}
 /* 模型來源（models.js） */
 .m-list{margin:var(--gr-s2) 0;overflow:visible}
 .m-about{margin-top:var(--gr-s2)}

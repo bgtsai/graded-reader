@@ -29,8 +29,8 @@ APP = [
     # 第一次使用的排版預設：書是英文，字距不能照中文介面加寬
     ("英文書的排版預設", "const isZh = CWFM_LOCALE === 'zh';\n            const out = {", "const isZh = false;\n            const out = {"),
     # 工具列一直顯示時，字不能排到它下面：iPad 的 Safari 有分頁列，視窗比螢幕矮，照螢幕算的高度會排到工具列底下、第一行被蓋掉
-    ("讓出工具列 1", "const targetHeight = Math.max(50, settings.targetContentHeightPx || 500);", "const targetHeight = Math.max(50, Math.min(settings.targetContentHeightPx || 500, window.__gr.room(settings.autoHideToolbar, totalHeight)));"),
-    ("讓出工具列 2", "effectiveMarginPx = settings.topBottomPadding;", "effectiveMarginPx = Math.max(window.__gr.top(settings.autoHideToolbar), settings.topBottomPadding);"),
+    ("讓出工具列 1", "const targetHeight = Math.max(50, settings.targetContentHeightPx || 500);", "const targetHeight = Math.max(50, Math.min(settings.targetContentHeightPx || 500, window.__gr.room(settings.autoHideToolbar, totalHeight, settings.targetContentHeightPx || 500)));"),
+    ("讓出工具列 2", "effectiveMarginPx = settings.topBottomPadding;", "effectiveMarginPx = Math.max(window.__gr.top(settings.autoHideToolbar, settings.topBottomPadding), settings.topBottomPadding);"),
     # 點擊區原本不能比箭頭窄，留白窄的時候就沒辦法不蓋到字；箭頭會跟著縮（read.css）
     ("點擊區可以更窄", "const _tapZoneMinW = Math.ceil((_tapBmpW * 2) / 2) * 2;", "const _tapZoneMinW = window.__gr.NARROWEST;"),
     # 平板用手指點，點擊區裡的字查不到，所以第一次的寬度不能超過對照的左右邊距（48）
@@ -38,6 +38,7 @@ APP = [
     # 翻頁區的色塊與翻頁時的箭頭是兩件事，各自開關；只有關掉「點左右兩側翻頁」時兩個都沒有作用（使用者定）
     ("箭頭不跟色塊綁在一起 1", "const animDisabled = scrolledMode || tapVisibleOn;", "const animDisabled = scrolledMode || !tapZoneEnabledCheckbox.checked;"),
     ("箭頭不跟色塊綁在一起 2", "if (tapZone?.classList.contains('cwfm-tap-visible')) return;", "if (!settings.tapZoneEnabled) return;"),
+    ("箭頭的畫布跟著視窗換大小", "        if (cwfmPageAnimCanvas) return;\n", "        if (cwfmPageAnimCanvas?.style.width === window.innerWidth + 'px' && cwfmPageAnimCanvas.style.height === window.innerHeight + 'px') return;\n        cwfmPageAnimCanvas?.remove();\n"),
     ("有翻頁時的箭頭就不用固定的箭頭", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);\n            zone.classList.toggle('gr-no-arrow', !!settings.pageFlipAnimEnabled);"),
     # 照螢幕寬算，平板會到 290%，使用者在 iPad 上看是太大
     ("平板的字級", "out.fontSize = Math.max(70,", "out.fontSize = kind === 'tablet' ? 180 : Math.max(70,"),
