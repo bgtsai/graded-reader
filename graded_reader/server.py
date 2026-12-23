@@ -32,8 +32,9 @@ from .notice import Notice
 from .paths import DB, dict_path, resource_dir
 from .place import SETTINGS, Place, PlaceError
 from .prep import BadChoice, Prep
+from .prompts import SENSE, SENTENCE, BadPrompt, Prompts
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
-from .settings import SPEC, WORK, BadSetting, Settings, check
+from .settings import LEVELS, SPEC, WORK, BadSetting, Settings, check
 from .llm import ModelError, Numbered
 from .remote import models
 from .review import WAYS, Review
@@ -89,9 +90,10 @@ class App:
         self.sources = Sources(self.db, self.journal)
         self.engine = self.sources.remote(self.settings.get("source"), self._engine_changed) or self.local
         self.journal.note(f"顯示卡 {'、'.join(self.local.gpu.names()) or '讀不到'}　驅動 {self.local.gpu.driver or '?'}")
-        self.words = Words(self.db, self.dict, self.hub)
+        self.prompts = Prompts(self.settings)
+        self.words = Words(self.db, self.dict, self.hub, self.prompts)
         self.words.review = self.review = Review(self.db, self.settings, self.words)
-        self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict)
+        self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict, self.prompts)
         self.rewriter.idle_job = self.words.idle_job
         self.rewriter.on_chinese = self.words.keep
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
@@ -426,7 +428,9 @@ def read_page(app, req, book_id):
     row = app.db.one("SELECT title FROM book WHERE id=?", (int(book_id),))
     if row:
         title = html.escape(re.split(r"\s*[:：(（]", row["title"])[0].strip() or row["title"], quote=True)
-        page = page.replace("</title>", f'</title>\n<meta name="apple-mobile-web-app-title" content="{title}">', 1).replace("/ui/touch.png", f"/icon/{int(book_id)}-{app.books.icon_sign(book_id)}.png", 1)
+        icon = f"/icon/{int(book_id)}-{app.books.icon_sign(book_id)}.png"
+        page = page.replace("/ui/icon.ico", icon, 1).replace("/ui/touch.png", icon, 1)  # 瀏覽器的分頁標籤、主畫面
+        page = page.replace("</title>", f'</title>\n<meta name="apple-mobile-web-app-title" content="{title}">', 1)
     return req.html(page)
 
 
@@ -630,6 +634,83 @@ def source_try(app, req):
     return {"text": " ".join(lines.values()), "seconds": round(time.monotonic() - begin, 1), "tok_in": tok_in, "tok_out": tok_out}
 
 
+# ---- 提示詞 ----
+TRY_WORDS, TRY_S = 200, 180  # 試改一次最多幾個字、等多久
+
+
+def sample(app):
+    """試改用哪一段：最近改寫過的那一段；還沒讀過就用現成的兩句。查字用最近查的那一個。"""
+    text = " ".join(TRY)
+    for r in app.db.all("SELECT source FROM batch WHERE status='ok' ORDER BY id DESC LIMIT 20"):
+        parts = {}
+        for key, _, s in json.loads(r["source"]):
+            parts.setdefault(key, []).append(s)
+        fit = [t for t in map(" ".join, parts.values()) if 20 <= segment.words(t) <= TRY_WORDS]
+        if fit:
+            text = fit[0]
+            break
+    c = app.db.one("SELECT surface, shown FROM click WHERE shown<>'' ORDER BY id DESC LIMIT 1") or {"surface": "river", "shown": TRY[1]}
+    return {"text": text, "word": c["surface"], "sentence": c["shown"]}
+
+
+@route("GET", r"/api/prompts")
+def prompts_look(app, req):
+    return {"prompts": app.prompts.public(), "sample": sample(app), "words": TRY_WORDS}
+
+
+@route("POST", r"/api/prompts")
+def prompts_save(app, req):
+    """redo 沒給、而以前做好的有不同版本：先不存，回傳有多少，讓使用者決定要不要重做。"""
+    d = req.json_object()
+    kind = d.get("kind")
+    text, redo = app.prompts.check(kind, d.get("text")), d.get("redo")
+    if redo is not None and not isinstance(redo, bool):
+        raise HttpError(400, "redo 不對")
+    if redo is None:
+        version = app.prompts.version(kind, text)
+        if kind in WORK:
+            keys = app.rewriter.store.older(kind, version)
+            words, seconds = app.prep.seconds(keys, kind)
+            old = {"old": len(keys), "words": words, "seconds": seconds}
+        else:
+            old = {"old": app.words.old(kind, version)}
+        if old["old"]:
+            return {"ask": old}
+    app.prompts.save(kind, text, bool(redo))
+    if kind in WORK:
+        app.rewriter.edited(kind)
+    return prompts_look(app, req)
+
+
+@route("POST", r"/api/prompts/try")
+def prompts_try(app, req):
+    """拿一段真的做一次，不存。回傳每句一格，null＝漏了那一句。"""
+    d = req.json_object()
+    kind, passage, word = d.get("kind"), d.get("passage"), d.get("word", "")
+    system = app.prompts.system(kind, app.prompts.check(kind, d.get("text")))
+    if not isinstance(passage, str) or not isinstance(word, str) or not passage.strip():
+        raise HttpError(400, "還沒填要試的那一段。")
+    passage, word = segment.normal(passage), segment.normal(word)
+    count = segment.words(passage)
+    if count > TRY_WORDS or len(passage) > TEXT_MAX:
+        raise HttpError(400, f"太長了，最多 {TRY_WORDS} 個字，現在 {count} 個。")
+    if kind == SENSE and (not word or len(word) > WORD_MAX):
+        raise HttpError(400, "還沒填要查的字，或太長了。")
+    sents, begin = segment.sentences(passage) if kind in WORK else [passage], time.monotonic()
+    ask = (prompts.sense(system, word, passage) if kind == SENSE else prompts.translate(system, passage) if kind == SENTENCE
+           else prompts.messages(kind, sents, system=system))
+    raw = app.rewriter.ask(ask, 300 + 4 * count, TRY_S, slot="try")
+    if kind in WORK:
+        got = Numbered(len(sents))
+        lines = {**got.feed(raw), **got.finish(True)}
+        out = [lines.get(n) for n in range(1, len(sents) + 1)]
+    else:
+        out = [" ".join(raw.split()) or None]
+    if kind not in LEVELS and app.dict:
+        out = [t and app.dict.traditional(t) for t in out]
+    return {"source": sents, "out": out, "raw": "" if any(out) else raw[:300], "seconds": round(time.monotonic() - begin, 1)}
+
+
 @route("GET", r"/api/journal")
 def journal(app, req):
     """最近幾次的當機記錄。裡面有電腦上的路徑，所以只有在電腦上拿得到（lan.py 沒有列）。"""
@@ -698,7 +779,7 @@ def keys_level(d):
 @route("POST", r"/api/rewrite/get")
 def rewrite_get(app, req):
     keys, level = keys_level(req.json_object())
-    return {"paras": app.rewriter.store.get(keys, level, app.engine.model, prompts.version(level))}
+    return {"paras": app.rewriter.store.get(keys, level, app.engine.model, app.prompts.version(level))}
 
 
 @route("PUT", r"/api/rewrite/plan")
@@ -741,7 +822,7 @@ def add_feedback(app, d):
     if kind not in ("redo", "retry", "level", "report") or level not in WORK or not isinstance(key, str):
         raise HttpError(400, "回報的內容不對")
     # 記的是畫面上那一份改寫用的模型與提示詞，不一定是目前設定的
-    shown = app.rewriter.store.get([key], level, app.engine.model, prompts.version(level)).get(key, {})
+    shown = app.rewriter.store.get([key], level, app.engine.model, app.prompts.version(level)).get(key, {})
     app.db.run("INSERT INTO feedback(at,kind,book_id,level,model,prompt,key,sentence,note,text,zh) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                (time.time(), kind, book if isinstance(book, int) else None, level, shown.get("model", ""), shown.get("prompt", ""), key,
                 number if isinstance(number, int) else None, *(str(d.get(k, ""))[:2000] for k in ("note", "text", "zh"))))
@@ -1075,6 +1156,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(409, str(e), "download")
         except PlaceError as e:
             self._fail(409, str(e), "place")
+        except BadPrompt as e:
+            self._fail(400, str(e), "bad_prompt")
         except BadSource as e:
             self._fail(400, str(e), "bad_source")
         except NotReady as e:

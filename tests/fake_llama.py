@@ -64,12 +64,14 @@ class H(http.server.BaseHTTPRequestHandler):
             return self.send(401, {"error": {"message": "Invalid API Key"}})
         c = ctl()
         user = body["messages"][-1]["content"]
-        level = re.search(r"CEFR level (\w\w)", body["messages"][0]["content"])
+        system = body["messages"][0]["content"]
+        level = re.search(r"CEFR level (\w\w)", system) or ["", "??"]  # 改過的提示詞裡可能沒寫
+        mark = "".join(re.findall(r"MARK\d+", system))  # 測試改提示詞時放記號，看得出是哪一份做的
         chinese = "Translate these sentences:" in user
         sents = re.findall(r"^\[(\d+)\] (.*)$", re.split("(?:Rewrite|Translate) these sentences:\n", user)[-1], re.M) if chinese or "Rewrite these" in user else []
         first = not warm[0]
         warm[0] = True
-        log(request=[s for _, s in sents], level="ZH" if chinese else level and level[1], context=re.split("\n\n(?:Rewrite|Translate) these", user)[0] if user.startswith("Context") else "",
+        log(request=[s for _, s in sents], mark=mark, level="ZH" if chinese else level[1] if level[0] or sents else None, context=re.split("\n\n(?:Rewrite|Translate) these", user)[0] if user.startswith("Context") else "",
             user=user if not sents else "", size=len(json.dumps(body["messages"])), body={k: v for k, v in body.items() if k != "messages"}, warm=first)
         if not first and any(x in s for x in c.get("fail_on", []) for _, s in sents):
             return self.send(500, {"error": {"message": "bad input"}})
@@ -99,11 +101,11 @@ class H(http.server.BaseHTTPRequestHandler):
                 time.sleep(c.get("ask_s", 0.05))
                 system = body["messages"][0]["content"]
                 if "Give the meaning" in system:  # 查字：故意混進簡體字
-                    out("这个的意思" + user.rsplit("Word: ", 1)[1])
+                    out(mark + "这个的意思" + user.rsplit("Word: ", 1)[1])
                     if "simpler version" in system:
                         out("\n" + c.get("simple", "-"))
                 elif "Translate the given" in system:
-                    out("这句的中文" + user.rsplit("Sentence: ", 1)[1][:30])
+                    out(mark + "这句的中文" + user.rsplit("Sentence: ", 1)[1][:30])
                 else:
                     out("ANSWER " + user[-20:])
             for num, s in sents:
@@ -114,11 +116,11 @@ class H(http.server.BaseHTTPRequestHandler):
                     dropped[(k, chinese or level[1])] = dropped.get((k, chinese or level[1]), 0) + 1
                     continue
                 if chinese:  # 故意混進簡體字；長短跟著原文，最後留一個英文名字
-                    out(f"[{num}] 这是第{num}句，{'中文字' * (len(s.split()) // 2)}{s.split()[0]}。\n")
+                    out(f"[{num}] {mark}这是第{num}句，{'中文字' * (len(s.split()) // 2)}{s.split()[0]}。\n")
                     continue
                 if c.get("shrink"):  # 長短跟原文不同，排版才會真的變
                     s = " ".join(s.split()[:3 + int(num) * 5 % 17])
-                out(f"[{num}] {level[1]}~{s}\n")
+                out(f"[{num}] {level[1]}{mark}~{s}\n")
             d = {"choices": [{"finish_reason": "stop", "index": 0, "delta": {}}],
                  "timings": {"predicted_n": n, "predicted_per_second": 33.0}}
             self.wfile.write(f"data: {json.dumps(d)}\n\ndata: [DONE]\n\n".encode())

@@ -10,8 +10,10 @@ from . import prompts, segment
 from .db import dumps
 from .dictionary import LEVEL_RANK
 from .review import STEPS
+from .settings import ZH
 
 KEEP_S = 30 * 86400  # 移除的字在回收桶放這麼久，之後才真的刪掉
+ANSWER = {prompts.SENSE: "sense", prompts.SENTENCE: "zh"}  # 提示詞的種類 → answer 表的 kind
 WORD_MAX = 80
 TEXT_MAX = 2000
 IDLE_FAILS = 2
@@ -35,8 +37,8 @@ def sense_key(word, sentence):
 
 
 class Words:
-    def __init__(self, db, dictionary, hub):
-        self.db, self.dict, self.hub = db, dictionary, hub
+    def __init__(self, db, dictionary, hub, said):
+        self.db, self.dict, self.hub, self.prompts = db, dictionary, hub, said
         self._fails, self._ranks = {}, {}
         self.review = None       # 由外面接上（review.py）
 
@@ -44,6 +46,20 @@ class Words:
     def answer(self, kind, key):
         r = self.db.one("SELECT out FROM answer WHERE kind=? AND key=?", (kind, key))
         return json.loads(r["out"]) if r else None
+
+    def _counts(self, kind, version):
+        """這個回答還算數嗎：改了提示詞、按了〔重做〕的，下次查到就重問。對照頁翻的中文不是這裡問的，照樣算。"""
+        only = self.prompts.only(kind)
+        return not only or version == only or (kind == prompts.SENTENCE and version == self.prompts.version(ZH))
+
+    def old(self, kind, version):
+        """不是用這個版本的提示詞問的有幾個。"""
+        other = self.prompts.version(ZH) if kind == prompts.SENTENCE else version
+        return self.db.one("SELECT count(*) n FROM answer WHERE kind=? AND prompt NOT IN (?,?)", (ANSWER[kind], version, other))["n"]
+
+    def _ready(self, kind, key):
+        r = self.db.one("SELECT out, prompt FROM answer WHERE kind=? AND key=?", (ANSWER[kind], key))
+        return json.loads(r["out"]) if r and self._counts(kind, r["prompt"]) else None
 
     def _save(self, kind, key, out, model, version):
         self._write(kind, key, out, model, version, time.time())
@@ -68,10 +84,11 @@ class Words:
     def sense(self, word, sentence, simpler, rewriter, book_id=None):
         """這個字在這句話裡的意思。simpler＝同一句的改寫，順便問改寫用了哪個字；改寫裡找不到的不算。"""
         key = sense_key(word, sentence)
-        old = self.answer("sense", key)
+        old = self._ready(prompts.SENSE, key)
         if old and (not simpler or old["simple"] is not None):
             return old
-        raw = rewriter.ask(prompts.sense(word, sentence, simpler), 80, slot="card", book_id=book_id)
+        system = self.prompts.system(prompts.SENSE)
+        raw = rewriter.ask(prompts.sense(system, word, sentence, simpler), 80, slot="card", book_id=book_id)
         first, _, rest = raw.strip().partition("\n")
         out = {"zh": self._clean(first), "simple": None}
         if simpler:
@@ -80,17 +97,17 @@ class Words:
             out["simple"] = said if real and len(said) < len(simpler) / 2 else ""
         if not out["zh"]:
             return {"zh": "", "simple": ""}
-        self._save("sense", key, out, rewriter.source.model, prompts.ask_version())
+        self._save("sense", key, out, rewriter.source.model, prompts.version_of(system))
         return out
 
     def translate(self, text, before, rewriter, book_id=None):
         key = zh_key(text)
-        old = self.answer("zh", key)
+        old, system = self._ready(prompts.SENTENCE, key), self.prompts.system(prompts.SENTENCE)
         if old:
             return old
-        out = {"zh": self._clean(rewriter.ask(prompts.translate(text, before), 600, slot="card", book_id=book_id))}
+        out = {"zh": self._clean(rewriter.ask(prompts.translate(system, text, before), 600, slot="card", book_id=book_id))}
         if out["zh"]:
-            self._save("zh", key, out, rewriter.source.model, prompts.ask_version())
+            self._save("zh", key, out, rewriter.source.model, prompts.version_of(system))
         return out
 
     def idle_job(self, model):
@@ -98,11 +115,11 @@ class Words:
         for r in self.db.all("SELECT c.sentence, c.zh_key FROM click c JOIN word w ON w.id=c.word_id LEFT JOIN answer a ON a.kind='zh' AND a.key=c.zh_key"
                              " WHERE a.key IS NULL AND c.sentence<>'' AND w.removed_at IS NULL ORDER BY c.id DESC"):
             if self._fails.get(r["zh_key"], 0) < IDLE_FAILS:
-                return self._job("zh", r["zh_key"], prompts.translate(r["sentence"]), 600, model, lambda zh: {"zh": zh})
+                return self._job("zh", r["zh_key"], prompts.translate(self.prompts.system(prompts.SENTENCE), r["sentence"]), 600, model, lambda zh: {"zh": zh})
         for r in self.db.all("SELECT c.surface, c.shown, c.sense_key FROM click c JOIN word w ON w.id=c.word_id LEFT JOIN answer a ON a.kind='sense' AND a.key=c.sense_key"
                              " WHERE a.key IS NULL AND w.zh='' AND c.shown<>'' AND w.removed_at IS NULL ORDER BY c.id DESC"):
             if self._fails.get(r["sense_key"], 0) < IDLE_FAILS:
-                return self._job("sense", r["sense_key"], prompts.sense(r["surface"], r["shown"]), 80, model, lambda zh: {"zh": zh, "simple": None})
+                return self._job("sense", r["sense_key"], prompts.sense(self.prompts.system(prompts.SENSE), r["surface"], r["shown"]), 80, model, lambda zh: {"zh": zh, "simple": None})
         return None
 
     def _job(self, kind, key, messages, size, model, wrap):
@@ -110,7 +127,7 @@ class Words:
             """raw 是 None＝模型出錯；被插隊中斷的不會來這裡。"""
             text = self._clean(raw or "")
             if text:
-                self._save(kind, key, wrap(text), model, prompts.ask_version())
+                self._save(kind, key, wrap(text), model, prompts.version_of(messages[0]["content"]))
             else:
                 self._fails[key] = self._fails.get(key, 0) + 1
         return messages, size, done

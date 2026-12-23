@@ -49,7 +49,7 @@
 }
 .gr{color:var(--gr-fg);font-family:"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif;font-size:var(--gr-fs);line-height:var(--gr-lh)}
 .gr *,.gr *::before,.gr *::after{box-sizing:border-box}
-.gr button,.gr input,.gr select{font:inherit;color:inherit;margin:0}
+.gr button,.gr input,.gr select,.gr textarea{font:inherit;color:inherit;margin:0}
 .gr :focus-visible{outline:2px solid var(--gr-accent);outline-offset:2px}
 /* 層次只用大小與顏色，不用字重：很多字型沒有粗體，差別看不出來 */
 .gr-t-page{font-size:var(--gr-fs-page);line-height:var(--gr-lh-page);font-weight:400;margin:0}
@@ -72,6 +72,10 @@
 .gr .gr-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--gr-h);height:var(--gr-h);padding:0;border-radius:var(--gr-r);cursor:pointer}
 .gr .gr-input{flex:1 1 0;min-width:0;height:var(--gr-h);padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .gr .gr-input::placeholder{color:var(--gr-dim);opacity:1}
+/* 好幾行的輸入框；gr-fixed＝同樣的框，只能看 */
+.gr .gr-area,.gr-fixed{display:block;width:100%;padding:var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line);white-space:pre-wrap;overflow-wrap:anywhere}
+.gr .gr-area{resize:vertical;min-height:calc(var(--gr-lh)*2 + var(--gr-s2)*2)}
+.gr-fixed{background:none;color:var(--gr-dim);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 .gr .gr-link{padding:0;border:0;background:none;color:var(--gr-accent);text-decoration:underline;cursor:pointer}
 
 /* 狀態標籤：圓點＝狀態，字＝級數；寬度固定，字變了不跳 */
@@ -101,6 +105,7 @@
 
 /* 對話框：內容寬 6 格 */
 .gr-dialog{width:calc(var(--gr-col)*6 + var(--gr-s2)*5 + var(--gr-s4)*2);max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);margin:auto;padding:var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y:auto;overscroll-behavior:contain}
+.gr-dialog.gr-wide{width:calc(var(--gr-col)*9 + var(--gr-s2)*8 + var(--gr-s4)*2)} /* 要並排比較的：9 格 */
 .gr-dialog::backdrop{background:var(--gr-shade)}
 .gr-shade{position:fixed;inset:0;z-index:1000001;background:var(--gr-shade)}
 .gr-dialog.gr-plain{display:block;position:fixed;inset:0;height:max-content;z-index:1000002;outline:none}
@@ -188,6 +193,12 @@
 
 .gr-tips{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s3) var(--gr-s2);margin:var(--gr-s4) 0 0}
 .gr-tips>dt{line-height:var(--gr-lh)}.gr-tips>dd{margin:0}
+
+/* 新舊並排：一句一列，窄的時候上下疊 */
+.gr-versus{display:grid;grid-template-columns:1fr 1fr;gap:var(--gr-s2) var(--gr-s4)}
+.gr-versus>*{min-width:0;overflow-wrap:anywhere}
+.gr-versus>.gr-all{grid-column:1/-1;padding-top:var(--gr-s2);border-top:1px solid var(--gr-line)}
+@media (max-width:640px){.gr-versus{grid-template-columns:1fr}.gr-versus>.gr-versus-head{display:none}.gr-versus>[data-side]::before{content:attr(data-side) "　";color:var(--gr-dim);font-size:var(--gr-fs-sm)}}
 
 /* 二選一以上、每個選項是一段文字：左邊名稱 1 格，右邊內容 */
 .gr .gr-choice{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s2);width:100%;padding:var(--gr-s3) var(--gr-s4);border-radius:var(--gr-r-panel);text-align:left;cursor:pointer}

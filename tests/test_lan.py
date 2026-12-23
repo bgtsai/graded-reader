@@ -28,7 +28,8 @@ def rules():
     local = {f"{m} {p.pattern}" for m, p, _ in ROUTES if not any(a == m and b.fullmatch(p.pattern.replace(r"(\d+)", "1").replace(r"\d+", "1").replace(r"([\w-]{1,80})", "x").replace(r"\.", ".").replace("(start|pause)", "start")) for a, b in lan.ALLOW)}
     expect = {"GET /api/place", "POST /api/place/(look|move|use|stop)", "POST /api/carry/(look|move|stop)", "GET /api/calibre/libraries", "POST /api/pick/(library|model|llama|download|data)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
               "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "POST /api/pair", "GET /api/journal", "GET /icon/(\\d+)-([0-9a-f]{24})\\.png",
-              "GET /api/sources", "POST /api/sources(?:/(\\d+))?", "DELETE /api/sources/(\\d+)", "POST /api/sources/(\\d+)/use", "POST /api/sources/models", "POST /api/sources/try"}
+              "GET /api/sources", "POST /api/sources(?:/(\\d+))?", "DELETE /api/sources/(\\d+)", "POST /api/sources/(\\d+)/use", "POST /api/sources/models", "POST /api/sources/try",
+              "GET /api/prompts", "POST /api/prompts", "POST /api/prompts/try"}
     check("只能在電腦上用的網址", {x for x in local if "download" not in x} == {x for x in expect if "download" not in x}, local ^ expect)
 
 
@@ -71,6 +72,7 @@ def server(tmp):
             book = app.books.add_file(f, os.path.getsize(made), "icon.epub")["id"]
         page = ask("127.0.0.1", pc.server_port, "GET", f"/read/{book}")[1]
         icon = re.search(r'apple-touch-icon" href="(/icon/[^"]+)"', page)
+        check("分頁標籤也是封面，書架才是小程式的圖示", re.search(r'rel="icon" href="(/icon/[^"]+)"', page)[1] == icon[1] and "/ui/icon.ico" in (ROOT / "web/index.html").read_text(encoding="utf-8"), page[:600])
         check("放到主畫面：只用主書名", 'title" content="Klara &amp; the &quot;Sun&quot;"' in page, page[:600])
         check("放到主畫面：圖示不用配對也拿得到", icon and go("GET", icon[1])[0] == 200 and go("GET", icon[1])[2]["Content-Type"] == "image/png", icon and icon[1])
         check("別的圖示網址、封面本身照樣擋", go("GET", f"/icon/{book}-{'0' * 24}.png")[1] != go("GET", icon[1])[1] or app.books.icon_sign(book) != "0" * 24 and go("GET", f"/api/books/{book}/cover")[0] == 401)

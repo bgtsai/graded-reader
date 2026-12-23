@@ -53,14 +53,18 @@ class Outline:
         self.total = sum(self.words)
         self.known, self._shares = False, {}
 
+    def forget(self):
+        self._shares.clear()
+
     def share(self, kind, rewriter):
         """這一種做好幾個字、全部幾個字。"""
         have = rewriter.count(kind)
-        if self._shares.get(kind, (None,))[0] != have:  # 沒有新做好的就不用重算
+        got = self._shares.get(kind)
+        if not got or got[0] != have:  # 沒有新做好的就不用重算
             least = 1 if kind == ZH else segment.MIN_WORDS
             worth = [(k, n) for k, n in zip(self.keys, self.words) if n >= least]
-            self._shares[kind] = (have, sum(n for k, n in worth if rewriter.has(k, kind)), sum(n for _, n in worth))
-        return self._shares[kind][1:]
+            got = self._shares[kind] = (have, sum(n for k, n in worth if rewriter.has(k, kind)), sum(n for _, n in worth))
+        return got[1:]
 
     def ranges(self, at):
         """從第 at 段開始的順序：[(起, 迄)]。"""
@@ -103,6 +107,20 @@ class Prep:
     def changed(self):
         """書架、難度、設定、讀到哪裡變了。"""
         self._look.set()
+
+    def recount(self):
+        """哪些算做好了整個重算過（改了提示詞）。rewrite.py 拿著鎖呼叫，所以只清掉快取。"""
+        with self._lock:
+            for o in self._out.values():
+                o.forget()
+        self.changed()
+
+    def seconds(self, keys, kind):
+        """書架上的書有這些段落的，全部重做要幾秒。(字數, 秒數)"""
+        with self._lock:
+            size = {k: n for o in self._out.values() for k, n in zip(o.keys, o.words)}
+        words = sum(size.get(k, 0) for k in keys)
+        return words, round(words * self.rewriter.rate[kind == ZH])
 
     @property
     def on(self):

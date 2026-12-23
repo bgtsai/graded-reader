@@ -424,6 +424,7 @@ export class Flow {
         if (e.level) this.progress = e;
       } else if (e.type === 'para') {
         this.chapters.put(e.key, e.level, e.out);
+        this.renew(e);
         this.restSoon(false);
       } else return;
       this.update();
@@ -432,6 +433,16 @@ export class Flow {
     setInterval(() => {
       if (this.engine.eta_s > 1) { this.engine.eta_s--; this.update(); }
     }, 1000);
+  }
+
+  /** 已經在畫面上的段落又做了一份（改了提示詞、選了重做）：跟〔重新改寫〕一樣，點一下或翻頁才換。 */
+  renew({ key, level, out }) {
+    const zh = level === ZH, stale = zh ? this.zhStale : this.stale, text = JSON.stringify(out);
+    if (!zh && level !== this.level) return;
+    this.ch?.paras?.forEach((p, i) => {
+      const el = this.ch.els[i], now = p.key === key && this.outOf(i, zh ? 'zh' : 'simple');
+      if (now && (zh || this.shown.get(el) === level) && JSON.stringify(now) !== text) stale.add(el);
+    });
   }
 
   /** 斷線又連上：中間改寫好的沒收到，小程式也可能重開過、不知道我們在哪。 */

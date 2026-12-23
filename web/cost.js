@@ -12,6 +12,11 @@ export function rate(source, kind) {
   const got = source.rates?.[kind];
   return { per: got ?? GUESS[kind === 'ZH' ? 'ZH' : 'simple'], known: !!got };
 }
+/** 試一次大約多少 token。原文很短，固定要送的提示詞占大部分，所以從字元數算：英文約 4 個字元一個 token，中文約一個字一個。 */
+export function tryCost(source, sent, words, times) {
+  const wide = (sent.match(/[^\x00-\u024f]/g) ?? []).length, a = times * Math.round((sent.length - wide) / 4 + wide), b = times * Math.round(words * 2 + 10), { price_in: x, price_out: y, currency } = source;
+  return `約 ${tokens(a + b)} token${x == null || y == null ? '' : `，${money((a * x + b * y) / 1e6, currency)}`}`;
+}
 /** 做這麼多字要多少 token 與錢；沒填價格時 cost 是 null。 */
 export function cost(source, kind, words) {
   const { per: [a, b], known } = rate(source, kind), { price_in: x, price_out: y } = source, tokIn = a * words, tokOut = b * words;

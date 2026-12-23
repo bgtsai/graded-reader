@@ -36,11 +36,22 @@ class BadPlan(ValueError):
 
 
 class Store:
-    def __init__(self, db):
-        self.db = db
+    def __init__(self, db, said):
+        self.db, self.prompts = db, said
 
     def have(self, keys, level):
-        return {r["key"] for r in self._in("SELECT DISTINCT key FROM rewrite WHERE level=? AND key IN ({})", keys, level)}
+        """哪些段落算做好了。使用者改了提示詞、按了〔重做〕的，只算新的提示詞做的。"""
+        only = self.prompts.only(level)
+        rows = self._in("SELECT DISTINCT key, prompt FROM rewrite WHERE level=? AND key IN ({})", keys, level)
+        return {r["key"] for r in rows if not only or r["prompt"] == only}
+
+    def all(self, level):
+        only = self.prompts.only(level)
+        return {r["key"] for r in self.db.all("SELECT DISTINCT key FROM rewrite WHERE level=?" + (" AND prompt=?" if only else ""), (level, only) if only else (level,))}
+
+    def older(self, level, prompt):
+        """有這一級、但不是用這個版本的提示詞做的段落。"""
+        return {r["key"] for r in self.db.all("SELECT key FROM rewrite WHERE level=? GROUP BY key HAVING sum(prompt=?)=0", (level, prompt))}
 
     def get(self, keys, level, model="", prompt=""):
         """有目前模型與提示詞的就用它，沒有就用最新的一份；不因為換了模型就變回沒改寫。"""
@@ -63,9 +74,9 @@ class Store:
         self.db.run("INSERT INTO rewrite(key,level,model,prompt,out,at) VALUES(?,?,?,?,?,?)"
                     " ON CONFLICT(key,level,model,prompt) DO UPDATE SET out=excluded.out, at=excluded.at", (key, level, model, prompt, dumps(out), time.time()))
 
-    def log(self, **row):
+    def log(self, system, **row):
         names = ",".join(row)
-        self.db.run("INSERT OR IGNORE INTO prompt VALUES(?,?)", (row["prompt"], prompts.system(row["level"])))
+        self.db.run("INSERT OR IGNORE INTO prompt VALUES(?,?)", (row["prompt"], system))
         return self.db.run(f"INSERT INTO batch({names}) VALUES({','.join('?' * len(row))})",
                            [v if isinstance(v, (str, int, float, type(None))) else dumps(v) for v in row.values()])
 
@@ -145,8 +156,8 @@ class Ask:
 
 
 class Rewriter:
-    def __init__(self, db, settings, engine, hub, dictionary):
-        self.store, self.db, self.settings, self.engine, self.hub, self.dict = Store(db), db, settings, engine, hub, dictionary
+    def __init__(self, db, settings, engine, hub, dictionary, said):
+        self.store, self.db, self.settings, self.engine, self.hub, self.dict, self.prompts = Store(db, said), db, settings, engine, hub, dictionary, said
         self._cv = threading.Condition(threading.RLock())
         self.plan = self._next_plan = None
         self._have = {}           # 難度 → 已經有存檔的段落
@@ -155,6 +166,7 @@ class Rewriter:
         self._fails = {}
         self._asks = []
         self._aside = {}          # 外部 API：跟改寫同時進行的查字，slot → 請求
+        self._edited = set()      # 剛改過提示詞的難度：跟換模型一樣，等手上這一批停下來才換
         self._new_engine = None   # 換模型來源：等手上這一批停下來才換
         self._running = None      # 正在做的一批
         self._idling = False      # 正在做的是閒著時找的事，誰來都讓
@@ -221,6 +233,14 @@ class Rewriter:
             self._interrupt("換模型")
             self._cv.notify_all()
 
+    def edited(self, level):
+        """這一級的提示詞改了（或要重做）。寫到一半的丟掉，免得一段裡混了兩種提示詞。"""
+        with self._cv:
+            self._edited.add(level)
+            if self._running and self._running["level"] == level:
+                self._interrupt("改了提示詞")
+            self._cv.notify_all()
+
     @property
     def source(self):
         """使用者選的模型來源。手上那一批停下來之前（Windows 上連一個關掉的埠要兩秒）engine 還是舊的：
@@ -232,6 +252,15 @@ class Rewriter:
             self.engine, self._new_engine = self._new_engine, None
             self._partial.clear()
             self._fails.clear()
+        for lv in self._edited:
+            for x in (self._partial, self._fails):
+                for k in [k for k in x if k[1] == lv]:
+                    del x[k]
+            self._have[lv] = self.store.all(lv)
+        if self._edited:
+            self._edited.clear()
+            if self.prep:
+                self.prep.recount()
 
     def forgive(self):
         """使用者重新啟動模型：之前跳過的都再試一次。"""
@@ -506,8 +535,9 @@ class Rewriter:
         with self._cv:
             self._why = ""
             self._call = call
-            if self._stop or self._new_engine or (self._asks and (self._running or self._idling)):
-                self._interrupt("換模型" if self._new_engine else "查字插隊")  # 兩次請求之間來的，那時沒有東西可以中斷
+            changed = self._running and self._running["level"] in self._edited
+            if self._stop or self._new_engine or changed or (self._asks and (self._running or self._idling)):
+                self._interrupt("換模型" if self._new_engine else "改了提示詞" if changed else "查字插隊")  # 兩次請求之間來的，那時沒有東西可以中斷
         return call
 
     def _end_call(self):
@@ -536,7 +566,9 @@ class Rewriter:
 
     def _do_batch(self, job):
         level, plan = job["level"], job["plan"]
-        model, version, context = self.engine.model, prompts.version(level), self._context(job)
+        system = self.prompts.system(level)  # 一批從頭到尾用同一份，做到一半改了提示詞也不會記錯版本
+        model, version, context = self.engine.model, prompts.version_of(system), self._context(job)
+        job.update(system=system, version=version)
         with self._cv:
             self._running, self._result = job, {}
         attempts, status, reason = [], "ok", None
@@ -568,7 +600,7 @@ class Rewriter:
         seconds = time.monotonic() - begin
         with self._cv:
             if status == "ok":
-                self._fill(job, model, version)
+                self._fill(job)
                 self.rate[level == ZH] = self.rate[level == ZH] * 0.7 + seconds / max(1, job["words"]) * 0.3
             elif status == "failed":
                 # 模型當掉也算這一段的：連續兩次就先跳過，不讓一段有問題的文字把模型一直弄掛。
@@ -580,6 +612,7 @@ class Rewriter:
                 self._partial.pop(next(iter(self._partial)))
         source = [u[2] for u in job["units"]]
         self.store.log(
+            system,
             at=time.time(), book_id=plan.book_id, title=plan.title, chapter=plan.paras[job["first"]]["chapter"], level=level, stage=job["stage"],
             model=model, engine=self.engine.version, prompt=version, params={"temperature": 0.3, "retries": job["retries"], "batch_words": self.settings.get("batch_words")},
             source=[[u[0], u[1], u[2]] for u in job["units"]], context=context, attempts=attempts, result=out,
@@ -604,7 +637,7 @@ class Rewriter:
         parser = Numbered(len(units))
         job, count = self._running, sum(segment.words(s) for s in sents)
         what = f"{'翻中文' if level == ZH else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景準備' if job['stage'] == 'book' else '閱讀中'}"
-        call = self._begin(what, prompts.messages(level, sents, context), 300 + 4 * count, {"kind": level, "book_id": job["plan"].book_id, "words": count})
+        call = self._begin(what, prompts.messages(level, sents, context, job["system"]), 300 + 4 * count, {"kind": level, "book_id": job["plan"].book_id, "words": count})
         record = {"units": [[u[0], u[1]] for u in units]}
         attempts.append(record)
         begin = time.monotonic()
@@ -649,14 +682,14 @@ class Rewriter:
     def _settle(self, key, level, gaps=False):
         """整段都有了就存檔。gaps＝重送過還是漏，缺的記成 null，畫面顯示原文。"""
         part = self._partial.get((key, level), {})
-        plan = self._running["plan"]
+        plan, version = self._running["plan"], self._running["version"]
         sents = next(p["sents"] for p in plan.paras if p["key"] == key)
         if len(part) < len(sents) and not gaps:
             return
         out = [part.get(j) for j in range(len(sents))]
-        self.store.save(key, level, self.engine.model, prompts.version(level), out)
+        self.store.save(key, level, self.engine.model, version, out)
         if level == ZH and self.on_chinese:
-            self.on_chinese(sents, out, self.engine.model, prompts.version(level))
+            self.on_chinese(sents, out, self.engine.model, version)
         for j, t in enumerate(out):
             self._result[(key, j)] = t
         self._have.setdefault(level, set()).add(key)
@@ -665,7 +698,7 @@ class Rewriter:
         self._fails.pop((key, level), None)
         self.hub.send("para", level=level, key=key, out=out)
 
-    def _fill(self, job, model, version):
+    def _fill(self, job):
         """正常做完，還有漏的補成 null。超長段落只送了一部分時，沒送的不算漏。"""
         level = job["level"]
         for key in dict.fromkeys(u[0] for u in job["units"]):

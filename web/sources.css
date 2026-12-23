@@ -14,6 +14,14 @@
 .s-field+.gr-sm,.s-get+.gr-sm,.gr-sm+.gr-sm.p-path{margin-top:var(--gr-s2)}
 .gr-sec>div:not([class])+.gr-sm{margin-top:var(--gr-s1)}
 .gr-sec>div:not([class])>.s-field{margin-top:var(--gr-s3)}
+/* 提示詞（prompts.js） */
+.q-edit>.gr-sm,.q-edit .s-field>.gr-sm{margin-top:var(--gr-s1)}
+.q-edit .gr-fixed,.q-edit .gr-area,.q-edit .s-field>select,.q-edit .s-field>.gr-input{margin-top:var(--gr-s1)}
+.q-edit .s-field>select,.q-edit .s-field>input{width:calc(var(--gr-col)*3 + var(--gr-s2)*2)}
+.q-edit .gr-row,.q-edit .gr-versus{margin-top:var(--gr-s3)}
+.q-edit .gr-versus[hidden]{display:none}
+.q-edit>.gr-row:first-child{margin-top:0}
+.q-edit>.gr-acts,.q-edit .m-told{margin-top:var(--gr-s3)!important}
 /* 模型來源（models.js） */
 .m-list{margin:var(--gr-s2) 0;overflow:visible}
 .m-about{margin-top:var(--gr-s2)}

@@ -67,6 +67,7 @@ SPEC = {
     "setup_done": _bool(False), "tips_seen": _bool(False),
     "lan": _bool(False),                    # 讓同一個 Wi-Fi 的其他裝置連
     "port": _int(0, 0, 65535),              # 0＝用預設值
+    "prompts": {"default": {}, "type": "json"},  # 使用者改過的提示詞，只從 prompts.py 改
     # 閱讀器（mod）自己的整包設定，內容由閱讀器管
     "reader": {"default": {}, "type": "json"},
 }

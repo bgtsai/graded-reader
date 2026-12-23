@@ -6,7 +6,7 @@ import { tell } from './sources.js';
 
 /** 常見的幾家：名稱 → 網址。都是 OpenAI 相容的格式。 */
 const KNOWN = {
-  OpenAI: 'https://api.openai.com/v1', Gemini: 'https://generativelanguage.googleapis.com/v1beta/openai', OpenRouter: 'https://openrouter.ai/api/v1',
+  Claude: 'https://api.anthropic.com/v1', OpenAI: 'https://api.openai.com/v1', Gemini: 'https://generativelanguage.googleapis.com/v1beta/openai', OpenRouter: 'https://openrouter.ai/api/v1',
   DeepSeek: 'https://api.deepseek.com/v1', Groq: 'https://api.groq.com/openai/v1',
 };
 const CURRENCY = { USD: '美元', TWD: '台幣', CNY: '人民幣', EUR: '歐元', JPY: '日圓' };
@@ -87,7 +87,7 @@ export async function modelSources(sec, local, values, onSwitch) {
     field('url', '網址', s?.url, { placeholder: 'https://…/v1', inputMode: 'url' });
     field('key', '金鑰', '', { type: 'password', placeholder: s?.has_key ? '已經存好，不換就留空' : '', autocomplete: 'new-password' });
     box.append(el('div', 'gr-sm', got.can_keep ? '用 Windows 加密，只有這台電腦的這個帳號解得開；不會出現在匯出和當機紀錄裡。' : '這個系統不能加密，只放在記憶體，小程式重開要再填一次。'));
-    const names = el('datalist'), pick = field('model', '模型', s?.model, { placeholder: '例如 gpt-5-mini' }), line = el('div', 'gr-row');
+    const names = el('datalist'), pick = field('model', '模型', s?.model, { placeholder: '例如 claude-haiku-5-5' }), line = el('div', 'gr-row');
     names.id = 'm-models';
     input.model.setAttribute('list', names.id);
     line.append(input.model, btn('列出', async (e) => {

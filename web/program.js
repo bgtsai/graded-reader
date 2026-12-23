@@ -5,6 +5,7 @@ import { prepRows } from './prep.js';
 import { carryModel } from './carry.js';
 import { modelSources } from './models.js';
 import { dataPlace } from './place.js';
+import { openPrompts } from './prompts.js';
 import { Sources } from './sources.js';
 import { showTips } from './tips.js';
 
@@ -45,6 +46,14 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
     }));
     model.append(row);
     from.event({ type: 'engine', ...engine() });
+  }
+
+  // ---- 提示詞 ----
+  if (here) {
+    const say = part('提示詞'), line = el('div', 'gr-row'), edit = btn('編輯', () => openPrompts());
+    edit.setAttribute('aria-label', '編輯提示詞');
+    line.append(el('div', 'gr-sm', '寫給模型的說明：每一級要多簡單、中文怎麼翻、單字怎麼解釋。存之前可以先拿一段試。'), edit);
+    say.append(line);
   }
 
   // ---- 背景準備 ----
