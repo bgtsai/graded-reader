@@ -354,6 +354,11 @@ def words_all(app, req):
     return {"words": app.words.all()}
 
 
+@route("GET", r"/api/words/removed")
+def words_removed(app, req):
+    return {"words": app.words.removed()}
+
+
 @route("POST", r"/api/words")
 def words_add(app, req):
     out = app.words.add(req.json_object())
@@ -381,15 +386,17 @@ def words_restore(app, req, word_id):
 
 @route("POST", r"/api/words/state")
 def words_state(app, req):
-    """一次處理好幾個字：移除、復原、已經會了、還要複習。"""
+    """一次處理好幾個字：移除、復原、從回收桶永久刪除、已經會了、還要複習。"""
     d = req.json_object()
     ids, do = d.get("ids"), d.get("do")
-    if not isinstance(ids, list) or not all(type(i) is int for i in ids) or do not in ("remove", "restore", "known", "learn"):
+    if not isinstance(ids, list) or not all(type(i) is int for i in ids) or do not in ("remove", "restore", "purge", "known", "learn"):
         raise HttpError(400, "ids、do 不對")
     if do == "remove":
         app.words.remove(*ids)
     elif do == "restore":
         return {"count": app.words.restore(*ids)}
+    elif do == "purge":
+        app.words.purge(*ids)
     else:
         app.review.know(ids, do == "known")
     return {"count": len(ids)}

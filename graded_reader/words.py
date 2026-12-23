@@ -9,8 +9,9 @@ import time
 from . import prompts, segment
 from .db import dumps
 from .dictionary import LEVEL_RANK
+from .review import STEPS
 
-UNDO_S = 600       # 移除後這麼久才真的刪掉，〔復原〕靠它
+KEEP_S = 30 * 86400  # 移除的字在回收桶放這麼久，之後才真的刪掉
 WORD_MAX = 80
 TEXT_MAX = 2000
 IDLE_FAILS = 2
@@ -133,7 +134,8 @@ class Words:
         now = time.time()
         with self.db.tx():
             self._purge(now)
-            self.db.run("INSERT INTO word(key,word,ipa,zh,added_at) VALUES(?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET removed_at=NULL",
+            self.db.run("INSERT INTO word(key,word,ipa,zh,added_at) VALUES(?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET"
+                        " added_at=CASE WHEN removed_at IS NULL THEN added_at ELSE excluded.added_at END, removed_at=NULL",
                         (name.lower(), name, hit["ipa"] if hit else "", hit["zh"][0] if hit else "", now))
             w = self.db.one("SELECT id FROM word WHERE key=?", (name.lower(),))["id"]
             self.db.run("INSERT INTO click(word_id,at,book_id,title,chapter,cfi,surface,sentence,shown,level,zh_key,sense_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -157,13 +159,25 @@ class Words:
                 self.db.run("UPDATE word SET removed_at=NULL WHERE id=?", (i,))
             return sum(self.db.one("SELECT 1 FROM word WHERE id=?", (i,)) is not None for i in ids)
 
+    def removed(self):
+        """回收桶：最近移除的在前。until＝什麼時候真的刪掉。"""
+        self._purge(time.time())
+        return [{**r, "until": r["removed_at"] + KEEP_S} for r in self.db.all(
+            "SELECT id, word, zh, removed_at FROM word WHERE removed_at IS NOT NULL ORDER BY removed_at DESC, id DESC")]
+
+    def purge(self, *ids):
+        """清空回收桶。只刪得掉已經在回收桶裡的。"""
+        with self.db.tx():
+            for i in ids:
+                self.db.run("DELETE FROM word WHERE id=? AND removed_at IS NOT NULL", (i,))
+
     def _easy(self, word):
         if word not in self._ranks:
             self._ranks[word] = self.dict.rank(word) if self.dict else None
         return self._ranks[word] is not None and self._ranks[word] <= EASY_RANK
 
     def _purge(self, now):
-        self.db.run("DELETE FROM word WHERE removed_at<?", (now - UNDO_S,))
+        self.db.run("DELETE FROM word WHERE removed_at<?", (now - KEEP_S,))
 
     def all(self):
         self._purge(time.time())
@@ -176,7 +190,7 @@ class Words:
         sense = {r["word_id"]: json.loads(r["out"])["zh"] for r in self.db.all(
             "SELECT c.word_id, a.out FROM click c JOIN word w ON w.id=c.word_id AND w.zh='' JOIN answer a ON a.kind='sense' AND a.key=c.sense_key ORDER BY c.id DESC")}
         states = self.review.states() if self.review else {}
-        return [{**r, **states.get(r["id"], {"state": "new", "due": None}), "easy": self._easy(r["word"]), "zh": r["zh"] or sense.get(r["id"], ""), "from_model": not r["zh"], "books": books.get(r["id"], [])} for r in rows]
+        return [{**r, **states.get(r["id"], {"state": "new", "due": None, "left": STEPS}), "easy": self._easy(r["word"]), "zh": r["zh"] or sense.get(r["id"], ""), "from_model": not r["zh"], "books": books.get(r["id"], [])} for r in rows]
 
     def detail(self, word_id):
         """每次點的句子，新的在前；同一句點好幾次只列一次。"""

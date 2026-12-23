@@ -14,6 +14,8 @@ MAX_DAYS = 365
 NEW_DAY_HOUR = 4
 FORGOT, HARD, GOOD = 0, 1, 2
 WAYS = ("read", "type")
+STEPS = 5           # 從新字開始，連續記得這麼多次就算熟了
+MATURE_DAYS = 35     # 隔這麼多天以上算熟了。配合上面的間隔，新字剛好 STEPS 次；改 step() 的倍數要一起重算
 MERGE_S = 600       # 讀書時連著點同一個字好幾下，只算忘了一次
 
 
@@ -31,6 +33,14 @@ def step(days, seen, word_id, grade):
     if n >= 4:
         n *= random.Random(f"{word_id}-{seen}-{grade}").uniform(0.9, 1.1)
     return min(MAX_DAYS, round(n))
+
+
+def left(days, seen, word_id):
+    """離熟了還要連續記得幾次。0＝熟了。照真正的間隔往後推，畫面上寫的次數才會跟實際一樣。"""
+    n = 0
+    while days < MATURE_DAYS and n < STEPS:
+        days, seen, n = step(days, seen, word_id, GOOD), seen + 1, n + 1
+    return n
 
 
 class Review:
@@ -152,5 +162,6 @@ class Review:
     def states(self, now=None):
         """單詞本用：{字: 狀態}。new 還沒開始／due 該複習／learning 學習中／known 已經會了"""
         now = now or time.time()
-        return {r["word_id"]: {"state": "known" if r["known"] else "due" if r["due"] <= now or not r["days"] else "learning", "due": r["due"]}
+        return {r["word_id"]: {"state": "known" if r["known"] else "due" if r["due"] <= now or not r["days"] else "learning", "due": r["due"],
+                               "left": left(r["days"], r["seen"], r["word_id"])}
                 for r in self.db.all("SELECT * FROM review")}

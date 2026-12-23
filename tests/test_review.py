@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 from test_flow import BAD, ENGINES, SHOTS, Case, check, fx
 from graded_reader import review as rv
 from graded_reader.db import Database
-from graded_reader.review import DAY_S, FORGOT, GOOD, HARD, day_start, step
+from graded_reader.review import DAY_S, FORGOT, GOOD, HARD, day_start, left, step
 
 T0 = time.mktime((2026, 12, 23, 22, 0, 0, 0, 0, -1))  # 晚上 10 點
 
@@ -84,8 +84,24 @@ def engine(tmp):
     words.restore(a)
     check("復原後進度還在", r._state(a) is not None)
     words.remove(a)
-    words._purge(time.time() + 9999)
+    words._purge(time.time() + 29 * DAY_S)
+    check("回收桶放 30 天：第 29 天還在", [w["word"] for w in words.removed()] == ["four"] and 29.9 < (words.removed()[0]["until"] - time.time()) / DAY_S <= 30, words.removed())
+    words._purge(time.time() + 31 * DAY_S)
     check("真的刪掉時紀錄一起刪", not db.one("SELECT 1 FROM review WHERE word_id=?", (a,)) and not db.one("SELECT 1 FROM review_log WHERE word_id=?", (a,)))
+    # 熟練程度：新字剛好 5 次，每記得一次少一次
+    bad = []
+    for i in range(1, 400):
+        d, says = 0, []
+        for n in range(6):
+            says.append(left(d, n, i))
+            d = step(d, n, i, GOOD)
+        if says != [5, 4, 3, 2, 1, 0]:
+            bad.append((i, says))
+    check("熟練程度：連續記得 5 次就熟，每次少一", not bad, bad[:3])
+    check("忘了就回到還要 5 次", left(0, 9, 7) == 5)
+    words.remove(ids[2])
+    words.purge(ids[2], ids[4])
+    check("永久刪除只刪回收桶裡的", not words.restore(ids[2]) and db.one("SELECT 1 FROM word WHERE id=?", (ids[4],)))
     cs = [r.card(r._rows("w.id=?", (ids[1],))[0] | {"seen": n})["seen"]["shown"] for n in range(2)]
     words.add({"word": "two", "sentence": "Another two here.", "title": "B", "cfi": "x"})
     cs = [r.card(r._rows("w.id=?", (ids[1],))[0] | {"seen": n})["seen"]["shown"] for n in range(2)]
@@ -249,13 +265,80 @@ def book(c):
     pg.locator(".w-row", has_text="reluctant").click()
     ok("點開寫下次複習", c.until("/下次複習 \\d+\\/\\d+/.test(document.querySelector('.w-more').innerText)", 3), js("document.querySelector('.w-more').innerText"))
     pg.locator(".w-more").get_by_role("button", name="已經會了").click()
-    ok("單個字也能標已經會了", c.until("[...document.querySelectorAll('.w-known')].some((e) => /reluctant[^]*已經會了/.test(e.innerText))", 3))
+    ok("單個字也能標已經會了", c.until("[...document.querySelectorAll('.w-known')].some((e) => /reluctant[^]*不再考/.test(e.innerText))", 3))
     pg.set_viewport_size({"width": 390, "height": 700})
     c.rest(200)
     ok("手機寬度不會左右捲", js("document.documentElement.scrollWidth <= innerWidth"), js("document.documentElement.scrollWidth"))
     c.shot("9_words_phone")
     pg.set_viewport_size({"width": 1100, "height": 800})
+    row_acts(c)
+
+
+def row_acts(c):
+    """每列直接移除、復原、回收桶、熟練程度。"""
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    names = lambda: js("[...document.querySelectorAll('.w-word')].map((e) => e.textContent)")
+    says = lambda: js("document.querySelector('.gr-toast').innerText")
+    top = pg.locator(".w-head")
+    pg.reload()
+    pg.wait_for_selector(".w-row")
+    ok("清單跟固定的頁首有間隔，上緣的框線與陰影才看得到", js("document.querySelector('.w-list').getBoundingClientRect().top - document.querySelector('.w-head').getBoundingClientRect().bottom") >= 12)
+    want = {w["word"]: "不再考" if w["state"] == "known" else f"再 {w['left']} 次" for w in app.words.all()}
+    got = js("Object.fromEntries([...document.querySelectorAll('.w-row')].map((b) => [b.firstChild.textContent, b.querySelector('.gr-level').innerText.trim()]))")
+    ok("熟練程度：每列都寫還要幾次", got == want and "再 4 次" in got.values() and "再 5 次" in got.values(), (got, want))
+    ok("圓點數跟次數對得上", js("[...document.querySelectorAll('.gr-level')].every((e) => { const n = /再 (\\d)/.exec(e.innerText); return !n || e.querySelectorAll('.gr-on').length === 5 - n[1]; })"))
+    ok("沒做過事，復原不能按", top.get_by_role("button", name="復原").get_attribute("aria-disabled") == "true")
     c.shot("10_words")
+    all_ = names()
+    pg.locator(".gr-item").nth(1).locator(".gr-icon").click()
+    ok("一個動作就移除，不展開那一列", c.until(f"/已移除/.test(document.querySelector('.gr-toast').innerText) && document.querySelectorAll('.w-row').length === {len(all_) - 1}", 3) and all_[1] not in names() and not js("!!document.querySelector('.w-more')"), names())
+    pg.locator(".gr-item").nth(0).locator(".gr-icon").click()
+    c.until(f"document.querySelectorAll('.w-row').length === {len(all_) - 2}", 3)
+    c.shot("11_removed")
+    top.get_by_role("button", name="復原").click()
+    ok("復原一次退一步", c.until(f"document.querySelectorAll('.w-row').length === {len(all_) - 1}", 3) and all_[0] in names() and all_[1] not in names(), names())
+    find = pg.get_by_role("searchbox")
+    find.fill("e")
+    pg.keyboard.press("Control+z")
+    c.rest(300)
+    ok("打字時的 Ctrl+Z 不會復原單字", all_[1] in {w["word"] for w in app.words.removed()})
+    find.fill("")
+    pg.locator("h1").click()
+    pg.keyboard.press("Control+z")
+    ok("Ctrl+Z 也能復原", c.until(f"document.querySelectorAll('.w-row').length === {len(all_)}", 3) and names() == all_, names())
+    first = pg.locator(".gr-item").nth(0).locator(".gr-icon")
+    first.focus()
+    pg.keyboard.press("Enter")
+    ok("用鍵盤移除：焦點到下一列的同一顆", c.until(f"document.querySelectorAll('.w-row').length === {len(all_) - 1} && document.activeElement.getAttribute('aria-label') === '移除 {all_[1]}'", 3), js("document.activeElement.outerHTML.slice(0, 200)"))
+    pg.locator(".gr-item").nth(0).locator(".gr-icon").click()
+    c.until(f"document.querySelectorAll('.w-row').length === {len(all_) - 2}", 3)
+    top.get_by_role("button", name="回收桶").click()
+    box = pg.locator("dialog")
+    box.wait_for()
+    ok("回收桶：最近移除的在前、寫剩幾天", names()[-2:] == [all_[1], all_[0]] and "剩 30 天" in box.inner_text(), box.inner_text())
+    c.shot("12_bin")
+    box.get_by_role("button", name=f"還原 {all_[0]}").click()
+    ok("還原一個", c.until(f"document.querySelectorAll('.w-row').length === {len(all_) - 1} && document.querySelectorAll('dialog .w-word').length === 1", 3) and all_[0] in {w["word"] for w in app.words.all()})
+    box.get_by_role("button", name="清空").click()
+    ok("清空先問一次", "救不回來" in box.inner_text() and len(app.words.removed()) == 1, box.inner_text())
+    c.shot("13_sure")
+    box.get_by_role("button", name="取消").click()
+    ok("取消就不刪", len(app.words.removed()) == 1 and "救不回來" not in box.inner_text())
+    box.get_by_role("button", name="清空").click()
+    box.get_by_role("button", name="永久刪除").click()
+    ok("永久刪除", c.until("/回收桶是空的/.test(document.querySelector('dialog').innerText)", 3) and not app.words.removed())
+    box.get_by_role("button", name="關閉").click()
+    ok("永久刪掉的，復原不會再退那一步", top.get_by_role("button", name="復原").get_attribute("aria-disabled") == "true", says())
+    js("localStorage.setItem('gr-scheme', 'dark')")
+    pg.reload()
+    pg.wait_for_selector(".w-row")
+    pg.locator(".gr-item").nth(0).locator(".gr-icon").click()
+    c.until("!document.querySelector('.gr-toast').hidden", 3)
+    top.get_by_role("button", name="回收桶").click()
+    box.wait_for()
+    c.shot("14_dark_bin")
+    box.get_by_role("button", name="關閉").click()
+    c.shot("15_dark")
 
 
 # 頁面的反證；第一條沒有改壞
@@ -269,7 +352,14 @@ MUTANTS = [
     ("web/review.js", "if (e.code === 'not_found') next(); else sorry(e);", "sorry(e);", "直接換下一張"),
     ("web/say.js", "!/[\\p{L}\\p{M}]$/u.test(text.slice(0, m.index))", "true", "別的字裡面的不算"),
     ("web/words.js", "for (const w of shown) all", "for (const w of words) all", "全選只選篩出來的"),
-    ("web/words.js", "e.shiftKey", "false", "按住 Shift"),
+    ("web/words.js", "tick(w, e.shiftKey)", "tick(w, false)", "按住 Shift"),
+    ("ui/gr-ui.css", ".gr-box{margin:var(--gr-s3) 0 0;", ".gr-box{margin:0;", "清單跟固定的頁首有間隔"),
+    ("ui/gr-ui.js", "i < max - left", "i < left", "圓點數跟次數"),
+    ("web/words.js", "const last = done.pop();", "const last = done.shift();", "復原一次退一步"),
+    ("web/words.js", "e.target.matches?.('input') || ", "", "打字時的 Ctrl+Z"),
+    ("web/words.js", "if (keys) (list", "if (false) (list", "焦點到下一列"),
+    ("web/words.js", "btn('清空', () => sure(true))", "btn('清空', () => act('purge', gone.map((w) => w.id)))", "清空先問一次"),
+    ("web/words.js", "done.splice(i, 1);", "{}", "永久刪掉的，復原"),
 ]
 
 

@@ -23,7 +23,7 @@ SEEN_EVERY_S = 60
 
 ALLOW = [(m, re.compile(p)) for m, p in [
     ("GET", r"/|/read/\d+|/words|/review"),
-    ("GET", r"/api/(status|settings|shelf|calibre/books|calibre/books/\d+/cover|prep|dict|words|words/\d+|review|review/count|events|rewrite/stats)"),
+    ("GET", r"/api/(status|settings|shelf|calibre/books|calibre/books/\d+/cover|prep|dict|words|words/removed|words/\d+|review|review/count|events|rewrite/stats)"),
     ("PUT", r"/api/settings"), ("POST", r"/api/settings/reset"),
     ("POST", r"/api/shelf|/api/shelf/file"), ("DELETE", r"/api/shelf/\d+"),
     ("GET", r"/api/books/\d+(/cover|/file\.epub)?"), ("POST", r"/api/books/\d+/open"), ("PUT", r"/api/books/\d+/state"),

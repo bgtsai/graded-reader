@@ -1,7 +1,8 @@
 html,body{margin:0;min-height:100%}
 .words{min-height:100vh;box-sizing:border-box;background:var(--gr-page)}
 .words [hidden]{display:none!important}
-#app{max-width:900px;margin:0 auto;padding:var(--gr-s4) var(--gr-s4) calc(var(--gr-s6)*3)}
+/* 內容寬 12 格 */
+#app{max-width:calc(var(--gr-col)*12 + var(--gr-s2)*11 + var(--gr-s4)*2);margin:0 auto;padding:var(--gr-s4) var(--gr-s4) calc(var(--gr-s6)*3)}
 .w-head{position:sticky;top:0;z-index:2;padding:var(--gr-s2) 0 var(--gr-s3);background:var(--gr-page)}
 .w-line{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2)}
 .w-line+.w-line{margin-top:var(--gr-s3)}
@@ -11,13 +12,10 @@ html,body{margin:0;min-height:100%}
 .words .w-books{flex:0 1 154px;cursor:pointer}
 .words .w-books option{color:initial;background:initial}
 .words.gr-dark .w-books option{color:var(--gr-fg);background:var(--gr-bg)}
-.w-list{margin:0;padding:0;list-style:none;border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow:hidden}
-.w-list>li+li{border-top:1px solid var(--gr-line)}
-/* 一列五欄：單字、中文、出處、日期、次數。數字欄固定寬，才會上下對齊 */
-.words .w-row{display:grid;grid-template-columns:154px minmax(0,1.4fr) minmax(0,1fr) 57px 65px;gap:var(--gr-s3);align-items:center;width:100%;min-height:44px;padding:var(--gr-s2) var(--gr-s4);border:0;background:none;text-align:left;cursor:pointer}
+/* 一列六欄：單字、中文、出處、日期、查過幾次、熟練程度。後三欄固定寬，才會上下對齊 */
+.words .w-row{display:grid;grid-template-columns:154px minmax(0,1.4fr) minmax(0,1fr) 57px var(--gr-col) 118px;gap:var(--gr-s3);align-items:center;width:100%;min-height:44px;padding:var(--gr-s2) var(--gr-s4);border:0;background:none;text-align:left;cursor:pointer}
 .words .w-row:focus-visible{outline-offset:-2px}
-@media (hover:hover){.words .w-row:hover{background:var(--gr-track)}}
-.w-row>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w-row>:not(.gr-level){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .w-list [role="checkbox"][aria-checked="true"]{background:var(--gr-mark)}
 .w-known .w-row{color:var(--gr-dim)}
 .w-more .w-grow{flex:1 1 auto}
@@ -29,9 +27,15 @@ html,body{margin:0;min-height:100%}
 .w-seen .w-en{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);overflow-wrap:anywhere}
 .w-seen .w-en mark{background:var(--gr-word);color:inherit;border-radius:4px}
 .w-seen .w-zh{margin-top:var(--gr-s1);overflow-wrap:anywhere}
+/* 回收桶對話框 */
+.w-bin{margin-top:var(--gr-s3)}
+.w-gone{display:flex;gap:var(--gr-s3);align-items:center;padding:0 var(--gr-s4)}
+.w-gone>*{flex:0 0 auto;max-width:154px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w-gone>.w-mean{flex:1 1 0;min-width:0;max-width:none}
 .w-empty{padding:calc(var(--gr-s6)*2) var(--gr-s4);text-align:center}
 .w-empty p{margin:0 0 var(--gr-s2)}
 @media (max-width:640px){
- .words .w-row{grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) 57px}
- .words .w-row>.w-book,.words .w-row>.w-day{display:none}
+ .words .w-row{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 56px}
+ .words .w-row>.w-book,.words .w-row>.w-day,.words .w-row>.w-times,.words .gr-level>i~span{display:none}
+ .words .gr-level{width:56px}
 }

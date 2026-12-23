@@ -321,7 +321,7 @@ def book_page(c):
     pg.locator(".w-more").get_by_role("button", name="移除").click()
     ok("移除：不問，可以復原", c.until("/已移除 walk/.test(document.querySelector('.gr-toast').textContent)", 3) and "walk" not in js(names))
     pg.locator(".gr-toast").get_by_role("button", name="復原").click()
-    ok("復原", c.until("[...document.querySelectorAll('.w-word')].some((e) => e.textContent === 'walk')", 3) and js("document.querySelector('.gr-toast').hidden"))
+    ok("復原", c.until("[...document.querySelectorAll('.w-word')].some((e) => e.textContent === 'walk')", 3) and js("/已復原：已移除 walk/.test(document.querySelector('.gr-toast').innerText)"))
     pg.set_viewport_size({"width": 480, "height": 700})
     c.rest(200)
     ok("窄視窗不會左右捲", js("document.documentElement.scrollWidth <= innerWidth"), js("document.documentElement.scrollWidth"))
@@ -360,7 +360,7 @@ def idle(c):
     # 移除的過一陣子才真的刪掉
     w = next(x for x in c.app.words.all() if x["word"] == "walk")
     c.app.words.remove(w["id"])
-    c.app.db.run("UPDATE word SET removed_at=removed_at-9999 WHERE id=?", (w["id"],))
+    c.app.db.run("UPDATE word SET removed_at=removed_at-31*86400 WHERE id=?", (w["id"],))
     c.app.words.all()
     c.ok("移除的最後真的刪掉，連句子一起", not c.app.db.one("SELECT 1 FROM click WHERE word_id=?", (w["id"],)) and not c.app.words.restore(w["id"]))
 

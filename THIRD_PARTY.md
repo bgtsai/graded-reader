@@ -9,7 +9,9 @@
 | [CMUdict](https://github.com/cmusphinx/cmudict) | 補 ECDICT 沒有的音標 | BSD 2-Clause 樣式 | `licenses/CMUdict.txt` |
 | [OpenCC](https://github.com/BYVoid/OpenCC) | 簡繁對照的資料（詞典建置時、閱讀器裡） | Apache-2.0 | `licenses/OpenCC.txt` |
 | [opencc-js](https://github.com/nk2028/opencc-js) | 閱讀器的簡繁轉換 | MIT | `licenses/opencc-js.txt` |
-| [calibre-web-foliate-mod](https://github.com/bgtsai/calibre-web-foliate-mod) | 閱讀器的介面（同一個作者） | 還沒定 | |
+| [calibre-web-foliate-mod](https://github.com/bgtsai/calibre-web-foliate-mod) | 閱讀器的介面（同一個作者） | MIT | `licenses/calibre-web-foliate-mod.txt` |
+| [Feather](https://github.com/feathericons/feather) | 閱讀器工具列的圖示 | MIT | `licenses/Feather.txt` |
+| [Lucide](https://github.com/lucide-icons/lucide) | 閱讀器設定面板的圖示 | ISC | `licenses/Lucide.txt` |
 | [foliate-js](https://github.com/johnfactotum/foliate-js) | 閱讀器的排版引擎 | MIT | `licenses/foliate-js.txt` |
 | [zip.js](https://github.com/gildas-lormeau/zip.js) | foliate-js 用來讀 EPUB | BSD 3-Clause | `licenses/zip.js.txt` |
 | [fflate](https://github.com/101arrowz/fflate) | foliate-js 附的解壓縮 | MIT | `licenses/fflate.txt` |

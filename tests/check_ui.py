@@ -47,6 +47,8 @@ with sync_playwright() as pw:
         check(f'{theme} 沒有半像素', not half, half[:4])
         inner = pg.evaluate("()=>{const p=document.querySelector('.gr-panel'),s=getComputedStyle(p);return p.clientWidth-parseFloat(s.paddingLeft)*2}")
         check(f'{theme} 面板內容 316', inner == 316, inner)
+        shape = pg.evaluate("()=>{const g=(q)=>[...document.querySelectorAll(q)].map(e=>getComputedStyle(e).cornerTopLeftShape);return [[...new Set(g('.gr-btn,.gr-panel,.gr-seg,.gr-seg>button,.gr-step,.gr-box,.gr-cover'))],[...new Set(g('.gr-dot,.gr-sw,.gr-sw>span,.gr-level>i'))]]}")
+        check(f'{theme} 連續圓角，全圓的除外', shape in ([['squircle'], ['round']], [['superellipse(2)'], ['superellipse(1)']], [['superellipse(2)'], ['round']]), shape)
         seg = pg.evaluate("()=>{const g=e=>{const s=getComputedStyle(e);return s.backgroundColor+s.boxShadow};return g(document.querySelector('.gr-seg>[aria-pressed=true]'))===g(document.querySelector('.gr-btn'))}")
         check(f'{theme} 選中格跟按鈕同一種浮起', seg)
         for k, v in pg.evaluate(JS_CONTRAST).items():

@@ -8,7 +8,7 @@ import re
 import subprocess
 import sys
 
-MOD_REF = "46db80f9d58802fa962fed491d8c7154d9fd9a42"  # v1.93.1，跟著 mod 改版時一起換
+MOD_REF = "149df727b8770966c21e58ee0961ac04232bccb6"  # v1.93.1，跟著 mod 改版時一起換
 OUT = pathlib.Path(__file__).resolve().parents[1] / "web" / "vendor" / "reader.js"
 
 WALK = "doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)"

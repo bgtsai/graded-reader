@@ -8,7 +8,7 @@
  --gr-s1:4px;--gr-s2:8px;--gr-s3:12px;--gr-s4:16px;--gr-s6:24px;
  --gr-fs-page:20px;--gr-lh-page:28px;--gr-fs-sec:16px;--gr-lh-sec:24px;
  --gr-fs:14px;--gr-lh:20px;--gr-fs-sm:13px;--gr-lh-sm:18px;
- --gr-h:28px;--gr-r:8px;--gr-r-panel:14px;--gr-col:73px;
+ --gr-h:28px;--gr-r:8px;--gr-r-box:12px;--gr-r-panel:14px;--gr-col:73px;
  --gr-bg:var(--cwfm-detail-bg,#ffffff);--gr-page:var(--cwfm-nav-bg,#f2f2f2);
  --gr-fg:var(--cwfm-text,#242424);--gr-dim:var(--cwfm-text-secondary,#6b6b6b);
  --gr-line:rgba(0,0,0,.12);--gr-track:rgba(0,0,0,.05);--gr-off:#c7c7c7;--gr-accent:#0069b5;
@@ -39,6 +39,13 @@
  --gr-mark:rgba(90,176,255,.30);--gr-word:rgba(255,191,71,.40);--gr-gap:#ffbf47;--gr-blend:screen}
 /* ---------- token：結束 ---------- */
 
+/* 連續圓角：所有元件自動套用，頁面不用寫。同樣的半徑，連續圓角看起來比較小，所以放大；全圓的（圓點、開關）維持圓。
+   不支援的瀏覽器（目前的 Firefox）整段略過，就是一般圓角。套中間那格＝外框減內距 4，兩條邊才平行 */
+@supports (corner-shape:squircle){
+ .gr{--gr-r:13px;--gr-r-box:17px;--gr-r-panel:24px}
+ .gr,.gr *,.gr *::before,.gr *::after{corner-shape:squircle}
+ .gr .gr-dot,.gr .gr-sw,.gr .gr-sw>span,.gr .gr-level>i,.gr .gr-bar{corner-shape:round}
+}
 .gr{color:var(--gr-fg);font-family:"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif;font-size:var(--gr-fs);line-height:var(--gr-lh)}
 .gr *,.gr *::before,.gr *::after{box-sizing:border-box}
 .gr button,.gr input,.gr select{font:inherit;color:inherit;margin:0}
@@ -70,7 +77,7 @@
 [data-state="warn"]>.gr-dot{background:var(--gr-warn)}[data-state="bad"]>.gr-dot{background:var(--gr-bad)}
 
 /* 分段選項：一格一個選項 */
-.gr .gr-seg{display:inline-flex;flex:0 0 auto;gap:var(--gr-s4);padding:4px;border-radius:var(--gr-s3);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.gr .gr-seg{display:inline-flex;flex:0 0 auto;gap:var(--gr-s4);padding:4px;border-radius:var(--gr-r-box);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .gr .gr-seg>button{position:relative;width:calc(var(--gr-col) - 8px);height:var(--gr-h);padding:0;border-radius:var(--gr-r);white-space:nowrap;cursor:pointer;color:var(--gr-dim)}
 .gr .gr-seg>button:not(.gr-raised){border:0;background:none}
 .gr .gr-seg>button[aria-pressed="true"]{color:var(--gr-fg);cursor:default}
@@ -82,7 +89,7 @@
 .gr .gr-sw[aria-checked="true"]{background:var(--gr-accent)}.gr .gr-sw[aria-checked="true"]>span{left:24px}
 
 /* 數字：− 數值 ＋，寬 2 格，跟分段選項同高 */
-.gr .gr-step{display:inline-flex;align-items:center;flex:0 0 auto;width:calc(var(--gr-col)*2 + var(--gr-s2));padding:4px;border-radius:var(--gr-s3);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.gr .gr-step{display:inline-flex;align-items:center;flex:0 0 auto;width:calc(var(--gr-col)*2 + var(--gr-s2));padding:4px;border-radius:var(--gr-r-box);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .gr .gr-step>input{flex:1 1 0;min-width:0;height:var(--gr-h);padding:0;border:0;background:none;text-align:center;font-variant-numeric:tabular-nums}
 .gr .gr-step>.gr-icon[aria-disabled="true"]{opacity:.45;cursor:default;box-shadow:none;background:none}
 
@@ -95,6 +102,26 @@
 /* 畫面下方的短訊息 */
 .gr-toast{position:fixed;z-index:3;left:50%;bottom:var(--gr-s6);transform:translateX(-50%);display:flex;align-items:center;gap:var(--gr-s4);width:max-content;max-width:calc(100vw - 32px);padding:var(--gr-s3) var(--gr-s4);border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
 .gr-toast[hidden]{display:none}
+
+/* 浮在頁面上的框。上方要留間隔：上面若是固定住的頁首，緊貼著會蓋掉上緣的框線與陰影 */
+.gr-box{margin:var(--gr-s3) 0 0;border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
+
+/* 清單：一列一個 li，li 裡第一個是 .gr-item（內容＋列尾的圖示鈕），展開的東西接在後面 */
+.gr-list{padding:0;list-style:none;overflow:hidden}
+.gr-list>li+li{border-top:1px solid var(--gr-line)}
+.gr-item{display:flex;align-items:center;min-height:44px}
+.gr-item>:first-child{flex:1 1 0;min-width:0}
+.gr .gr-item>.gr-icon,.gr .gr-item>.gr-btn{position:relative;margin-right:var(--gr-s4)}
+.gr .gr-item>.gr-icon::after{content:"";position:absolute;inset:-8px} /* 點得到的範圍 44 */
+.gr .gr-item>.gr-icon{color:var(--gr-dim)}
+@media (hover:hover){.gr-item:hover{background:var(--gr-track)}.gr .gr-item>.gr-icon:hover{color:var(--gr-bad)}}
+
+/* 熟練程度：五個圓點＋字。寬度固定，字變了不跳 */
+.gr-level{display:inline-flex;align-items:center;gap:4px;width:118px;white-space:nowrap}
+.gr-level>i{flex:0 0 auto;width:8px;height:8px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--gr-idle)}
+.gr-level>i.gr-on{background:var(--gr-busy);box-shadow:none}
+.gr-level[data-full]>i.gr-on{background:var(--gr-ok)}
+.gr-level>i~span{margin-left:4px}
 
 /* 面板：內容寬＝4 格 316；左右內距 16 */
 .gr-panel{width:calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2);padding:var(--gr-s4);border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}

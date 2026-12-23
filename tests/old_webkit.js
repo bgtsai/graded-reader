@@ -5,7 +5,7 @@
 //   那一版要 Ubuntu 20.04 的 libsoup2.4、libicu66、libwebp6，新系統要另外抓來放進它的 minibrowser-wpe/lib。
 // 用法：python3 tests/old_webkit.py（會開伺服器再叫這支）
 const { webkit } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
-const [url, key, book, shots] = process.argv.slice(2);
+const [url, key, book, cap, shots] = process.argv.slice(2);
 let bad = 0;
 const check = (name, ok, got = '') => { console.log(ok ? 'ok  ' : 'FAIL', name, ok ? '' : JSON.stringify(got)); if (!ok) bad += 1; };
 const cut = () => {
@@ -72,6 +72,25 @@ const cut = () => {
     await p.evaluate(() => __gr.flow.setMode?.('compare'));
     await wait(1500);
     await shot('6_compare');
+    // 首字放大的書（Klara and the Sun 的寫法）：對照模式的頁首不能切到那個字
+    await p.goto(`${url}read/${cap}`);
+    await p.waitForFunction('window.__gr?.flow?.ch?.paras');
+    await p.evaluate(() => __gr.flow.setMode?.('compare'));
+    await wait(1800);
+    const cells = await p.evaluate(() => { const f = document.querySelector('.read-compare'), o = f.getBoundingClientRect(); return [...f.contentDocument.querySelector('gr-row').children].map((x) => ({ x: o.left + x.getBoundingClientRect().left, y: o.top })); });
+    for (const c of cells) {
+      const png = (await p.screenshot({ clip: { x: c.x, y: c.y + 50, width: 170, height: 100 } })).toString('base64');
+      const ink = await p.evaluate(async (src) => {
+        const i = new Image(); i.src = `data:image/png;base64,${src}`; await i.decode();
+        const v = document.createElement('canvas'); v.width = i.width; v.height = i.height;
+        const g = v.getContext('2d'); g.drawImage(i, 0, 0);
+        const d = g.getImageData(0, 0, i.width, i.height).data, out = [];
+        for (let y = 0; y < i.height; y++) for (let x = 0; x < i.width; x++) if (d[(y * i.width + x) * 4] < 90) { out.push(y); break; }
+        return out;
+      }, png);
+      check('首字放大沒有被頁首切掉', ink.length && ink[0] >= 4 && ink[ink.length - 1] - ink[0] > 40, [ink[0], ink[ink.length - 1]]);
+    }
+    await shot('8_cap');
     for (const path of ['words', 'review']) {
       await p.goto(url + path);
       await wait(900);

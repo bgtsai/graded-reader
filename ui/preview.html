@@ -3,7 +3,7 @@
 <style>body{margin:0}#app{min-height:100vh;padding:24px;background:var(--gr-page)}.g{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;margin:12px 0 24px}
 .paper{padding:16px;font:20px/1.8 Georgia,serif;width:700px}.l{background:#fbf7ec;color:#222}.d{background:#1b1b1b;color:#ddd}</style>
 <body><div id="app" class="gr"></div><script type="module">
-import {el,btn,setOff,pill,seg,toggle,ring,stepper,icon} from './gr-ui.js';
+import {el,btn,setOff,pill,seg,toggle,ring,stepper,icon,level} from './gr-ui.js';
 const q=new URLSearchParams(location.search),dark=q.has('dark'),app=document.getElementById('app');
 app.classList.toggle('gr-dark',dark);document.documentElement.classList.add('gr-paper');document.documentElement.classList.toggle('gr-paper-dark',dark);
 const sec=(t,...n)=>{app.append(el('h2','gr-t-sec',t));const g=el('div','g');g.append(...n);app.append(g)};
@@ -24,5 +24,7 @@ sec('4 書頁上的標記',mk('l'),mk('d gr-paper-dark'));
 const b=el('div','gr-book');b.append(el('div','gr-cover','Pride and Prejudice'),el('div','gr-name','Pride and Prejudice'),el('div','gr-sm','Jane Austen'));const bar=el('div','gr-bar'),f=el('span');f.style.width='42%';bar.append(f);b.append(bar);const pk=icon('plus','加入書架',()=>{},'gr-pick');b.append(pk);
 sec('5 書本',b);
 sec('6 數字',stepper({min:1,max:10},2,()=>{},'頁數').node,stepper({min:0,max:10000,step:500,unit:1000},1000,()=>{},'秒數').node);
+const li=el('ul','gr-box gr-list');li.style.width='480px';for(const [w,n,k] of [['reluctant',5],['other',3],['make',0],['and',5,true]]){const x=el('li'),i=el('div','gr-item'),t=el('div','gr-row');t.style.padding='0 16px';t.append(el('span','',w),level(n,k));i.append(t,icon('trash','移除',()=>{}));x.append(i);li.append(x)}
+sec('7 清單、熟練程度',li);
 const r=ring();document.body.append(r.node);r.set(q.get('ring')||'busy',Number(q.get('p')||.4));window.__ring=r;
 </script></body></html>

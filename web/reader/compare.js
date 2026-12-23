@@ -339,6 +339,26 @@ export class Compare {
     return out;
   }
 
+  /** 首字放大用 ::first-letter 做時，舊 Safari（iOS 15）量第一個字會拿到第二個字的位置。
+      字框比字級還矮就是量錯了：照同樣的樣式另外排一個出來量。 */
+  bigLetter(t, letter, rect) {
+    let p = t.parentElement;
+    const view = this.doc.defaultView;
+    while (p.parentElement && /^(inline|contents)$/.test(view.getComputedStyle(p).display)) p = p.parentElement;
+    const big = view.getComputedStyle(p, '::first-letter'), own = view.getComputedStyle(p);
+    if (!(parseFloat(big.fontSize) > parseFloat(own.fontSize) * 1.2) || rect.height >= parseFloat(big.fontSize)) return rect;
+    const box = this.doc.createElement('div'), one = this.doc.createElement('span'), r = this.doc.createRange();
+    box.style.cssText = 'position:absolute!important;visibility:hidden!important;margin:0!important;padding:0!important;border:0!important;text-indent:0!important;width:max-content!important';
+    for (const k of ['float', 'font-family', 'font-size', 'font-style', 'font-weight', 'line-height', 'vertical-align', 'margin-top', 'padding-top', 'text-transform']) one.style.setProperty(k, big.getPropertyValue(k), 'important');
+    one.textContent = letter;
+    box.append(one);
+    p.append(box);
+    r.selectNodeContents(one);
+    const c = r.getBoundingClientRect(), top = p.getBoundingClientRect().top + parseFloat(own.paddingTop) + c.top - box.getBoundingClientRect().top;
+    box.remove();
+    return { top, height: c.height };
+  }
+
   /** 首字放大的書常把那個字的行高寫得很小，Chrome 會讓字往上凸出那一行；在頁首會被切掉，往下讓出來。 */
   headroom(row) {
     let up = 0;
@@ -350,7 +370,7 @@ export class Compare {
       const r = this.doc.createRange(), at = t.data.search(/\S/);
       r.setStart(t, at);
       r.setEnd(t, at + 1);
-      const c = r.getBoundingClientRect();
+      const c = this.bigLetter(t, t.data[at], r.getBoundingClientRect());
       if (c.height) up = Math.max(up, this.top - c.top - c.height * GLYPH_SPARE);
     }
     if (up > 1) row.style.marginTop = `${Math.ceil(up)}px`;

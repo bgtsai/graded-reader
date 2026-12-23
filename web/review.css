@@ -8,7 +8,7 @@ html,body{margin:0;min-height:100%}
 .v-title{margin:0 var(--gr-s2)}
 .v-new{display:flex;align-items:center;gap:var(--gr-s2);margin-left:auto}
 /* 卡片高度固定下限：看答案前後，下面的按鈕不跳 */
-.v-card{margin-top:var(--gr-s4);padding:var(--gr-s6);border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);min-height:324px;overflow-wrap:anywhere}
+.v-card{margin-top:var(--gr-s4);padding:var(--gr-s6);min-height:324px;overflow-wrap:anywhere}
 .v-word{display:flex;align-items:center;gap:var(--gr-s3);min-height:var(--gr-h)}
 .v-en{margin-top:var(--gr-s4);font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}
 .v-en mark{background:var(--gr-word);color:inherit;border-radius:4px}

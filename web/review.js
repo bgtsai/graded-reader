@@ -114,7 +114,7 @@ const right = () => answers(now).includes(flat(typed));
 
 function draw() {
   count();
-  const c = now, s = c.seen, box = el('section', 'v-card'), acts = el('div', 'v-acts'), type = way === 'type';
+  const c = now, s = c.seen, box = el('section', 'gr-box v-card'), acts = el('div', 'v-acts'), type = way === 'type';
   const zh = c.zh || '中文等模型有空時補上';
   const name = () => {
     const line = el('div', 'v-word'), sound = speaker(c.word);
@@ -182,7 +182,7 @@ function show() { open = true; draw(); }
 
 function say(title, ...lines) {
   count();
-  const box = el('section', 'v-card v-done');
+  const box = el('section', 'gr-box v-card v-done');
   box.append(el('p', 'gr-t-sec', title), ...lines.map((x) => (typeof x === 'string' ? el('p', 'gr-sm', x) : x)));
   body.replaceChildren(box);
 }

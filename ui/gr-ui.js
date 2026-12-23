@@ -54,7 +54,7 @@ export function toggle(value, onChange, label) {
   return { node: b, set };
 }
 
-const ICON = { minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18' };
+const ICON = { minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5' };
 export function icon(name, label, onClick, cls = 'gr-raised') {
   const b = el('button', `gr-icon ${cls}`);
   b.type = 'button';
@@ -63,6 +63,15 @@ export function icon(name, label, onClick, cls = 'gr-raised') {
   b.title = label;
   b.addEventListener('click', (e) => { if (!off(b)) onClick?.(e); });
   return b;
+}
+/** 熟練程度。left：還要連續記得幾次才算熟，0＝熟了；known＝使用者說已經會了，不畫圓點。 */
+export function level(left, known = false, max = 5) {
+  const text = known ? '不再考' : left ? `再 ${left} 次` : '熟了', box = el('span', 'gr-level gr-sm');
+  if (!known) for (let i = 0; i < max; i++) box.append(el('i', i < max - left ? 'gr-on' : ''));
+  box.append(el('span', '', text));
+  if (!known && !left) box.dataset.full = '';
+  box.title = known ? '標成已經會了，不再考' : left ? `再連續記得 ${left} 次就算熟了` : '熟了，之後隔很久才考一次';
+  return box;
 }
 /** 整數設定。unit：畫面上的 1 等於存的多少（1000 ＝ 存毫秒、顯示秒）。 */
 export function stepper({ min, max, step = 1, unit = 1 }, value, onChange, label) {

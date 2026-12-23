@@ -23,13 +23,16 @@ with tempfile.TemporaryDirectory() as t:
     path = fx.rich_epub(t / "a.epub", unique=True, short=True)
     with open(path, "rb") as f:
         book = app.books.add_file(f, os.path.getsize(path), "a.epub")["id"]
+    path = fx.rich_epub(t / "cap.epub", unique=True, cap=True)
+    with open(path, "rb") as f:
+        cap = app.books.add_file(f, os.path.getsize(path), "cap.epub")["id"]
     app.start_engine()
     app.lan.set(True)
     shots = sys.argv[1] if len(sys.argv) > 1 else ""
     if shots:
         pathlib.Path(shots).mkdir(parents=True, exist_ok=True)
     try:
-        code = subprocess.run(["node", str(HERE / "old_webkit.js"), app.lan.info()["urls"][0], app.lan.invite()["key"], str(book), shots]).returncode
+        code = subprocess.run(["node", str(HERE / "old_webkit.js"), app.lan.info()["urls"][0], app.lan.invite()["key"], str(book), str(cap), shots]).returncode
     finally:
         app.close()
 sys.exit(code)

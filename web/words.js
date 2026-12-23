@@ -1,5 +1,5 @@
 // 單詞本：清單、搜尋、依書篩選、排序；點開看每次點的句子。
-import { btn, el, seg, setOff, toaster } from '/ui/gr-ui.js';
+import { btn, dialog, el, icon, level, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { dressed } from './say.js';
@@ -32,8 +32,9 @@ followScheme(document.body);
 const head = el('header', 'w-head'), top = el('div', 'w-line'), tools = el('div', 'w-line');
 const total = el('span', 'gr-sm');
 const review = btn('複習', () => { location.href = '/review'; }), choose = btn('選取', () => pick(picked ? null : new Set()));
-review.classList.add('w-end');
-top.append(btn('書架', () => { location.href = '/'; }), el('h1', 'gr-t-page w-title', '單詞本'), total, review, choose);
+const undoer = btn('復原', () => undo()), bin = btn('回收桶', () => openBin());
+undoer.classList.add('w-end');
+top.append(btn('書架', () => { location.href = '/'; }), el('h1', 'gr-t-page w-title', '單詞本'), total, undoer, bin, review, choose);
 if (from) {
   const back = btn('回到書裡', () => { location.href = `/read/${from}`; });
   top.append(back);
@@ -60,7 +61,7 @@ many.setAttribute('role', 'status');
 batch.hidden = true;
 batch.append(many, ...acts);
 head.append(top, tools, batch);
-const list = el('ul', 'w-list'), empty = el('div', 'w-empty'), end = el('div'), toast = toaster();
+const list = el('ul', 'gr-box gr-list w-list'), empty = el('div', 'w-empty'), end = el('div'), toast = toaster();
 empty.hidden = true;
 app.append(head, list, empty, end);
 document.body.append(toast.node);
@@ -100,16 +101,19 @@ function more() {
 }
 
 function row(w) {
-  const li = el('li'), b = el('button', 'w-row');
+  const li = el('li'), item = el('div', 'gr-item'), b = el('button', 'w-row');
   b.type = 'button';
   const book = w.books[0]?.title ?? '';
   b.append(el('span', 'w-word', w.word), el('span', '', w.zh || '等模型解釋'), el('span', 'gr-sm w-book', w.books.length > 1 ? `${book} 等 ${w.books.length} 本` : book),
-    el('span', 'gr-sm w-num w-day', day(w.added_at)), el('span', 'gr-sm w-num', w.state === 'known' ? '已經會了' : `${w.clicks} 次`));
+    el('span', 'gr-sm w-num w-day', day(w.added_at)), el('span', 'gr-sm w-num w-times', `查過 ${w.clicks} 次`), level(w.left, w.state === 'known'));
+  item.append(b);
+  li.append(item);
   li.classList.toggle('w-known', w.state === 'known');
-  if (picked) { b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(picked.has(w.id))); b.addEventListener('click', (e) => tick(w, e.shiftKey)); li.append(b); return li; }
+  if (picked) { b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(picked.has(w.id))); b.addEventListener('click', (e) => tick(w, e.shiftKey)); return li; }
   b.setAttribute('aria-expanded', 'false');
   b.addEventListener('click', () => toggle(w, li, b));
-  li.append(b);
+  // 一個動作就移除，不用先選取；按錯了有〔復原〕與回收桶
+  item.append(icon('trash', `移除 ${w.word}`, () => drop(w)));
   if (opened === w.id) toggle(w, li, b);
   return li;
 }
@@ -124,7 +128,7 @@ function toggle(w, li, b) {
   }
   // 一次只展開一個，清單才不會越拉越長
   const other = list.querySelector('.w-more');
-  other?.previousElementSibling.setAttribute('aria-expanded', 'false');
+  other?.parentNode.querySelector('.w-row').setAttribute('aria-expanded', 'false');
   other?.remove();
   opened = w.id;
   b.setAttribute('aria-expanded', 'true');
@@ -180,10 +184,39 @@ function mark() {
   many.textContent = `已選 ${picked.size} 個`;
   acts[0].textContent = shown.length && shown.every((w) => picked.has(w.id)) ? '全不選' : '全選';
   for (const b of acts.slice(1)) setOff(b, !picked.size, '先點選單字');
-  [...list.children].forEach((li, i) => li.firstChild.setAttribute('aria-checked', String(picked.has(shown[i].id))));
+  [...list.children].forEach((li, i) => li.querySelector('.w-row').setAttribute('aria-checked', String(picked.has(shown[i].id))));
 }
 
 // ---- 移除、已經會了：一個或一次好幾個，都能復原 ----
+const done = []; // 做過的事，最近的在最後；〔復原〕一次退一步
+function remember() {
+  const last = done.at(-1);
+  setOff(undoer, !last, '還沒有可以復原的動作');
+  if (last) undoer.title = `復原：${last.text}（Ctrl+Z）`;
+}
+remember();
+async function undo() {
+  const last = done.pop();
+  if (!last) return;
+  try {
+    const { count } = await api('POST', '/api/words/state', { ids: last.ids, do: last.undoing });
+    await load();
+    toast.say(count ? `已復原：${last.text}` : '回收桶裡已經沒有這個字了');
+  } catch (e) { done.push(last); toast.say(`沒有復原：${e.message}`); }
+  remember();
+}
+addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
+  if (e.target.matches?.('input') || document.querySelector('dialog[open]')) return; // 正在打字時，Ctrl+Z 是復原打的字
+  e.preventDefault();
+  undo();
+});
+/** 移除一列。用鍵盤按的話，焦點移到下一列的同一顆，可以接著按。 */
+async function drop(w) {
+  const at = shown.indexOf(w), keys = document.activeElement?.matches('.gr-item>.gr-icon');
+  await handle('remove', '已移除', 'restore', [w]);
+  if (keys) (list.children[Math.min(at, list.children.length - 1)]?.querySelector('.gr-item>.gr-icon') ?? undoer).focus();
+}
 async function handle(what, text, undoing, which = null) {
   const ids = which ? which.map((w) => w.id) : [...picked];
   try {
@@ -192,15 +225,61 @@ async function handle(what, text, undoing, which = null) {
     if (picked) picked.clear();
     await load();
     const name = ids.length === 1 ? (which?.[0] ?? words.find((w) => w.id === ids[0]))?.word : '';
-    toast.say(`${text} ${name || `${ids.length} 個字`}`, { button: btn('復原', async () => {
-      try {
-        await api('POST', '/api/words/state', { ids, do: undoing });
-        toast.hide();
-        await load();
-      } catch (e) { toast.say(e.message); }
-    }) });
+    const said = `${text} ${name || `${ids.length} 個字`}`;
+    done.push({ ids, undoing, text: said });
+    remember();
+    toast.say(said, { button: btn('復原', undo) });
   } catch (e) { toast.say(`沒有存到：${e.message}`); }
 }
+// ---- 回收桶 ----
+async function openBin() {
+  let gone;
+  try { ({ words: gone } = await api('GET', '/api/words/removed')); } catch (e) { toast.say(e.message); return; }
+  const box = dialog('回收桶'), line = el('div', 'gr-row w-bin'), wrong = el('div', 'gr-sm gr-is-bad'), rows = el('ul', 'gr-box gr-list');
+  const clear = btn('清空', () => sure(true));
+  wrong.setAttribute('role', 'status');
+  /** 清空前問一次：這是唯一救不回來的動作。 */
+  function sure(ask) {
+    if (!gone.length) line.replaceChildren(el('span', 'gr-sm', '回收桶是空的。移除的單字會在這裡放 30 天。'));
+    else if (!ask) line.replaceChildren(el('span', 'gr-sm', `${gone.length} 個，放 30 天後自動刪除`), clear);
+    else {
+      const acts = el('div', 'gr-row'), no = btn('取消', () => { sure(false); clear.focus(); });
+      acts.append(btn('永久刪除', () => act('purge', gone.map((w) => w.id))), no);
+      line.replaceChildren(el('span', '', `${gone.length} 個字刪掉就救不回來了。`), acts);
+      no.focus();
+    }
+  }
+  async function act(what, ids) {
+    try {
+      const { count } = await api('POST', '/api/words/state', { ids, do: what });
+      wrong.textContent = what === 'restore' && !count ? '這個字已經永久刪除了。' : '';
+      ({ words: gone } = await api('GET', '/api/words/removed'));
+      // 已經還原或永久刪掉的，〔復原〕不用再退那一步
+      for (let i = done.length; i--;) if (done[i].undoing === 'restore' && !done[i].ids.some((id) => gone.some((w) => w.id === id))) done.splice(i, 1);
+      remember();
+      toast.hide();
+      draw();
+      load();
+    } catch (e) { wrong.textContent = e.message; }
+  }
+  function draw() {
+    sure(false);
+    rows.hidden = !gone.length;
+    rows.replaceChildren(...gone.map((w) => {
+      const li = el('li'), item = el('div', 'gr-item'), what = el('div', 'w-gone'), days = Math.max(1, Math.ceil((w.until - Date.now() / 1000) / 86400));
+      what.append(el('span', 'w-word', w.word), el('span', 'w-mean', w.zh), el('span', 'gr-sm', `剩 ${days} 天`));
+      const again = btn('還原', () => act('restore', [w.id]));
+      again.setAttribute('aria-label', `還原 ${w.word}`);
+      item.append(what, again);
+      li.append(item);
+      return li;
+    }));
+  }
+  draw();
+  box.node.append(wrong, line, rows);
+  box.open();
+}
+
 /** 重畫時已經捲到的地方要先畫夠，不然會跳回上面。 */
 function keepScroll(fn) {
   const y = scrollY, n = drawn;
@@ -234,7 +313,7 @@ live((e) => {
     const w = words.find((x) => x.id === opened), box = list.querySelector('.w-more');
     if (w && box) fill(w, box);
     for (const x of words) {
-      const cell = x.zh && x.from_model && [...list.children].find((li) => li.firstChild.firstChild.textContent === x.word)?.firstChild.children[1];
+      const cell = x.zh && x.from_model && [...list.querySelectorAll('.w-row')].find((b) => b.firstChild.textContent === x.word)?.children[1];
       if (cell) cell.textContent = x.zh;
     }
   }, 300);

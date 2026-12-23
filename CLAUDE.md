@@ -29,7 +29,7 @@
 - `build/make_icon.py`：畫 `ui/icon.ico`（進 repo）。
 - `build/pack.py`：PyInstaller 打包成資料夾版（只能在 Windows 跑），進入點是 `build/launch.py`。用到新的第三方東西要加進 `THIRD_PARTY.md` 與 `licenses/`，兩邊對不上會停下來。新的資料檔加在 `DATA`。
 - `.github/workflows/build.yml`：每次推送都做：詞典與閱讀器 → 打包 → 在 Windows 上把 exe 真的跑一遍（`tests/test_windows.py`）→ 通過才上傳 artifact `graded-reader-windows`；另一個 job 在 Windows 上跑原本的檢查（Firefox）。`windows-shots` 是當時的螢幕與紀錄檔。不發 Release。
-- `build/make_reader.py`：從 calibre-web-foliate-mod 組出 `web/vendor/reader.js`（不進 repo，mod 還沒有授權檔）。要改閱讀器的接點只改這裡的替換表，每處要剛好命中 1 次。
+- `build/make_reader.py`：從 calibre-web-foliate-mod 組出 `web/vendor/reader.js`（不進 repo，建置時產生）。要改閱讀器的接點只改這裡的替換表，每處要剛好命中 1 次。
 - `build/make_old.py`：把 `web/`、`ui/` 的程式轉一份給 iOS 16.4 以前的瀏覽器（`web-old/`，不進 repo，要 esbuild）。用哪一份由 `web/boot.js` 在瀏覽器裡測，補缺的功能也在那裡。頁面程式不要用正規表示式往回看、不要在最外層 `await`，轉的時候會停下來。
 - `web/`：頁面。每一頁都由 `boot.js` 載入（`<script src="/web/boot.js" data-main="…">`），不要直接寫 `type="module"`。`index.html`＋`shelf.js`＝選書頁（網址 `/`）：我的書架、全部書籍（一次畫 60 本）、搜尋、語言、排序、開檔與拖曳；`program.js`＝選書頁的〔設定〕對話框（書庫、模型、小程式、匯出、關於）。
   `setup.*`＝第一次使用三步（網址 `/setup`，`setup_done` 是 false 時 `/` 會轉過來）；`sources.js`＝書庫、模型、下載的欄位，跟〔設定〕共用；`tips.js`＝操作說明（第一次開書出現一次，`tips_seen`）；`live.js`＝SSE 連線，每一頁都要用它，小程式靠它知道還有沒有頁面開著。
@@ -47,7 +47,7 @@
   - `card.js`：查字卡片（單字、整句、選到的範圍），`place()` 決定放哪裡；`words.js`：點到的是哪個字。標記用 CSS Highlight，不動書的內容。
   - 左右是改寫和中文時看不到原文：點句子由 `card.sourceOf()` 帶出原文，放在中文那一句旁邊（查單字時是第二張卡片 `peek`；點兩下、點中文、點字與字中間是主卡片）。設定 `compare_source`；自動加入單詞本是 `auto_add`。
   - 左右翻頁區是蓋在書上的透明層，滑鼠移到字上時 `input.js` 的 `onHover` 會讓它讓開。
-  - `web/words.*`＝單詞本（網址 `/words`）；〔到書裡看〕用閱讀器的 `#cfi=` 預覽，不動閱讀進度。`web/theme.js`：沒有閱讀器的頁面跟著上次閱讀的深淺。
+  - `web/words.*`＝單詞本（網址 `/words`）；移除的字在回收桶放 30 天（`KEEP_S`），〔復原〕一次退一步；熟練程度＝離「隔 35 天以上」還要連續記得幾次（`review.left()`）；〔到書裡看〕用閱讀器的 `#cfi=` 預覽，不動閱讀進度。`web/theme.js`：沒有閱讀器的頁面跟著上次閱讀的深淺。
   - `web/review.*`＝複習（網址 `/review`）；`web/say.js`＝唸出來、在句子裡標字，卡片、單詞本、複習共用；`web/prep.js`＝背景準備的狀態文字與設定列；`web/lan.js`＝〔其他裝置〕對話框；`web/pair.*`＝配對頁。
   - `reader/together.js`：同一本書在別的地方也讀過時問要不要跳過去，沒回答前不存舊位置。位置存檔帶 `by`（哪一頁存的）。
   - 換的時機：翻頁（`renderer.next/prev` 包了一層）、跳轉（`renderer.goTo`）、章節載入（排版之前 `place()`）都在畫面畫出來之前換好；停在這一頁時只有使用者點了才換。
