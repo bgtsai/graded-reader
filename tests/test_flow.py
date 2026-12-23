@@ -110,6 +110,17 @@ class Case:
         self.pg.mouse.move(300, 300)
         self.pg.mouse.move(400, 3)
         self.rest(350)
+        if text in ("改寫", "中文", "原文"):  # 單頁時在正中央那顆的選單裡；正在對照就先回單頁
+            if self.js("F.want === 'compare'"):
+                self.pg.locator(".read-center .gr-seg").get_by_role("button", name="單頁", exact=True).click()
+                self.rest(200)
+            if self.pg.locator(".read-pages [data-side=one]").inner_text() == text:
+                return
+            self.pg.locator(".read-pages [data-side=one]").click()
+            self.pg.locator(".read-menu").get_by_role("menuitemradio", name=text).click()
+            self.pg.mouse.move(400, 3)
+            self.rest(200)
+            return
         b = self.pg.locator(".read-center .gr-seg").get_by_role("button", name=text, exact=True) if text else self.pg.locator(".read-center .gr-pill")
         b.click()
         self.rest(200)
@@ -192,7 +203,7 @@ def flow(c):
     pg.keyboard.press("]")
     ok("連按兩次：馬上顯示 C1", pg.locator(".read-center .gr-pill").inner_text() == "C1", pg.locator(".read-center .gr-pill").inner_text())
     ok("內文還是原本的", js("levels()") == level, js("levels()"))
-    ok("最難時〔更難〕停用、寫原因", js("(() => { const b = [...document.querySelectorAll('.read-center > .gr-btn')].at(-1); return b.getAttribute('aria-disabled') === 'true' && !!b.title })()"))
+    ok("最難時〔更難〕停用、寫原因", js("(() => { const b = [...document.querySelectorAll('.read-level > .gr-icon')].at(-1); return b.getAttribute('aria-disabled') === 'true' && !!b.title })()"))
     c.rest(700)
     ok("停手才送，中間那級不送", "B2" not in calls and "C1" in calls, calls)
     ok("寫著先顯示 B1", "先顯示 B1" in js("S().text"), js("S()"))
@@ -376,23 +387,23 @@ def toolbar(c):
     c.rest()
     js("__cwfm.settings.autoHideToolbar = false")
     pg.mouse.move(400, 3)
-    for w, steps, modes in ((1100, True, True), (860, True, True), (620, False, False), (380, False, False)):
+    for w, steps, modes in ((1100, True, True), (860, True, True), (620, False, True), (380, False, False)):
         pg.set_viewport_size({"width": w, "height": 800})
         c.rest(500)
         pg.mouse.move(w / 2, 300)
         pg.mouse.move(w / 2 - 20, 3)
         c.rest(350)
-        got = js("""() => { const m = document.querySelector('.read-center'), r = m.getBoundingClientRect(), bar = [...document.querySelector('.cwfm-toolbar-top').children].filter((e) => e !== m && e.offsetWidth && !e.className.includes?.('spacer'));
-          const hit = bar.filter((e) => { const b = e.getBoundingClientRect(); return b.right > r.left - 4 && b.left < r.right + 4 }).length;
+        got = js("""() => { const m = document.querySelector('.read-center'), mine = [...m.children].filter((e) => e.offsetWidth), bar = [...mine, ...document.querySelector('.cwfm-toolbar-top').children].filter((e) => e !== m && e.offsetWidth && !e.className.includes?.('spacer'));
+          const hit = mine.filter((x) => { const r = x.getBoundingClientRect(); return bar.some((e) => { const b = e.getBoundingClientRect(); return e !== x && b.right > r.left - 4 && b.left < r.right + 4 }) }).length;
           const all = [...m.querySelectorAll('button')].filter((b) => b.offsetWidth).every((b) => { const x = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2)) });
-          return { hit, all, steps: !!m.children[0].offsetWidth, modes: !!m.querySelector('.gr-seg').offsetWidth, mid: (() => { const s = m.querySelector('.gr-seg').getBoundingClientRect(); return Math.abs(s.left + s.width / 2 - innerWidth / 2); })() } }""")
+          return { hit, all, steps: !!m.querySelector('.read-level .gr-icon').offsetWidth, modes: !!m.querySelector('.gr-seg').offsetWidth, mid: (() => { const s = m.querySelector('.read-pages').getBoundingClientRect(); return Math.abs(s.left + s.width / 2 - innerWidth / 2); })() } }""")
         ok(f"寬 {w}：工具列不重疊、都點得到", not got["hit"] and got["all"] and got["steps"] == steps and got["modes"] == modes, got)
         if w == 1100:
-            ok("模式放在正中間", got["mid"] <= 1, got)
+            ok("看哪一種放在正中間", got["mid"] <= 1, got)
         c.shot(f"7_width{w}")
     c.button()
     c.rest(200)
-    ok("窄的時候三種模式在面板裡", pg.locator(".read-pop:visible").get_by_role("button", name="原文", exact=True).count() == 1)
+    ok("窄的時候看哪一種在面板裡", pg.locator(".read-pop:visible").get_by_role("button", name="原文", exact=True).count() == 1)
     ok("面板沒有超出畫面", js("(() => { const r = document.querySelector('.read-pop:not([hidden])').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight })()"))
     c.shot("8_narrow_panel")
     pg.keyboard.press("Escape")
@@ -438,7 +449,7 @@ def languages(c):
         c.rest()
         s = c.js("S()")
         c.ok(f"{label}：不改寫、按鈕停用並寫原因", "不是英文" in s["text"] and c.js("ringNow()") == "off" and c.js(
-            "[...document.querySelectorAll('.read-center > .gr-btn, .read-center .gr-seg > button')].every((b) => b.getAttribute('aria-disabled') === 'true' && b.title)"), s)
+            "[...document.querySelectorAll('.read-level > .gr-icon, .read-pages [data-side=one], .read-center .gr-seg > button')].every((b) => b.getAttribute('aria-disabled') === 'true' && b.title)"), s)
 
 
 # 每一條改壞一處，後面是該抓到它的檢查（名稱的一部分）；第一條什麼都沒改壞，要全部通過
@@ -450,10 +461,10 @@ MUTANTS = [
     ("flow.js", "const at = hit ? this.cfiOf(hit) : this.pageStart();", "const at = this.pageStart();", "點到的那句在頁首"),
     ("flow.js", "this.levelTimer = setTimeout(() => this.settle().catch((e) => this.trouble(e)), LEVEL_WAIT_MS);", "this.settle();", "中間那級不送"),
     ("flow.js", "if (this.kinds.includes('simple') && this.waiting('simple')) this.replace(null);", "", "直接換，不用點"),
-    ("flow.js", "const list = this.take();\n      if (this.mode === 'rewrite') place(list);", "", "排版之前就換好了"),
+    ("flow.js", "const list = this.take();\n      if (!this.cmp.on) place(list);", "", "排版之前就換好了"),
     ("flow.js", "if (!first) this.catchUp();", "", "重新連上後"),
     ("input.js", "if (bar.open || (doc === document && bar.wasOpen))", "if (false)", "只關面板"),
-    ("bar.js", "if (center.offsetWidth <= r.width - GAP_PX * 2) break;", "break;", "寬 620"),
+    ("bar.js", "if (this.layOut()) break;", "this.layOut(); break;", "寬 620"),
     ("flow.js", "if (Math.abs(d) >= 0.5) this.scroller.scrollTop += d;", "", "看得到的沒動"),
 ]
 

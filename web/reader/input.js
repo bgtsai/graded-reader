@@ -48,7 +48,7 @@ export function attachInput(flow, bar, view, card) {
     if (gap) {
       const f = doc.defaultView.frameElement.getBoundingClientRect();
       const c = [...gap.getClientRects()].find((r) => e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2 && e.clientX >= r.left - 2 && e.clientX <= r.right + 2) ?? gap.getClientRects()[0];
-      bar.openGap(flow.keyOf(gap), flow.inCompare(gap) ? flow.cmp.hit(gap).side : 'simple', { left: c.left + f.left, width: c.width, top: c.top + f.top, bottom: c.bottom + f.top });
+      bar.openGap(flow.keyOf(gap), flow.inCompare(gap) ? flow.cmp.hit(gap).side : flow.mode === 'zh' ? 'zh' : 'simple', { left: c.left + f.left, width: c.width, top: c.top + f.top, bottom: c.bottom + f.top });
       return;
     }
     card.word(e);

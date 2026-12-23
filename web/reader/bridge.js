@@ -85,7 +85,7 @@ function prepare(doc) {
 
 /** 只換內容、不重新排版：章節剛載入、還沒排版時用。 */
 export function place(changes) {
-  for (const { p, sentences, out } of changes) if (out) show(p, sentences, out); else restore(p);
+  for (const { p, sentences, out, lang } of changes) if (out) show(p, sentences, out, lang); else restore(p);
 }
 
 /** 換一批段落，畫面停在原本的字。changes：[{ p, sentences, out }]，out 是 null 就換回原文。

@@ -28,7 +28,8 @@ def _text(default=""):
 SPEC = {
     # 閱讀頁
     "level": _enum("B1", LEVELS),
-    "mode": _enum("rewrite", ["rewrite", "compare", "original"]),
+    "mode": _enum("rewrite", ["rewrite", "zh", "original", "compare"]),  # 前三種是單頁
+    "single": _enum("rewrite", ["rewrite", "zh", "original"]),  # 從對照回到單頁時看哪一種
     "pages_first": _int(2, 1, 10),          # 目前頁之後先備好幾頁
     "pages_stock": _int(6, 1, 30),          # 備到幾頁就停
     "near_levels": _int(1, 0, 3),           # 上下各幾級也預先改寫

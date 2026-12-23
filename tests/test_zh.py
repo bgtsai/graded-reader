@@ -181,7 +181,7 @@ def steps(c):
     c.button()
     c.rest(200)
     pop = pg.locator(".read-pop:visible")
-    ok("面板：按鈕改叫重新翻譯、左右選的對", pop.get_by_role("button", name="重新翻譯").count() == 1 and pg.locator(".read-pages .gr-btn").all_inner_texts() == ["中文", "原文"], pop.inner_text())
+    ok("面板：按鈕改叫重新翻譯、左右選的對", pop.get_by_role("button", name="重新翻譯").count() == 1 and pg.locator(".read-pages .gr-btn:visible").all_inner_texts() == ["中文", "原文"], pop.inner_text())
     ok("面板沒有超出畫面、字沒有被切", js("(() => { const p = document.querySelector('.read-pop:not([hidden])'), r = p.getBoundingClientRect(); const q = document.createRange(); return r.bottom <= innerHeight && [...p.querySelectorAll('button')].filter((b) => b.offsetWidth).every((b) => { q.selectNodeContents(b); const t = q.getBoundingClientRect(), x = b.getBoundingClientRect(); return t.width <= x.width - 8 && x.right <= r.right && x.left >= r.left }) })()"))
     c.shot("5_panel")
     pg.keyboard.press("Escape")
@@ -218,6 +218,7 @@ def steps(c):
     # ---- 切換模式、重開 ----
     c.button("改寫")
     ok("切到改寫：書裡沒有中文", js("F.mode") == "rewrite" and not js("/[\\u4e00-\\u9fff]/.test(T.doc().body.textContent)"))
+    single(c, book)
     c.button("對照")
     c.rest(200)
     ok("切回來中文直接在", js(LOOK).startswith("ZE"), js(LOOK))
@@ -228,6 +229,30 @@ def steps(c):
     c.rest(600)
     opened(c, book)
     ok("重開：不用點就有中文", c.until(f"{LOOK} === 'SZ'", 3), js(LOOK))
+
+
+def single(c, book):
+    """單頁看中文：只想看翻譯的人用。"""
+    js, ok, pg = c.js, c.ok, c.pg
+    here = js("F.sentenceAtStart()")
+    c.button("中文")
+    zh = "F.pages[0].filter((i) => F.wanted(i, 'zh')).every((i) => /[\\u4e00-\\u9fff]/.test(F.ch.els[i].querySelector('gr-p')?.textContent ?? ''))"
+    ok("單頁中文：以前翻過的直接在，還在同一句", c.until(zh, 6) and js("F.sentenceAtStart()") == here, (js("S()"), here, js("F.sentenceAtStart()")))
+    ok("單頁中文：語言標成中文、句子之間沒有空格", js("(() => { const p = T.doc().querySelector('gr-p'); return p.lang === 'zh-Hant-TW' && !/。 /.test(p.textContent) })()"))
+    ok("單頁中文：沒有改寫就不顯示〔−〕〔＋〕，標籤寫翻譯", js("(() => { const l = document.querySelector('.read-level'); return !l.firstChild.offsetWidth && l.innerText.trim() })()") == "翻譯", js("document.querySelector('.read-level').innerText"))
+    js("T.v.next()")
+    ok("單頁中文：下一頁也直接是中文", c.until(zh, 6), js("S()"))
+    pg.mouse.move(300, 300)
+    c.rest(500)
+    xy = js("""() => { const b = T.box(), f = T.doc().defaultView.frameElement.getBoundingClientRect(); for (const s of T.doc().querySelectorAll('gr-s:not(.gr-gap)')) for (const r of s.getClientRects()) { const x = r.left + f.left + r.width / 2, y = r.top + f.top + r.height / 2; if (r.width > 60 && x > b.left && x < b.right && y > 80 && y < 700) { const h = F.sentenceOf(s.firstChild, 0); return [x, y, F.original(h).text]; } } }""")
+    pg.mouse.click(xy[0], xy[1])
+    c.rest(400)
+    ok("點中文：帶出那一句的原文", xy[2][:30] in pg.locator(".read-card").first.inner_text(), (xy, pg.locator(".read-card").first.inner_text()))
+    c.shot("8_single_zh")
+    pg.keyboard.press("Escape")
+    ok("記得住：下次開也是中文", (c.app.settings.get("mode"), c.app.settings.get("single")) == ("zh", "zh"))
+    opened(c, book)
+    ok("重開還是中文", c.until(f"F.mode === 'zh' && {zh}", 8), js("S()"))
 
 
 # 每一條改壞一處，後面是該抓到它的檢查；第一條什麼都沒改壞，要全部通過
@@ -246,6 +271,10 @@ MUTANTS = [
     ("card.js", "if (source) { this.original(where.hit, source); return; }", "", "只有原文一張"),
     ("card.js", "this.peekSpot = { anchor: source.range,", "this.peekSpot = { anchor: hit.range,", "原文在中文那一頁"),
     ("bar.js", "{ [this.gapKind]: [this.gapKey] }", "{ simple: [this.gapKey] }", "重試補回來"),
+    ("flow.js", "lang: 'zh-Hant-TW' });", "});", "語言標成中文"),
+    ("flow.js", "single: this.other }", "}", "記得住"),
+    ("card.js", "    if (this.chinese(e)) return;\n    const side", "    const side", "帶出那一句的原文"),
+    ("bar.js", "this.harder.hidden = !!steps || !simple;", "this.harder.hidden = !!steps;", "不顯示"),
 ]
 
 if __name__ == "__main__":

@@ -64,6 +64,7 @@ export class Card {
   // ---- 三種 ----
   word(e) {
     this.close();
+    if (this.chinese(e)) return;
     const side = this.flow.inCompare(e.target) ? this.flow.sentenceUnder(e) : null, source = this.sourceOf(side);
     if (side?.side === 'zh') { // 中文對不到是哪個英文單字，只標出左右對應的那一句
       const one = this.flow.cmp.find2(side).find((x) => x.side === 'zh');
@@ -86,6 +87,14 @@ export class Card {
     this.fill(hit.word, where, true, hit.named);
   }
 
+  /** 單頁看中文：點哪一句就帶出那一句的原文。回傳有沒有出卡片。 */
+  chinese(e) {
+    const at = this.flow.mode === 'zh' && e.target.closest('gr-s:not(.gr-gap)') ? caretAt(e) : null, where = at && this.where(at.node, at.offset);
+    if (!where?.zh) return false;
+    this.original(where.hit, { text: where.text, zh: where.range.toString(), range: where.range, where });
+    return true;
+  }
+
   /** 左右是改寫和中文、看不到原文時：這一句的原文，跟中文那一頁上的位置。看得到原文、還沒翻好就回傳 null。 */
   sourceOf(hit) {
     const { flow } = this;
@@ -98,9 +107,9 @@ export class Card {
   }
   /** 整句的卡片，內容是原文：中文就在旁邊，不用再寫一次。 */
   original(hit, source) {
-    const where = this.whereInCompare(this.flow.cmp.find2(hit).find((x) => x.side === hit.side).el, hit, '');
+    const where = source.where ?? this.whereInCompare(this.flow.cmp.find2(hit).find((x) => x.side === hit.side).el, hit, '');
     this.show(source.range, { range: source.range }, '原文', true);
-    this.both({ hit }, null);
+    if (source.where) this.light('gr-sentence', source.range); else this.both({ hit }, null);
     this.zhText = source.zh;
     const acts = el('div', 'gr-acts');
     acts.append(btn('回報', () => this.report(acts, where)));
@@ -119,7 +128,7 @@ export class Card {
 
   sentence(e) {
     const at = caretAt(e);
-    if (!at) return;
+    if (!at || this.chinese(e)) return;
     const where = this.where(at.node, at.offset);
     if (!where?.text || !/[a-zà-ÿ]/i.test(where.text)) return;
     const source = this.sourceOf(where.hit);
@@ -151,8 +160,8 @@ export class Card {
       r.setStart(from.node, from.offset);
       r.setEnd(to.node, to.offset);
     }
-    const level = span && !span.classList.contains('gr-gap') ? flow.shown.get(p) ?? '' : '';
-    return { text, before, hit, level, key: flow.ch.paras[hit.i].key, shown: level ? span.firstChild.data : text, cfi: cfi(r), range: r };
+    const made = span && !span.classList.contains('gr-gap'), level = made ? flow.shown.get(p) ?? '' : '';
+    return { text, before, hit, level, zh: !!made && flow.mode === 'zh', key: flow.ch.paras[hit.i].key, shown: level ? span.firstChild.data : text, cfi: cfi(r), range: r };
   }
 
   whereInCompare(node, hit, cfi) {

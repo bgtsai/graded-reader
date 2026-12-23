@@ -32,16 +32,16 @@ export class Flow {
     Object.assign(this, { mod, bookId, title, settings, level, onState });
     this.view = mod.view;
     this.renderer = mod.view.renderer;
-    this.want = settings.mode; // 使用者選的；視窗太窄時對照放不下，mode 會先退回改寫
+    this.want = settings.mode; // 使用者選的；視窗太窄時對照放不下，mode 會先退回單頁
+    this.other = settings.single; // 單頁看哪一種
     this.mode = this.fitting();
-    this.other = 'rewrite';    // 按快速鍵關掉對照時回到哪一種
     this.client = crypto.randomUUID();
     this.chapters = new Chapters(this.view);
     this.ch = null;            // 開著的那一章 { index, doc, els, paras, texts }
     this.shown = new WeakMap(); // 段落 → 顯示的是哪一級
     this.outs = new WeakMap(); // 段落 → 顯示的內容
     this.stale = new WeakSet(); // 段落 → 要換掉（重新改寫、換難度）
-    this.zh = new WeakMap();   // 段落 → 顯示的中文（只有對照會用）
+    this.zh = new WeakMap();   // 段落 → 顯示的中文
     this.zhStale = new WeakSet();
     this.pages = [[]];
     this.engine = { state: 'stopped', message: '' };
@@ -55,11 +55,11 @@ export class Flow {
 
   get narrow() { return innerWidth < MIN_WIDTH; }
   /** 現在真的能用哪一種。 */
-  fitting() { return this.want === 'compare' && (this.narrow || this.blocked) ? 'rewrite' : this.want; }
+  fitting() { return this.want === 'compare' && (this.narrow || this.blocked) ? this.other : this.want; }
 
   /** 畫面上有哪幾種要等模型做的：simple 改寫、zh 中文。 */
   get kinds() {
-    if (this.mode !== 'compare') return this.mode === 'rewrite' ? ['simple'] : [];
+    if (this.mode !== 'compare') return { rewrite: ['simple'], zh: ['zh'] }[this.mode] ?? [];
     const { compare_left: a, compare_right: b } = this.settings;
     return ['simple', 'zh'].filter((k) => k === a || k === b);
   }
@@ -102,7 +102,7 @@ export class Flow {
       // 在排版之前就換好，打開就是改寫
       Object.assign(mine, c);
       const list = this.take();
-      if (this.mode === 'rewrite') place(list);
+      if (!this.cmp.on) place(list);
     }
     this.chapters.read(index, els, this.levels).then(async (r) => {
       if (this.ch !== mine) return;
@@ -152,9 +152,10 @@ export class Flow {
     const out = [], { kinds } = this;
     if (kinds.includes('zh')) this.ch.els.forEach((p, i) => {
       if (!this.wanted(i, 'zh') || this.fine(i, 'zh') || !this.ready(i, 'zh') || !which(i)) return;
-      this.zh.set(p, this.chapters.get(this.ch.paras[i].key, ZH));
+      const { key, sentences } = this.ch.paras[i], got = this.chapters.get(key, ZH);
+      this.zh.set(p, got);
       this.zhStale.delete(p);
-      out.push({ p });
+      out.push({ p, sentences, out: got, lang: 'zh-Hant-TW' });
     });
     if (kinds.includes('simple')) this.ch.els.forEach((p, i) => {
       if (!this.wanted(i) || this.fine(i) || !this.ready(i) || !which(i)) return;
@@ -290,7 +291,7 @@ export class Flow {
     const go = left.filter((k) => this.waiting(k));
     if (go.length) return S('ok', `${go.map((k) => (k === 'zh' ? '中文' : '改寫')).join('和')}好了，點一下書頁就換`, { ring: 1, green: true, gaps });
     const lines = left.includes('simple') ? this.pending() : [], shown = lines.map((i) => this.shown.get(this.ch.els[i])).find(Boolean);
-    const original = this.readsOriginal && lines.some((i) => !this.shown.has(this.ch.els[i]));
+    const original = (this.readsOriginal && lines.some((i) => !this.shown.has(this.ch.els[i]))) || (this.mode === 'zh' && this.pending('zh').some((i) => !this.zh.has(this.ch.els[i])));
     if (this.error) return S('bad', this.error, { gaps, original });
     const e = this.engine;
     if (e.state !== 'ready') {
@@ -416,6 +417,7 @@ export class Flow {
   // ---- 使用者的動作 ----
   /** 換難度：-1 更簡單、1 更難。 */
   step(d) {
+    if (!this.kinds.includes('simple')) return false; // 眼前沒有改寫，換難度看不出變化
     this.setLevel(LEVELS[LEVELS.indexOf(this.level) + d]);
   }
   setLevel(lv) {
@@ -456,7 +458,8 @@ export class Flow {
   setMode(mode) {
     if (mode === this.want) return;
     this.want = this.settings.mode = mode;
-    api('PUT', '/api/settings', { mode }).catch((e) => console.error('[gr] 沒有存到', e));
+    if (mode !== 'compare') this.other = this.settings.single = mode;
+    api('PUT', '/api/settings', { mode, single: this.other }).catch((e) => console.error('[gr] 沒有存到', e));
     this.fit();
   }
   toggleCompare() {
@@ -469,17 +472,16 @@ export class Flow {
     const mode = this.fitting(), was = this.mode;
     if (mode === was) { this.update(); return; }
     const compared = this.cmp.on, at = compared ? this.cmp.leaveAt() : this.pageStart();
-    if (was !== 'compare') this.other = was;
     this.mode = mode;
     this.onMove?.();
-    const list = compared ? [] : (this.ch?.els ?? []).filter((p) => this.shown.has(p));
+    const list = compared ? [] : (this.ch?.els ?? []).filter((p) => this.shown.has(p) || this.zh.has(p));
     this.shown = new WeakMap();
     this.stale = new WeakSet();
     this.zh = new WeakMap();
     this.zhStale = new WeakSet();
     // 對照時下面那本書是原文；離開對照時書還停在進來的地方，所以一定要重新對位
     if (compared) this.cmp.close();
-    const back = list.map((p) => ({ p, out: null })), put = mode === 'rewrite' ? this.take() : [];
+    const back = list.map((p) => ({ p, out: null })), put = mode === 'compare' ? [] : this.take();
     if (mode === 'compare') {
       const r = this.renderer.getVisibleRange();
       if (back.length) change(back, at);
@@ -519,7 +521,7 @@ export class Flow {
       this.mark(hit);
       return;
     }
-    if (hit && this.fine(hit.i)) hit = null; // 點到的那段本來就是改寫，不用移動
+    if (hit && this.fine(hit.i, this.kinds[0])) hit = null; // 點到的那段本來就是改寫，不用移動
     const at = hit ? this.cfiOf(hit) : this.pageStart();
     const mark = hit ?? this.sentenceAtStart();
     this.onMove?.();

@@ -119,8 +119,8 @@ class Prep:
     def kinds(self, book):
         s = self.settings.all()
         sides = (s["compare_left"], s["compare_right"])
-        out = [] if s["mode"] == "compare" and "simple" not in sides else [book["level"]]
-        return out + ([ZH] if "zh" in sides else [])
+        no_simple = s["mode"] in ("compare", "zh") and "simple" not in sides
+        return ([] if no_simple else [book["level"]]) + ([ZH] if "zh" in sides or s["mode"] == "zh" else [])
 
     def _loop(self):
         while not self._stop:

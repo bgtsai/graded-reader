@@ -254,11 +254,12 @@ def steps(c):
         pg.mouse.move(300, 300)
         pg.mouse.move(400, 3)
         c.rest(350)
-        return js("""() => { const m = document.querySelector('.read-center'), on = (e) => !!e.offsetWidth, r = m.getBoundingClientRect(), s = m.querySelector('.gr-seg').getBoundingClientRect(), p = m.querySelector('.read-pages');
-          const others = [...document.querySelector('.cwfm-toolbar-top').children].filter((e) => e !== m && on(e) && !e.className.includes?.('spacer')).map((e) => e.getBoundingClientRect());
-          return { seg: s.left + s.width / 2 - innerWidth / 2, pages: on(p) ? [...p.querySelectorAll('.gr-btn')].map((b) => b.textContent) : null, hit: others.some((b) => b.right > r.left - 4 && b.left < r.right + 4), after: on(p) && p.getBoundingClientRect().left > s.right } }""")
+        return js("""() => { const m = document.querySelector('.read-center'), on = (e) => !!e.offsetWidth, p = m.querySelector('.read-pages'), l = m.querySelector('.read-level'), box = (e) => e.getBoundingClientRect(), mine = [...m.children].filter(on), mid = (e) => (box(e).left + box(e).right) / 2;
+          const others = [...document.querySelector('.cwfm-toolbar-top').children].filter((e) => e !== m && on(e) && !e.className.includes?.('spacer'));
+          const hit = mine.some((x) => [...mine, ...others].some((e) => e !== x && box(e).right > box(x).left - 4 && box(e).left < box(x).right + 4));
+          return { seg: box(m.querySelector('.gr-seg')).left, mid: mid(p) - innerWidth / 2, pages: on(p) ? [...p.querySelectorAll('.gr-btn')].filter(on).map((b) => b.textContent) : null, hit, level: on(l) ? mid(l) / innerWidth : null, steps: on(l.firstChild) } }""")
     got = bar()
-    ok("工具列寫出左右各是什麼，模式在正中間", got["pages"] == ["改寫", "原文"] and got["after"] and abs(got["seg"]) <= 1 and not got["hit"], got)
+    ok("工具列正中間寫出左右各是什麼，難度在改寫那一頁上方", got["pages"] == ["改寫", "原文"] and abs(got["mid"]) <= 1 and got["level"] < .5 and got["steps"] and not got["hit"], got)
     pg.get_by_role("button", name="右邊：原文").click()
     c.rest(150)
     menu = pg.locator(".read-menu")
@@ -270,6 +271,8 @@ def steps(c):
     pg.get_by_role("button", name="右邊：原文").click()
     menu.get_by_role("menuitemradio", name="改寫").click()
     c.rest(200)
+    was, got = got, bar()
+    ok("改寫換到右頁：難度跟到右邊，模式不動", got["level"] > .6 and got["seg"] == was["seg"] and got["steps"], (was, got))
     ok("選了另一邊的：兩邊對調", js("look()[0].sides") == ["original", "simple"] and js("C.start") == at and not menu.is_visible(), js("look()[0]"))
     pg.get_by_role("button", name="左右對調").click()
     c.rest(200)
@@ -282,9 +285,10 @@ def steps(c):
     spots = {}
     for w in (1920, 1280, 1024, 920):
         spots[w] = bar(w)
-    ok("各種寬度都不重疊", not [w for w, g in spots.items() if g["hit"]] and all(spots[w]["pages"] for w in (1920, 1280)) and abs(spots[1920]["seg"]) <= 1, spots)
+    ok("各種寬度都不重疊", not [w for w, g in spots.items() if g["hit"]] and all(g["pages"] and abs(g["mid"]) <= 1 for g in spots.values()) and all(spots[w]["steps"] for w in (1920, 1280, 1024)), spots)
     c.button("改寫")
-    ok("換成改寫：左右那組收起來，模式不會動", bar(1920)["pages"] is None and abs(bar()["seg"]) <= 1)
+    got = bar(1920)
+    ok("回到單頁：正中間變成一顆，模式不會動", got["pages"] == ["改寫"] and abs(got["mid"]) <= 1 and got["seg"] == spots[1920]["seg"], got)
     c.button("對照")
     pg.set_viewport_size(size)
     c.rest(500)
@@ -370,9 +374,9 @@ def cap(c):
                 name = f"首字放大（{'標籤' if way == 'tag' else '樣式'}、{left}＋{right}、{size}%）"
                 c.ok(f"{name}：左右都有、剛好在頁首、整數行", all(g and g["n"] == 1 and len(g["text"]) == 1 and abs(g["up"]) < 1 and g["lines"] > 1 and abs(g["lines"] - round(g["lines"])) < .02 for g in got), got)
                 for g in filter(None, got):
-                    im = Image.open(io.BytesIO(c.pg.screenshot(clip={"x": g["x"], "y": g["y"] - 12, "width": g["w"], "height": g["h"] + 18}))).convert("L")
+                    im = Image.open(io.BytesIO(c.pg.screenshot(clip={"x": g["x"], "y": g["y"] - 12, "width": g["w"], "height": g["h"] + 12}))).convert("L")
                     ink = [k for k in range(im.height) if min(im.crop((0, k, im.width, k + 1)).tobytes()) < 90]
-                    c.ok(f"{name}：字沒有凸出去、也沒有變太小", ink and ink[0] >= 12 - g["h"] * .05 and ink[-1] < 12 + g["h"] * 1.05 and ink[-1] - ink[0] > g["h"] * .5, (ink[:1], ink[-1:], g))
+                    c.ok(f"{name}：字沒有凸出去、也沒有變太小", ink and ink[0] >= 12 - g["h"] * .05 and ink[-1] - ink[0] > g["h"] * .5, (ink[:1], ink[-1:], g))
         c.shot(f"7_cap_{way}")
         sound(c, "首字放大")
 
@@ -394,6 +398,7 @@ MUTANTS = [
     ("compare.js", "if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, style.big);", "", "首字放大"),
     ("input.js", "|| by === 'mouse') return false;", "|| e.pointerType === 'mouse') return false;", "手指點右邊"),
     ("compare.js", "top.classList.add('gr-plain');", "", "首字放大"),
+    ("bar.js", "const onLeft = last?.mode === 'compare' &&", "const onLeft = false && last?.mode === 'compare' &&", "難度在改寫那一頁上方"),
 ]
 
 

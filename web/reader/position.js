@@ -33,16 +33,17 @@ const info = new WeakMap(); // 段落 → { sentences: [[起, 迄]…], spans: [
 export const isShown = (p) => info.has(p);
 export const spansOf = (p) => info.get(p)?.spans;
 
-/** 段落換成改寫版。out 每句一格，null＝漏句，顯示原文。已經是改寫版就換內容。 */
-export function show(p, sentences, out) {
+/** 段落換成改寫版。out 每句一格，null＝漏句，顯示原文。已經是改寫版就換內容。lang：內容的語言（中文），斷行與字型照它。 */
+export function show(p, sentences, out, lang) {
   if (info.has(p)) restore(p);
   const doc = p.ownerDocument, text = paraText(p);
   const box = doc.createElement('gr-p'), spans = [];
+  if (lang) box.lang = lang;
   sentences.forEach(([a, b], i) => {
     const s = doc.createElement('gr-s');
     s.textContent = out[i] ?? text.slice(a, b).replace(/\s+/g, ' ');
     if (out[i] == null) s.className = 'gr-gap';
-    if (i) box.append(' ');
+    if (i && !(lang && out[i] != null && out[i - 1] != null)) box.append(' '); // 中文句子之間沒有空格
     box.append(s);
     spans.push(s);
   });
