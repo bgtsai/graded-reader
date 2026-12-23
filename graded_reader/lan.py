@@ -26,7 +26,7 @@ ALLOW = [(m, re.compile(p)) for m, p in [
     ("GET", r"/api/(status|settings|shelf|calibre/books|calibre/books/\d+/cover|prep|dict|words|words/removed|words/\d+|review|review/count|events|rewrite/stats)"),
     ("PUT", r"/api/settings"), ("POST", r"/api/settings/reset"),
     ("POST", r"/api/shelf|/api/shelf/file"), ("DELETE", r"/api/shelf/\d+"),
-    ("GET", r"/api/books/\d+(/cover|/file\.epub)?"), ("POST", r"/api/books/\d+/open"), ("PUT", r"/api/books/\d+/state"),
+    ("GET", r"/api/books/\d+(/cover|/file\.epub)?"), ("POST", r"/api/books/\d+/open"), ("PUT", r"/api/books/\d+/(state|prep)"),
     ("GET", r"/api/reader/book/\d+"), ("PUT", r"/api/reader/book/\d+/(navhist|bookmark/[\w-]{1,80})"), ("DELETE", r"/api/reader/book/\d+/bookmark/[\w-]{1,80}"),
     ("POST", r"/api/text/split|/api/rewrite/(get|redo)|/api/ask/(sense|sentence)|/api/feedback"), ("PUT", r"/api/rewrite/plan"),
     ("POST", r"/api/words|/api/words/state|/api/words/\d+/restore|/api/review|/api/review/undo"), ("DELETE", r"/api/words/\d+"),
@@ -37,7 +37,7 @@ OPEN = re.compile(r"/pair|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f]{24}\.png
 # 每台裝置各自記的設定；其他的共用
 OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "mode", "single", "tips_seen", "shelf_sort", "shelf_lang", "review_way"}
 OWN_FRESH = {"reader", "tips_seen"}  # 第一次用時不沿用電腦的：電腦大螢幕的排版放到平板、手機上不合適
-SHARED = {"level", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "prep_scope", "mark_seconds",
+SHARED = {"level", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "mark_seconds",
           "redo_on_back", "review_new", "auto_add"}
 HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port"}
 

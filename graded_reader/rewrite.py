@@ -342,6 +342,9 @@ class Rewriter:
     def has(self, key, level):
         return key in self._have.get(level, ())
 
+    def count(self, level):
+        return len(self._have.get(level, ()))
+
     def lacks(self, key, level):
         return not self._done(key, level) and self._fails.get((key, level), 0) < FAILS_MAX
 
@@ -399,7 +402,7 @@ class Rewriter:
             return job
         behind = self.prep is not None and self.prep.on
         # 外部 API 要錢：沒有人在等的事，使用者打開了才做
-        found = self.idle_job(self.engine.model) if self.idle_job and (behind or (self.hub.count() and not self.engine.outside)) else None
+        found = self.idle_job(self.engine.model) if self.idle_job and not self.engine.outside and (behind or self.hub.count()) else None
         if found:
             return Ask(found[0], found[1], on_done=found[2])
         return self.prep.job() if behind else None

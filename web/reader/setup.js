@@ -78,7 +78,7 @@ export function setupGroup(panel, flow, spec) {
   const how = part(simple, '送給模型');
   for (const k of ['batch_words', 'retries']) number(how, k);
   how.append(outside('換模型、外部 API、費用'));
-  reset(simple, '難度以外，這一類回到預設', ['redo_on_back', 'pages_first', 'pages_stock', 'near_levels', 'near_pages', 'dwell_ms', 'prep', 'prep_scope', 'batch_words', 'retries']);
+  reset(simple, '難度以外，這一類回到預設', ['redo_on_back', 'pages_first', 'pages_stock', 'near_levels', 'near_pages', 'dwell_ms', 'prep', 'batch_words', 'retries']);
 
   // ---- 對照的版面 ----
   const { compare } = boxes, sides = el('div');

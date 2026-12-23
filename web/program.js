@@ -9,11 +9,11 @@ import { showTips } from './tips.js';
 const REPO = 'https://github.com/bgtsai/graded-reader';
 
 /** onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
-export async function openProgram({ onLibrary, engine, prep }) {
+export async function openProgram({ onLibrary, engine, prep, onClose }) {
   const [from, { spec, here }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from;
   const live = {};
   const put = (d, said) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = `沒有存到：${e.message}`; said.hidden = false; });
-  const box = dialog('設定', () => { live.event = null; });
+  const box = dialog('設定', () => { live.event = null; onClose?.(); });
   box.node.classList.add('s-set');
   const part = (title, note) => {
     const sec = el('div', 'gr-sec');
@@ -31,7 +31,7 @@ export async function openProgram({ onLibrary, engine, prep }) {
     const local = el('div', 'm-local'), foot = el('div');
     from.model(local, foot);
     local.append(el('div', 'gr-sm m-about', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
-    // 換了來源，背景準備的開關也換一個（外部 API 要錢，預設關）
+    // 換了來源，背景準備的說明也不一樣（外部 API 要錢，逐本選了才做）
     await modelSources(model, local, values, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
     model.append(local, foot);
     const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', '當機或模型停住時，把這份紀錄貼給 Claude。裡面沒有書的內文。');
@@ -44,7 +44,7 @@ export async function openProgram({ onLibrary, engine, prep }) {
   }
 
   // ---- 背景準備 ----
-  const ahead = part('背景準備', '模型閒著時，從正在讀的地方開始，把整本接著改寫、翻完。翻頁和查字永遠優先。'), wrong = el('div', 'gr-sm gr-is-bad');
+  const ahead = part('背景準備', '模型閒著時，從正在讀的地方開始，把整本接著做完。翻頁和查字永遠優先。'), wrong = el('div', 'gr-sm gr-is-bad');
   const rows = prepRows(ahead, values, (d) => put(d, wrong)), awake = el('div', 'gr-row');
   live.again = () => rows.set(values);
   awake.append(el('div', '', '還沒做完時不讓電腦睡著'), toggle(values.prep_awake, (v) => put({ prep_awake: v }, wrong), '還沒做完時不讓電腦睡著').node);

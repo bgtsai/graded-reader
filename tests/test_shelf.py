@@ -121,7 +121,7 @@ def shelf(c):
     out("Jane Eyre").first.click()
     ok("Calibre 的書：不問就下架", until("/已從書架移除/.test(" + toast + ")") and mine() == [] and not js("!!document.querySelector('dialog')"))
     name("復原").click()
-    ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and "A2　42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
+    ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and "A2　讀到 42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
     ok("進度條", js("document.querySelector('.gr-bar span').style.width") == "42%")
     find.fill("locked")
     pg.get_by_role("button", name="閱讀 Locked", exact=True).last.click()

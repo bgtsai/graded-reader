@@ -202,7 +202,7 @@ def whole(app, c, api, tmp, vault):
     check("改寫正在讀的幾頁", until(lambda: app.rewriter.progress()["done"] == 4 and app.rewriter.progress()["ahead"] == 2), app.rewriter.progress())
     time.sleep(0.4)
     have = {r["level"] for r in app.db.all("SELECT DISTINCT level FROM rewrite")}
-    check("上下各一級不預先做、背景準備不做（要錢）", have == {"B1"} and not app.prep.on, have)
+    check("上下各一級不預先做、背景準備不做（要錢）", have == {"B1"} and app.prep.on and not app.prep._wanted(app.prep._books()), have)
     row = app.db.one("SELECT DISTINCT model, engine FROM batch")
     check("紀錄分得出是哪一個來源", row == {"model": "127.0.0.1:small-1", "engine": "假的一家"}, row)
     used = app.db.all("SELECT * FROM usage")
@@ -305,7 +305,21 @@ def whole(app, c, api, tmp, vault):
     check("移除的不能用", s == 404)
     from graded_reader.lan import ALLOW
     check("其他裝置看不到、改不了來源", not any(p.fullmatch(u) for m, p in ALLOW for u in ("/api/sources", "/api/sources/1", "/api/sources/1/use", "/api/sources/try", "/api/sources/models")))
+    # 用這台電腦時選好要準備的書，換成外部 API 不能自己開始花錢
+    import fixtures as fx
+    path = fx.epub(tmp / "b.epub", title="Paid", chapters=["The second book has its own words, and they are not the same. " * 40])
+    with open(path, "rb") as f:
+        book = app.books.add_file(f, os.path.getsize(path), "b.epub")["id"]
+    app.engine.pause()
+    app.prep.changed()
+    until(lambda: book in app.prep._out)
+    c("PUT", f"/api/books/{book}/prep", {"mode": "pick", "kinds": ["A2"]})
+    api.log.clear()
     c("POST", f"/api/sources/{one}/use")
+    time.sleep(1)
+    check("只做親手選的書：換過來之前選的不算", not api.posts() and app.prep.status()["detail"][book]["mode"] == "off", (len(api.posts()), app.prep.status()["detail"][book]))
+    c("PUT", f"/api/books/{book}/prep", {"mode": "pick", "kinds": ["A2"]})
+    check("用外部 API 時選的才做", until(lambda: app.prep.status()["state"] == "done") and api.posts(), app.prep.status())
 
 
 def pages(pw, name, tmp):
@@ -356,12 +370,8 @@ def pages(pw, name, tmp):
         ok("存好就直接用，電腦上的模型關掉", until(lambda: c.app.engine.outside and c.app.engine.ready) and until_("document.querySelectorAll('dialog').length === 1 && document.querySelector('.m-local').hidden") and c.app.local.state == "stopped", c.app.engine.snapshot())
         ok("說清楚內文會送到哪裡", "會送到 127.0.0.1" in js(text) and "使用「Gemini」" in js(text), js(text))
         ok("關掉裡面的對話框，後面的頁面還是不捲", js("document.documentElement.style.overflow") == "hidden")
-        sw = pg.get_by_role("switch", name="背景準備", exact=True)
-        ok("背景準備換成另一個開關，預設關", sw.get_attribute("aria-checked") == "false" and c.app.settings.get("prep"))
+        ok("背景準備說要逐本選才做", "按過〔開始準備〕" in js(text))
         shot("using")
-        sw.click()
-        ok("打開的是外部 API 那一個，說要付錢", until(lambda: c.app.settings.get("api_prep")) and "都要付錢" in js(text))
-        sw.click()
         ok("金鑰沒有留在頁面上", KEY not in js("document.documentElement.outerHTML + [...document.querySelectorAll('input')].map((i) => i.value).join()"))
         pg.get_by_role("button", name="編輯 Gemini").click()
         ok("編輯時看不到金鑰，但說已經存了", js("document.querySelector('#m-key').value") == "" and "已經存好" in js("document.querySelector('#m-key').placeholder"))
@@ -369,12 +379,47 @@ def pages(pw, name, tmp):
         button("儲存").click()
         ok("改模型馬上換", until(lambda: c.app.engine.model.endswith(":big-1")), c.app.engine.model)
         pg.get_by_role("button", name="使用 這台電腦").click()
-        ok("換回這台電腦", until(lambda: not c.app.engine.outside and c.app.engine.ready) and until_("!document.querySelector('.m-local').hidden && document.querySelector('.m-out').hidden") and sw.get_attribute("aria-checked") == "true")
+        ok("換回這台電腦", until(lambda: not c.app.engine.outside and c.app.engine.ready) and until_("!document.querySelector('.m-local').hidden && document.querySelector('.m-out').hidden"))
         pg.get_by_role("button", name="編輯 Gemini").click()
         button("移除").click()
         ok("移除先問：金鑰救不回來", "金鑰會刪掉" in js(text))
         button("移除").click()
         ok("移除", until_("document.querySelectorAll('.m-list li').length === 1 && document.querySelectorAll('dialog').length === 1") and not c.app.sources.rows())
+        pg.keyboard.press("Escape")
+
+        # ---- 書架上逐本決定，要錢的先算給人看 ----
+        import fixtures as fx
+        c.app.settings.update({"batch_words": 100})
+        book = c.add(fx.epub(c.tmp / "b.epub", title="Paid", chapters=["The second book has its own words, and they are not the same. " * 40]))
+        app = c.app
+        app.prep.changed()
+        ok("這台電腦的：自動做完整本", until(lambda: app.prep.status()["detail"].get(book, {}).get("share", {}).get("B1", (0, 1))[0] > 0 and app.prep.status()["state"] == "done", 20), (app.prep.status(), app.engine.snapshot()))
+        app.settings.update({"level": "C1"})
+        one = app.sources.save({"name": "假的", "url": api.url, "model": "small-1", "key": KEY, "price_in": 1, "price_out": 4})
+        api.log.clear()
+        app.use_source(one)
+        pg.goto(c.base + "/")
+        c.rest(1200)
+        ok("換成外部 API：沒有選過的書不會自己做，連自動的也不會", not api.posts() and app.prep.status()["detail"][book]["kinds"] == [], app.prep.status()["detail"])
+        ok("書架上還是看得到以前做好的", until_("/不另外準備[^]*B1[^]*✓/.test(document.querySelector('.gr-ready').innerText)"), js("document.querySelector('.gr-ready')?.innerText"))
+        pg.locator(".gr-ready").click()
+        until_("document.querySelector('.r-list')")
+        ok("用外部 API 沒有自動", js("[...document.querySelectorAll('.r-set .gr-seg button')].map((b) => b.textContent)") == ["自己選", "不要"])
+        pg.get_by_role("switch", name="改寫 C1", exact=True).click()
+        c.rest(700)
+        ok("選了先寫要多少錢，還沒開始", "US$" in js("document.querySelector('.r-total').textContent") and not api.posts() and app.prep.status()["detail"][book]["kinds"] == [], js(text))
+        shot("choose")
+        button("開始準備").click()
+        ok("按〔開始準備〕才做、做完", until(lambda: app.prep.status()["state"] == "done", 15) and api.posts() and {u["kind"] for u in app.db.all("SELECT kind FROM usage WHERE source_id=?", (one,))} == {"C1"}, app.prep.status())
+        ok("做完會說", until_("/選的都準備好了/.test(document.querySelector('.r-total').textContent)"), js(text))
+        pg.keyboard.press("Escape")
+        app.use_source(0)
+        app.prep.choose(book, "pick", ["A2", "B2"])
+        until(lambda: app.engine.ready)
+        api.log.clear()
+        app.use_source(one)
+        c.rest(1000)
+        ok("用這台電腦時選的，換成外部 API 不算數：只做親手選的書", not api.posts() and app.prep.status()["detail"][book]["mode"] == "off", app.prep.status()["detail"])
         ok("沒有錯誤訊息", not [e for e in c.errs if "Failed to load resource" not in e], c.errs[:4])
     except Exception as e:  # noqa: BLE001 — 前面找到的問題要留著
         shot("stopped")
@@ -396,7 +441,7 @@ MUTANTS = [
     ("rewrite.py", "return {**s, \"near_levels\": 0} if self.engine.outside", "return s if self.engine.outside", "上下各一級不預先做"),
     ("rewrite.py", "        if self.engine.outside:\n            return self._ask_outside(messages, max_tokens, slot, book_id)\n", "", "查字沒有打斷"),
     ("rewrite.py", "except Down as e:  # 不是這一段的問題，不算它失敗\n            status, reason = \"interrupted\"", "except Down as e:\n            status, reason = \"failed\"", "不算這一段失敗"),
-    ("prep.py", "return s[\"api_prep\"] if self.rewriter.engine.outside else s[\"prep\"]", "return s[\"prep\"]", "背景準備不做"),
+    ("prep.py", "if self.rewriter.engine.outside and not c.get(\"paid\"):", "if False:", "只做親手選的書"),
     ("server.py", "        if old is not new:\n            old.stop()\n", "", "電腦上的模型關掉"),
 ]
 

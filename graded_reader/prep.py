@@ -10,12 +10,17 @@ import traceback
 from . import paras, prompts, segment
 from .books import NotFound
 from .rewrite import Plan
-from .settings import ZH
+from .settings import WORK, ZH
 
 FINISHED = 0.99      # 讀到這裡就當成讀完了
 LOOK_EVERY_S = 30    # 多久重看一次書架；有變動時會馬上叫醒
 CHUNK_SHARE = 2      # 一次挑出一批的幾倍，實際送多少由 rewrite.py 決定
 BUSY_ENGINE = ("ready", "loading", "warming")
+MODES = ("auto", "pick", "off")  # 自動（跟著使用者讀的樣子）／自己選哪幾種／不要
+
+
+class BadChoice(ValueError):
+    pass
 
 
 class BookPlan(Plan):
@@ -44,6 +49,16 @@ class Outline:
             if len(self.texts) > a:
                 self.sections.append((a, len(self.texts)))
         self.total = sum(self.words)
+        self.known, self._shares = False, {}
+
+    def share(self, kind, rewriter):
+        """這一種做好幾個字、全部幾個字。"""
+        have = rewriter.count(kind)
+        if self._shares.get(kind, (None,))[0] != have:  # 沒有新做好的就不用重算
+            least = 1 if kind == ZH else segment.MIN_WORDS
+            worth = [(k, n) for k, n in zip(self.keys, self.words) if n >= least]
+            self._shares[kind] = (have, sum(n for k, n in worth if rewriter.has(k, kind)), sum(n for _, n in worth))
+        return self._shares[kind][1:]
 
     def ranges(self, at):
         """從第 at 段開始的順序：[(起, 迄)]。"""
@@ -89,15 +104,14 @@ class Prep:
 
     @property
     def on(self):
-        s = self.settings.all()
-        return s["api_prep"] if self.rewriter.engine.outside else s["prep"]  # 外部 API 要錢，另外一個開關，預設關
+        return self.settings.get("prep")
 
     # ---- 有哪些書 ----
     def _books(self):
         rows = self.db.all(
-            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key FROM book b"
+            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice FROM book b"
             " LEFT JOIN book_state p ON p.book_id=b.id AND p.key='position' LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level'"
-            " LEFT JOIN book_state a ON a.book_id=b.id AND a.key='prep_at'"
+            " LEFT JOIN book_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN book_state c ON c.book_id=b.id AND c.key='prep'"
             " WHERE b.on_shelf=1 ORDER BY b.read_at IS NULL, b.read_at DESC, b.added_at DESC, b.id DESC")
         out = []
         for r in rows:
@@ -107,17 +121,35 @@ class Prep:
             position = json.loads(r["position"]) if r["position"] else None
             fraction = (position or {}).get("fraction") or 0
             out.append({"id": r["id"], "title": r["title"], "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
-                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": json.loads(r["level"]) if r["level"] else self.settings.get("level")})
+                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": json.loads(r["level"]) if r["level"] else self.settings.get("level"),
+                        "choice": json.loads(r["choice"]) if r["choice"] else {}})
         return out
 
     def _wanted(self, books):
         """照順序，要做的書。"""
-        books = [b for b in books if not b["done"]]
-        if self.settings.get("prep_scope") == "current":
-            return [b for b in books[:1] if b["read"]]
-        return books
+        return [b for b in books if self.kinds(b) and (not b["done"] or self.mode(b) == "pick")]
+
+    def mode(self, book):
+        """這本書要怎麼準備。外部 API 要錢：只有用外部 API 時親手選的才算數。"""
+        c = book["choice"]
+        if self.rewriter.engine.outside and not c.get("paid"):
+            return "off"
+        return c.get("mode", "auto")
+
+    def choose(self, book_id, mode, kinds):
+        """使用者在書架上決定這本書要準備什麼。"""
+        if mode not in MODES or not isinstance(kinds, list) or not all(k in WORK for k in kinds) or (mode == "pick" and not kinds):
+            raise BadChoice("要準備什麼不對")
+        self.books.set_state(book_id, {"prep": {"mode": mode, "kinds": [k for k in WORK if k in kinds], "paid": self.rewriter.engine.outside}})
+        with self._lock:
+            self._list = self._books()
+        self.changed()
+        self.tell()
 
     def kinds(self, book):
+        mode = self.mode(book)
+        if mode != "auto":
+            return book["choice"]["kinds"] if mode == "pick" else []
         s = self.settings.all()
         sides = (s["compare_left"], s["compare_right"])
         no_simple = s["mode"] in ("compare", "zh") and "simple" not in sides
@@ -133,12 +165,14 @@ class Prep:
             self._look.wait(LOOK_EVERY_S)
 
     def _scan(self):
-        books = self._books() if self.on else []
+        books = self._books()
         with self._lock:
             self._list = books
             for gone in self._out.keys() - {b["id"] for b in books}:
                 del self._out[gone]
-        for b in self._wanted(books):
+        wanted = self._wanted(books)
+        # 不用準備的也要切好段落，書架上才寫得出各種做了多少
+        for b in wanted + [b for b in books if b not in wanted]:
             if self._stop:
                 return
             path = self.books._file(b["id"])
@@ -153,8 +187,9 @@ class Prep:
                     continue
                 with self._lock:
                     self._out[b["id"]] = old
-            if old:
-                self.rewriter.know(old.keys, self.kinds(b))
+            if old and not old.known:
+                self.rewriter.know(old.keys, WORK)  # 之後新做好的 rewrite.py 自己會記
+                old.known = True
             self.rewriter.wake()
         self.tell()
 
@@ -230,17 +265,20 @@ class Prep:
         have = total = 0
         eta = 0.0
         for kind in self.kinds(b):
-            least = 1 if kind == ZH else segment.MIN_WORDS
-            done = sum(n for k, n in zip(o.keys, o.words) if n >= least and self.rewriter.has(k, kind))
-            whole = sum(n for n in o.words if n >= least)
+            done, whole = o.share(kind, self.rewriter)
             have, total = have + done, total + whole
             eta += (whole - done) * self.rewriter.rate[kind == ZH]
         return have, total, eta
 
     def status(self):
         """state：off 關著／work 在做／wait 等模型／done 都做完了／none 沒有可以做的書"""
+        with self._lock:
+            known = [(b, self._out.get(b["id"])) for b in self._list]
+        # 書架上每一本各種做了多少：{書號: {mode, kinds 要做的, share {難度: [做好的字數, 全部字數]}}}
+        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "share": {k: o.share(k, self.rewriter) for k in WORK}} for b, o in known if o and o.known and o.total}
+        more = {"detail": detail, "rate": {"simple": round(self.rewriter.rate[False], 4), "zh": round(self.rewriter.rate[True], 4)}}
         if not self.on:
-            return {"state": "off", "books": {}}
+            return {"state": "off", "books": {}, **more}
         with self._lock:
             books = [(b, self._out.get(b["id"])) for b in self._wanted(self._list)]
         shares, left, now = {}, [], None
@@ -254,7 +292,7 @@ class Prep:
         if left:
             now = next((x for x in left if x[0]["id"] == self._now), left[0])
         state = "none" if not shares else "done" if not left else "work" if self.rewriter.engine.ready else "wait"
-        out = {"state": state, "books": shares}
+        out = {"state": state, "books": shares, **more}
         if now:
             out.update(book_id=now[0]["id"], title=now[0]["title"], percent=shares[now[0]["id"]], eta_s=round(now[1]), more=len(left) - 1)
         return out

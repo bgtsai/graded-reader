@@ -29,7 +29,7 @@ from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
 from .paths import dict_path, resource_dir
-from .prep import Prep
+from .prep import BadChoice, Prep
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
 from .settings import SPEC, WORK, BadSetting, Settings, check
 from .llm import ModelError, Numbered
@@ -121,7 +121,7 @@ class App:
         return None
 
     def set_prep(self, on):
-        self.settings.update({"api_prep" if self.engine.outside else "prep": on})
+        self.settings.update({"prep": on})
         self.prep.changed()
 
     def _download_changed(self):
@@ -305,12 +305,22 @@ def book_open(app, req, book_id):
 @route("PUT", r"/api/books/(\d+)/state")
 def book_state(app, req, book_id):
     d = req.json_object()
+    d.pop("prep", None)  # 要不要準備走下面那個網址，外部 API 要錢，不能從別的地方改
     app.books.set_state(int(book_id), d)
     if "level" in d:
         app.prep.changed()
     if d.get("position"):
         app.hub.send("place", book_id=int(book_id), position=d["position"])
     return {}
+
+
+@route("PUT", r"/api/books/(\d+)/prep")
+def book_prep(app, req, book_id):
+    d = req.json_object()
+    if req.device and app.engine.outside and d.get("mode") != "off":
+        raise HttpError(403, "現在用外部 API，要花錢的事只能在電腦上決定。", "forbidden")
+    app.prep.choose(int(book_id), d.get("mode"), d.get("kinds", []))
+    return app.prep.status()
 
 
 @route("GET", r"/api/books/(\d+)/cover")
@@ -1002,6 +1012,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(409, str(e), "superseded")
         except BadWord as e:
             self._fail(400, str(e), "bad_word")
+        except BadChoice as e:
+            self._fail(400, str(e), "bad_choice")
         except BadPlan as e:
             self._fail(400, str(e), "bad_plan")
         except BadSetting as e:

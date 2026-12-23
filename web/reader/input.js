@@ -21,7 +21,7 @@ export function attachInput(flow, bar, view, card) {
     const left = x <= zone;
     if (!left && x < innerWidth - zone) return false;
     // 觸控：閱讀器只認書上的點擊，對照的頁面要自己翻
-    if (mine) { if (left !== !!s.reverseTapZones) view.goLeft(); else view.goRight(); }
+    if (mine) { if (left) flow.mod.turnLeft(); else flow.mod.turnRight(); } // 走閱讀器的入口，才有翻頁時的箭頭；左右對調也在那裡面
     return true;
   }
 

@@ -112,6 +112,8 @@ def pages(c, book):
         "書架": lambda: go("/"),
         "設定": lambda: (source(0), go("/"), click("設定")),
         "設定 用外部 API": lambda: (source(1), go("/"), click("設定"), source(0)),
+        "要準備什麼": lambda: (go("/"), c.pg.locator(".gr-ready").first.click(), c.rest(300)),
+        "要準備什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready").first.click(), c.rest(300), c.pg.get_by_role("switch", name="改寫 A2", exact=True).click(), source(0)),
         "新增外部 API": lambda: (go("/"), click("設定"), click("新增")),
         "編輯外部 API": lambda: (go("/"), click("設定"), click("編輯 Gemini 便宜的那一個"), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "其他裝置": lambda: (go("/"), click("其他裝置")),

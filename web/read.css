@@ -39,6 +39,7 @@ html.cwfm-ipad-fs .cwfm-panel{top:calc(48px + var(--gr-status))}
 html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 /* 點擊區比箭頭窄時，箭頭跟著縮 */
 .cwfm-tap-chevron{max-width:100%;object-fit:contain}
+.gr-no-arrow .cwfm-tap-chevron{display:none!important}
 /* 從單詞本過來時的「預覽模式」：閱讀器放在上緣，會蓋住按鈕或剛跳到的那一行 */
 .cwfm-preview-bar{top:auto!important;bottom:56px}
 /* 設定面板裡我們自己的部分（panel.js、setup.js）。閱讀器的面板寬度固定是 4 格，跟這裡一樣 */

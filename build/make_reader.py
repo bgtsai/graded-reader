@@ -35,6 +35,10 @@ APP = [
     ("點擊區可以更窄", "const _tapZoneMinW = Math.ceil((_tapBmpW * 2) / 2) * 2;", "const _tapZoneMinW = window.__gr.NARROWEST;"),
     # 平板用手指點，點擊區裡的字查不到，所以第一次的寬度不能超過對照的左右邊距（48）
     ("平板的點擊區", "tapZoneWidthPx: CWFM_FIRST_RUN.sideReservePx });", "tapZoneWidthPx: kind === 'tablet' ? 45 : CWFM_FIRST_RUN.sideReservePx });"),
+    # 翻頁區的色塊與翻頁時的箭頭是兩件事，各自開關；只有關掉「點左右兩側翻頁」時兩個都沒有作用（使用者定）
+    ("箭頭不跟色塊綁在一起 1", "const animDisabled = scrolledMode || tapVisibleOn;", "const animDisabled = scrolledMode || !tapZoneEnabledCheckbox.checked;"),
+    ("箭頭不跟色塊綁在一起 2", "if (tapZone?.classList.contains('cwfm-tap-visible')) return;", "if (!settings.tapZoneEnabled) return;"),
+    ("有翻頁時的箭頭就不用固定的箭頭", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);\n            zone.classList.toggle('gr-no-arrow', !!settings.pageFlipAnimEnabled);"),
     # 照螢幕寬算，平板會到 290%，使用者在 iPad 上看是太大
     ("平板的字級", "out.fontSize = Math.max(70,", "out.fontSize = kind === 'tablet' ? 180 : Math.max(70,"),
     # 這裡用不到的介面：沒有雲端進度、教學講的是 mod 的功能、關於寫的是 Docker
@@ -77,7 +81,7 @@ APP = [
     ("往後找字 2", "const tw = " + WALK + ";\n        while (n) {", "const tw = " + WALK_SHOWN + ";\n        while (n) {"),
     ("往前找字", "const tw = " + WALK + ";\n        tw.currentNode = node;\n        let p;", "const tw = " + WALK_SHOWN + ";\n        tw.currentNode = node;\n        let p;"),
     ("交出閱讀器", "    // 使用者主動導覽（目錄、書內連結、進度條、書籤/位置跳轉）：先移除標記，恢復章節原本的排版。\n",
-     "    window.__gr.attach({ view, restyle: () => applySettings(window.__cwfm.settings), removeMarker: cwfmMarkerRemove, pageStart: cwfmPageStartCfi,\n"
+     "    window.__gr.attach({ view, restyle: () => applySettings(window.__cwfm.settings), removeMarker: cwfmMarkerRemove, pageStart: cwfmPageStartCfi, turnLeft: cwfmGoLeft, turnRight: cwfmGoRight,\n"
      "        getLock: () => cwfmLockedAnchorCfi, setLock: (cfi) => { cwfmLockedAnchorCfi = cfi; } });\n"),
 ]
 

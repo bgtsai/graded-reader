@@ -256,6 +256,35 @@ def run(c):
     js("(() => { const s = __cwfm.settings; s.tapZoneEnabled = true; s.tapZoneWidthPx = 45; __gr.panel.reread(); __gr.panel.apply(); })()")
     close()
 
+    # ---- 色塊與翻頁時的箭頭各自開關 ----
+    panel("gr_turn")
+    flip = lambda key: pg.locator(f'[data-setting="{key}"] input[type=checkbox]').first
+    state = lambda: js("[__cwfm.settings.tapZoneVisible, __cwfm.settings.pageFlipAnimEnabled, document.querySelector('.cwfm-tap-right').classList.contains('cwfm-tap-visible')]")
+    js("(() => { const s = __cwfm.settings; s.tapZoneVisible = true; s.pageFlipAnimEnabled = true; __cwfm.refreshSettingsPanel(); __gr.panel.apply(); })()")
+    c.rest(200)
+    ok("色塊顯示的時候，箭頭的開關照樣能按", not flip("pageFlipAnimColor").is_disabled())
+    drawn = """async () => { const zone = document.querySelector('.cwfm-tap-right').getBoundingClientRect(); document.querySelector('.cwfm-tap-right').click(); let most = 0;
+      for (let k = 0; k < 40; k++) { await new Promise(requestAnimationFrame); const a = document.querySelector('.cwfm-page-anim'); if (!a) continue;
+        const d = a.width / innerWidth, x = a.getContext('2d').getImageData(zone.left * d, (zone.top + zone.height / 2 - 30) * d, Math.max(1, zone.width * d), 60 * d).data; let n = 0; for (let i = 3; i < x.length; i += 4) n += x[i] > 20; most = Math.max(most, n); } return most; }"""
+    ok("色塊顯示、箭頭也開：翻頁會閃箭頭，不會兩個箭頭疊在一起", js(drawn) > 20 and js("getComputedStyle(document.querySelector('.cwfm-tap-chevron')).display") == "none")
+    flip("tapZoneVisible").click(force=True)
+    c.rest(200)
+    ok("只關色塊，箭頭還開著", state() == [False, True, False] and js(drawn) > 20, state())
+    flip("pageFlipAnimColor").click(force=True)
+    c.rest(200)
+    flip("tapZoneVisible").click(force=True)
+    c.rest(700)
+    ok("只關箭頭，色塊還在", state() == [True, False, True] and js(drawn) == 0, state())
+    flip("pageFlipAnimColor").click(force=True)
+    flip("tapZoneEnabled").click(force=True)
+    c.rest(700)
+    ok("關掉點左右翻頁：兩個都沒有作用", flip("tapZoneVisible").is_disabled() and flip("pageFlipAnimColor").is_disabled() and not state()[2] and js(drawn) == 0, state())
+    flip("tapZoneEnabled").click(force=True)
+    c.rest(200)
+    ok("再打開就照原本的", state() == [True, True, True], state())
+    js("F.view.goLeft()")
+    close()
+
     # ---- iPad 全螢幕：系統的時間和三個小圓點疊在最上面 24 px ----
     TOPS = """(() => { const y = (s) => Math.min(...[...document.querySelectorAll(s)].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect().top)), f = F.ch.doc.defaultView.frameElement.getBoundingClientRect();
       let text = 1e9; const r = F.ch.doc.createRange(); for (const p of F.ch.els) { r.selectNodeContents(p); for (const x of r.getClientRects()) if (x.width > 3 && x.left + f.left > 0 && x.right + f.left < innerWidth) text = Math.min(text, x.top + f.top); }

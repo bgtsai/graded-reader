@@ -348,6 +348,8 @@ def touch(c):
     for kind in (None, "mouse", "touch"):
         at = c.js("C.start")
         c.js(tap, [1080, kind])
+        arrow = c.until("(() => { const a = document.querySelector('.cwfm-page-anim'), x = a?.getContext('2d').getImageData(0, 0, a.width, a.height).data; for (let i = 3; i < x?.length; i += 4) if (x[i] > 20) return true; return false; })()", 1)
+        c.ok(f"手指翻頁也會閃箭頭（{kind}）", arrow)
         c.rest(400)
         there = c.js("C.start")
         c.js(tap, [20, kind])

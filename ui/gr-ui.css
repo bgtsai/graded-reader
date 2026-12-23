@@ -174,6 +174,17 @@
 .gr-book .gr-name{margin-top:var(--gr-s2);height:calc(var(--gr-lh)*2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .gr-bar{height:4px;margin-top:var(--gr-s2);border-radius:2px;background:var(--gr-line);overflow:hidden}
 .gr-bar>span{display:block;height:100%;background:var(--gr-accent)}
+/* 一本書準備了什麼：封面下面的一塊，每種一列（名稱、進度、數字），整塊可以按 */
+.gr .gr-ready{display:block;width:100%;margin-top:var(--gr-s2);padding:var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);text-align:left;cursor:pointer}
+.gr .gr-ready[hidden]{display:none}
+.gr-ready>span{display:block}
+.gr-ready-row{display:grid;grid-template-columns:28px 1fr 32px;align-items:center;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
+.gr-ready-row .gr-bar{display:block;margin:0}
+.gr-ready-n{text-align:right;font-variant-numeric:tabular-nums}
+[data-state="ok"]>.gr-ready-n{color:var(--gr-ok)}
+[data-state="ok"] .gr-bar>span{background:var(--gr-ok)}
+[data-state="idle"] .gr-bar>span{background:var(--gr-idle)}
+@media (hover:hover){.gr .gr-ready:hover{box-shadow:inset 0 0 0 1px var(--gr-line)}}
 
 .gr-tips{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s3) var(--gr-s2);margin:var(--gr-s4) 0 0}
 .gr-tips>dt{line-height:var(--gr-lh)}.gr-tips>dd{margin:0}

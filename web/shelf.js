@@ -4,6 +4,7 @@ import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
 import { openProgram } from './program.js';
+import { openReady, readyBox, readyOf } from './ready.js';
 import { followScheme } from './theme.js';
 
 const CHUNK = 60;           // 一次畫這麼多本，捲到底再畫下一批
@@ -70,7 +71,7 @@ async function busy(node, fn) {
   node.dataset.busy = '1';
   try { await fn(); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); } finally { delete node.dataset.busy; }
 }
-function tile({ book, title, author, note = '', series = '', cover, percent, on }, onOpen, onPick) {
+function tile({ book, title, author, note = '', series = '', cover, percent, on, ready }, onOpen, onPick) {
   const node = el('div', 'gr-book');
   if (book) node.dataset.book = book;
   const face = el('button', 'gr-cover', title);
@@ -97,6 +98,7 @@ function tile({ book, title, author, note = '', series = '', cover, percent, on 
     node.append(bar);
   }
   node.append(el('div', 'gr-sm gr-line1', note || author || '　'));
+  if (ready) node.append(ready);
   return node;
 }
 
@@ -107,13 +109,25 @@ function openBook(b) {
 const about = (b) => {
   const { kind, english } = b.info;
   if (kind === 'drm') return '有加密，打不開';
-  const ready = prep.books?.[b.id], done = b.position ? `${Math.round((b.position.fraction ?? 0) * 100)}%` : '還沒讀';
-  return [kind === 'picture' ? '圖片書' : english === false ? '不是英文' : b.level, done, ready === undefined || kind === 'picture' || english === false ? '' : `備好 ${ready}%`].filter(Boolean).join('　');
+  const done = b.position ? `讀到 ${Math.round((b.position.fraction ?? 0) * 100)}%` : '還沒讀';
+  return [kind === 'picture' ? '圖片書' : english === false ? '不是英文' : b.level, done].filter(Boolean).join('　');
 };
 
+/** 封面下面那一塊：準備了哪幾種、各做了多少。 */
+const blocks = new Map();
+function ready(b) {
+  if (b.info.kind !== 'text' || b.info.english === false) return null;
+  const box = readyBox(b.title, () => settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: (p) => { prep = p; readies(); } })));
+  blocks.set(b.id, box);
+  box.show(readyOf(prep, b.id));
+  return box.node;
+}
+const readies = () => { for (const [id, box] of blocks) box.show(readyOf(prep, id)); };
+
 function drawShelf() {
+  blocks.clear();
   const list = shelf.filter((b) => matches(b.title, b.author));
-  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, on: true, cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b) }, () => openBook(b), () => remove(b))));
+  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, on: true, cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b), ready: ready(b) }, () => openBook(b), () => remove(b))));
   mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
   mine.note.replaceChildren();
   if (!shelf.length) mine.note.append(el('p', 'gr-sm', '還沒有書。點下面任何一本就能開始讀，也可以按〔開啟檔案〕，或把 EPUB 拖進這個視窗。'));
@@ -247,17 +261,19 @@ async function loadAll() {
   if (all) langList();
   drawAll({ stay: true });
 }
-let opening = false;
+let opening = false, here = true;
 async function settings(open = openProgram) {
   if (opening || document.querySelector('dialog[open]')) return;
   opening = true;
-  try { program = open === openLan ? await openLan(() => { program = null; }) : await openProgram({ onLibrary: loadAll, engine: () => engine, prep: () => prep }); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); }
+  const onClose = () => { program = null; };
+  try { program = open === openLan ? await openLan(onClose) : await open({ onLibrary: loadAll, engine: () => engine, prep: () => prep, onClose }); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); }
   opening = false;
 }
 
 (async () => {
   try {
-    const { values, here } = await api('GET', '/api/settings');
+    const { values, here: local } = await api('GET', '/api/settings');
+    here = local;
     others.hidden = !here;
     ({ shelf_sort: sort, shelf_lang: lang } = values);
     order.set(sort);
@@ -280,7 +296,7 @@ live((e) => {
   if (e.type === 'hello' || e.type === 'engine') engine = e.type === 'hello' ? e.engine : e;
   if (e.type === 'hello' || e.type === 'prep') {
     prep = e.type === 'hello' ? e.prep : e;
-    for (const b of shelf) { const note = mine.grid.querySelector(`[data-book="${b.id}"] .gr-line1`); if (note) note.textContent = about(b); }
+    readies();
   }
   program?.event?.(e);
 }, (text) => toast.say(text));

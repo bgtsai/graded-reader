@@ -38,7 +38,6 @@ SPEC = {
     "batch_words": _int(350, 100, 800),
     "retries": _int(1, 0, 3),
     "prep": _bool(True),                    # 背景準備：眼前的備好後，把整本做完
-    "prep_scope": _enum("shelf", ["current", "shelf"]),
     "prep_awake": _bool(True),              # 還沒做完時不讓電腦睡著
     "mark_seconds": _int(4, 0, 30),
     "redo_on_back": _bool(True),
@@ -60,7 +59,6 @@ SPEC = {
     "library_path": _text(), "model_path": _text(), "llama_path": _text(),
     "source": _int(0, 0, 2 ** 31),          # 用哪個模型：0＝這台電腦的，其他＝外部 API 的編號（sources.py）
     "api_near": _bool(False),               # 用外部 API 時也預先改寫上下各一級
-    "api_prep": _bool(False),               # 用外部 API 時也把整本做完
     "download_path": _text(),               # 空的＝資料夾裡的 models
     "notify_ready": _bool(True),
     "idle_quit_min": _int(10, 0, 240),      # 0＝不自動結束

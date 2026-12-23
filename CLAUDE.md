@@ -18,11 +18,12 @@
     - `sources.py` 存來源與用量（表 source、usage），`vault.py` 用 Windows DPAPI 加密金鑰；別的系統只放記憶體。金鑰不能出現在回應、紀錄、錯誤訊息裡（`_refused()` 會換掉）；換了網域就要重填。
     - 每家收的參數不同：先送最完整的，被 400／422 退回就照說明調整那一個參數（`RemoteCall._change()`），學到的記在 `learned`。不要寫死哪一家要怎麼送。
     - `Down`＝換一段也一樣的錯：`wait` 有值會自己再試，None 就停住等使用者，**不能一直送**。每次請求（含中斷的）都記 `usage`；到了 `cap`（一個月）就停。
-    - 用外部 API 時沒有人在等的事預設都不做：`api_near`、`api_prep`。查字不插隊，跟改寫同時送。
+    - 用外部 API 時沒有人在等的事預設都不做：`api_near`；背景準備只做用外部 API 時親手選的書（`paid`）。查字不插隊，跟改寫同時送。
   - `engine.py`：llama-server 的啟動、暖機、重開、暫停；`llm.py`：串流與中斷、讀 `[n]` 編號；中斷是等字時每 0.05 秒看一次旗標，不能改成從別的執行緒 `shutdown()`（Windows 叫不醒）。
   - `rewrite.py`：排程與存檔。寫好的句子先放 `_partial`，隨時可以中斷再接著做；查字用 `ask()` 插隊，同一個 slot 只留最新的問題；沒事做時才跑 `idle_job`，有人要用就中斷。
   - 中文對照（`ZH`）當成第五種「難度」走同一套排程、存檔、漏句處理；`settings.LEVELS` 是使用者能選的，`WORK` 多一個 ZH。`Plan.show` 是畫面上要的（simple／zh），一頁一頁兩種都備齊才做下一頁。輸出過 `traditional()`；翻好一段就抄進 `answer`（`words.keep`），整句卡片與單詞本直接用。
   - `prep.py`：背景準備。眼前的備好後，從目前位置把整本改寫、翻完；頁面沒開也做，所以用 `paras.py` 自己從 EPUB 切段落。`paras.py` 必須跟 `web/reader/paras.js` 切得一模一樣（段落身分是內文雜湊），改一邊就要改另一邊，`tests/test_prep.py` 會比。讓路在 `rewrite.py` 的 `check_running`（stage＝`book`）。
+  - 每本書要準備什麼：`book_state` 的 `prep`＝`{mode: auto／pick／off, kinds, paid}`，只能從 `PUT /api/books/<n>/prep` 改（`Prep.choose()`）。書架上那一塊與對話框是 `web/ready.js`，數字來自 `status()` 的 `detail`、`rate`。
   - `review.py`：單字複習的排程與紀錄；凌晨 4 點換日。讀書時又查＝忘了（`met()`）。
   - `lan.py`：其他裝置。另開一個埠聽區域網路，配對後給 cookie。**新增網址時其他裝置預設不能用**，要用就加進 `ALLOW`；設定要各裝置分開記的加進 `OWN`，共用的加進 `SHARED`，都沒列就只有電腦上能改。`req.device`＝哪台裝置，None＝就在這台電腦。
   - `prompts.py`：提示詞，版本＝內容雜湊，改了字版本自己會變。
