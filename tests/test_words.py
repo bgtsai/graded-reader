@@ -374,7 +374,7 @@ MUTANTS = [
     ("card.js", "Math.max(0, auto ? DOUBLE_MS - (performance.now() - begin) : 0)", "0", "點兩下不加入單詞本"),
     ("input.js", "z === over && word ? 'none' : ''", "''", "小視窗第"),
     ("card.js", "this.unready && engine.state === 'ready'", "false", "模型好了"),
-    ("card.js", "const near = this.rects(this.keep)", "const near = [on]", "卡片不蓋住那一句"),
+    ("card.js", "const near = this.rects(spot.keep)", "const near = [on]", "卡片不蓋住那一句"),
     ("words.js", "if ([...range.getClientRects()].some(", "if (true || [...range.getClientRects()].some(", "點縮排的空白不查"),
     ("card.js", "sentence: where.shown, simpler", "sentence: where.text, simpler", "問的是眼前那一句"),
     ("card.js", "{ text: where.text, before: where.before });\n    this.askZh();", "{ text: where.shown, before: where.before });\n    this.askZh();", "從原文翻"),

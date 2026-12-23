@@ -301,7 +301,7 @@ def cap(c):
         bar = 50  # 上方工具列蓋住的高度
         im = Image.open(io.BytesIO(c.pg.screenshot(clip={"x": x, "y": y + bar, "width": 60, "height": 100}))).convert("L")
         ink = [k for k in range(im.height) if min(im.crop((0, k, im.width, k + 1)).tobytes()) < 90]
-        c.ok(f"首字放大沒有被頁首切掉（{side}）", ink and ink[0] >= 2 and ink[-1] - ink[0] > 40, ink[:3] + ink[-2:])
+        c.ok(f"首字放大沒有被頁首切掉（{side}）", ink and ink[0] >= 4 and ink[-1] - ink[0] > 40, ink[:3] + ink[-2:])
     c.shot("7_cap")
     sound(c, "首字放大")
 
