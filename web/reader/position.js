@@ -3,6 +3,7 @@
 // 改寫後的段落：<p><gr-p><gr-s>第 1 句</gr-s> <gr-s>第 2 句</gr-s></gr-p><gr-o>原本的內容</gr-o></p>
 // 段落本身不動，所以縮排、清單符號、首字放大都還在。gr-o 藏起來；算 CFI 時跳過 gr-p、看穿 gr-o，
 // 位置就跟沒動過的書一樣，書籤、進度、目錄永遠指著原文。
+import { fill, runsOf } from './marks.js';
 import { isNote, offsetIn, paraText, pointAt } from './paras.js';
 
 export const CSS = `gr-o{display:none!important}
@@ -37,11 +38,11 @@ export const spansOf = (p) => info.get(p)?.spans;
 export function show(p, sentences, out, lang) {
   if (info.has(p)) restore(p);
   const doc = p.ownerDocument, text = paraText(p);
-  const box = doc.createElement('gr-p'), spans = [];
+  const box = doc.createElement('gr-p'), spans = [], runs = runsOf(p);
   if (lang) { box.lang = lang; p.classList.add('gr-zh'); }
   sentences.forEach(([a, b], i) => {
     const s = doc.createElement('gr-s');
-    s.textContent = out[i] ?? text.slice(a, b).replace(/\s+/g, ' ');
+    fill(s, out[i] ?? text.slice(a, b).replace(/\s+/g, ' '), lang && out[i] != null ? null : runs, text, [a, b]); // 中文不用斜體
     if (out[i] == null) s.className = 'gr-gap';
     if (i && !(lang && out[i] != null && out[i - 1] != null)) box.append(' '); // 中文句子之間沒有空格
     box.append(s);

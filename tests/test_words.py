@@ -198,7 +198,7 @@ def cards(c):
     c.until("S().kind === 'ok' && levels().split(' ').every((x) => x === 'B1')", 5)
     pg.mouse.move(300, 300)
     c.rest(400)
-    w = js("() => { const s = F.sentenceAtStart(); for (let i = F.pages[0].find((k) => F.wanted(k)); ; i++) { const n = T.Q.spansOf(F.ch.els[i])?.findIndex((x) => x.firstChild.data.split(' ').length > 3); if (n >= 0) return { i, n, shown: T.Q.spansOf(F.ch.els[i])[n].firstChild.data, text: F.original({ i, n }).text } } }")
+    w = js("async () => { const { madeText } = await import('/web/reader/marks.js'); const s = F.sentenceAtStart(); for (let i = F.pages[0].find((k) => F.wanted(k)); ; i++) { const n = T.Q.spansOf(F.ch.els[i])?.findIndex((x) => madeText(x).split(' ').length > 3); if (n >= 0) return { i, n, shown: madeText(T.Q.spansOf(F.ch.els[i])[n]), text: F.original({ i, n }).text } } }")
     word = next(x for x in w["shown"].split("~")[1].split() if x.isalpha() and len(x) > 2)
     c.rest(300)
     click(word)

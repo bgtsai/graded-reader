@@ -63,7 +63,7 @@ async function main() {
       bar.setGroup(setupGroup(panel, flow, settings.spec));
       attachInput(flow, bar, mod.view, card);
       flow.start();
-      window.__gr.flow = flow; // 測試用
+      Object.assign(window.__gr, { flow, card }); // 測試用
       if (!settings.values.tips_seen) showTips(settings.values, () => api('PUT', '/api/settings', { tips_seen: true }).catch((e) => console.error('[gr]', e)));
     }).catch((e) => console.error('[gr] 改寫接不上', e));
     await import('./vendor/reader.js');

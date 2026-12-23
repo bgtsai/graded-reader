@@ -73,7 +73,7 @@ def _found(text, part, loose):
 
 
 def _marks(piece, text, a, b, new, first, chinese):
-    """原文第 a～b 個字的這一句，標籤要套在新句子的哪裡。"""
+    """原文第 a～b 個字的這一句，標籤要套在新句子的哪裡。閱讀頁的 web/reader/marks.js 是同一套，改一邊就改另一邊。"""
     out = []
     src = text[a:b]
     for ra, rb, tag, name in piece.runs:

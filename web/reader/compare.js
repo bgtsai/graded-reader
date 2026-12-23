@@ -3,6 +3,7 @@
 // 位置一律是 { b 第幾塊, n 第幾句 }；一塊＝一段、一個標題、一張圖或一個表格。
 import { top as clear } from './bridge.js';
 import { BLOCK, offsetIn, paraText, pointAt } from './paras.js';
+import { fill, runsOf } from './marks.js';
 import { CSS, keepExtras, sentenceAt } from './position.js';
 import { type } from './type.js';
 
@@ -377,12 +378,12 @@ export class Compare {
         body.append(w);
         this.waits.push(w);
       } else {
-        const mine = [], text = out && paraText(el), chinese = out && side === 'zh', box = chinese ? doc.createElement('gr-p') : body;
+        const mine = [], text = out && paraText(el), chinese = out && side === 'zh', box = chinese ? doc.createElement('gr-p') : body, runs = out && runsOf(el);
         if (chinese) { body.lang = 'zh-Hant-TW'; body.classList.add('gr-zh'); body.append(box); } // 字型與斷行照中文，排版照中文那一組
         for (let n = from; n < sentences.length; n++) {
           const s = doc.createElement('gr-s');
           if (out) {
-            s.textContent = out[n] ?? text.slice(...sentences[n]).replace(/\s+/g, ' ');
+            fill(s, out[n] ?? text.slice(...sentences[n]).replace(/\s+/g, ' '), chinese && out[n] != null ? null : runs, text, sentences[n]);
             if (out[n] == null) s.className = 'gr-gap';
           } else s.append(this.original(el, sentences, n));
           if (this.marked?.i === i && this.marked.n === n) s.classList.add('gr-mark');

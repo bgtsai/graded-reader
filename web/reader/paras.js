@@ -4,7 +4,7 @@ export const BLOCK = 'p,li,dd,dt,blockquote,div,section,article,h1,h2,h3,h4,h5,h
 const NEVER = 'table,pre,code,figure,figcaption,nav,h1,h2,h3,h4,h5,h6,caption,header,footer,math,svg,cwfm-ins';
 const POEM_BREAKS = 2; // 一段裡有這麼多個換行就當成詩，不改寫
 
-const ours = (n) => /^(gr-p|cwfm-)/.test(n.localName || '');
+export const isOurs = (n) => /^(gr-p|cwfm-)/.test(n.localName || '');
 
 const NOTE_MARK = /^\s*[[(]?(\d{1,4}|[*†‡§¶]{1,3}|[a-z])[\])]?\s*$/i;
 /** 註腳號碼：黏在前一個字後面，會讓句尾認不出來，也不該送去改寫。 */
@@ -18,7 +18,7 @@ function* pieces(p) {
   const walk = function* (n, note) {
     for (const c of n.childNodes) {
       if (c.nodeType === 3 || c.nodeType === 4) yield [c, note ? '' : c.data];
-      else if (c.nodeType === 1 && !ours(c) && !/^(script|style)$/i.test(c.localName)) {
+      else if (c.nodeType === 1 && !isOurs(c) && !/^(script|style)$/i.test(c.localName)) {
         if (c.localName.toLowerCase() === 'br') yield [c, '\n']; else yield* walk(c, note || isNote(c));
       }
     }

@@ -2,6 +2,7 @@
 import { btn, el, setOff } from '/ui/gr-ui.js';
 import { ZH } from './flow.js';
 import { pointAt } from './paras.js';
+import { madeText } from './marks.js';
 import { spansOf } from './position.js';
 import { speaker, voice } from '../say.js';
 import { api } from './store.js';
@@ -161,14 +162,14 @@ export class Card {
       r.setEnd(to.node, to.offset);
     }
     const made = span && !span.classList.contains('gr-gap'), level = made ? flow.shown.get(p) ?? '' : '';
-    return { text, before, hit, level, zh: !!made && flow.mode === 'zh', key: flow.ch.paras[hit.i].key, shown: level ? span.firstChild.data : text, cfi: cfi(r), range: r };
+    return { text, before, hit, level, zh: !!made && flow.mode === 'zh', key: flow.ch.paras[hit.i].key, shown: level ? madeText(span) : text, cfi: cfi(r), range: r };
   }
 
   whereInCompare(node, hit, cfi) {
     const { flow } = this, one = flow.cmp.find2(hit).find((x) => x.side === hit.side), { text, before } = flow.original(hit), r = node.ownerDocument.createRange();
     r.selectNodeContents(one?.el ?? node);
     const made = !!one?.made, level = made && hit.side === 'simple' ? flow.shown.get(flow.ch.els[hit.i]) ?? '' : '';
-    return { text, before, hit, level, zh: made && hit.side === 'zh', key: flow.ch.paras[hit.i].key, shown: level ? one.el.firstChild.data : text, cfi, range: r };
+    return { text, before, hit, level, zh: made && hit.side === 'zh', key: flow.ch.paras[hit.i].key, shown: level ? madeText(one.el) : text, cfi, range: r };
   }
 
   // ---- 單字卡的內容 ----
