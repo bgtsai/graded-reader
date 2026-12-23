@@ -294,6 +294,10 @@ def flow(c):
     for q in list(c.app.hub._subs):
         q.put(None)
     ok("斷線：寫出來", c.until("/斷了/.test(S().text)", 3), js("S()"))
+    # 斷線前送出的請求，回應晚到：不能把「斷了」清掉
+    late = js("""async () => { const real = window.fetch; let go; window.fetch = async (...a) => { const r = await real(...a); if (/rewrite.plan/.test(a[0])) await new Promise((d) => { go = d; }); return r; };
+      F.tell(true); for (let i = 0; i < 100 && !go; i++) await new Promise((d) => setTimeout(d, 20)); F.cut = true; F.error = '跟小程式的連線斷了，重新連線中'; go(); await new Promise((d) => setTimeout(d, 60)); window.fetch = real; return F.error; }""")
+    ok("斷線時別的回應晚到，訊息還在", "斷了" in late, late)
     c.ctl(delay=0.005)
     c.rest(600)
     ok("重新連上後，中間改寫好的也拿得到", c.until("S().green", 15), js("S()"))
@@ -458,6 +462,7 @@ def languages(c):
 
 # 每一條改壞一處，後面是該抓到它的檢查（名稱的一部分）；第一條什麼都沒改壞，要全部通過
 MUTANTS = [
+    ("flow.js", "error: this.cut ? this.error : ''", "error: ''", "訊息還在"),
     ("flow.js", "let busy = false;", "let busy = false; // 沒有改壞", None),
     ("flow.js", "renderer.page <= renderer.pages - 2) this.swap();", "false) this.swap();", "下一頁直接是改寫"),
     ("flow.js", "if (!renderer.scrolled && renderer.page > 1) this.swap();", "", "往回翻也是改寫"),

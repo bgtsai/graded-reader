@@ -389,7 +389,7 @@ export class Flow {
     this.told = false;
     api('PUT', '/api/rewrite/plan', { ...body, now }).then(({ progress, engine }) => {
       if (this.sent !== text) return;
-      Object.assign(this, { progress, engine, told: true, error: '' });
+      Object.assign(this, { progress, engine, told: true, error: this.cut ? this.error : '' }); // 斷線前送的，回應可能比斷線晚到：重新連上才算好
       this.update();
     }).catch((e) => { this.sent = ''; this.trouble(e); });
   }
@@ -416,6 +416,7 @@ export class Flow {
       if (e.type === 'hello') {
         this.engine = e.engine;
         this.error = '';
+        this.cut = false;
         if (!first) this.catchUp();
         first = false;
       } else if (e.type === 'engine') {
@@ -429,7 +430,7 @@ export class Flow {
       } else return;
       this.update();
     }, (text) => this.say(text), `/api/events?client=${this.client}`);
-    es.onerror = () => { this.error = '跟小程式的連線斷了，重新連線中'; this.update(); };
+    es.onerror = () => { this.cut = true; this.error = '跟小程式的連線斷了，重新連線中'; this.update(); };
     setInterval(() => {
       if (this.engine.eta_s > 1) { this.engine.eta_s--; this.update(); }
     }, 1000);
