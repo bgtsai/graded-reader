@@ -86,7 +86,7 @@ class Prep:
         self._lock = threading.RLock()
         self._list, self._out, self._bad = [], {}, {}
         self._now = None           # 正在做的那本書
-        self._told = None
+        self._told, self._tell = None, threading.Lock()
         self._stop, self._look = False, threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
@@ -298,10 +298,11 @@ class Prep:
         return out
 
     def tell(self):
-        s = self.status()
-        if s != self._told:
-            self._told = s
-            self.hub.send("prep", **s)
+        with self._tell:  # 兩條執行緒同時講時，後講的一定要是後算的，不然畫面會停在舊的
+            s = self.status()
+            if s != self._told:
+                self._told = s
+                self.hub.send("prep", **s)
 
     def busy(self):
         """還有事做：不自動結束、不讓電腦睡著。"""
