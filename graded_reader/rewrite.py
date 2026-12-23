@@ -10,7 +10,7 @@ import traceback
 
 from . import checks, prompts, segment
 from .db import dumps
-from .llm import Call, Cancelled, Hung, ModelError, Numbered
+from .llm import Cancelled, Down, Hung, ModelError, Numbered
 from .settings import LEVELS, WORK, ZH
 
 ONE_REQUEST_WORDS = 800   # 一次最多送這麼多字（8192 token 裝得下，超長的段落分幾次）
@@ -154,6 +154,8 @@ class Rewriter:
         self._forced = set()      # 使用者按了〔重新改寫〕，有存檔也要做
         self._fails = {}
         self._asks = []
+        self._aside = {}          # 外部 API：跟改寫同時進行的查字，slot → 請求
+        self._new_engine = None   # 換模型來源：等手上這一批停下來才換
         self._running = None      # 正在做的一批
         self._idling = False      # 正在做的是閒著時找的事，誰來都讓
         self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None
@@ -210,12 +212,29 @@ class Rewriter:
                 self._interrupt("重新改寫")
             self._cv.notify_all()
 
+    def use(self, engine):
+        """換成另一個模型來源。寫到一半的丟掉，免得一段裡混了兩個模型。"""
+        with self._cv:
+            self._new_engine = engine
+            for c in self._aside.values():
+                c.cancel()
+            self._interrupt("換模型")
+            self._cv.notify_all()
+
+    def _swap(self):
+        if self._new_engine:
+            self.engine, self._new_engine = self._new_engine, None
+            self._partial.clear()
+            self._fails.clear()
+
     def forgive(self):
         """使用者重新啟動模型：之前跳過的都再試一次。"""
         with self._cv:
             self._fails.clear()
 
-    def ask(self, messages, max_tokens=300, timeout=60, slot=None):
+    def ask(self, messages, max_tokens=300, timeout=60, slot=None, book_id=None):
+        if self.engine.outside:
+            return self._ask_outside(messages, max_tokens, slot, book_id)
         a = Ask(messages, max_tokens, slot)
         with self._cv:
             if not self.engine.ready:
@@ -236,6 +255,33 @@ class Rewriter:
         if a.error:
             raise Superseded(a.error) if a.error is SUPERSEDED else NotReady(a.error)
         return a.answer
+
+    def _ask_outside(self, messages, max_tokens, slot, book_id):
+        """外部 API 可以同時做好幾件事，不用插隊，也不用讓正在改寫的那批白花錢。"""
+        engine = self.engine
+        if not engine.ready:
+            raise NotReady("模型還沒好。")
+        call = engine.call(messages, max_tokens, {"kind": "ask", "book_id": book_id})
+        with self._cv:
+            old = self._aside.get(slot)
+            if old:
+                old.cancel()
+            self._aside[slot] = call
+        step = engine.journal.step("查字或整句")
+        try:
+            return call.text().strip()
+        except Cancelled as e:
+            raise Superseded(SUPERSEDED) from e
+        except Down as e:
+            engine.down(e)
+            raise NotReady(str(e)) from e
+        except ModelError as e:
+            raise NotReady("模型沒有回答，再試一次。") from e
+        finally:
+            step.end("中斷" if call.cancelled else "完成" if call.finish else "失敗")
+            with self._cv:
+                if self._aside.get(slot) is call:
+                    del self._aside[slot]
 
     def progress(self, plan=None):
         """目前頁的進度與往後備好幾頁。"""
@@ -313,6 +359,7 @@ class Rewriter:
             with self._cv:
                 job = None
                 while not self._stop:
+                    self._swap()
                     job = self._choose()
                     if job:
                         break
@@ -351,13 +398,18 @@ class Rewriter:
         if job or self._next_plan:
             return job
         behind = self.prep is not None and self.prep.on
-        found = self.idle_job(self.engine.model) if self.idle_job and (behind or self.hub.count()) else None
+        # 外部 API 要錢：沒有人在等的事，使用者打開了才做
+        found = self.idle_job(self.engine.model) if self.idle_job and (behind or (self.hub.count() and not self.engine.outside)) else None
         if found:
             return Ask(found[0], found[1], on_done=found[2])
         return self.prep.job() if behind else None
 
-    def _pick(self, plan):
+    def _rules(self):
         s = self.settings.all()
+        return {**s, "near_levels": 0} if self.engine.outside and not s["api_near"] else s
+
+    def _pick(self, plan):
+        s = self._rules()
         order = plan.order(s)
         for at, (stage, level, i) in enumerate(order):
             if not self._wanted(plan, level, i):
@@ -412,7 +464,7 @@ class Rewriter:
             if self.hub.gone_for(plan.client) > GONE_S:
                 return self._interrupt("頁面關掉了")
             busy = {(u[0], r["level"]) for u in r["units"]}
-            wanted = {(plan.paras[i]["key"], lv) for _, lv, i in plan.order(self.settings.all())}
+            wanted = {(plan.paras[i]["key"], lv) for _, lv, i in plan.order(self._rules())}
             now = {(plan.paras[i]["key"], lv) for lv in plan.show for i in plan.pages[0] if plan.worth(i, lv) and self._wanted(plan, lv, i)}
             if now and not now & busy:
                 self._interrupt("目前頁要先做")
@@ -423,7 +475,7 @@ class Rewriter:
         if a.dropped:
             return
         self._idling = a.on_done is not None
-        call = self._begin("補單詞本的中文" if a.on_done else "查字或整句", a.messages, a.max_tokens)
+        call = self._begin("補單詞本的中文" if a.on_done else "查字或整句", a.messages, a.max_tokens, {"kind": "ask"})
         try:
             a.answer = call.text().strip()
         except Cancelled:
@@ -438,15 +490,15 @@ class Rewriter:
         if a.on_done and a.error is not SUPERSEDED:
             a.on_done(a.answer)
 
-    def _begin(self, what, messages, max_tokens):
+    def _begin(self, what, messages, max_tokens, note):
         """what＝寫進當機記錄的說明，不能有書的內文。"""
-        call = Call(self.engine.port, self.engine.key, messages, max_tokens)
+        call = self.engine.call(messages, max_tokens, note)
         call.step = self.engine.journal.step(what)
         with self._cv:
             self._why = ""
             self._call = call
-            if self._stop or (self._asks and (self._running or self._idling)):
-                self._interrupt("查字插隊")  # 兩次請求之間來的，那時沒有東西可以中斷
+            if self._stop or self._new_engine or (self._asks and (self._running or self._idling)):
+                self._interrupt("換模型" if self._new_engine else "查字插隊")  # 兩次請求之間來的，那時沒有東西可以中斷
         return call
 
     def _end_call(self):
@@ -458,6 +510,8 @@ class Rewriter:
     def _trouble(self, e):
         if isinstance(e, Hung):
             self.engine.hung()
+        elif isinstance(e, Down):
+            self.engine.down(e)
 
     def _context(self, job):
         """這批第一句前面的原文。"""
@@ -494,6 +548,9 @@ class Rewriter:
                 units = [u for u in job["units"] if u[0] in short]
         except Cancelled:
             status, reason = "interrupted", self._why
+        except Down as e:  # 不是這一段的問題，不算它失敗
+            status, reason = "interrupted", str(e)
+            self._trouble(e)
         except ModelError as e:
             status, reason = "failed", str(e)
             self._trouble(e)
@@ -538,7 +595,7 @@ class Rewriter:
         parser = Numbered(len(units))
         job, count = self._running, sum(segment.words(s) for s in sents)
         what = f"{'翻中文' if level == ZH else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景準備' if job['stage'] == 'book' else '閱讀中'}"
-        call = self._begin(what, prompts.messages(level, sents, context), 300 + 4 * sum(segment.words(s) for s in sents))
+        call = self._begin(what, prompts.messages(level, sents, context), 300 + 4 * count, {"kind": level, "book_id": job["plan"].book_id, "words": count})
         record = {"units": [[u[0], u[1]] for u in units]}
         attempts.append(record)
         begin = time.monotonic()
@@ -559,7 +616,7 @@ class Rewriter:
         try:
             for piece in call.stream():
                 take(parser.feed(piece))
-            take(parser.finish(call.finish == "stop"))
+            take(parser.finish(call.finish not in (None, "length")))
             if fresh:
                 self._better(level, units, got)
         finally:

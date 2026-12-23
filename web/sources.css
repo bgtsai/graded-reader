@@ -7,3 +7,22 @@
 .s-get>.gr-row{margin-top:var(--gr-s2)}
 .s-get .gr-row>div:first-child,.s-engine>div:first-child{flex:1 1 0}
 .s-get [hidden],.s-get[hidden]{display:none}
+/* 模型來源（models.js） */
+.m-list{margin:var(--gr-s2) 0;overflow:visible}
+.m-about{margin-top:var(--gr-s2)}
+.gr .m-list .gr-item{gap:var(--gr-s2);padding:var(--gr-s2) 0}
+.gr .m-list .gr-item>.gr-btn{margin-right:0}
+@media (hover:hover){.m-list .gr-item:hover{background:none}}
+.m-name>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-now{flex:0 0 var(--gr-col);text-align:center;color:var(--gr-accent)}
+.m-out,.m-local{margin-top:var(--gr-s3);padding-top:calc(var(--gr-s3) - 1px);border-top:1px solid var(--gr-line)}
+.m-out[hidden],.m-local[hidden]{display:none}
+.m-out>*+*{margin-top:var(--gr-s2)}
+.m-num{text-align:right}
+.m-edit>.gr-sm{margin-top:var(--gr-s1)}
+.m-edit>.gr-row+.gr-sm{margin-top:var(--gr-s2)}
+.m-edit .s-field>.gr-input{width:100%;margin-top:var(--gr-s1)}
+.m-pair{display:flex;gap:var(--gr-s2)}
+.m-half{flex:1 1 0;min-width:0}
+.m-told{margin-top:var(--gr-s4)!important;overflow-wrap:anywhere}
+.m-edit>.gr-acts{margin-top:var(--gr-s3)}

@@ -103,6 +103,27 @@ MIGRATIONS = [
       key TEXT NOT NULL, value TEXT NOT NULL,
       PRIMARY KEY(device_id, key));
     """,
+    # 6：外部 API（可以好幾組），以及每一次請求用了多少
+    """
+    CREATE TABLE source(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL, url TEXT NOT NULL, model TEXT NOT NULL,
+      sealed TEXT NOT NULL,        -- 加密過的金鑰（vault.py），空的＝沒有存
+      price_in REAL, price_out REAL,  -- 每 100 萬 token 多少錢，null＝沒填
+      currency TEXT NOT NULL DEFAULT 'USD',
+      cap REAL,                    -- 最多花多少，null＝不限
+      learned TEXT NOT NULL DEFAULT '{}',  -- 這家不收哪些參數，試過才知道
+      added_at REAL NOT NULL, removed_at REAL);  -- 移除後留著，用量才對得上是哪一組
+    CREATE TABLE usage(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL,
+      source_id INTEGER NOT NULL, model TEXT NOT NULL,
+      kind TEXT NOT NULL,          -- 難度／ZH／ask 查字與整句／test 試一次
+      book_id INTEGER, words INTEGER NOT NULL,
+      tok_in INTEGER NOT NULL, tok_out INTEGER NOT NULL,
+      exact INTEGER NOT NULL,      -- 0＝對方沒說，用字元數估的
+      cost REAL);                  -- 用那時候的價格算的，null＝沒填價格
+    CREATE INDEX usage_source ON usage(source_id);
+    """,
 ]
 
 

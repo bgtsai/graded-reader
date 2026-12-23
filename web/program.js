@@ -2,6 +2,7 @@
 import { btn, dialog, el, stepper, toggle } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
 import { prepRows } from './prep.js';
+import { modelSources } from './models.js';
 import { Sources } from './sources.js';
 import { showTips } from './tips.js';
 
@@ -27,8 +28,12 @@ export async function openProgram({ onLibrary, engine, prep }) {
   if (here) {
     from.library(part('Calibre 書庫', '只讀取，不會改動你的書庫。'), { onLibrary });
     const model = part('模型');
-    from.model(model);
-    model.append(el('div', 'gr-sm', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
+    const local = el('div', 'm-local'), foot = el('div');
+    from.model(local, foot);
+    local.append(el('div', 'gr-sm m-about', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
+    // 換了來源，背景準備的開關也換一個（外部 API 要錢，預設關）
+    await modelSources(model, local, values, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
+    model.append(local, foot);
     const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', '當機或模型停住時，把這份紀錄貼給 Claude。裡面沒有書的內文。');
     told.setAttribute('role', 'status');
     row.append(told, btn('複製紀錄', async () => {
@@ -41,6 +46,7 @@ export async function openProgram({ onLibrary, engine, prep }) {
   // ---- 背景準備 ----
   const ahead = part('背景準備', '模型閒著時，從正在讀的地方開始，把整本接著改寫、翻完。翻頁和查字永遠優先。'), wrong = el('div', 'gr-sm gr-is-bad');
   const rows = prepRows(ahead, values, (d) => put(d, wrong)), awake = el('div', 'gr-row');
+  live.again = () => rows.set(values);
   awake.append(el('div', '', '還沒做完時不讓電腦睡著'), toggle(values.prep_awake, (v) => put({ prep_awake: v }, wrong), '還沒做完時不讓電腦睡著').node);
   wrong.hidden = true;
   awake.hidden = !here;

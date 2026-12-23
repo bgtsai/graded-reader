@@ -91,8 +91,8 @@ export class Sources {
     }
   }
 
-  /** 模型：兩個路徑、下載、狀態與啟動。 */
-  model(sec) {
+  /** 模型：兩個路徑、下載（放進 sec）、狀態與啟動（放進 foot）。 */
+  model(sec, foot = sec) {
     const { values } = this, start = async () => { await api('POST', '/api/engine/start', {}); look(); };
     const fields = [this.path(sec, 'model', '模型檔（.gguf）', start), this.path(sec, 'llama', 'llama.cpp 資料夾', start)];
 
@@ -142,7 +142,7 @@ export class Sources {
     });
     state.setAttribute('role', 'status');
     line.append(state, go);
-    sec.append(line);
+    foot.append(line);
     this.watch.push((download) => {
       const e = this.engine;
       tell(state, e.eta_s ? `${e.message}，約 ${span(e.eta_s)}` : e.message, e.state === 'error');

@@ -72,11 +72,12 @@ export function setupGroup(panel, flow, spec) {
   simple.append(first);
   const ahead = part(simple, '事先準備');
   for (const k of ['pages_first', 'pages_stock', 'near_levels', 'near_pages', 'dwell_ms']) number(ahead, k);
+  if (settings.source) ahead.append(el('div', 'gr-sm', '現在用外部 API：上下各級要在書架的〔設定〕打開才會做，免得多花錢。'));
   const whole = part(simple, '背景準備'), prep = prepRows(whole, settings, save);
   controls.prep = { set: () => prep.set(settings) };
   const how = part(simple, '送給模型');
   for (const k of ['batch_words', 'retries']) number(how, k);
-  how.append(outside('換模型、暫停模型'));
+  how.append(outside('換模型、外部 API、費用'));
   reset(simple, '難度以外，這一類回到預設', ['redo_on_back', 'pages_first', 'pages_stock', 'near_levels', 'near_pages', 'dwell_ms', 'prep', 'prep_scope', 'batch_words', 'retries']);
 
   // ---- 對照的版面 ----

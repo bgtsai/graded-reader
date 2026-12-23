@@ -279,7 +279,7 @@ export class Card {
     this.wait(line, waiting);
     this.unready = false;
     try {
-      const r = await api('POST', url, body);
+      const r = await api('POST', url, { ...body, book_id: this.flow.bookId });
       if (this.now !== mine) return null;
       if (r.zh) { line.textContent = r.zh; delete line.dataset.wait; } else this.wait(line, '模型沒有回答');
       this.zhText = r.zh;

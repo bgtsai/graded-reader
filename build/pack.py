@@ -52,6 +52,7 @@ def licenses(folder):
     shutil.copy(ROOT / "LICENSE", folder / "graded-reader.txt")
     shutil.copy(ROOT / "THIRD_PARTY.md", folder / "THIRD_PARTY.md")
     package_license("pillow", folder / "Pillow.txt")
+    package_license("certifi", folder / "certifi.txt")
     package_license("segno", folder / "segno.txt")
     package_license("pyinstaller", folder / "PyInstaller.txt")
     base = pathlib.Path(sys.base_prefix)

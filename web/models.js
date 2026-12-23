@@ -1,0 +1,172 @@
+// 模型來源：這台電腦的一組、每個外部 API 各一組。清單、新增與編輯、現在用外部 API 時的說明。
+import { btn, dialog, el, setOff, toggle } from '/ui/gr-ui.js';
+import { bookText, money, tokens } from './cost.js';
+import { api } from './reader/store.js';
+import { tell } from './sources.js';
+
+/** 常見的幾家：名稱 → 網址。都是 OpenAI 相容的格式。 */
+const KNOWN = {
+  OpenAI: 'https://api.openai.com/v1', Gemini: 'https://generativelanguage.googleapis.com/v1beta/openai', OpenRouter: 'https://openrouter.ai/api/v1',
+  DeepSeek: 'https://api.deepseek.com/v1', Groq: 'https://api.groq.com/openai/v1',
+};
+const CURRENCY = { USD: '美元', TWD: '台幣', CNY: '人民幣', EUR: '歐元', JPY: '日圓' };
+const host = (url) => { try { return new URL(url).host; } catch { return url; } };
+
+/** sec＝設定裡「模型」那一段。local＝只有用這台電腦的模型時才顯示的東西。values＝設定值。onSwitch()＝換了來源。 */
+export async function modelSources(sec, local, values, onSwitch) {
+  let got = await api('GET', '/api/sources');
+  const box = el('div'), list = el('ul', 'gr-list m-list'), said = el('div', 'gr-sm'), more = el('div', 'gr-row'), out = el('div', 'm-out');
+  said.setAttribute('role', 'status');
+  said.hidden = true;
+  more.append(el('div', 'gr-sm', '外部 API 不用顯示卡，但要自己申請金鑰、照用量付錢給那一家。'), btn('新增', () => edit(null)));
+  box.append(list, said, more);
+
+  const use = async (id) => {
+    try { got = await api('POST', `/api/sources/${id}/use`, {}); values.source = got.now; tell(said, ''); paint(); onSwitch(got.engine); } catch (e) { tell(said, e.message, true); }
+  };
+  const item = (id, name, note, change) => {
+    const li = el('li'), row = el('div', 'gr-item'), text = el('div', 'm-name');
+    text.append(el('div', '', name), el('div', 'gr-sm', note));
+    row.append(text);
+    if (change) { const b = btn('編輯', change); b.setAttribute('aria-label', `編輯 ${name}`); row.append(b); }
+    if (id === got.now) { const now = el('span', 'm-now gr-sm', '使用中'); row.append(now); li.setAttribute('aria-current', 'true'); } else {
+      const b = btn('使用', () => use(id));
+      b.setAttribute('aria-label', `使用 ${name}`);
+      row.append(b);
+    }
+    li.append(row);
+    return li;
+  };
+  const paint = () => {
+    const file = values.model_path.split(/[\\/]/).at(-1), now = got.sources.find((s) => s.id === got.now);
+    list.replaceChildren(item(0, '這台電腦', file || '還沒選模型'), ...got.sources.map((s) => item(s.id, s.name, s.locked ? '金鑰解不開，要重新填' : s.has_key ? `${s.model}（${host(s.url)}）` : '還沒有金鑰', () => edit(s))));
+    local.hidden = !!now;
+    out.hidden = !now;
+    if (now) outside(now);
+  };
+
+  /** 正在用外部 API：內文送到哪裡、花了多少、要不要多做。 */
+  function outside(s) {
+    const { month, all } = s.used, used = (u) => `${u.times.toLocaleString()} 次，${tokens(u.tok_in + u.tok_out)} token${u.cost === null ? '' : `，${money(u.cost, s.currency)}`}`;
+    const row = (name, value) => { const r = el('div', 'gr-row'); r.append(el('div', '', name), typeof value === 'string' ? el('div', 'm-num', value) : value); return r; };
+    const save = (d) => api('PUT', '/api/settings', d).then(() => Object.assign(values, d)).catch((e) => tell(said, `沒有存到：${e.message}`, true));
+    out.replaceChildren(
+      el('div', 'gr-sm', `正在讀的那幾頁、查的字和句子會送到 ${host(s.url)}。`),
+      row('這個月用了', used(month)), row('全部用了', used(all)),
+      ...(s.cap === null ? [] : [row('一個月的上限', money(s.cap, s.currency))]),
+      el('div', 'gr-sm', bookText(s, values.level) + (all.guessed ? '中途停掉的對方沒有回報用量，那幾次是估的。' : '') + (s.price_in === null ? '' : '實際收多少以那一家的帳單為準。')),
+      row('上下各一級也先改寫', toggle(values.api_near, (v) => save({ api_near: v }), '上下各一級也先改寫').node),
+      el('div', 'gr-sm', '關著的時候只做你選的那一級，換難度要等一下。打開大約是三倍的錢。'),
+    );
+  }
+
+  // ---- 新增、編輯 ----
+  function edit(s) {
+    const d = dialog(s ? '編輯外部 API' : '新增外部 API', () => {}), box = d.node, input = {};
+    box.classList.add('s-set', 'm-edit');
+    const field = (key, label, value, more = {}) => {
+      const f = el('div', 's-field'), name = el('label', '', label), i = input[key] = el('input', 'gr-input');
+      Object.assign(i, { id: `m-${key}`, value: value ?? '', spellcheck: false, autocomplete: 'off', ...more });
+      name.htmlFor = i.id;
+      f.append(name, i);
+      box.append(f);
+      return f;
+    };
+    if (!s) {
+      const f = el('div', 's-field'), name = el('label', '', '哪一家'), pick = el('select', 'gr-input');
+      pick.id = 'm-known';
+      name.htmlFor = pick.id;
+      pick.append(Object.assign(el('option', '', '自己填網址'), { value: '' }), ...Object.keys(KNOWN).map((k) => Object.assign(el('option', '', k), { value: k })));
+      pick.addEventListener('change', () => {
+        input.url.value = KNOWN[pick.value] ?? '';
+        if (!input.name.value || KNOWN[input.name.value]) input.name.value = pick.value;
+      });
+      f.append(name, pick);
+      box.append(f, el('div', 'gr-sm', '選一家會填好網址。沒列到的，只要是 OpenAI 相容的格式都可以用。'));
+    }
+    field('url', '網址', s?.url, { placeholder: 'https://…/v1', inputMode: 'url' });
+    field('key', '金鑰', '', { type: 'password', placeholder: s?.has_key ? '已經存好，不換就留空' : '', autocomplete: 'new-password' });
+    box.append(el('div', 'gr-sm', got.can_keep ? '用 Windows 加密，只有這台電腦的這個帳號解得開；不會出現在匯出和當機紀錄裡。' : '這個系統不能加密，只放在記憶體，小程式重開要再填一次。'));
+    const names = el('datalist'), pick = field('model', '模型', s?.model, { placeholder: '例如 gpt-5-mini' }), line = el('div', 'gr-row');
+    names.id = 'm-models';
+    input.model.setAttribute('list', names.id);
+    line.append(input.model, btn('列出', async (e) => {
+      const b = e.currentTarget;
+      setOff(b, true, '正在問');
+      try {
+        const { models } = await api('POST', '/api/sources/models', { ...typed(), id: s?.id });
+        names.replaceChildren(...models.map((m) => Object.assign(el('option'), { value: m })));
+        tell(told, `有 ${models.length} 個模型，在「模型」那一格打字就會列出來。`);
+        input.model.focus();
+      } catch (x) { tell(told, x.message, true); }
+      setOff(b, false);
+    }));
+    pick.append(line, names);
+    field('name', '名稱', s?.name, { placeholder: '清單上顯示的，可以不填', maxLength: 40 });
+
+    // 價格
+    const price = el('div', 'gr-sec');
+    price.append(el('h3', 'gr-t-sec', '價格'), el('div', 'gr-sm', '每 100 萬個 token 多少錢，抄那一家的價目表。可以不填，只是看不到花了多少。'));
+    box.append(price);
+    const num = (key, label) => { const f = field(key, label, s?.[key] ?? '', { inputMode: 'decimal' }); f.classList.add('m-half'); input[key].addEventListener('input', guess); return f; };
+    const both = el('div', 'm-pair'), last = el('div', 'm-pair');
+    both.append(num('price_in', '輸入'), num('price_out', '輸出'));
+    const cur = el('div', 's-field m-half'), sel = el('select', 'gr-input'), label = el('label', '', '幣別');
+    sel.id = 'm-currency';
+    label.htmlFor = sel.id;
+    for (const c of got.currencies) sel.append(Object.assign(el('option', '', `${CURRENCY[c]}（${c}）`), { value: c }));
+    sel.value = s?.currency ?? 'USD';
+    sel.addEventListener('change', guess);
+    cur.append(label, sel);
+    last.append(cur, num('cap', '一個月最多花'));
+    input.cap.placeholder = '不限';
+    const about = el('div', 'gr-sm m-about');
+    price.append(both, last, about);
+    const value = (key) => { const t = input[key].value.trim().replace(/,/g, ''); return t === '' ? null : Number(t); };
+    function guess() { const p = { rates: s?.rates, price_in: value('price_in'), price_out: value('price_out'), currency: sel.value }; about.textContent = [p.price_in, p.price_out].some(Number.isNaN) ? '價格要是數字。' : bookText(p, values.level); }
+    guess();
+
+    const told = el('div', 'gr-sm m-told'), acts = el('div', 'gr-acts');
+    told.setAttribute('role', 'status');
+    told.hidden = true;
+    const typed = () => {
+      const o = { url: input.url.value, model: input.model.value, key: input.key.value, name: input.name.value, currency: sel.value };
+      for (const k of ['price_in', 'price_out', 'cap']) { o[k] = value(k); if (Number.isNaN(o[k])) throw new Error('價格和上限要是數字。'); }
+      return o;
+    };
+    const busy = async (b, text, go) => {
+      setOff(b, true, text);
+      tell(told, text);
+      try { await go(); } catch (e) { tell(told, e.message, true); }
+      setOff(b, false);
+    };
+    const save = btn('儲存', () => busy(save, '正在存', async () => {
+      const fresh = !s;
+      got = await api('POST', `/api/sources${s ? `/${s.id}` : ''}`, typed());
+      d.close();
+      paint();
+      if (fresh) await use(got.id ?? got.sources.at(-1).id); else onSwitch();
+    }));
+    const attempt = btn('試一次', () => busy(attempt, '正在改寫兩句話', async () => {
+      const r = await api('POST', '/api/sources/try', { ...typed(), id: s?.id });
+      tell(told, `可以用，${r.seconds} 秒，用了 ${r.tok_in + r.tok_out} token。改寫成：${r.text}`);
+    }));
+    acts.append(save, attempt);
+    if (s) acts.append(btn('移除', () => {
+      const ask = dialog('移除這一組？', () => {}), row = el('div', 'gr-acts');
+      ask.node.append(el('p', '', `「${s.name}」的金鑰會刪掉，要用得重新填。改寫好的內容都會留著。`), row);
+      row.append(btn('移除', async () => {
+        ask.close();
+        try { got = await api('DELETE', `/api/sources/${s.id}`); values.source = got.now; d.close(); paint(); onSwitch(); } catch (e) { tell(told, e.message, true); }
+      }), btn('取消', () => ask.close()));
+      ask.open();
+    }));
+    acts.append(btn('取消', () => d.close()));
+    box.append(told, acts, el('div', 'gr-sm', '〔試一次〕會真的送出兩句話，不到 500 個 token。'));
+    d.open();
+  }
+
+  sec.append(box, out);
+  paint();
+  return { paint, async again() { got = await api('GET', '/api/sources'); paint(); } };
+}

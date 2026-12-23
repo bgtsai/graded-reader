@@ -4,6 +4,7 @@ python3 tests/check_pages.py [--shots 資料夾] [--mutants]。--mutants 把以�
 import pathlib
 import sys
 import tempfile
+import time
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
 from playwright.sync_api import sync_playwright  # noqa: E402
@@ -91,6 +92,10 @@ def pages(c, book):
         (b.last if last else b.first).click()
         c.rest(400)
 
+    def source(k):
+        ids = [r["id"] for r in c.app.sources.rows()]
+        c.app.use_source(ids[0] if k else 0)
+
     def reading(group=None):
         c.open(book)
         c.rest(600)
@@ -105,7 +110,10 @@ def pages(c, book):
             c.rest(300)
     return {
         "書架": lambda: go("/"),
-        "設定": lambda: (go("/"), click("設定")),
+        "設定": lambda: (source(0), go("/"), click("設定")),
+        "設定 用外部 API": lambda: (source(1), go("/"), click("設定"), source(0)),
+        "新增外部 API": lambda: (go("/"), click("設定"), click("新增")),
+        "編輯外部 API": lambda: (go("/"), click("設定"), click("編輯 Gemini 便宜的那一個"), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "其他裝置": lambda: (go("/"), click("其他裝置")),
         "單詞本": lambda: go("/words"),
         "複習": lambda: go("/review"),
@@ -120,6 +128,10 @@ def fill(c):
     c.app.settings.update({"library_path": str(c.tmp / "lib"), "prep": True})
     path = fx.rich_epub(c.tmp / "a.epub", unique=True)
     book = c.add(path)
+    # 不會真的連出去：沒有人在讀，也沒有按〔試一次〕
+    one = c.app.sources.save({"name": "Gemini 便宜的那一個", "url": "https://api.example.com/v1", "model": "gemini-3.1-flash-lite-preview-long-name", "key": "sk-x", "price_in": 0.1, "price_out": 0.4, "cap": 5})
+    for at, cost in ((time.time(), 0.0123), (time.time() - 60 * 86400, 1.5)):
+        c.app.db.run("INSERT INTO usage(at,source_id,model,kind,book_id,words,tok_in,tok_out,exact,cost) VALUES(?,?,'m','B1',1,9000,23456,14567,1,?)", (at, one, cost))
     for k, w in enumerate(["river", "slowly", "acknowledged", "neighbourhood", "walked", "impatiently"]):
         c.app.words.add({"word": w, "book_id": book, "title": "A rather long title for a small book", "chapter": "Chapter 1", "sentence": f"He saw the {w} there, number {k}.", "cfi": "epubcfi(/6/2!/4/2)", "level": "B1"})
     return book

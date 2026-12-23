@@ -1,4 +1,4 @@
-"""跟 llama-server 講話：串流、隨時可以中斷。"""
+"""跟模型講話：串流、隨時可以中斷。Call 是本機的 llama-server，外部 API 在 remote.py。"""
 import http.client
 import json
 import re
@@ -22,6 +22,13 @@ class Hung(ModelError):
     pass
 
 
+class Down(ModelError):
+    """不是這一段文字的問題，換一段也一樣：連不上、金鑰不對、額度用完。wait＝幾秒後可以自己再試，None＝要使用者處理。"""
+    def __init__(self, message, wait=None):
+        super().__init__(message)
+        self.wait = wait
+
+
 class _Line(socket.socket):
     """等字的時候也看得到中斷。不能從別的執行緒 shutdown() 叫醒它：Linux 可以，Windows 不會醒。"""
     call = None
@@ -43,7 +50,7 @@ class Call:
         self.quiet_s = quiet_s or QUIET_S
         self.body = {"messages": messages, "stream": True, "max_tokens": max_tokens, "temperature": temperature,
                      "cache_prompt": False, "chat_template_kwargs": {"enable_thinking": False}}
-        self.finish, self.timings = None, {}
+        self.finish, self.timings, self.usage, self._con = None, {}, {}, None
         self.cancelled = False
 
     def cancel(self):
@@ -51,24 +58,8 @@ class Call:
 
     def stream(self):
         """一段一段吐出文字。"""
-        con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=self.quiet_s)
         try:
-            con.sock = _Line(socket.AF_INET, socket.SOCK_STREAM)
-            con.sock.call = self
-            con.sock.settimeout(self.quiet_s)
-            con.sock.connect(("127.0.0.1", self.port))
-            if self.cancelled:
-                raise Cancelled
-            con.request("POST", "/v1/chat/completions", json.dumps(self.body).encode(),
-                        {"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"})
-            r = con.getresponse()
-            if r.status != 200:
-                raw = r.read(2000).decode("utf-8", "replace")
-                try:
-                    raw = json.loads(raw)["error"]["message"]
-                except (ValueError, KeyError, TypeError):
-                    pass
-                raise ModelError(f"模型回應 {r.status}：{raw}")
+            r = self._response()
             while True:
                 line = r.readline()
                 if self.cancelled:
@@ -81,10 +72,11 @@ class Call:
                 if data == b"[DONE]":
                     break
                 d = json.loads(data)
-                if "error" in d:
-                    raise ModelError(f"模型出錯：{d['error']}")
+                if d.get("error"):
+                    raise self._refused(200, d)
                 self.timings = d.get("timings") or self.timings
-                for c in d.get("choices", []):
+                self.usage = d.get("usage") or self.usage
+                for c in d.get("choices") or []:
                     self.finish = c.get("finish_reason") or self.finish
                     text = (c.get("delta") or {}).get("content")
                     if text:
@@ -98,12 +90,54 @@ class Call:
         except (OSError, http.client.HTTPException, ValueError) as e:
             if self.cancelled:
                 raise Cancelled from e
-            raise ModelError(f"跟模型的連線斷了：{e}") from e
+            raise self._broken(e) from e
         finally:
-            con.close()
+            if self._con:
+                self._con.close()
+
+    # ---- 外部 API 不一樣的地方（remote.py 會換掉） ----
+    def _response(self):
+        """連上、送出，回傳可以開始讀的回應。"""
+        con = self._con = http.client.HTTPConnection("127.0.0.1", self.port, timeout=self.quiet_s)
+        con.sock = _Line(socket.AF_INET, socket.SOCK_STREAM)
+        con.sock.call = self
+        con.sock.settimeout(self.quiet_s)
+        con.sock.connect(("127.0.0.1", self.port))
+        return self._send(con, "/v1/chat/completions")
+
+    def _send(self, con, path):
+        if self.cancelled:
+            raise Cancelled
+        con.request("POST", path, json.dumps(self.body).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {self.key}"})
+        r = con.getresponse()
+        if r.status != 200:
+            raw = r.read(5000).decode("utf-8", "replace")
+            try:
+                raw = json.loads(raw)
+            except ValueError:
+                pass
+            raise self._refused(r.status, raw, r.headers)
+        return r
+
+    def _refused(self, status, raw, headers=None):
+        """raw＝回應的內容，看得懂就是物件，看不懂就是文字。"""
+        return ModelError(f"模型回應 {status}：{said(raw)}")
+
+    def _broken(self, e):
+        return ModelError(f"跟模型的連線斷了：{e}")
 
     def text(self):
         return "".join(self.stream())
+
+
+def said(raw):
+    """回應裡說明錯誤的那句話。每家放的地方不太一樣：Gemini 外面多包一層清單。"""
+    for key in (0, "error", "message"):
+        if isinstance(raw, list) and key == 0 and raw:
+            raw = raw[0]
+        elif isinstance(raw, dict) and raw.get(key):
+            raw = raw[key]
+    return " ".join(str(raw).split())[:300]
 
 
 MARK = re.compile(r"\[(\d{1,3})\]")

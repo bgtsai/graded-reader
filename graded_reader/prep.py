@@ -89,7 +89,8 @@ class Prep:
 
     @property
     def on(self):
-        return self.settings.get("prep")
+        s = self.settings.all()
+        return s["api_prep"] if self.rewriter.engine.outside else s["prep"]  # 外部 API 要錢，另外一個開關，預設關
 
     # ---- 有哪些書 ----
     def _books(self):

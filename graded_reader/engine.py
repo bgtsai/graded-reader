@@ -83,10 +83,15 @@ class Engine:
         self._device = self._card = None  # llama.cpp 給的代號、名稱
         self._job = _Job() if os.name == "nt" else None
 
+    outside = False  # 外部 API（remote.py）才是 True
+
     # ---- 給外面看的 ----
+    def call(self, messages, max_tokens, note=None):
+        return Call(self.port, self.key, messages, max_tokens)
+
     def snapshot(self):
         with self._lock:
-            out = {"state": self.state, "message": self.message, "model": self.model}
+            out = {"state": self.state, "message": self.message, "model": self.model, "source": 0}
             if self.state in ("loading", "warming"):
                 out["eta_s"] = max(1, round(self.settings.get("load_s") - (time.monotonic() - self.since)))
             return out

@@ -120,7 +120,7 @@ export function dialog(title, onClose) {
   d.addEventListener('pointerdown', (e) => { down = e.target; });
   // 在框外按下並放開才關；從框裡拖選文字拖到外面不算
   d.addEventListener('click', (e) => { if (e.target === d && down === d) { const r = d.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close(); } });
-  d.addEventListener('close', () => { html.style.overflow = document.body.style.paddingRight = ''; d.remove(); onClose?.(); });
+  d.addEventListener('close', () => { d.remove(); if (!document.querySelector('dialog[open]')) html.style.overflow = document.body.style.paddingRight = ''; onClose?.(); }); // 對話框裡再開一個時，關掉裡面那個後面還是不能捲
   return { node: d, close: () => d.close(), open() {
     // 後面的頁面不捲動；捲軸收起來的寬度補回去，畫面才不會跳
     const bar = innerWidth - html.clientWidth;
@@ -128,7 +128,7 @@ export function dialog(title, onClose) {
     if (!document.body.classList.contains('gr')) { d.classList.add('gr'); d.classList.toggle('gr-dark', html.dataset.cwfmScheme === 'dark'); }
     document.body.append(d);
     html.style.overflow = 'hidden';
-    if (bar) document.body.style.paddingRight = `${bar}px`;
+    if (bar > 0) document.body.style.paddingRight = `${bar}px`;
     if (d.showModal) d.showModal(); else plain(d);
   } };
 }

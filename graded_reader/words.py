@@ -65,13 +65,13 @@ class Words:
         text = " ".join(raw.split())
         return self.dict.traditional(text) if self.dict else text
 
-    def sense(self, word, sentence, simpler, rewriter):
+    def sense(self, word, sentence, simpler, rewriter, book_id=None):
         """這個字在這句話裡的意思。simpler＝同一句的改寫，順便問改寫用了哪個字；改寫裡找不到的不算。"""
         key = sense_key(word, sentence)
         old = self.answer("sense", key)
         if old and (not simpler or old["simple"] is not None):
             return old
-        raw = rewriter.ask(prompts.sense(word, sentence, simpler), 80, slot="card")
+        raw = rewriter.ask(prompts.sense(word, sentence, simpler), 80, slot="card", book_id=book_id)
         first, _, rest = raw.strip().partition("\n")
         out = {"zh": self._clean(first), "simple": None}
         if simpler:
@@ -83,12 +83,12 @@ class Words:
         self._save("sense", key, out, rewriter.engine.model, prompts.ask_version())
         return out
 
-    def translate(self, text, before, rewriter):
+    def translate(self, text, before, rewriter, book_id=None):
         key = zh_key(text)
         old = self.answer("zh", key)
         if old:
             return old
-        out = {"zh": self._clean(rewriter.ask(prompts.translate(text, before), 600, slot="card"))}
+        out = {"zh": self._clean(rewriter.ask(prompts.translate(text, before), 600, slot="card", book_id=book_id))}
         if out["zh"]:
             self._save("zh", key, out, rewriter.engine.model, prompts.ask_version())
         return out

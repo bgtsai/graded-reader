@@ -16,7 +16,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import __released__, __version__, export, pick, prompts, segment
+from . import __released__, __version__, export, pick, prompts, segment, vault
 from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
 from .db import Database
@@ -32,7 +32,10 @@ from .paths import dict_path, resource_dir
 from .prep import Prep
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
 from .settings import SPEC, WORK, BadSetting, Settings, check
+from .llm import ModelError, Numbered
+from .remote import models
 from .review import WAYS, Review
+from .sources import CURRENCIES, BadSource, Sources
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
 
 DEFAULT_PORT = 43117
@@ -73,8 +76,10 @@ class App:
         self.notice = Notice(self.hub, self.settings)
         self.download = Downloader(folder, self._download_changed, self._downloaded)
         self.rewriter = None
-        self.engine = Engine(self.settings, self.journal, self._engine_changed)
-        self.journal.note(f"顯示卡 {'、'.join(self.engine.gpu.names()) or '讀不到'}　驅動 {self.engine.gpu.driver or '?'}")
+        self.local = self.engine = Engine(self.settings, self.journal, self._engine_changed)  # engine＝現在用的那一個來源
+        self.sources = Sources(self.db, self.journal)
+        self.engine = self.sources.remote(self.settings.get("source"), self._engine_changed) or self.local
+        self.journal.note(f"顯示卡 {'、'.join(self.local.gpu.names()) or '讀不到'}　驅動 {self.local.gpu.driver or '?'}")
         self.words = Words(self.db, self.dict, self.hub)
         self.words.review = self.review = Review(self.db, self.settings, self.words)
         self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict)
@@ -84,8 +89,20 @@ class App:
         self.prep.start()
         self.lan = Lan(self, lambda port: Server(("0.0.0.0", port), type("LanHandler", (Handler,), {"app": self, "lan": True})))
 
+    def use_source(self, number):
+        """換模型來源：0＝這台電腦的。換到外部 API 時把顯示卡還給別的程式。"""
+        new = self.sources.remote(number, self._engine_changed) or self.local
+        self.settings.update({"source": new.id if new.outside else 0})
+        old, self.engine = self.engine, new
+        self.rewriter.use(new)
+        if old is not new:
+            old.stop()
+        self.start_engine()
+        self.prep.changed()
+
     def start_engine(self):
-        self.notice.engine_started()
+        if not self.engine.outside:
+            self.notice.engine_started()
         if self.rewriter:
             self.rewriter.forgive()
         self.engine.start()
@@ -94,7 +111,7 @@ class App:
     def first_start(self):
         """開程式時載入模型。上次開著模型卻沒有正常結束的話，先不載入，讓使用者決定。"""
         last = self.journal.last
-        if not last or not last["model"]:
+        if not last or not last["model"] or self.engine.outside:
             return self.start_engine()
         prep = self.settings.get("prep")
         if prep:
@@ -104,7 +121,7 @@ class App:
         return None
 
     def set_prep(self, on):
-        self.settings.update({"prep": on})
+        self.settings.update({"api_prep" if self.engine.outside else "prep": on})
         self.prep.changed()
 
     def _download_changed(self):
@@ -117,6 +134,8 @@ class App:
 
     def _downloaded(self, paths):
         self.settings.update(paths)
+        if self.engine.outside:
+            return
         self.notice.say("模型下載好了，正在載入。")
         self.start_engine()
 
@@ -127,7 +146,7 @@ class App:
             self.rewriter.wake()
             if self.rewriter.prep:
                 self.rewriter.prep.changed()
-        if self.engine.ready and not self.db.one("SELECT 1 FROM model WHERE id=?", (self.engine.model,)):
+        if self.engine is self.local and self.engine.ready and not self.db.one("SELECT 1 FROM model WHERE id=?", (self.engine.model,)):
             # 7 GB 要讀一分鐘左右，等模型載好才算，不跟載入搶硬碟
             threading.Thread(target=self._hash_model, args=(self.engine.model, self.settings.get("model_path")), daemon=True).start()
 
@@ -363,6 +382,7 @@ def texts(req, *names):
     for n in names:
         if not isinstance(d.get(n, ""), str) or len(d.get(n, "")) > TEXT_MAX * 2:
             raise HttpError(400, f"{n} 不對")
+    req.book = d.get("book_id") if type(d.get("book_id")) is int else None  # 記用量用
     return [segment.normal(d.get(n, "")) for n in names]
 
 
@@ -371,7 +391,7 @@ def ask_sense(app, req):
     word, sentence, simpler = texts(req, "word", "sentence", "simpler")
     if not word or len(word) > WORD_MAX:
         raise HttpError(400, "要查的字是空的，或太長了。")
-    return app.words.sense(word, sentence, simpler, app.rewriter)
+    return app.words.sense(word, sentence, simpler, app.rewriter, req.book)
 
 
 @route("POST", r"/api/ask/sentence")
@@ -379,7 +399,7 @@ def ask_sentence(app, req):
     text, before = texts(req, "text", "before")
     if not text or len(text) > TEXT_MAX:
         raise HttpError(400, "要翻譯的內容是空的，或太長了。")
-    return app.words.translate(text, before, app.rewriter)
+    return app.words.translate(text, before, app.rewriter, req.book)
 
 
 @route("GET", r"/api/words")
@@ -479,6 +499,67 @@ def words_page(app, req):
 def engine_do(app, req, what):
     app.start_engine() if what == "start" else app.engine.pause()
     return app.engine.snapshot()
+
+
+# ---- 模型來源。只有在電腦上能看、能改（lan.py 沒有列） ----
+@route("GET", r"/api/sources")
+def sources_list(app, req):
+    return {"sources": app.sources.public(), "now": app.settings.get("source"), "currencies": CURRENCIES, "can_keep": vault.can_keep}
+
+
+@route("POST", r"/api/sources(?:/(\d+))?")
+def source_save(app, req, number=None):
+    number = app.sources.save(req.json_object(), int(number) if number else None)
+    if app.settings.get("source") == number:
+        app.use_source(number)
+    return {**sources_list(app, req), "id": number}
+
+
+@route("DELETE", r"/api/sources/(\d+)")
+def source_remove(app, req, number):
+    if app.settings.get("source") == int(number):
+        app.use_source(0)
+    app.sources.remove(int(number))
+    return sources_list(app, req)
+
+
+@route("POST", r"/api/sources/(\d+)/use")
+def source_use(app, req, number):
+    if int(number) and not app.sources.row(int(number)):
+        raise HttpError(404, "這一組已經不在了。", "not_found")
+    app.use_source(int(number))
+    return {**sources_list(app, req), "engine": app.engine.snapshot()}
+
+
+@route("POST", r"/api/sources/models")
+def source_models(app, req):
+    d = req.json_object()
+    v = app.sources.check({**d, "model": d.get("model") or "?"}, app.sources.row(d.get("id") or 0))
+    try:
+        return {"models": models(v["url"], v["key"])}
+    except ModelError as e:
+        raise HttpError(502, str(e), "source") from e
+
+
+TRY = ["It was a very long walk, and the old man did not say much.", "He stopped twice, and looked at the river."]
+
+
+@route("POST", r"/api/sources/try")
+def source_try(app, req):
+    """拿兩句話真的改寫一次：金鑰、模型名稱、參數對不對，一次就知道。"""
+    d = req.json_object()
+    call = app.sources.trial(d, d.get("id") or None).call(prompts.messages("B1", TRY), 200, {"kind": "test"})
+    begin = time.monotonic()
+    try:
+        text = call.text()
+    except ModelError as e:
+        raise HttpError(502, str(e), "source") from e
+    got = Numbered(len(TRY))
+    lines = {**got.feed(text), **got.finish(True)}
+    tok_in, tok_out, _ = call.tokens()
+    if len(lines) < len(TRY):
+        raise HttpError(502, f"連得上，但這個模型沒有照編號回答，可能不適合：{text[:120]}", "source")
+    return {"text": " ".join(lines.values()), "seconds": round(time.monotonic() - begin, 1), "tok_in": tok_in, "tok_out": tok_out}
 
 
 @route("GET", r"/api/journal")
@@ -913,6 +994,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(422, str(e), "bad_epub")
         except DownloadError as e:
             self._fail(409, str(e), "download")
+        except BadSource as e:
+            self._fail(400, str(e), "bad_source")
         except NotReady as e:
             self._fail(503, str(e), "model_not_ready")
         except Superseded as e:
