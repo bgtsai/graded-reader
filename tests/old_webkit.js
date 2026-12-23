@@ -96,7 +96,7 @@ const cut = () => {
     await wait(1800);
     for (const [size, height] of [[100, 810], [180, 690], [290, 690]]) {
     await p.setViewportSize({ width: 1080, height });
-    await p.evaluate((n) => { __gr.flow.view.renderer.setStyles(`html{font-size:${n}%!important}p,li,div{line-height:1.5!important}`); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })); }, size);
+    await p.evaluate((n) => { for (const t of Object.values(__cwfm.settings.grType)) t.lineSpacing = 1.5; __gr.flow.view.renderer.setStyles(`html{font-size:${n}%!important}p,li,div{line-height:1.5!important}`); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })); }, size);
     await wait(700);
     const cells = await p.evaluate(() => { const f = document.querySelector('.read-compare'), o = f.getBoundingClientRect(); return [...f.contentDocument.querySelector('gr-row').children].map((x) => ({ x: o.left + x.getBoundingClientRect().left, y: o.top + __gr.flow.cmp.top - 12, h: x.querySelector('gr-big')?.getBoundingClientRect().height ?? 0 })); });
     for (const c of cells) {

@@ -41,11 +41,31 @@ APP = [
     ("關於：版本", "row(t('about_version'), ", "row('閱讀器版本', "),
     ("關於：安裝方式", "row(t('about_install'), isDocker ? 'Docker' : t('about_tm_script'));", ""),
     ("關於：說明頁", "'https://github.com/bgtsai/calibre-web-foliate-docker'", "'https://github.com/bgtsai/graded-reader'"),
-    # 「改寫」分組放第一個；內容由 web/reader/setup.js 畫
-    ("改寫分組", "        beginGroup('group_theme');\n", "        beginGroup('group_rewrite');\n        window.__gr.settingsGroup(panelTarget);\n        beginGroup('group_theme');\n"),
-    ("改寫分組的名稱 中", "group_about: '關於',", "group_rewrite: '改寫', group_about: '關於',"),
-    ("改寫分組的名稱 英", "group_about: 'About',", "group_rewrite: 'Rewriting', group_about: 'About',"),
-    ("改寫分組下面的分隔線", "CWFM_SEC_SEP_AFTER = ['group_theme',", "CWFM_SEC_SEP_AFTER = ['group_rewrite', 'group_theme',"),
+    # 字的排版分四組（web/reader/type.js）：設定檔存 grType，套用與存檔之前先把面板正在改的那一組抄回去
+    ("排版四組：設定檔的欄位", "'fontFamily', 'fontSize', 'letterSpacing', 'lineSpacing', 'justify',\n        'hyphenate', 'disableLigatures', 'convertS2T', 'themeName'", "'grType', 'convertS2T', 'themeName'"),
+    ("排版四組：內建值", "        return cwfmThemeSnapshot(base);\n", "        window.__gr.type.fresh(base);\n        return cwfmThemeSnapshot(base);\n"),
+    ("排版四組：搬舊設定", "            cwfmApplyBookSettings(parsed);\n", "            window.__gr.type.migrate(parsed);\n            cwfmApplyBookSettings(parsed);\n"),
+    ("排版四組：打開面板", "    function buildSettingsPanel() {\n        const settings = loadSettings();\n", "    function buildSettingsPanel() {\n        const settings = loadSettings();\n        window.__gr.type.load(settings);\n"),
+    ("排版四組：存檔", "        if (!cwfmBookTrack.ready) return settings;\n", "        if (!cwfmBookTrack.ready) return settings;\n        window.__gr.type.sync(settings);\n"),
+    ("排版四組：套用", "    function applySettings(settings) {\n", "    function applySettings(settings) {\n        window.__gr.type.sync(settings);\n"),
+    ("排版四組：樣式", "view.renderer.setStyles?.(getTypographyCSS(settings));", "view.renderer.setStyles?.(window.__gr.type.css(settings, getTypographyCSS));"),
+    ("排版四組：頁間緩衝", "let px = 16 * (settings.fontSize || 100) / 100;", "let px = 16 * (window.__gr.type.base(settings).fontSize || 100) / 100;"),
+    ("排版四組：上傳的字型", "    async function cwfmRefreshActiveFontFace(settings) {\n",
+     "    async function cwfmRefreshActiveFontFace(settings) {\n        const faces = await window.__gr.type.faces(settings, cwfmLoadFontBlob, CWFM_FONT_MIME);\n"
+     "        if (faces !== cwfmActiveFontFaceCSS) { cwfmActiveFontFaceCSS = faces; applySettings(settings); }\n        return;\n"),
+    # 設定面板：閱讀器照原本的樣子做好全部控制項，再由 web/reader/panel.js 搬進新的分類。分類的名稱也在那裡
+    ("設定面板：控制項寫上是哪個設定", "        beginGroup('group_theme');\n",
+     "        const grKeyed = (make) => (...a) => { const made = make(...a); panelTarget.lastElementChild.dataset.setting = a[1]; return made; };\n"
+     "        addRangeField = grKeyed(addRangeField); addNumberField = grKeyed(addNumberField); addCheckboxField = grKeyed(addCheckboxField); addSelectField = grKeyed(addSelectField);\n"
+     "        beginGroup('group_theme');\n"),
+    ("設定面板：分隔線", "CWFM_SEC_SEP_AFTER = ['group_theme', 'group_layout', 'group_keybindings'];", "CWFM_SEC_SEP_AFTER = window.__gr.panel.LINES;"),
+    ("設定面板：分類的名稱 1", "heading.textContent = t(key);", "heading.textContent = window.__gr.panel.nameOf(key) ?? t(key);"),
+    ("設定面板：分類的名稱 2", "item.appendChild(document.createTextNode(t(key)));", "item.appendChild(document.createTextNode(window.__gr.panel.nameOf(key) ?? t(key)));"),
+    ("設定面板：重新分類", "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版",
+     "        window.__gr.panel.arrange({ panel, nav: secNav, wrap: fieldsWrap, sections, settings, select: selectSection,\n"
+     "            begin: (key) => { beginGroup(key); return panelTarget; }, reread: () => panelRefreshers.forEach((fn) => fn()),\n"
+     "            apply: () => { saveSettings(settings); applySettings(settings); }, fresh: () => cwfmBuiltinProfileValues('text').grType });\n"
+     "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版"),
     ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || document.querySelector('.read-pop:not([hidden])')) return;"),
     ("上方工具列", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);\n        window.__gr.toolbar(bar, spacer);"),
     # 對位時找「前一個字、後一個字」不能找到藏起來的原文
@@ -53,7 +73,7 @@ APP = [
     ("往後找字 2", "const tw = " + WALK + ";\n        while (n) {", "const tw = " + WALK_SHOWN + ";\n        while (n) {"),
     ("往前找字", "const tw = " + WALK + ";\n        tw.currentNode = node;\n        let p;", "const tw = " + WALK_SHOWN + ";\n        tw.currentNode = node;\n        let p;"),
     ("交出閱讀器", "    // 使用者主動導覽（目錄、書內連結、進度條、書籤/位置跳轉）：先移除標記，恢復章節原本的排版。\n",
-     "    window.__gr.attach({ view, removeMarker: cwfmMarkerRemove, pageStart: cwfmPageStartCfi,\n"
+     "    window.__gr.attach({ view, restyle: () => applySettings(window.__cwfm.settings), removeMarker: cwfmMarkerRemove, pageStart: cwfmPageStartCfi,\n"
      "        getLock: () => cwfmLockedAnchorCfi, setLock: (cfi) => { cwfmLockedAnchorCfi = cfi; } });\n"),
 ]
 

@@ -152,11 +152,11 @@ def steps(c):
     pg.mouse.move(400, 3)
     c.rest(350)
     pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
-    pg.locator('.cwfm-sec-item[data-cwfm-sec="group_rewrite"]').click()
+    pg.locator('.cwfm-sec-item[data-cwfm-sec="gr_simple"]').click()
     c.rest(300)
     js("[...document.querySelectorAll('.read-set h4')].find((e) => e.textContent === '背景準備').scrollIntoView()")
-    ok("面板寫正在做哪本", c.until("/正在準備《.+》\\d+%，約剩/.test(document.querySelector('.read-set').innerText)", 5), js("document.querySelector('.read-set').innerText")[:300])
-    ok("沒有東西超出面板", js("(() => { const g = document.querySelector('.read-set'), r = g.getBoundingClientRect(); return [...g.querySelectorAll('*')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > r.right + 0.5).length })()") == 0)
+    ok("面板寫正在做哪本", c.until("/正在準備《.+》\\d+%，約剩/.test(document.querySelector('.cwfm-group.cwfm-sec-on .read-set').innerText)", 5), js("document.querySelector('.cwfm-group.cwfm-sec-on .read-set').innerText")[:300])
+    ok("沒有東西超出面板", js("(() => { const g = document.querySelector('.cwfm-group.cwfm-sec-on .read-set'), r = g.getBoundingClientRect(); return [...g.querySelectorAll('*')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > r.right + 0.5).length })()") == 0)
     c.shot("1_reader")
     c.ctl(delay=0.6)  # 夠慢，按下去的時候才一定還在做同一批
     was = app.rewriter._running

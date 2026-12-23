@@ -1,0 +1,286 @@
+"""閱讀頁的設定面板：分類、四組排版、搬舊設定、搜尋。
+python3 tests/test_panel.py [引擎…] [--shots 資料夾]；--mutants 逐條改壞（只用第一種引擎，ONLY="名稱|名稱" 只跑幾個）。"""
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(pathlib.Path(__file__).parent)]
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+import fixtures as fx  # noqa: E402
+from test_flow import ENGINES, SHOTS, Case  # noqa: E402
+from test_position import BAD, check  # noqa: E402
+
+OLD = {"fontFamily": "", "fontSize": 130, "letterSpacing": 0.1, "lineSpacing": 1.7, "justify": False, "hyphenate": False, "disableLigatures": True}
+TYPE = "__cwfm.settings.grType"
+# 第一個英文段落、第一個中文段落實際排出來的樣子：[字級, 兩行之間的距離]
+LOOK = """(where) => {
+  const doc = where === 'compare' ? F.cmp.doc : F.ch.doc, out = { en: [0, 0, '0px'], zh: [0, 0, '0px'] };
+  for (const [k, sel] of [['en', where === 'compare' ? 'gr-cell[data-side=original] p' : 'p:not(.gr-zh)'], ['zh', '.gr-zh']]) {
+    for (const p of doc.querySelectorAll(sel)) {
+      const root = p.querySelector('gr-p') ?? p, t = root.querySelector('gr-s') ?? root, s = doc.defaultView.getComputedStyle(t), size = parseFloat(s.fontSize), mids = [], rows = [];
+      let left;
+      const w = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT), r = doc.createRange();
+      for (let n = w.nextNode(); n; n = w.nextNode()) { r.selectNodeContents(n); for (const x of r.getClientRects()) if (x.width > 3) { left ??= x.left; if (Math.abs(x.left - left) < 640) mids.push((x.top + x.bottom) / 2); } } // 接到下一欄的不算
+      for (const y of mids.sort((a, b) => a - b)) if (!rows.length || y - rows.at(-1) > size * 0.6) rows.push(y);
+      const gaps = rows.slice(1).map((y, i) => y - rows[i]);
+      if (gaps.length < 2 || p.querySelector('img,sup,gr-big')) continue;
+      out[k] = [parseFloat(s.fontSize), gaps.sort((a, b) => a - b)[gaps.length >> 1], s.letterSpacing];
+      break;
+    }
+  }
+  return out;
+}"""
+
+
+def tasks():
+    rows = re.findall(r"^\| (.+?) \| (.+?) \| (.+?) \|$", (ROOT / "docs/設定分類.md").read_text(encoding="utf-8"), re.M)
+    return [r for r in rows if r[0] != "想法"]
+
+
+def run(c):
+    pg, js, ok, until = c.pg, c.js, c.ok, c.until
+    c.app.engine.start()
+    # 舊版留下的設定：只有一組排版，存在設定檔裡
+    values = {**OLD, "flow": "paginated", "horizontalSizeMode": "content", "verticalSizeMode": "content", "targetContentWidthPx": 640, "targetContentHeightPx": 600, "maxColumnCount": 1, "autoHideToolbar": False,
+              "activeColorTheme": "light", "customTextColor": "#111111", "customBackgroundColor": "#fafafa", "customTextColorEnabled": True, "customBackgroundColorEnabled": True}
+    c.app.settings.update({"mode": "original", "single": "original", "reader": {**OLD, "savedThemes": [{"id": "old", "name": "我的", "values": values}], "newBookProfile": {"text": "theme:old"}, "uploadedFonts": [], "fontNameHistory": []}})
+    c.open(c.add(fx.rich_epub(c.tmp / "a.epub", unique=True)))
+    until("F.ch?.paras?.length > 0")
+    c.rest(500)
+
+    got = js(TYPE)
+    ok("舊設定搬到四組，一個值都沒少", got == {g: OLD for g in ("single_en", "single_zh", "compare_en", "compare_zh")}, got)
+    ok("其他舊設定照舊", js("[__cwfm.settings.targetContentWidthPx, __cwfm.settings.customBackgroundColor]") == [640, "#fafafa"])
+    was = js(LOOK, "single")["en"]
+    ok("看起來跟更新前一樣", abs(was[0] - 20.8) < 0.1 and abs(was[1] - 20.8 * 1.7) <= 1.5, was)
+
+    def panel(key=None):
+        if not js("!!document.querySelector('.cwfm-settings-panel.cwfm-open')"):
+            pg.mouse.move(400, 3)
+            c.rest(300)
+            pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
+            c.rest(200)
+        if key:
+            pg.locator(f'.cwfm-sec-item[data-cwfm-sec="{key}"]').click()
+        c.rest(100)
+
+    def close():
+        pg.locator(".cwfm-settings-panel .cwfm-close-btn").click()
+        c.rest(250)
+
+    seg = lambda name: pg.locator(".read-head:visible").get_by_role("button", name=name, exact=True)
+    now = lambda: js("__gr.panel.now.join('_')")
+    box = lambda key: pg.locator(f'.cwfm-settings-panel [data-setting="{key}"] .cwfm-value-input')
+
+    def put(key, v):
+        box(key).fill(str(v))
+        box(key).press("Enter")
+        c.rest(350)
+
+    # ---- 分類 ----
+    panel()
+    names = js("[...document.querySelectorAll('.cwfm-sec-item')].map((e) => e.textContent.trim())")
+    ok("分類", names == ["文字", "版面", "顏色", "翻頁", "顯示與隱藏", "快速鍵", "改寫與翻譯", "查字", "設定檔", "其他"], names)
+    ok("打開停在文字、正在看的那一種", js("document.querySelector('.cwfm-settings-panel').dataset.section") == "gr_text" and now() == "single_en", now())
+    keys = js("[...document.querySelectorAll('.cwfm-settings-panel [data-setting]')].map((e) => e.dataset.setting)")
+    ok("設定沒有重複、沒有少", len(keys) == len(set(keys)) and len(keys) >= 33, [len(keys), len(set(keys))])
+    find = pg.get_by_label("找設定")
+    bad = []
+    for think, word, where in tasks():
+        find.fill(word)
+        hits = js("[...document.querySelectorAll('.read-hit')].map((e) => e.lastChild.textContent.split('・')[0])")
+        if where not in hits:
+            bad.append([think, word, where, hits])
+    ok(f"{len(tasks())} 個想法都找得到", not bad and len(tasks()) >= 30, bad)
+    find.fill("行距")
+    c.rest(80)
+    if SHOTS:
+        pg.screenshot(path=str(SHOTS / f"panel_find_{c.name}.png"))
+    find.press("Enter")
+    c.rest(300)
+    ok("搜尋按 Enter 就到那一項", js("!!document.querySelector('[data-setting=lineSpacing]')?.offsetParent"))
+    find.fill("上下邊距")
+    find.press("Enter")
+    c.rest(200)
+    ok("對照才有的設定會切到對照", now().startswith("compare") and js("!!document.querySelector('[aria-label=上下邊距]')?.offsetParent"), now())
+    find.fill("沒有這種東西")
+    ok("找不到會說", "找不到" in js("document.querySelector('.read-results').textContent"))
+    find.press("Escape")
+    ok("Esc 先清掉搜尋，不關面板", find.input_value() == "" and js("!!document.querySelector('.cwfm-settings-panel.cwfm-open') && document.querySelector('.cwfm-sec-item').offsetParent !== null"))
+
+    # ---- 四組各記各的 ----
+    panel("gr_text")
+    seg("單頁").click()
+    seg("英文").click()
+    put("fontSize", 160)
+    put("lineSpacing", 2)
+    a = js(LOOK, "single")["en"]
+    ok("改單頁的英文，馬上看得到", abs(a[0] - 25.6) < 0.1 and abs(a[1] - 51.2) <= 1.5, a)
+    g = js(TYPE)
+    ok("其他三組不動", all(g[k] == OLD for k in ("single_zh", "compare_en", "compare_zh")) and g["single_en"]["fontSize"] == 160, g)
+    seg("中文").click()
+    c.rest(100)
+    ok("換成中文，畫面不跟著變", js(LOOK, "single")["en"] == a and box("fontSize").input_value() == "130", box("fontSize").input_value())
+    ok("沒看到這一種時會說，可以切過去", "單頁的中文" in js("document.querySelector('.read-here').innerText"))
+    put("fontSize", 200)
+    put("lineSpacing", 1.4)
+    put("letterSpacing", 0.3)
+    ok("改中文不影響正在看的英文", js(LOOK, "single")["en"] == a, js(LOOK, "single"))
+    pg.locator(".read-here:visible").get_by_role("button", name="切過去").click()
+    until("F.mode === 'zh' && !!F.ch.doc.querySelector('.gr-zh')", 10)
+    if js("F.pending('zh').length > 0"):  # 剛翻好的要點一下才換
+        until("F.waiting('zh')", 10)
+        js("F.replace(null)")
+    c.rest(700)
+    z = js(LOOK, "single")["zh"]
+    ok("單頁中文：大小、行距、字距", abs(z[0] - 32) < 0.2 and abs(z[1] - 44.8) <= 1.5 and abs(float(z[2][:-2]) - 9.6) < 0.05, z)
+    ok("切過去之後就說看得到", "馬上看得到" in js("document.querySelector('.read-here').innerText"))
+    if SHOTS:
+        pg.screenshot(path=str(SHOTS / f"panel_zh_{c.name}.png"))
+
+    # ---- 對照 ----
+    seg("對照").click()
+    put("fontSize", 110)
+    ok("改的是對照的中文", js(f"{TYPE}.compare_zh.fontSize") == 110 and js(f"{TYPE}.single_zh.fontSize") == 200)
+    pg.locator(".read-here:visible").get_by_role("button", name="切過去").click()
+    until("F.cmp.on && !!F.cmp.start && F.cmp.doc.querySelectorAll('.gr-zh').length > 0", 10)
+    c.rest(700)
+    ok("切過去：對照、而且有一邊是中文", js("F.mode") == "compare" and "zh" in js("F.settings.compare_left + F.settings.compare_right"))
+    both = js(LOOK, "compare")
+    ok("對照的中文用自己那一組", abs(both["zh"][0] - 17.6) < 0.2 and abs(both["zh"][1] - 17.6 * 1.7) <= 1.5, both)
+    pg.get_by_role("group", name="左邊放什麼").count()
+    js("F.setSides('original', 'zh')")
+    until("!!F.cmp.doc.querySelector('gr-cell[data-side=original] p')")
+    c.rest(300)
+    both = js(LOOK, "compare")
+    ok("對照的英文用自己那一組，不是單頁那一組", abs(both["en"][0] - 20.8) < 0.2 and abs(both["en"][1] - 20.8 * 1.7) <= 1.5, both)
+    inside = js("(() => { const p = F.cmp.page.getBoundingClientRect(); return [...F.cmp.page.querySelectorAll('gr-row')].every((r) => r.getBoundingClientRect().bottom <= F.cmp.top + F.cmp.height + 1); })()")
+    ok("放大之後字沒有排到頁外", inside)
+    panel("gr_layout")
+    if now().startswith("single"):
+        seg("對照").click()
+    top = js("F.cmp.top")
+    for _ in range(12):
+        pg.get_by_role("button", name="上下邊距：增加", exact=True).click()
+    c.rest(300)
+    ok("對照的上下邊距", js("F.cmp.top") == 96 and top != 96, [top, js("F.cmp.top")])
+    if SHOTS:
+        pg.screenshot(path=str(SHOTS / f"panel_compare_{c.name}.png"))
+
+    # ---- 套用到另一種、還原 ----
+    panel("gr_text")
+    seg("對照").click()
+    seg("中文").click()
+    pg.locator(".read-ends").get_by_role("button", name="套用").click()
+    c.rest(300)
+    g = js(TYPE)
+    ok("單頁的中文也用這一組", g["single_zh"] == g["compare_zh"] and g["single_en"]["fontSize"] == 160, g)
+    pg.locator(".read-ends").get_by_role("button", name="還原").click()
+    c.rest(400)
+    g = js(TYPE)
+    ok("只還原這一組", g["compare_zh"]["lineSpacing"] == 1.8 and g["compare_zh"]["letterSpacing"] == 0.2 and g["single_zh"]["fontSize"] == 110 and g["single_en"]["fontSize"] == 160, g)
+    ok("控制項跟著變", box("lineSpacing").input_value() == "1.8", box("lineSpacing").input_value())
+
+    # ---- 關掉再開、還原這次調整 ----
+    close()
+    until("true")
+    c.rest(300)
+    saved = c.app.settings.get("reader")["savedThemes"][0]["values"]["grType"]
+    ok("存進設定檔", saved == g, saved)
+    pg.reload()
+    until("!!window.__gr?.flow?.cmp?.start", 10)
+    pg.evaluate("window.F = __gr.flow")
+    c.rest(600)
+    ok("重新打開：四組都在", js(TYPE) == g, js(TYPE))
+    ok("重新打開：對照就是對照那一組", abs(js(LOOK, "compare")["en"][0] - 20.8) < 0.2, js(LOOK, "compare"))
+    panel()
+    ok("在對照打開：停在對照", now().startswith("compare"), now())
+    seg("單頁").click()
+    seg("英文").click()
+    put("fontSize", 90)
+    pg.locator(".cwfm-prof-restore-hdr").click()
+    c.rest(400)
+    ok("〔還原這次調整〕四組都回來", js(TYPE) == g and box("fontSize").input_value() == "160", [js(TYPE)["single_en"], box("fontSize").input_value()])
+    close()
+    pg.mouse.move(400, 3)
+    c.rest(300)
+    js("F.setMode('original')")
+    c.rest(800)
+    a2 = js(LOOK, "single")
+    ok("回到單頁就是單頁那一組", abs(a2["en"][0] - 25.6) < 0.1, a2)
+
+    js("__gr.panel.pick(['compare', 'zh'])")
+    panel()
+    ok("換過模式再打開：停在現在的", now() == "single_en", now())
+    close()
+
+    # ---- 上傳的字型 ----
+    font = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans:style=Book"], capture_output=True, text=True).stdout if os.name == "posix" else ""
+    if font.endswith(".ttf"):
+        panel("gr_text")
+        seg("中文").click()
+        pg.locator('.cwfm-settings-panel input[type="file"]').set_input_files(font)
+        until("__cwfm.settings.uploadedFonts.length === 1")
+        name = js("__cwfm.settings.uploadedFonts[0].name")
+        pg.locator('[data-setting="font"] .cwfm-keychip', has_text=name).first.click()
+        until("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))", 5)
+        ok("上傳的字型只給中文用", js(f"{TYPE}.single_zh.fontFamily") == name and js(f"{TYPE}.single_en.fontFamily") == "" and js("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))"))
+        seg("英文").click()
+        js("""(() => { const s = __cwfm.settings; s.uploadedFonts[0].name = '新名字'; __gr.panel.apply(); })()""")
+        ok("字型改名，其他組跟著改", js(f"{TYPE}.single_zh.fontFamily") == "新名字")
+        close()
+
+
+MUTANTS = [
+    ("", "", "", "什麼都沒改壞"),
+    ("type.js", "if (values && !values.grType) values.grType", "if (false) values.grType", "測試中斷"),
+    ("type.js", "Object.assign(grType[this.editing], pick(settings));", "for (const g of GROUPS) Object.assign(grType[g], pick(settings));", "其他三組不動"),
+    ("type.js", "if (this.#live !== grType) { this.load(settings); return; }", "", "〔還原這次調整〕"),
+    ("type.js", ".gr-zh gr-p{display:block;", ".gr-zh gr-p{", "單頁中文：大小、行距"),
+    ("type.js", "font-size:${zh.fontSize / base.fontSize}em", "font-size:${zh.fontSize / 100}em", "單頁中文：大小、行距"),
+    ("type.js", "if (name !== was) for", "if (false) for", "字型改名"),
+    ("compare.js", "body.classList.add('gr-zh');", "", "對照的中文用自己那一組"),
+    ("compare.js", "const top = edge ||", "const top =", "對照的上下邊距"),
+    ("flow.js", "if (was !== now && of(was) !== of(now)) this.mod.restyle();", "", "對照的英文用自己那一組"),
+    ("panel.js", "    this.pick(this.seen());\n    this.select('gr_text');", "    this.select('gr_text');", "換過模式再打開"),
+    ("panel.js", "if (type.editing !== group) { type.edit(this.settings, group); this.reread(); }", "if (type.editing !== group) type.edit(this.settings, group);", "換成中文，畫面不跟著變"),
+    ("setup.js", "const other = () => `${panel.now[0] === 'single' ? 'compare' : 'single'}_${panel.now[1]}`;", "const other = () => 'single_en';", "單頁的中文也用這一組"),
+]
+
+
+def mutants():
+    only = [x for x in os.environ.get("ONLY", "").split("|") if x]
+    for k, (file, _, _, want) in enumerate(MUTANTS):
+        if k and only and want not in only:
+            continue
+        out = subprocess.run([sys.executable, __file__, ENGINES[0]], capture_output=True, text=True, env={**os.environ, "MUTANT": str(k)}).stdout
+        fails = [line for line in out.splitlines() if line.startswith("FAIL")]
+        hit = any(want in f for f in fails) if k else not fails and "全部通過" in out
+        check(f"反證 {'抓到' if hit else '沒抓到'} {file} {want}", hit, (fails or [out[-300:]])[:3])
+
+
+if __name__ == "__main__":
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+    if "--mutants" in sys.argv:
+        mutants()
+    else:
+        k = int(os.environ.get("MUTANT", 0))
+        with sync_playwright() as pw:
+            for name in ENGINES:
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+                    c = Case(pw, name, pathlib.Path(t), MUTANTS[k] if k else None)
+                    try:
+                        run(c)
+                        c.ok("沒有錯誤訊息", not c.errs, c.errs[:4])
+                    except Exception as e:  # noqa: BLE001 — 前面找到的問題要留著
+                        c.ok("測試中斷", False, str(e)[:500])
+                    finally:
+                        c.close()
+    print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
+    sys.exit(bool(BAD))

@@ -270,6 +270,7 @@ async function settings(open = openProgram) {
     return;
   }
   loadAll();
+  if (location.hash === '#set') { history.replaceState(null, '', '/'); settings(); } // 從閱讀頁的設定過來
 })();
 const again = () => { countReview(); loadShelf().catch((e) => console.error('[gr]', e)); };
 addEventListener('pageshow', (e) => { if (e.persisted) { again(); loadAll(); } }); // 從書裡按上一頁回來

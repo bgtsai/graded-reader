@@ -1,4 +1,5 @@
 """本機伺服器。只聽 127.0.0.1，並擋掉別的網站與改過 DNS 的網址（DNS rebinding）。"""
+import html
 import http.cookies
 import http.server
 import json
@@ -331,9 +332,23 @@ def reader_navhist(app, req, book_id):
     return {}
 
 
-@route("GET", r"/read/\d+")
-def read_page(app, req):
-    return req.file(resource_dir() / "web" / "read.html", cache=True)
+@route("GET", r"/read/(\d+)")
+def read_page(app, req, book_id):
+    """名稱與圖示要一開始就在頁面裡：放到 iPad 主畫面時，Safari 看的是這裡。"""
+    page = (resource_dir() / "web" / "read.html").read_text(encoding="utf-8")
+    row = app.db.one("SELECT title FROM book WHERE id=?", (int(book_id),))
+    if row:
+        title = html.escape(re.split(r"\s*[:：(（]", row["title"])[0].strip() or row["title"], quote=True)
+        page = page.replace("</title>", f'</title>\n<meta name="apple-mobile-web-app-title" content="{title}">', 1).replace("/ui/touch.png", f"/icon/{int(book_id)}-{app.books.icon_sign(book_id)}.png", 1)
+    return req.html(page)
+
+
+@route("GET", r"/icon/(\d+)-([0-9a-f]{24})\.png")
+def book_icon(app, req, book_id, sign):
+    try:
+        return req.file(app.books.icon(int(book_id), sign), cache=True)
+    except (NotFound, BadEpub, OSError):  # 沒有封面的書用小程式的圖示
+        return req.file(resource_dir() / "ui" / "touch.png", cache=True)
 
 
 @route("GET", r"/api/dict")
@@ -805,6 +820,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self._head(status, TYPES[".json"], len(raw), [("Cache-Control", "no-store")])
         if self.command != "HEAD":
             self.wfile.write(raw)
+
+    def html(self, text):
+        raw = text.encode()
+        self._head(200, TYPES[".html"], len(raw), [("Cache-Control", "no-store")])
+        if self.command != "HEAD":
+            self.wfile.write(raw)
+        return SENT
 
     def file(self, path, cache=False, extra=()):
         """cache：網址對應的內容可能會換，所以每次都來問，沒變就回 304。"""

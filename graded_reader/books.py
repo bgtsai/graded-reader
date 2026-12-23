@@ -1,5 +1,6 @@
 """我的書架：Calibre 的書與自己開啟的檔案。上架時抄一份 EPUB 到資料夾，書庫不在也能讀。"""
 import hashlib
+import hmac
 import io
 import json
 import os
@@ -13,6 +14,7 @@ from .db import dumps
 from .epub import BadEpub, Epub
 
 COVER_SIZE = (308, 448)  # 畫面上 154×224，兩倍給高解析度螢幕
+ICON = 180                 # iPad 主畫面圖示的邊長
 COPY_CHUNK = 1 << 20
 
 
@@ -234,6 +236,36 @@ class Books:
             with Epub(self.file(book_id)) as e:
                 return e.cover()
         return self._thumb(self.covers / f"b{book_id}.jpg", make)
+
+    # 放到 iPad 主畫面時的圖示。系統去拿圖時不一定帶配對的 cookie，所以網址裡放一段猜不到的字，不另外認裝置
+    def icon_sign(self, book_id):
+        key = self.covers / "icon.key"
+        try:
+            secret = key.read_bytes()
+        except FileNotFoundError:
+            secret = os.urandom(32)
+            key.write_bytes(secret)
+        return hmac.new(secret, str(int(book_id)).encode(), hashlib.sha256).hexdigest()[:24]
+
+    def icon(self, book_id, sign):
+        """正方形的封面：整張封面放中間，兩側用同一張放大、模糊、壓暗墊著，書名才不會被裁掉。"""
+        if not hmac.compare_digest(sign, self.icon_sign(book_id)):
+            raise NotFound("沒有這個圖示。")
+        out = self.covers / f"b{book_id}.icon.png"
+        cover = self.cover(book_id)
+        if out.exists() and out.stat().st_mtime_ns >= cover.stat().st_mtime_ns:
+            return out
+        from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+        with Image.open(cover) as im:
+            im = im.convert("RGB")
+            back = ImageEnhance.Brightness(ImageOps.fit(im, (ICON, ICON)).filter(ImageFilter.GaussianBlur(ICON / 12))).enhance(0.6)
+            front = ImageOps.contain(im, (ICON, ICON), Image.Resampling.LANCZOS)
+        back.paste(front, ((ICON - front.width) // 2, (ICON - front.height) // 2))
+        fd, tmp = tempfile.mkstemp(suffix=".part", dir=self.covers)
+        with os.fdopen(fd, "wb") as f:
+            back.save(f, "PNG")
+        os.replace(tmp, out)
+        return out
 
     def calibre_cover(self, calibre_id):
         b = self.calibre.books(self.library).get(calibre_id)

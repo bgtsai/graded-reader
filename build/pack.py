@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from graded_reader import __version__  # noqa: E402
 
 NAME = "graded-reader"
-DATA = [("web", "web"), ("web-old", "web-old"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/icon.ico", "ui"), ("build/out/dict.db", "build/out")]
+DATA = [("web", "web"), ("web-old", "web-old"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/icon.ico", "ui"), ("ui/touch.png", "ui"), ("build/out/dict.db", "build/out")]
 NEEDED = ["web/vendor/reader.js", "web-old/web/vendor/reader.js", "build/out/dict.db"]
 README = """graded-reader {version}
 

@@ -3,6 +3,7 @@
 // 位置一律是 { b 第幾塊, n 第幾句 }；一塊＝一段、一個標題、一張圖或一個表格。
 import { BLOCK, offsetIn, paraText, pointAt } from './paras.js';
 import { CSS, keepExtras, sentenceAt } from './position.js';
+import { type } from './type.js';
 
 export const MIN_WIDTH = 900;
 const WHOLE = 'table,pre,figure,math,svg,hr';
@@ -250,8 +251,8 @@ export class Compare {
 
   // ---- 樣式 ----
   measure() {
-    const { view } = this, o = view.getBoundingClientRect(), f = this.flow.ch.doc.defaultView.frameElement.getBoundingClientRect(), { scrolled } = view.renderer;
-    const top = Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : f.top - o.top), bottom = Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : o.bottom - f.bottom);
+    const { view } = this, { compare_edge: edge } = this.flow.settings, o = view.getBoundingClientRect(), f = this.flow.ch.doc.defaultView.frameElement.getBoundingClientRect(), { scrolled } = view.renderer;
+    const top = edge || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : f.top - o.top), bottom = edge || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : o.bottom - f.bottom);
     return { o, top, bottom, key: [o.left, o.top, o.width, o.height, top, bottom].join() };
   }
   dress() {
@@ -348,8 +349,8 @@ export class Compare {
         body.append(w);
         this.waits.push(w);
       } else {
-        const mine = [], text = out && paraText(el);
-        if (out && side === 'zh') body.lang = 'zh-Hant-TW'; // 字型與斷行照中文
+        const mine = [], text = out && paraText(el), chinese = out && side === 'zh', box = chinese ? doc.createElement('gr-p') : body;
+        if (chinese) { body.lang = 'zh-Hant-TW'; body.classList.add('gr-zh'); body.append(box); } // 字型與斷行照中文，排版照中文那一組
         for (let n = from; n < sentences.length; n++) {
           const s = doc.createElement('gr-s');
           if (out) {
@@ -362,7 +363,7 @@ export class Compare {
           this.who.set(s, { i, n, side, b: this.blocks.indexOf(block) });
         }
         if (out) { keepExtras(el, sentences, mine); for (const s of mine) if (s) clean(s, [...s.querySelectorAll('img')].map((x) => imagesIn(el).find((o) => o.src === x.src))); }
-        for (const s of mine) if (s) body.append(s, ...(side === 'zh' && out && !s.className.includes('gr-gap') ? [] : [' ']));
+        for (const s of mine) if (s) box.append(s, ...(chinese && !s.className.includes('gr-gap') ? [] : [' ']));
       }
     }
     const top = body.nodeType === 11 ? body.firstElementChild : body;
@@ -370,7 +371,7 @@ export class Compare {
       top.removeAttribute('id');
       // 搬出來之後書的樣式可能認錯（:first-child），所以一律關掉，要放大的自己放
       top.classList.add('gr-plain');
-      if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, style.big);
+      if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, top.matches('.gr-zh:not(h1,h2,h3,h4,h5,h6)') ? { ...style.big, line: type.of(window.__cwfm.settings, 'zh').lineSpacing } : style.big);
       const put = (k, v) => top.style.setProperty(k, v, 'important');
       put('margin-top', '0');
       put('margin-bottom', '0');

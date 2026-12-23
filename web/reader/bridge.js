@@ -1,4 +1,5 @@
 // 接上閱讀器（mod）。閱讀器執行前先裝好 window.__gr，建置時換進去的幾處會呼叫這裡。
+import { type } from './type.js';
 import { CSS, Positions, cfiFilter, restore, show, shownText } from './position.js';
 
 export const positions = new Positions();
@@ -10,9 +11,9 @@ export function coverWith(fn) { cover = fn; }
 /** 閱讀器交出來之後才會完成。 */
 export const attached = new Promise((r) => { ready = r; });
 
-/** onToolbar(工具列, 中間的空位)、onGroup(設定面板「改寫」分組的內容區)：閱讀器做好那一塊時呼叫。 */
-export function install(onToolbar = () => {}, onGroup = () => {}) {
-  window.__gr = { shownText, attach, toolbar: onToolbar, settingsGroup: onGroup };
+/** onToolbar(工具列, 中間的空位)：閱讀器做好那一塊時呼叫。panel：重新分類設定面板的那個物件。 */
+export function install(onToolbar, panel) {
+  window.__gr = { shownText, attach, toolbar: onToolbar, panel, type };
 }
 
 function attach(m) {

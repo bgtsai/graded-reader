@@ -239,7 +239,7 @@ export class Bar {
     const html = document.documentElement;
     const set = this.applyTheme = () => {
       const dark = html.dataset.cwfmScheme === 'dark';
-      for (const n of [this.center, this.panel, this.gap, this.menu, this.notice, this.card?.node, this.card?.peek, this.group?.node]) n?.classList.toggle('gr-dark', dark);
+      for (const n of [this.center, this.panel, this.gap, this.menu, this.notice, this.card?.node, this.card?.peek, ...(this.group?.nodes ?? [])]) n?.classList.toggle('gr-dark', dark);
       if (html.dataset.cwfmScheme) rememberScheme(dark);
       if (this.doc) this.paint(this.doc);
     };

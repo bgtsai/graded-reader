@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,7 +27,7 @@ def rules():
     # 新增網址時沒有想到其他裝置的話，要在這裡停下來想一次
     local = {f"{m} {p.pattern}" for m, p, _ in ROUTES if not any(a == m and b.fullmatch(p.pattern.replace(r"(\d+)", "1").replace(r"\d+", "1").replace(r"([\w-]{1,80})", "x").replace(r"\.", ".").replace("(start|pause)", "start")) for a, b in lan.ALLOW)}
     expect = {"GET /api/calibre/libraries", "POST /api/pick/(library|model|llama|download)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
-              "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "POST /api/pair", "GET /api/journal"}
+              "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "POST /api/pair", "GET /api/journal", "GET /icon/(\\d+)-([0-9a-f]{24})\\.png"}
     check("只能在電腦上用的網址", {x for x in local if "download" not in x} == {x for x in expect if "download" not in x}, local ^ expect)
 
 
@@ -46,6 +47,8 @@ def server(tmp):
     from graded_reader import server as srv
     app = srv.App(tmp / "s")
     app.settings.update({"prep": False, "setup_done": True, "model_path": str(tmp / "s" / "模型檔.gguf"), "llama_path": str(ROOT / "tests/fake_llama.py")})
+    pc = srv.make_server(app, 0)
+    srv.serve_in_background(pc)
     try:
         check("預設是關的", not app.lan.on and app.lan.info() == {"on": False, "error": "", "urls": [], "devices": []} and app.lan.invite() is None)
         app.lan.set(True)
@@ -59,6 +62,22 @@ def server(tmp):
         check("亂寫 cookie 也不行", go("GET", "/api/words", cookie="x" * 43)[0] == 401 and go("GET", "/api/words", cookie="é;=\"")[0] == 401)
         s, d, _ = go("POST", "/api/pair", {"code": "000000"})
         check("對話框沒開就不能配對", s == 403 and "要開著" in d, d)
+        # 放到主畫面：名稱、圖示一開始就在頁面裡；拿圖示不用 cookie，但網址要猜不到
+        import fixtures as fx
+        from PIL import Image
+        made = fx.epub(tmp / "icon.epub", title='Klara &amp; the "Sun": A Novel')
+        with open(made, "rb") as f:
+            book = app.books.add_file(f, os.path.getsize(made), "icon.epub")["id"]
+        page = ask("127.0.0.1", pc.server_port, "GET", f"/read/{book}")[1]
+        icon = re.search(r'apple-touch-icon" href="(/icon/[^"]+)"', page)
+        check("放到主畫面：只用主書名", 'title" content="Klara &amp; the &quot;Sun&quot;"' in page, page[:600])
+        check("放到主畫面：圖示不用配對也拿得到", icon and go("GET", icon[1])[0] == 200 and go("GET", icon[1])[2]["Content-Type"] == "image/png", icon and icon[1])
+        check("別的圖示網址、封面本身照樣擋", go("GET", f"/icon/{book}-{'0' * 24}.png")[1] != go("GET", icon[1])[1] or app.books.icon_sign(book) != "0" * 24 and go("GET", f"/api/books/{book}/cover")[0] == 401)
+        cover = tmp / "s" / "covers" / f"b{book}.jpg"
+        cover.parent.mkdir(exist_ok=True)
+        Image.new("RGB", (200, 300), "#c03030").save(cover)
+        with Image.open(app.books.icon(book, app.books.icon_sign(book))) as im:
+            check("圖示是正方形、封面在中間", im.size == (180, 180) and im.getpixel((90, 90))[0] > 180 and im.getpixel((5, 90))[0] < 150, (im.size, im.getpixel((90, 90)), im.getpixel((5, 90))))
         i = app.lan.invite()
         check("改 DNS 指過來的不收", go("GET", "/pair", headers={"Host": f"evil.example:{port}"})[0] == 403 and go("POST", "/api/pair", {"key": i["key"]}, headers={"Origin": "http://evil.example"})[0] == 403)
         s, d, h = go("POST", "/api/pair", {"key": i["key"], "touch": True}, headers={"User-Agent": IPAD})

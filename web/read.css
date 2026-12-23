@@ -33,12 +33,29 @@ body{background:#1a1a1a}
 .cwfm-toolbar-top>button[hidden]{display:none!important}
 /* 從單詞本過來時的「預覽模式」：閱讀器放在上緣，會蓋住按鈕或剛跳到的那一行 */
 .cwfm-preview-bar{top:auto!important;bottom:56px}
-/* 設定面板的「改寫」分組。閱讀器的面板寬度固定是 4 格，跟這裡一樣 */
+/* 設定面板裡我們自己的部分（panel.js、setup.js）。閱讀器的面板寬度固定是 4 格，跟這裡一樣 */
 .read-set .gr-row{margin-top:var(--gr-s2)}
-.read-set>div:first-child>.gr-row{margin-top:0}
+.read-set>div:first-child>.gr-row:first-child{margin-top:0}
 .read-set .gr-seg{margin-top:var(--gr-s1)}
 .read-set .gr-row>.gr-seg{margin-top:0}
-.read-set>div:first-child>.gr-sm{margin-top:var(--gr-s2);min-height:var(--gr-lh-sm)}
+.read-set .read-stats{margin-top:var(--gr-s2);min-height:var(--gr-lh-sm)}
 .read-set .gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px)}
-.read-set [hidden]{display:none}
+.read-set>.gr-row:first-child{margin-top:0}
+.cwfm-settings-panel .read-set [hidden],.cwfm-settings-panel .cwfm-group [hidden],.cwfm-sec-nav>[hidden]{display:none!important}
 .cwfm-settings-panel .read-set .gr-step>input{border:0;background:none;box-shadow:none}
+.cwfm-group-body>*+.read-set:not(:empty),.cwfm-group-body>.read-set:not(:empty)+*,.cwfm-group-body>.read-set+div>.cwfm-field:first-child,.read-convert,.cwfm-group-body>.read-part{margin-top:var(--gr-s4)}
+.read-hint{margin-top:var(--gr-s1)}
+.read-ends{margin-top:var(--gr-s2)}
+/* 單頁／對照、英文／中文：捲動時留在最上面 */
+.read-head{position:sticky;top:calc(var(--gr-s4)*-1);z-index:2;margin:0 calc(var(--gr-s6)*-2) 0 calc(var(--gr-s4)*-1);padding:var(--gr-s2) calc(var(--gr-s6)*2) var(--gr-s2) var(--gr-s4);background:var(--gr-bg);box-shadow:0 1px 0 var(--gr-line)}
+.read-set.read-head>.read-here{min-height:calc(var(--gr-lh-sm)*2)}
+.read-convert{padding-bottom:var(--gr-s3);border-bottom:1px solid var(--gr-line)}
+/* 找設定 */
+.read-search{margin-bottom:var(--gr-s3)}
+.gr.read-search .gr-input{width:100%;border:0;-webkit-appearance:none;appearance:none}
+.gr.read-search .read-hit{display:block;width:100%;margin-top:var(--gr-s1);padding:var(--gr-s2) var(--gr-s3);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
+.read-hit>span{display:block}
+.read-results>.gr-sm{padding:var(--gr-s2) var(--gr-s3)}
+@media (hover:hover){.gr.read-search .read-hit:hover{background:var(--gr-track)}}
+@keyframes read-found{0%,60%{outline-color:var(--gr-accent,#0069b5)}100%{outline-color:transparent}}
+.read-found{outline:2px solid transparent;outline-offset:6px;border-radius:4px;animation:read-found 1.8s}

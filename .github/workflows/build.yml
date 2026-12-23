@@ -114,7 +114,7 @@ jobs:
           $env:FAKE_LLAMA = "$pwd\fake\llama-server"
           $bad = @()
           foreach ($t in "backend", "rewrite", "desktop", "safety") { "== $t"; python -u "tests/test_$t.py"; if ($LASTEXITCODE) { $bad += $t } }
-          foreach ($t in "flow", "shelf", "words", "compare", "zh", "prep", "review", "lan") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
+          foreach ($t in "flow", "panel", "shelf", "words", "compare", "zh", "prep", "review", "lan") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
           if ($bad) { "沒過：$bad"; exit 1 }
           exit 0
 

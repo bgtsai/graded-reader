@@ -48,6 +48,7 @@ SPEC = {
     "compare_right": _enum("original", SIDES),
     "compare_ratio": _int(50, 30, 70),      # 左欄佔的 %
     "compare_gap": _int(48, 16, 160), "compare_margin": _int(48, 0, 200),
+    "compare_edge": _int(0, 0, 200),        # 對照的上下留白，0＝跟單頁一樣
     "compare_dim": _int(0, 0, 60),          # 原文調淡的 %
     "compare_source": _bool(True),          # 左右都不是原文時，點句子在中文那一頁帶出原文
     "review_new": _int(20, 0, 500),         # 複習：一天最多幾個新字

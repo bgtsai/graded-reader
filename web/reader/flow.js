@@ -9,6 +9,7 @@ import { pagesFrom } from './pages.js';
 import { offsetIn, paraText, paragraphs, pointAt } from './paras.js';
 import { sentenceAt, spansOf } from './position.js';
 import { api } from './store.js';
+import { type } from './type.js';
 
 export const LEVELS = ['A2', 'B1', 'B2', 'C1'];
 export const ZH = 'ZH'; // 小程式把中文當成一種難度，換難度時不用重翻
@@ -83,6 +84,7 @@ export class Flow {
     addEventListener('resize', () => { clearTimeout(this.sizeTimer); this.sizeTimer = setTimeout(() => this.fit(), SIZE_WAIT_MS); });
     const now = renderer.getContents()[0];
     if (now) this.enter(now.doc, now.index);
+    this.dress();
     if (this.mode === 'compare') this.cmp.open(renderer.getVisibleRange());
     this.listen();
     for (const kind of ['beforeunload', 'pagehide']) addEventListener(kind, () => { this.leaving = true; });
@@ -123,12 +125,20 @@ export class Flow {
     if (typeof tag === 'string' && tag && !/^(und|mul|zxx)/i.test(tag)) {
       this.guessed = true;
       if (!/^en/i.test(tag)) this.blocked = '這本書不是英文，不改寫。';
+      this.isChinese(/^(zh|yue)/i.test(tag));
       return;
     }
     const text = els.slice(0, 40).map(paraText).join(' ');
     if (text.replace(/[\s\d\p{P}]/gu, '').length < ENOUGH_LETTERS) return; // 書名頁之類，下一章再看
     this.guessed = true;
     if ((text.match(COMMON)?.length ?? 0) < words(text) * COMMON_SHARE || !words(text)) this.blocked = '這本書看起來不是英文，不改寫。';
+    this.isChinese(!!this.blocked && (text.match(/\p{Script=Han}/gu)?.length ?? 0) > text.length / 3 && !/[ぁ-ん]/.test(text));
+  }
+  /** 書本來就是中文：原文照中文那一組排。 */
+  isChinese(yes) {
+    if (yes === type.chinese) return;
+    type.chinese = yes;
+    this.mod.restyle();
   }
 
   // ---- 哪些段落 ----
@@ -450,7 +460,7 @@ export class Flow {
   tune(changes) {
     Object.assign(this.settings, changes);
     const is = (...names) => names.some((n) => n in changes);
-    if (is('compare_ratio', 'compare_gap', 'compare_margin', 'compare_dim')) this.cmp.again();
+    if (is('compare_ratio', 'compare_gap', 'compare_margin', 'compare_edge', 'compare_dim')) this.cmp.again();
     if (is('pages_stock')) this.refresh(); // 要告訴小程式的頁數變了
     else if (is('redo_on_back')) this.update();
   }
@@ -481,14 +491,23 @@ export class Flow {
     this.zhStale = new WeakSet();
     // 對照時下面那本書是原文；離開對照時書還停在進來的地方，所以一定要重新對位
     if (compared) this.cmp.close();
+    if (mode !== 'compare') this.dress();
     const back = list.map((p) => ({ p, out: null })), put = mode === 'compare' ? [] : this.take();
     if (mode === 'compare') {
       const r = this.renderer.getVisibleRange();
       if (back.length) change(back, at);
+      this.dress(); // 對照抄的是下面那本書的樣式，要先換好
       this.cmp.open(at ? this.view.resolveCFI(at).anchor : r);
     } else if (at && (compared || back.length || put.length)) change([...back, ...put], at);
     this.refresh(true);
     this.load();
+  }
+
+  /** 單頁與對照的排版各記各的，換過去時套用那一組；兩組一樣就不用重排。 */
+  dress() {
+    const { settings } = window.__cwfm, was = type.view, now = this.mode === 'compare' ? 'compare' : 'single', of = (v) => JSON.stringify([type.of(settings, 'en', v), type.of(settings, 'zh', v)]);
+    type.view = now;
+    if (was !== now && of(was) !== of(now)) this.mod.restyle();
   }
 
   /** 多了一種要顯示的（中文）：先跟小程式拿以前翻好的。 */

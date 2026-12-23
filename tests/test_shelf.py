@@ -217,23 +217,23 @@ def shelf(c):
 
 
 def group(c):
-    """閱讀頁設定面板裡的「改寫」分組。"""
+    """閱讀頁設定面板裡我們自己的設定：改寫與翻譯、快速鍵、對照的版面。"""
     pg, js, ok, until = c.pg, c.js, c.ok, c.until
     get = lambda k: c.app.settings.get(k)
     c.app.engine.start()
     c.app.settings.update({"dwell_ms": 100, "mode": "rewrite", "level": "B1"})
     c.open(c.add(fx.rich_epub(c.tmp / "rich.epub", unique=True)))
 
-    def panel():
+    def panel(key="gr_simple"):
         pg.mouse.move(300, 300)
         pg.mouse.move(400, 3)
         c.rest(350)
         pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
-        pg.locator('.cwfm-sec-item[data-cwfm-sec="group_rewrite"]').click()
+        section(key)
         c.rest(250)
+    section = lambda key: pg.locator(f'.cwfm-sec-item[data-cwfm-sec="{key}"]').click()
     panel()
-    ok("第一個分組是「改寫」", js("document.querySelector('.cwfm-sec-item').textContent.trim()") == "改寫")
-    wide = js("(() => { const g = document.querySelector('.read-set'), r = g.getBoundingClientRect(); return [...g.querySelectorAll('*')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > r.right + 0.5).length })()")
+    wide = js("(() => { const g = document.querySelector('.cwfm-group.cwfm-sec-on .read-set'), r = g.getBoundingClientRect(); return [...g.querySelectorAll('*')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > r.right + 0.5).length })()")
     ok("沒有東西超出面板", wide == 0, wide)
     c.shot("4_group")
     plus = lambda t: pg.get_by_role("button", name=f"{t}：增加", exact=True)
@@ -261,11 +261,12 @@ def group(c):
     ok("到底就停", get("retries") == 0)
 
     # 快速鍵
+    section("gr_keys")
     key = lambda k: pg.locator(f'.read-set [data-key="{k}"]')
     at = js("T.page?.() && F.pages[0].join()")
     key("key_harder").click()
     pg.keyboard.press("ArrowRight")
-    ok("閱讀器在用的鍵不能選，也不會翻頁", "往後翻頁" in js("document.querySelector('.read-set').innerText") and js("F.pages[0].join()") == at and get("key_harder") == "]")
+    ok("閱讀器在用的鍵不能選，也不會翻頁", "往後翻頁" in js("document.querySelector('.cwfm-group.cwfm-sec-on').innerText") and js("F.pages[0].join()") == at and get("key_harder") == "]")
     pg.keyboard.press("Escape")
     js("document.querySelector('.cwfm-fields-wrap').scrollTop = 0")
     c.rest(100)
@@ -283,9 +284,10 @@ def group(c):
     pg.keyboard.press("h")
     c.rest(150)
     ok("換好快速鍵", get("key_harder") == "h" and key("key_harder").inner_text() == "h")
-    level = pg.locator(".read-set").get_by_role("button", name="A2", exact=True)
+    section("gr_simple")
+    level = pg.locator(".cwfm-group.cwfm-sec-on .read-set").get_by_role("button", name="A2", exact=True)
     level.click()
-    ok("在面板改難度", js("F.level") == "A2" and "英檢初級" in js("document.querySelector('.read-set').innerText"), js("F.level"))
+    ok("在面板改難度", js("F.level") == "A2" and "英檢初級" in js("document.querySelector('.cwfm-group.cwfm-sec-on').innerText"), js("F.level"))
     # 分組與工具列互相對得上
     pg.keyboard.press("Escape")
     c.rest(300)
@@ -304,24 +306,28 @@ def group(c):
     left = "F.cmp.doc.querySelector('gr-cell').getBoundingClientRect().width"
     was = js(left)
     panel()
-    ok("打開時是現在的難度", js("document.querySelector('.read-set .gr-seg [aria-pressed=true]').textContent") == "B1")
+    ok("打開時是現在的難度", js("document.querySelector('.cwfm-group.cwfm-sec-on [aria-label=難度] [aria-pressed=true]').textContent") == "B1")
+    section("gr_layout")
     for _ in range(2):
         plus("左邊佔幾 %").click()
     c.rest(250)
     ok("左欄變寬", js(left) > was * 1.1, [was, js(left)])
-    pg.locator(".read-set").get_by_role("group", name="右邊放什麼").get_by_role("button", name="中文").click()
+    pg.locator(".cwfm-group.cwfm-sec-on").get_by_role("group", name="右邊放什麼").get_by_role("button", name="中文").click()
     c.rest(200)
     ok("右邊改中文", get("compare_right") == "zh" and js("F.kinds.join()") == "simple,zh")
     c.shot("5_compare")
-    pg.get_by_role("button", name="恢復預設", exact=True).click()
-    c.rest(500)
+    for k in ("gr_layout", "gr_simple", "gr_keys"):  # 每一類各自還原
+        section(k)
+        pg.locator(".cwfm-group.cwfm-sec-on").get_by_role("button", name="還原", exact=True).click()
+        c.rest(300)
+    section("gr_simple")
     want = {"pages_stock": 6, "dwell_ms": 1000, "batch_words": 350, "retries": 1, "key_harder": "]", "compare_ratio": 50, "compare_right": "original"}
     got = {k: get(k) for k in want}
     ok("恢復預設：小程式", got == want, got)
     got = js("(ks) => Object.fromEntries(ks.map((k) => [k, F.settings[k]]))", list(want))
     ok("恢復預設：這一頁也馬上照做", got == want and abs(js(left) - was) < 2 and pg.get_by_label("最多備幾頁", exact=True).input_value() == "6", got)
     ok("難度不跟著重設", get("level") == "B1" and js("F.level") == "B1")
-    ok("這一組的字級與底色跟面板一致", js("document.querySelector('.read-set').classList.contains('gr-dark') === (document.documentElement.dataset.cwfmScheme === 'dark')"))
+    ok("這一組的字級與底色跟面板一致", js("document.querySelector('.cwfm-group.cwfm-sec-on .read-set').classList.contains('gr-dark') === (document.documentElement.dataset.cwfmScheme === 'dark')"))
 
     # DRM 的書直接打網址
     book = c.add(fx.epub(c.tmp / "locked.epub", title="Locked 2", drm="http://x/drm"))
@@ -364,9 +370,8 @@ MUTANTS = [
     ("web/program.js", "if (here) from.event(e);", "", "啟動模型，狀態自己更新"),
     (SETUP, "e.preventDefault(); // 選空白", "// 選空白", "選空白鍵"),
     (SETUP, "if (own || theirs) {", "if (own) {", "閱讀器在用的鍵不能選"),
-    (SETUP, "}).observe(node);", "}).observe(first);", "自己重複的也不行"),
     (SETUP, "    flow.tune(changes);\n", "", "按 ＋ 馬上算數"),
-    (SETUP, "if (a !== settings.compare_left || b !== settings.compare_right) flow.setSides(a, b);", "", "恢復預設：這一頁"),
+    (SETUP, "if (keys.includes(sides[0]) && sides.some((k) => values[k] !== settings[k])) flow.setSides(...sides.map((k) => values[k]));", "", "恢復預設：這一頁"),
     ("web/reader/flow.js", "if (is('pages_stock')) this.refresh();", "", "按 ＋ 馬上算數"),
     ("web/reader/flow.js", "'compare_dim')) this.cmp.again();", "'compare_dim')) ;", "左欄變寬"),
 ]

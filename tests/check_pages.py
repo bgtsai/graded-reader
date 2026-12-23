@@ -77,6 +77,9 @@ LOOK = r"""() => {
 SIZES = {"電腦": (1280, 860), "平板": (1080, 715), "手機": (390, 780)}
 
 
+PANEL = {"文字": "gr_text", "版面": "gr_layout", "顏色": "gr_color", "翻頁": "gr_turn", "顯示與隱藏": "gr_show", "快速鍵": "gr_keys", "改寫與翻譯": "gr_simple", "查字": "gr_words", "設定檔": "gr_profile", "其他": "gr_more"}
+
+
 def pages(c, book):
     """每一頁怎麼打開。"""
     def go(path):
@@ -96,6 +99,8 @@ def pages(c, book):
             c.rest(300)
             c.pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
             c.rest(300)
+            if c.pg.locator(".cwfm-sec-back").is_visible():  # 手機一次只看一邊
+                c.pg.locator(".cwfm-sec-back").click()
             c.pg.locator(f'.cwfm-sec-item[data-cwfm-sec="{group}"]').click()
             c.rest(300)
     return {
@@ -106,7 +111,7 @@ def pages(c, book):
         "複習": lambda: go("/review"),
         "第一次使用": lambda: go("/setup"),
         "閱讀": reading,
-        "閱讀的設定": lambda: reading("group_rewrite"),
+        **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},
     }
 
 

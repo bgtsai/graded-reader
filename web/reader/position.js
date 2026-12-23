@@ -38,7 +38,7 @@ export function show(p, sentences, out, lang) {
   if (info.has(p)) restore(p);
   const doc = p.ownerDocument, text = paraText(p);
   const box = doc.createElement('gr-p'), spans = [];
-  if (lang) box.lang = lang;
+  if (lang) { box.lang = lang; p.classList.add('gr-zh'); }
   sentences.forEach(([a, b], i) => {
     const s = doc.createElement('gr-s');
     s.textContent = out[i] ?? text.slice(a, b).replace(/\s+/g, ' ');
@@ -56,6 +56,8 @@ export function show(p, sentences, out, lang) {
 
 export function restore(p) {
   if (!info.delete(p)) return;
+  p.classList.remove('gr-zh');
+  if (!p.classList.length) p.removeAttribute('class');
   const keep = p.querySelector(':scope > gr-o');
   p.querySelector(':scope > gr-p').remove();
   keep.replaceWith(...keep.childNodes);

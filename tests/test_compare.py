@@ -366,7 +366,7 @@ def cap(c):
             c.until("C.on && C.start && (F.swap(), !C.rowsNow()[0].querySelector('gr-wait'))", 10)
             for size, width, height in ((100, 1100, 800), (180, 1024, 690), (290, 1024, 690)):
                 c.pg.set_viewport_size({"width": width, "height": height})
-                c.js("(n) => { T.r.setStyles?.(`html{font-size:${n}%!important}p,li,div{line-height:1.5!important}`); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })) }", size)
+                c.js("(n) => { for (const t of Object.values(__cwfm.settings.grType)) t.lineSpacing = 1.5; T.r.setStyles?.(`html{font-size:${n}%!important}p,li,div{line-height:1.5!important}`); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })) }", size)
                 c.rest(500)
                 got = c.js("""() => { const row = C.rowsNow()[0], f = C.frame.getBoundingClientRect(); return [...row.children].map((cell) => {
                   const big = cell.querySelectorAll('gr-big'), r = big[0]?.getBoundingClientRect(), p = cell.querySelector('p'), line = parseFloat(C.doc.defaultView.getComputedStyle(p).lineHeight);
@@ -395,7 +395,7 @@ MUTANTS = [
     ("flow.js", "const compared = this.cmp.on, at = compared ? this.cmp.leaveAt() : this.pageStart();", "const compared = this.cmp.on, at = null;", "那一句還在畫面上"),
     ("card.js", "flatMap((e) => findWord(e, word)) : [];", "flatMap(() => []) : [];", "字兩邊都標"),
     ("compare.js", "for (const [k, v] of [['width', `${w}px`], ['height', 'auto'], ['aspect-ratio', `${w} / ${h}`]]) x.style.setProperty(k, v, 'important');", "", "倒著翻回章首"),
-    ("compare.js", "if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, style.big);", "", "首字放大"),
+    ("compare.js", "if (style.big && !from && !top.querySelector('gr-wait')) enlarge(", "if (false) enlarge(", "首字放大"),
     ("input.js", "|| by === 'mouse') return false;", "|| e.pointerType === 'mouse') return false;", "手指點右邊"),
     ("compare.js", "top.classList.add('gr-plain');", "", "首字放大"),
     ("bar.js", "const onLeft = last?.mode === 'compare' &&", "const onLeft = false && last?.mode === 'compare' &&", "難度在改寫那一頁上方"),

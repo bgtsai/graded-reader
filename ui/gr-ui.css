@@ -4,7 +4,7 @@
    顏色、間距、字級只准寫在這份檔的 token 區；元件與頁面一律引用。 */
 
 /* ---------- token：開始 ---------- */
-.gr{
+.gr,.gr-dress{
  --gr-s1:4px;--gr-s2:8px;--gr-s3:12px;--gr-s4:16px;--gr-s6:24px;
  --gr-fs-page:20px;--gr-lh-page:28px;--gr-fs-sec:16px;--gr-lh-sec:24px;
  --gr-fs:14px;--gr-lh:20px;--gr-fs-sm:13px;--gr-lh-sm:18px;
@@ -20,7 +20,7 @@
  --gr-shade:rgba(0,0,0,.4);--gr-pick:rgba(255,255,255,.92);
  --gr-knob:#ffffff;--gr-knob-sh:0 0 0 1px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.25);
  --gr-busy:#1765cc;--gr-ok:#187a41;--gr-warn:#9a5b00;--gr-bad:#c8372d;--gr-idle:#8a8a86}
-.gr.gr-dark{
+.gr.gr-dark,.gr-dress.gr-dark{
  --gr-bg:var(--cwfm-detail-bg,#171717);--gr-page:var(--cwfm-nav-bg,#0a0a0a);
  --gr-fg:var(--cwfm-text,#e8e8e8);--gr-dim:var(--cwfm-text-secondary,#898989);
  --gr-line:rgba(255,255,255,.12);--gr-track:rgba(0,0,0,.35);--gr-off:#5a5a5a;--gr-accent:#4db8ff;
@@ -42,8 +42,9 @@
 /* 連續圓角：所有元件自動套用，頁面不用寫。同樣的半徑，連續圓角看起來比較小，所以放大；全圓的（圓點、開關）維持圓。
    不支援的瀏覽器（目前的 Firefox）整段略過，就是一般圓角。套中間那格＝外框減內距 4，兩條邊才平行 */
 @supports (corner-shape:squircle){
- .gr{--gr-r:13px;--gr-r-box:17px;--gr-r-panel:24px}
+ .gr,.gr-dress{--gr-r:13px;--gr-r-box:17px;--gr-r-panel:24px}
  .gr,.gr *,.gr *::before,.gr *::after{corner-shape:squircle}
+ .gr-dress :is(.cwfm-stepper,.cwfm-stepper-btn,select,.cwfm-color-input-group,.cwfm-color-mode-tab,.cwfm-keychip,.cwfm-keychip-add,.cwfm-confirm-cancel,.cwfm-btn-danger-outline){corner-shape:squircle}
  .gr .gr-dot,.gr .gr-sw,.gr .gr-sw>span,.gr .gr-level>i,.gr .gr-bar{corner-shape:round}
 }
 .gr{color:var(--gr-fg);font-family:"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif;font-size:var(--gr-fs);line-height:var(--gr-lh)}
@@ -180,5 +181,41 @@
 .gr .gr-choice[aria-pressed="true"]:focus-visible{outline-offset:2px}
 .gr .gr-choice[aria-pressed="true"] .gr-choice-name>*{color:var(--gr-accent)}
 .gr-choice-name{display:flex;flex-direction:column}
+
+/* 閱讀器（calibre-web-foliate-mod）自己做的控制項換上這裡的樣子：.cwfm-panel 加上 gr-dress。
+   只改外觀，不改它的結構；跟我們的元件放在同一個面板裡，看起來要是同一套 */
+.gr-dress .cwfm-group-title{font-size:var(--gr-fs-page);line-height:var(--gr-lh-page);font-weight:400;margin-bottom:var(--gr-s3)}
+.gr-dress .cwfm-subhead{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);font-weight:400;color:var(--gr-fg)}
+.gr-dress .cwfm-newbook-title{font-weight:400}
+.gr-dress .cwfm-field:not(:last-child)::after{left:0;right:0;background:var(--gr-line)}
+.cwfm-panel.gr-dress .cwfm-switch{width:48px;height:28px}
+.cwfm-panel.gr-dress .cwfm-switch-track{border-radius:14px;background:var(--gr-off);box-shadow:none}
+.cwfm-panel.gr-dress .cwfm-switch input:checked+.cwfm-switch-track{background:var(--gr-accent)}
+.cwfm-panel.gr-dress .cwfm-switch-track::before{top:4px;left:4px;width:20px;height:20px;background:var(--gr-knob);box-shadow:var(--gr-knob-sh)}
+.cwfm-panel.gr-dress .cwfm-switch input:checked+.cwfm-switch-track::before{transform:translateX(20px)}
+.cwfm-panel.gr-dress .cwfm-checkbox-row,.cwfm-panel.gr-dress .cwfm-row:not(.cwfm-color-row){align-items:center;min-height:28px}
+.cwfm-panel.gr-dress .cwfm-stepper{height:36px;width:calc(var(--gr-col)*2 - 16px);box-sizing:border-box;padding:4px;border:0;border-radius:var(--gr-r-box);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line);overflow:visible}
+.cwfm-panel.gr-dress .cwfm-stepper-btn,.cwfm-panel.gr-dress .cwfm-stepper-btn:first-child,.cwfm-panel.gr-dress .cwfm-stepper-btn:last-child{width:28px;height:28px;border-radius:var(--gr-r);color:var(--gr-fg);background:var(--gr-raise);box-shadow:var(--gr-raise-sh)}
+.cwfm-panel.gr-dress .cwfm-stepper .cwfm-value-input{flex:1 1 0;width:0!important;min-width:0;font-size:var(--gr-fs)!important;font-variant-numeric:tabular-nums}
+.cwfm-panel.gr-dress select{height:36px;padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r-box);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.cwfm-panel.gr-dress .cwfm-color-input-group{border:0;border-radius:var(--gr-r-box);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.cwfm-panel.gr-dress .cwfm-color-mode-tabs{gap:var(--gr-s1);padding:4px;background:var(--gr-track)}
+.cwfm-panel.gr-dress .cwfm-color-mode-tab{height:28px;padding:0;border:0;border-radius:var(--gr-r);line-height:28px;font-size:var(--gr-fs-sm)}
+.cwfm-panel.gr-dress .cwfm-color-mode-tab.active{background:var(--gr-raise);box-shadow:var(--gr-raise-sh);color:var(--gr-fg)}
+.cwfm-panel.gr-dress .cwfm-color-value-input{background:none}
+.cwfm-panel.gr-dress .cwfm-keychip,.cwfm-panel.gr-dress .cwfm-keychip-add{border-radius:var(--gr-r)}
+.cwfm-panel.gr-dress .cwfm-confirm-cancel,.cwfm-panel.gr-dress .cwfm-btn-danger-outline{flex:0 0 auto;min-width:var(--gr-col);height:28px;padding:0 var(--gr-s2);border-radius:var(--gr-r);font-size:var(--gr-fs)}
+@media not all and (pointer:coarse){.gr-dress{--cwfm-fs-body:14px;--cwfm-fs-label:14px;--cwfm-fs-small:13px;--cwfm-fs-mini:13px}}
+/* 觸控：字與控制項照閱讀器在 iPad 上的大小，兩邊一致 */
+@media (pointer:coarse){
+ .gr-dress,.gr-dress .gr{--gr-fs-page:20px;--gr-fs-sec:18px;--gr-lh-sec:26px;--gr-fs:17px;--gr-lh:24px;--gr-fs-sm:15px;--gr-lh-sm:21px;--gr-h:36px;--gr-col:81px}
+ .gr-dress .gr .gr-sw{width:60px;border-radius:18px}.gr-dress .gr .gr-sw>span{width:28px;height:28px}.gr-dress .gr .gr-sw[aria-checked="true"]>span{left:28px}
+ .cwfm-panel.gr-dress .cwfm-switch{width:60px;height:36px}.cwfm-panel.gr-dress .cwfm-switch-track{border-radius:18px}
+ .cwfm-panel.gr-dress .cwfm-switch-track::before{width:28px;height:28px}.cwfm-panel.gr-dress .cwfm-switch input:checked+.cwfm-switch-track::before{transform:translateX(24px)}
+ .cwfm-panel.gr-dress .cwfm-checkbox-row,.cwfm-panel.gr-dress .cwfm-row{min-height:36px}
+ .cwfm-panel.gr-dress .cwfm-stepper,.cwfm-panel.gr-dress select{height:44px}
+ .cwfm-panel.gr-dress .cwfm-stepper-btn,.cwfm-panel.gr-dress .cwfm-stepper-btn:first-child,.cwfm-panel.gr-dress .cwfm-stepper-btn:last-child{width:36px;height:36px}
+ .cwfm-panel.gr-dress .cwfm-color-mode-tab,.cwfm-panel.gr-dress .cwfm-confirm-cancel,.cwfm-panel.gr-dress .cwfm-btn-danger-outline{height:36px;line-height:36px}
+}
 
 @media (prefers-reduced-motion:reduce){.gr *,.gr-ring,.gr-ring *,.gr-mark{transition:none!important;animation:none!important}.gr-ring .gr-ring-g{display:none}}

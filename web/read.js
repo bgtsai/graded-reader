@@ -2,11 +2,14 @@ import { btn, el } from '/ui/gr-ui.js';
 import { Bar } from './reader/bar.js';
 import { attached, install } from './reader/bridge.js';
 import { Flow } from './reader/flow.js';
+import { Panel } from './reader/panel.js';
 import { setupGroup } from './reader/setup.js';
 import { Card } from './reader/card.js';
+import { MIN_WIDTH } from './reader/compare.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
 import { Together } from './reader/together.js';
+import { type } from './reader/type.js';
 import { showTips } from './tips.js';
 
 const id = Number(location.pathname.split('/')[2]);
@@ -38,8 +41,10 @@ async function main() {
       // 書籤與跳轉紀錄閱讀器會逐筆送 /api/reader，這裡不用再存
     });
     const bar = new Bar();
-    let group = null;
-    install((...a) => bar.toolbar(...a), (box) => { group = box; });
+    const panel = new Panel();
+    // 第一次排版就用對的那一組，不用等改寫接上再重排
+    if (settings.values.mode === 'compare' && innerWidth >= MIN_WIDTH) type.view = 'compare';
+    install((...a) => bar.toolbar(...a), panel);
     let card = null;
     attached.then((mod) => {
       const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, level: book.state.level ?? settings.values.level, onState: (s) => { bar.show(s); card?.setEngine(s.engineState); } });
@@ -55,7 +60,7 @@ async function main() {
       mod.view.addEventListener('load', () => setTimeout(paint));
       document.addEventListener('cwfm:gm-set', () => setTimeout(paint)); // 使用者改了配色
       setTimeout(paint);
-      bar.setGroup(setupGroup(group, flow, settings.spec));
+      bar.setGroup(setupGroup(panel, flow, settings.spec));
       attachInput(flow, bar, mod.view, card);
       flow.start();
       window.__gr.flow = flow; // 測試用
