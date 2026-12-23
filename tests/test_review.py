@@ -24,7 +24,7 @@ def engine(tmp):
     from graded_reader.words import Words
     db = Database(tmp / "e.db")
     hub = type("H", (), {"send": lambda *a, **k: None})()
-    words = Words(db, None, hub)
+    words = Words(db, None, hub, None)
     s = Settings(review_new=3)
     r = words.review = rv.Review(db, s, words)
     ids = [words.add({"word": w, "sentence": f"I like {w} a lot.", "title": "B", "cfi": "x"})["id"] for w in ("one", "two", "three", "four", "five")]

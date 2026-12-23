@@ -46,6 +46,7 @@ def run(tmp):
         check("沒讀過書：有現成的可以試", len(d["sample"]["text"]) > 20 and d["sample"]["word"] and d["sample"]["sentence"], d["sample"])
         go()
         check("先用原本的做好", until(lambda: ready() and len(rows()) == 4), app.rewriter.progress())
+        until(lambda: app.db.one("SELECT 1 FROM batch"))  # 紀錄比存檔晚一點寫
         _, d = c("GET", "/api/prompts")
         check("試的那一段先放最近讀的", d["sample"]["text"] in TEXTS, d["sample"])
         for name, bad, word in (("空的", " \n ", "空的"), ("太長", "x" * 3001, "太長"), ("不是文字", 5, "不對")):
@@ -78,6 +79,8 @@ def run(tmp):
         check("留著：舊的還算做好", len(rows()) == 4 and ready(), app.rewriter.progress())
         go(pages=[[4], [5]])
         check("還沒做的用新的", until(lambda: len(rows()) == 6) and all("MARK5" in r["out"] for r in rows()[4:]), [r["out"][:30] for r in rows()])
+        until(lambda: "MARK5" in (app.db.one("SELECT text FROM prompt WHERE version=?", (app.prompts.version("B1"),)) or {"text": ""})["text"])
+        time.sleep(0.2)
         log = app.db.one("SELECT b.prompt, p.text FROM batch b JOIN prompt p ON p.version=b.prompt ORDER BY b.id DESC")
         check("紀錄存的是那時候的全文", "MARK5" in log["text"] and log["prompt"] == app.prompts.version("B1"), log)
 
