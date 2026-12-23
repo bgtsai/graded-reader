@@ -128,6 +128,7 @@ def run(tmp):
     def requests():
         return [r for r in log("request") if not r["warm"]]
     app = srv.App(tmp / "data")
+    app.settings.update({"prep": False})
     server = srv.make_server(app)
     srv.serve_in_background(server)
     c = Client(server)
@@ -485,6 +486,7 @@ def real(tmp, exe, gguf):
     eng.WARM_UP = [{"role": "user", "content": "Once upon a time"}]  # 小模型只有 2048 token，一個字母就是一個 token
     os.environ.pop("FAKE_CTL", None)
     app = srv.App(tmp / "real")
+    app.settings.update({"prep": False})
     app.settings.update({"model_path": gguf, "llama_path": exe, "dwell_ms": 0})
     app.engine.start()
     check("真的 llama-server 載入", until(lambda: app.engine.state in ("ready", "error"), 60) and app.engine.ready, app.engine.snapshot())

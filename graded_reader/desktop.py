@@ -137,8 +137,11 @@ def menu(app, port, quit_, logs):
         engine = ("啟動模型", True, app.start_engine)
     else:
         engine = ("暫停模型", state != "none", app.engine.pause)
-    return [("開啟", True, lambda: show_page(url(port))), engine, ("開啟紀錄資料夾", True, lambda: show_folder(logs)), None, ("結束", True, quit_)]
+    on = app.prep.on
+    return [("開啟", True, lambda: show_page(url(port))), engine, (f"背景準備（開／關）：{'開' if on else '關'}", True, lambda: app.set_prep(not on)), ("開啟紀錄資料夾", True, lambda: show_folder(logs)), None, ("結束", True, quit_)]
 
 
 def tip(app):
-    return f"graded-reader：{app.engine.message}".rstrip("。")[:120]
+    p = app.prep.status() if app.engine.ready else {}
+    more = f"\n背景準備 {p['percent']}%　{p['title']}" if p.get("state") == "work" else ""
+    return (f"graded-reader：{app.engine.message}".rstrip("。") + more)[:120]

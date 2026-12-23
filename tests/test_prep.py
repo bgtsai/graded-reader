@@ -1,0 +1,263 @@
+"""背景準備：段落跟瀏覽器切的一樣、順序、讓路、範圍、跳過哪些書、自動結束與睡眠、畫面。
+python3 tests/test_prep.py [引擎…] [--shots 資料夾] [--mutants（ONLY="程式片段" 只跑幾個）] [--books 解開的 EPUB 資料夾…]"""
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+import fixtures as fx  # noqa: E402
+from graded_reader import paras, segment  # noqa: E402
+from test_flow import ENGINES, SHOTS, Case  # noqa: E402
+from test_position import BAD, check  # noqa: E402
+
+TRICKY = '''<?xml version="1.0" encoding="utf-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>t</title><style>p{margin:0}</style></head><body>
+<p>Plain&#160;text with an &amp; and a caf\u00e9\u2014dash.<sup><a href="#n">12</a></sup> After.</p><p>A star<a href="#x">*</a> and <a href="#y">b</a> and <sup>2</sup> and <sub><a href="#q">a</a></sub>.</p>
+<div>loose text <p>inside</p> tail</div><blockquote>Quote<br/>one break</blockquote><p>Three<br/>line<br/>poem</p><table><tr><td>cell</td></tr></table>
+<section><h2>Title</h2><div><span>In a <!-- hidden -->span</span><script>var x=1;</script></div></section><ul><li>One</li><li><p>Two</p></li></ul>
+<p><![CDATA[Raw <text> here]]></p><p>   </p><aside><p>Aside text</p></aside><header><p>No</p></header><pre>code</pre><p><svg xmlns="http://www.w3.org/2000/svg"><text>draw</text></svg>Pic</p></body></html>'''
+LOOSE = '<html><head><title>t</title></head><body><p>First &nbsp;one<p>Second <b>bold</p><div>Third<br>line</div><ul><li>a<li>b</ul><p>End &mdash; now<img src=x></body></html>'
+PARSE = """([r, xml]) => { const d = new DOMParser().parseFromString(r, xml ? 'application/xhtml+xml' : 'text/html'); if (d.querySelector('parsererror')) return ['讀不過']; return paragraphs(d).map(paraText); }"""
+
+
+def parity(pw, name):
+    """段落要跟頁面切的一模一樣。"""
+    code = (ROOT / "web/reader/paras.js").read_text(encoding="utf-8").replace("export ", "")
+    br = getattr(pw, name).launch()
+    pg = br.new_page()
+    pg.add_script_tag(content=code + ";Object.assign(window, { paragraphs, paraText });")
+    norm = lambda xs: [segment.normal(x) for x in xs]
+    both = lambda raw, xml=True: (norm(paras.paragraphs(raw.encode())), norm(pg.evaluate(PARSE, [raw, xml])))
+    a, b = both(TRICKY)
+    check(f"{name} 段落跟瀏覽器一樣：各種寫法", a == b and len(a) > 8, [x for x in zip(a, b) if x[0] != x[1]] or (len(a), len(b), a, b))
+    a, b = both(LOOSE, False)
+    check(f"{name} 段落跟瀏覽器一樣：不合規定的 HTML", a == b and len(a) == 6, (a, b))
+    import zipfile
+    with tempfile.TemporaryDirectory() as t:
+        with zipfile.ZipFile(fx.rich_epub(pathlib.Path(t) / "r.epub", unique=True, short=True)) as z:
+            a, b = both(z.read("OEBPS/text/c1.xhtml").decode())
+    check(f"{name} 段落跟瀏覽器一樣：測試書", a == b and len(a) > 30, (len(a), len(b)))
+    if "--books" in sys.argv:
+        for folder in sys.argv[sys.argv.index("--books") + 1:]:
+            wrong = [f.name for f in sorted(pathlib.Path(folder).rglob("*.xhtml")) if (lambda r: r[0] != r[1])(both(f.read_text(encoding="utf-8")))]
+            check(f"{name} 段落跟瀏覽器一樣：{folder}", not wrong, wrong)
+    br.close()
+
+
+def run(pw, name, tmp, mutant=None):
+    c = Case(pw, name, tmp)
+    try:
+        steps(c)
+        c.ok("沒有錯誤訊息", not [e for e in c.errs if "/api/calibre/books" not in e], c.errs[:4])
+    except Exception:
+        c.shot("stopped")
+        raise
+    finally:
+        c.close()
+
+
+def steps(c):
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    until = lambda fn, s=15: fx_until(fn, s)
+
+    def sent(first=0):
+        p = pathlib.Path(str(c.tmp / "ctl.json") + ".log")
+        rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
+        return [r for r in rows if r.get("request") and not r["warm"]][first:]
+
+    def batches(first=0):
+        return app.db.all("SELECT id, book_id, level, stage, status, source FROM batch WHERE id>? ORDER BY id", (first,))
+    a = c.add(fx.rich_epub(c.tmp / "a.epub", unique=True, short=True))
+    b = c.add(fx.epub(c.tmp / "b.epub", title="Second", chapters=["The second book has its own words, and they are not the same. " * 12]))
+    pic = c.add(fx.epub(c.tmp / "p.epub", title="Dutch", lang="nl", chapters=["Dit is een heel ander boek met andere woorden erin. " * 20]))
+    a, b, pic = (x["id"] if isinstance(x, dict) else x for x in (a, b, pic))
+    app.settings.update({"batch_words": 100, "mode": "compare", "compare_left": "zh", "compare_right": "simple"})
+    texts = [t for sec in paras.of_book(app.books.file(a)) for t in sec]
+    keys = [segment.key_of(t) for t in texts]
+    secs = [len(x) for x in paras.of_book(app.books.file(a))]
+
+    # ---- 從中途開始、順序 ----
+    start = secs[0] + 20  # 第二章中間
+    app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), a))
+    app.books.set_state(a, {"prep_at": keys[start], "position": {"fraction": 0.5}})
+    c.ctl(delay=0)
+    app.engine.start()
+    until(lambda: app.engine.ready)
+    ok("關著時什麼都不做", not sent() and app.prep.status()["state"] == "off" and not app.prep.busy())
+    app.set_prep(True)
+    ok("頁面沒開也會開始", until(lambda: app.prep.status()["state"] == "work" and sent()), app.prep.status())
+    ok("還沒做完：不自動結束", app.prep.busy())
+    ok("整個書架做完", until(lambda: app.prep.status()["state"] == "done", 90), app.prep.status())
+    rows = batches()
+    order = []
+    for r in rows:
+        if r["book_id"] == a and r["level"] == "B1":
+            order += [k for k, _, _ in json.loads(r["source"]) if not order or order[-1] != k]
+    at = [keys.index(k) for k in dict.fromkeys(order) if keys.count(k) == 1]  # 測試書有重複的段落，看不出是哪一段的不算
+    chap = lambda i: 0 if i < secs[0] else 1 if i < secs[0] + secs[1] else 2
+    runs = [x for i, x in enumerate(map(chap, at)) if not i or x != chap(at[i - 1])]
+    ok("從目前位置往後開始", at[0] in range(start, start + 8), (start, at[:3]))
+    ok("這一章後面 → 這一章前面 → 後面的章 → 前面的章", runs == [1, 2, 0] and at.index(min(i for i in at if chap(i) == 1)) > at.index(max(i for i in at if chap(i) == 1)), runs)
+    ok("先做最近讀的那本，再做另一本", [r["book_id"] for r in rows].index(b) > max(i for i, r in enumerate(rows) if r["book_id"] == a) and pic not in {r["book_id"] for r in rows}, [r["book_id"] for r in rows])
+    kinds = [r["level"] for r in rows if r["book_id"] == a]
+    ok("改寫和中文輪流", set(kinds) == {"B1", "ZH"} and max(len(list(g)) for _, g in __import__("itertools").groupby(kinds)) <= 4, kinds)
+    ok("沒有重做同一段", len(at) == len(set(at)) and all(r["status"] == "ok" for r in rows), [r["status"] for r in rows if r["status"] != "ok"])
+    ok("每一段都有了", all(app.rewriter.has(k, "ZH") for k, t in zip(keys, texts) if segment.words(t)) and all(app.rewriter.has(k, "B1") for k, t in zip(keys, texts) if segment.words(t) >= segment.MIN_WORDS))
+    ok("做完就不擋自動結束", until(lambda: not app.prep.busy(), 3))
+
+    # ---- 開書：整本都直接是改寫 ----
+    app.books.set_state(a, {"position": None})
+    n = len(sent())
+    c.open(a)
+    c.until("F.ch?.paras && S().kind !== 'busy'", 10)
+    ok("開書不用再等、不用再送", c.until("S().kind === 'ok' || S().green", 5) and not [r for r in sent(n) if r["level"] in ("B1", "ZH")], (js("S()"), [r["level"] for r in sent(n)]))
+    where = app.books.state(a).get("prep_at")
+    ok("記住目前看到哪一段", where in keys, where)
+
+    # ---- 換難度：從目前位置重新來，中文不重做 ----
+    c.ctl(delay=0.004)
+    last = batches()[-1]["id"]
+    pg.keyboard.press("]")
+    until(lambda: app.prep.status()["state"] == "work", 5)
+    until(lambda: [r for r in batches(last) if r["stage"] == "book"], 20)
+    ok("換難度後照新的難度做，中文不重翻", {r["level"] for r in batches(last) if r["stage"] == "book"} == {"B2"}, batches(last)[:3])
+
+    # ---- 讓路 ----
+    until(lambda: app.rewriter._running and app.rewriter._running["stage"] == "book", 10)
+    begin = time.monotonic()
+    got = app.words.translate("A brand new sentence to translate.", "", app.rewriter)
+    ok("查字插隊", got["zh"] and time.monotonic() - begin < 1.5, time.monotonic() - begin)
+    c.ctl(delay=0.03)
+    working = lambda: until(lambda: app.rewriter._running and app.rewriter._running["stage"] == "book" and app.rewriter._result, 20)
+    stopped = lambda why: until(lambda: [r for r in app.db.all("SELECT reason FROM batch WHERE stage='book' AND status='interrupted'") if r["reason"] == why], 3)
+    working()
+    js("T.v.goTo('OEBPS/text/c3.xhtml')")
+    ok("跳到還沒做的地方：背景那一批馬上讓開", bool(stopped("目前頁要先做")))
+    c.ctl(delay=0.004)
+    ok("跳到還沒做的地方：那一頁先做", c.until("S().green || S().kind === 'ok'", 8), js("S()"))
+    last = batches()[-1]["id"]
+    until(lambda: [r for r in batches(last) if r["stage"] == "book" and r["book_id"] == a], 20)
+    r = next((r for r in batches(last) if r["stage"] == "book" and r["book_id"] == a), None)
+    ok("背景接著從新的位置做", r and chap(keys.index(json.loads(r["source"])[0][0])) == 2, r and r["source"][:80])
+
+    # ---- 閱讀頁的設定 ----
+    pg.mouse.move(300, 300)
+    pg.mouse.move(400, 3)
+    c.rest(350)
+    pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
+    pg.locator('.cwfm-sec-item[data-cwfm-sec="group_rewrite"]').click()
+    c.rest(300)
+    js("[...document.querySelectorAll('.read-set h4')].find((e) => e.textContent === '背景準備').scrollIntoView()")
+    ok("面板寫正在做哪本", c.until("/正在準備《.+》\\d+%，約剩/.test(document.querySelector('.read-set').innerText)", 5), js("document.querySelector('.read-set').innerText")[:300])
+    ok("沒有東西超出面板", js("(() => { const g = document.querySelector('.read-set'), r = g.getBoundingClientRect(); return [...g.querySelectorAll('*')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > r.right + 0.5).length })()") == 0)
+    c.shot("1_reader")
+    c.ctl(delay=0.03)
+    working()
+    pg.get_by_role("switch", name="背景準備").click()
+    ok("關掉時正在做的那一批也停", bool(stopped("不用準備這本了")))
+    n = len(sent())
+    ok("關掉就停", app.settings.get("prep") is False and until(lambda: not (app.rewriter._running and app.rewriter._running["stage"] == "book"), 2))
+    c.rest(500)
+    ok("停了就不再送", len(sent()) - n <= 1, len(sent()) - n)
+
+    # ---- 選書頁 ----
+    c.ctl(delay=0.004)
+    app.set_prep(True)
+    pg.goto(c.base + "/")
+    ok("書架上寫備好多少", c.until("/備好 \\d+%/.test(document.querySelector('.s-grid').innerText)", 5), js("document.querySelector('.s-grid').innerText"))
+    ok("不是英文的書不寫", "備好" not in pg.locator(f'[data-book="{pic}"]').inner_text())
+    pg.get_by_role("button", name="設定", exact=True).click()
+    ok("〔設定〕裡也有", c.until("/正在準備《|都準備好了/.test(document.querySelector('dialog').innerText)", 5), js("document.querySelector('dialog').innerText")[:400])
+    js("[...document.querySelectorAll('dialog h3')].find((e) => e.textContent === '背景準備').scrollIntoView()")
+    c.rest(200)
+    c.shot("2_program")
+    pg.get_by_role("button", name="正在讀的", exact=True).click()
+    c.rest(300)
+    ok("只做正在讀的書", app.settings.get("prep_scope") == "current" and [x["id"] for x in app.prep._wanted(app.prep._books())] == [a])
+
+    # ---- 讀完的、拿掉的、暫停 ----
+    app.settings.update({"prep_scope": "shelf"})
+    app.books.set_state(a, {"position": {"fraction": 0.995}})
+    ok("讀完的不做", a not in [x["id"] for x in app.prep._wanted(app.prep._books())])
+    app.books.set_state(a, {"position": {"fraction": 0.2}})
+    app.prep.changed()
+    app.engine.pause()
+    ok("模型暫停：不擋自動結束", until(lambda: not app.prep.busy(), 3))
+    app.books.remove(b)
+    app.prep.changed()
+    ok("從書架拿掉的不做", until(lambda: b not in app.prep._out, 3))
+
+
+def fx_until(fn, seconds):
+    end = time.monotonic() + seconds
+    while True:
+        got = fn()
+        if got or time.monotonic() > end:
+            return got
+        time.sleep(0.03)
+
+
+# 每一條改壞小程式的一處，後面是該抓到它的檢查；第一條沒有改壞
+MUTANTS = [
+    ("prep.py", "return [r for r in [(max(a, at), b), (a, max(a, at)),", "return [r for r in [(max(a, at), b), (a, max(a, at)),  # 沒有改壞\n", None),
+    ("prep.py", "return [r for r in [(max(a, at), b), (a, max(a, at)),", "return [r for r in [(a, b),", "從目前位置往後開始"),
+    ("prep.py", "*reversed(self.sections[:k])", "", "每一段都有了"),
+    ("prep.py", "kind = min(first, key=lambda k: (first[k], kinds.index(k)))", "kind = next(iter(first))", "改寫和中文輪流"),
+    ("prep.py", "ORDER BY b.read_at IS NULL, b.read_at DESC,", "ORDER BY b.read_at IS NOT NULL,", "先做最近讀的那本"),
+    ("prep.py", 'if info.get("kind") != "text" or not info.get("english"):', "if False:", "先做最近讀的那本"),
+    ("prep.py", 'fraction >= FINISHED,', "False,", "讀完的不做"),
+    ("rewrite.py", '                if self._front():', "                if False:", "馬上讓開"),
+    ("rewrite.py", "elif not self.prep.still(r[\"plan\"]):", "elif False:", "那一批也停"),
+    ("rewrite.py", 'self.prep.place(plan.book_id, plan.paras[plan.pages[0][0]]["key"])', "pass", "從新的位置做"),
+    ("paras.py", 'if not note:', "if True:", "各種寫法"),
+]
+
+
+def whole(mutants=False):
+    with sync_playwright() as pw:
+        for name in ENGINES:
+            begin = time.time()
+            parity(pw, name)
+            with tempfile.TemporaryDirectory() as t:
+                try:
+                    run(pw, name, pathlib.Path(t))
+                except Exception as e:  # noqa: BLE001
+                    check(f"{name} 測試中斷", False, str(e))
+            print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
+    print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
+
+
+def mutate():
+    """小程式的反證：改的是 Python，所以整份複製到別處、改掉一處、另外開一個行程跑。"""
+    import shutil
+    missed, only = 0, os.environ.get("ONLY", "")
+    for file, old, new, label in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|"))]:
+        with tempfile.TemporaryDirectory() as t:
+            home = pathlib.Path(t) / "r"
+            shutil.copytree(ROOT, home, ignore=shutil.ignore_patterns(".git", "__pycache__", "*.gguf"))
+            p = home / "graded_reader" / file
+            code = p.read_text(encoding="utf-8")
+            assert code.count(old) == 1, old
+            p.write_text(code.replace(old, new), encoding="utf-8")
+            out = subprocess.run([sys.executable, str(home / "tests" / "test_prep.py"), ENGINES[0]], capture_output=True, text=True, encoding="utf-8").stdout
+        fails = [x for x in out.splitlines() if x.startswith("FAIL")]
+        hit = any(label in x for x in fails) if label else "全部通過" in out
+        missed += not hit
+        print("反證", "抓到" if hit else "沒抓到", old[:60], "" if hit else fails[:3] or out[-200:], flush=True)
+    return missed
+
+
+if __name__ == "__main__":
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+    whole()
+    if "--mutants" in sys.argv and not BAD:
+        sys.exit(bool(mutate()))
+    sys.exit(bool(BAD))

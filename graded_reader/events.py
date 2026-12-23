@@ -42,7 +42,13 @@ class Hub:
             try:
                 q.put_nowait({"type": kind, **data})
             except queue.Full:
-                pass  # 睡著的分頁；醒來會重新連線、拿到完整狀態
+                # 睡著的分頁。不能只丟掉這一則：它會以為自己什麼都收到了。斷線讓它重連，重連會補齊
+                while not q.empty():
+                    try:
+                        q.get_nowait()
+                    except queue.Empty:
+                        break
+                q.put_nowait(None)
 
     def close(self):
         with self._lock:

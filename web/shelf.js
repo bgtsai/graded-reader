@@ -15,7 +15,7 @@ const SORTS = {
 };
 const LOCKED = '這本書有加密（DRM），打不開。';
 const app = document.getElementById('app');
-let shelf = [], all = null, shown = [], drawn = 0, problem = null, sort = 'added', lang = 'eng', engine = { state: 'stopped', message: '' }, program = null;
+let shelf = [], all = null, shown = [], drawn = 0, problem = null, sort = 'added', lang = 'eng', engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
 
 followScheme(document.body);
 const names = new Intl.DisplayNames(['zh-Hant'], { type: 'language', fallback: 'none' });
@@ -65,8 +65,10 @@ async function busy(node, fn) {
   node.dataset.busy = '1';
   try { await fn(); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); } finally { delete node.dataset.busy; }
 }
-function tile({ title, author, note = '', series = '', cover, percent, on }, onOpen, onPick) {
-  const node = el('div', 'gr-book'), face = el('button', 'gr-cover', title);
+function tile({ book, title, author, note = '', series = '', cover, percent, on }, onOpen, onPick) {
+  const node = el('div', 'gr-book');
+  if (book) node.dataset.book = book;
+  const face = el('button', 'gr-cover', title);
   face.type = 'button';
   face.setAttribute('aria-label', `閱讀 ${title}`);
   face.title = [title, author, series].filter(Boolean).join('\n');
@@ -100,13 +102,13 @@ function openBook(b) {
 const about = (b) => {
   const { kind, english } = b.info;
   if (kind === 'drm') return '有加密，打不開';
-  const done = b.position ? `${Math.round((b.position.fraction ?? 0) * 100)}%` : '還沒讀';
-  return [kind === 'picture' ? '圖片書' : english === false ? '不是英文' : b.level, done].filter(Boolean).join('　');
+  const ready = prep.books?.[b.id], done = b.position ? `${Math.round((b.position.fraction ?? 0) * 100)}%` : '還沒讀';
+  return [kind === 'picture' ? '圖片書' : english === false ? '不是英文' : b.level, done, ready === undefined || kind === 'picture' || english === false ? '' : `備好 ${ready}%`].filter(Boolean).join('　');
 };
 
 function drawShelf() {
   const list = shelf.filter((b) => matches(b.title, b.author));
-  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, on: true, cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b) }, () => openBook(b), () => remove(b))));
+  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, on: true, cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b) }, () => openBook(b), () => remove(b))));
   mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
   mine.note.replaceChildren();
   if (!shelf.length) mine.note.append(el('p', 'gr-sm', '還沒有書。點下面任何一本就能開始讀，也可以按〔開啟檔案〕，或把 EPUB 拖進這個視窗。'));
@@ -244,7 +246,7 @@ let opening = false;
 async function settings() {
   if (opening || document.querySelector('dialog[open]')) return;
   opening = true;
-  try { program = await openProgram({ onLibrary: loadAll, engine: () => engine }); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); }
+  try { program = await openProgram({ onLibrary: loadAll, engine: () => engine, prep: () => prep }); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); }
   opening = false;
 }
 
@@ -268,5 +270,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) agai
 
 live((e) => {
   if (e.type === 'hello' || e.type === 'engine') engine = e.type === 'hello' ? e.engine : e;
+  if (e.type === 'hello' || e.type === 'prep') {
+    prep = e.type === 'hello' ? e.prep : e;
+    for (const b of shelf) { const note = mine.grid.querySelector(`[data-book="${b.id}"] .gr-line1`); if (note) note.textContent = about(b); }
+  }
   program?.event?.(e);
 }, (text) => toast.say(text));

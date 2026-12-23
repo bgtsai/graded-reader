@@ -1,15 +1,17 @@
 // 程式設定（在選書頁）：書庫、模型、匯出紀錄、關於。
 import { btn, dialog, el, stepper, toggle } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
+import { prepRows } from './prep.js';
 import { Sources } from './sources.js';
 import { showTips } from './tips.js';
 
 const REPO = 'https://github.com/bgtsai/graded-reader';
 
 /** onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
-export async function openProgram({ onLibrary, engine }) {
+export async function openProgram({ onLibrary, engine, prep }) {
   const [from, { spec }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from;
   const live = {};
+  const put = (d, said) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = `沒有存到：${e.message}`; said.hidden = false; });
   const box = dialog('設定', () => { live.event = null; });
   box.node.classList.add('s-set');
   const part = (title, note) => {
@@ -26,17 +28,27 @@ export async function openProgram({ onLibrary, engine }) {
   from.model(model);
   model.append(el('div', 'gr-sm', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
   from.event({ type: 'engine', ...engine() });
-  live.event = (e) => from.event(e);
+
+  // ---- 背景準備 ----
+  const ahead = part('背景準備', '模型閒著時，從正在讀的地方開始，把整本接著改寫、翻完。翻頁和查字永遠優先。'), wrong = el('div', 'gr-sm gr-is-bad');
+  const rows = prepRows(ahead, values, (d) => put(d, wrong)), awake = el('div', 'gr-row');
+  awake.append(el('div', '', '還沒做完時不讓電腦睡著'), toggle(values.prep_awake, (v) => put({ prep_awake: v }, wrong), '還沒做完時不讓電腦睡著').node);
+  wrong.hidden = true;
+  ahead.append(awake, wrong);
+  rows.tell(prep());
+  live.event = (e) => {
+    from.event(e);
+    if (e.type === 'hello' || e.type === 'prep') rows.tell(e.type === 'hello' ? e.prep : e);
+  };
 
   // ---- 小程式 ----
   const run = part('小程式'), said = el('div', 'gr-sm gr-is-bad');
   const row = (text, control) => { const r = el('div', 'gr-row'); r.append(el('div', '', text), control); run.append(r); };
-  const put = (d) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = `沒有存到：${e.message}`; said.hidden = false; });
-  row('模型準備好時通知', toggle(values.notify_ready, (v) => put({ notify_ready: v }), '模型準備好時通知').node);
+  row('模型準備好時通知', toggle(values.notify_ready, (v) => put({ notify_ready: v }, said), '模型準備好時通知').node);
   const { min, max } = spec.idle_quit_min;
-  row('頁面全關幾分鐘後結束', stepper({ min, max, step: 5 }, values.idle_quit_min, (v) => put({ idle_quit_min: v }), '頁面全關幾分鐘後結束').node);
+  row('頁面全關幾分鐘後結束', stepper({ min, max, step: 5 }, values.idle_quit_min, (v) => put({ idle_quit_min: v }, said), '頁面全關幾分鐘後結束').node);
   said.hidden = true;
-  run.append(said, el('div', 'gr-sm', '0＝不自動結束，要自己從右下角的小圖示按〔結束〕。'));
+  run.append(said, el('div', 'gr-sm', '0＝不自動結束，要自己從右下角的小圖示按〔結束〕。背景準備還沒做完時不會結束。'));
 
   // ---- 匯出 ----
   const out = part('改寫紀錄'), exp = el('div', 'gr-row');

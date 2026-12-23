@@ -1,5 +1,6 @@
 // 閱讀器設定面板裡的「改寫」分組。改了馬上生效：數值寫進 flow.settings（大家讀同一個物件），再存進小程式。
 import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
+import { prepRows } from '../prep.js';
 import { api } from './store.js';
 import { LEVELS } from './flow.js';
 
@@ -11,7 +12,7 @@ const NUMBERS = { // 設定名稱 → [說明, 每按一下加多少, 畫面上�
   compare_ratio: ['左邊佔幾 %', 5], compare_gap: ['中間空隙', 8], compare_margin: ['左右邊距', 8], compare_dim: ['原文調淡幾 %', 10],
 };
 const KEYS = { key_easier: '更簡單', key_harder: '更難', key_compare: '開關對照', key_swap: '換成改寫' };
-const RESET = [...Object.keys(NUMBERS), ...Object.keys(KEYS), 'redo_on_back', 'auto_add', 'compare_source', 'compare_left', 'compare_right'];
+const RESET = [...Object.keys(NUMBERS), ...Object.keys(KEYS), 'prep', 'prep_scope', 'redo_on_back', 'auto_add', 'compare_source', 'compare_left', 'compare_right'];
 const keyName = (k) => ({ ' ': '空白鍵', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' })[k] ?? k;
 
 /** box＝閱讀器面板裡這一組的內容區。 */
@@ -49,6 +50,8 @@ export function setupGroup(box, flow, spec) {
   };
   const ahead = part('事先準備');
   for (const k of ['pages_first', 'pages_stock', 'near_levels', 'near_pages', 'dwell_ms']) number(ahead, k);
+  const whole = part('背景準備'), prep = prepRows(whole, settings, save);
+  controls.prep = { set: () => prep.set(settings) };
   const how = part('改寫');
   for (const k of ['batch_words', 'retries', 'mark_seconds']) number(how, k);
   const onOff = (parent, key, name) => {
@@ -140,6 +143,7 @@ export function setupGroup(box, flow, spec) {
     try {
       const { batch_s: s, waits } = await api('GET', '/api/rewrite/stats'), n = flow.progress?.ahead;
       stats.textContent = [flow.told && n !== undefined ? `往後備好 ${n} 頁` : '', s ? `每批約 ${Math.round(s)} 秒` : '', `翻到還沒好的頁 ${waits} 次`].filter(Boolean).join('　');
+      prep.tell(await api('GET', '/api/prep'));
     } catch (e) { console.error('[gr]', e); }
   }
   let timer = 0;

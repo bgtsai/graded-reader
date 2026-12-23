@@ -24,6 +24,7 @@ from .epub import BadEpub
 from .events import Hub
 from .notice import Notice
 from .paths import dict_path, resource_dir
+from .prep import Prep
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
 from .settings import SPEC, WORK, BadSetting, Settings
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
@@ -70,6 +71,8 @@ class App:
         self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict)
         self.rewriter.idle_job = self.words.idle_job
         self.rewriter.on_chinese = self.words.keep
+        self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
+        self.prep.start()
 
     def start_engine(self):
         self.notice.engine_started()
@@ -77,6 +80,10 @@ class App:
             self.rewriter.forgive()
         self.engine.start()
         self._download_changed()
+
+    def set_prep(self, on):
+        self.settings.update({"prep": on})
+        self.prep.changed()
 
     def _download_changed(self):
         d = self.download.snapshot()
@@ -96,6 +103,8 @@ class App:
         self.notice.engine(self.engine.state, self.engine.message)
         if self.rewriter:
             self.rewriter.wake()
+            if self.rewriter.prep:
+                self.rewriter.prep.changed()
         if self.engine.ready and not self.db.one("SELECT 1 FROM model WHERE id=?", (self.engine.model,)):
             # 7 GB 要讀一分鐘左右，等模型載好才算，不跟載入搶硬碟
             threading.Thread(target=self._hash_model, args=(self.engine.model, self.settings.get("model_path")), daemon=True).start()
@@ -112,6 +121,7 @@ class App:
             return
         self.hub.close()
         self.download.stop()
+        self.prep.close()
         self.rewriter.close()
         self.engine.stop()
         self.db.close()
@@ -145,6 +155,7 @@ def put_settings(app, req):
     d = {k: v.strip().strip('"').strip() if k.endswith("_path") and isinstance(v, str) else v for k, v in req.json_object().items()}
     values = app.settings.update(d)
     app.rewriter.wake()  # 要備幾頁可能變了
+    app.prep.changed()
     return {"values": values}
 
 
@@ -155,6 +166,7 @@ def reset_settings(app, req):
         raise HttpError(400, "keys 要是設定名稱的清單")
     values = app.settings.reset(keys)
     app.rewriter.wake()
+    app.prep.changed()
     return {"values": values}
 
 
@@ -188,7 +200,9 @@ def shelf_add(app, req):
     cid = req.json_object().get("calibre_id")
     if isinstance(cid, bool) or not isinstance(cid, int):
         raise HttpError(400, "少了 calibre_id")
-    return app.books.add_calibre(cid)
+    out = app.books.add_calibre(cid)
+    app.prep.changed()
+    return out
 
 
 @route("POST", r"/api/shelf/file")
@@ -196,12 +210,14 @@ def shelf_file(app, req):
     n = req.length(MAX_EPUB)
     book = app.books.add_file(req.rfile, n, urllib.parse.unquote(req.headers.get("X-Filename", "")))
     req.body_read = True
+    app.prep.changed()
     return book
 
 
 @route("DELETE", r"/api/shelf/(\d+)")
 def shelf_remove(app, req, book_id):
     app.books.remove(int(book_id))
+    app.prep.changed()
     return {}
 
 
@@ -212,12 +228,17 @@ def book(app, req, book_id):
 
 @route("POST", r"/api/books/(\d+)/open")
 def book_open(app, req, book_id):
-    return {**app.books.open(int(book_id)), "state": app.books.state(int(book_id))}
+    out = {**app.books.open(int(book_id)), "state": app.books.state(int(book_id))}
+    app.prep.changed()
+    return out
 
 
 @route("PUT", r"/api/books/(\d+)/state")
 def book_state(app, req, book_id):
-    app.books.set_state(int(book_id), req.json_object())
+    d = req.json_object()
+    app.books.set_state(int(book_id), d)
+    if "level" in d:
+        app.prep.changed()
     return {}
 
 
@@ -413,6 +434,11 @@ def rewrite_redo(app, req):
     return {"progress": app.rewriter.progress()}
 
 
+@route("GET", r"/api/prep")
+def prep_status(app, req):
+    return app.prep.status()
+
+
 @route("GET", r"/api/rewrite/stats")
 def rewrite_stats(app, req):
     return app.rewriter.stats()
@@ -455,7 +481,7 @@ def events(app, req):
     try:
         req.close_connection = True
         req.start_stream("text/event-stream; charset=utf-8")
-        first = {"type": "hello", "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot()}
+        first = {"type": "hello", "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot(), "prep": app.prep.status()}
         req.wfile.write(sse(first))
         while True:
             try:

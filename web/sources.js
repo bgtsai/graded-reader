@@ -1,11 +1,11 @@
 // 書庫與模型從哪裡來。第一次使用（setup.js）與〔設定〕（program.js）共用。
 import { btn, el, setOff } from '/ui/gr-ui.js';
+import { span } from './prep.js';
 import { api } from './reader/store.js';
 
 const PAUSED = ['paused', 'stopped', 'none', 'error'];
 const BUSY = ['running', 'checking'];
 const gb = (n) => `${(n / 2 ** 30).toFixed(1)} GB`; // 照 Windows 的算法
-const span = (s) => (s >= 5400 ? `${(s / 3600).toFixed(1)} 小時` : s >= 90 ? `${Math.round(s / 60)} 分` : `${s} 秒`);
 export const tell = (node, text, bad) => { node.textContent = text; node.classList.toggle('gr-is-bad', !!bad); node.hidden = !text; };
 
 export class Sources {

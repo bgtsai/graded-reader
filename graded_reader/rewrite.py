@@ -157,6 +157,7 @@ class Rewriter:
         self._running = None      # 正在做的一批
         self._idling = False      # 正在做的是閒著時找的事，誰來都讓
         self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None
+        self.prep = None          # 由外面接上：背景準備（prep.py）
         self._call = None
         self._why = ""            # 中斷原因
         self._result = {}         # 這一批已經存檔的句子，寫紀錄用
@@ -192,7 +193,10 @@ class Rewriter:
             for lv in WORK:
                 self._have.setdefault(lv, set()).update(self.store.have(keys, lv))
             self._cv.notify_all()
-            return self.progress(plan)
+            out = self.progress(plan)
+        if self.prep and plan.book_id is not None and plan.pages[0]:
+            self.prep.place(plan.book_id, plan.paras[plan.pages[0][0]]["key"])
+        return out
 
     def redo(self, keys, level):
         """重新改寫／重試。舊的照樣留著顯示，新的好了才蓋掉。"""
@@ -281,6 +285,24 @@ class Rewriter:
     def _done(self, key, level):
         return key in self._have.get(level, ()) and (key, level) not in self._forced
 
+    # ---- 給背景準備用 ----
+    def know(self, keys, levels):
+        """這些段落有沒有存檔，先問好。"""
+        for lv in levels:
+            have = self.store.have(keys, lv)
+            with self._cv:
+                self._have.setdefault(lv, set()).update(have)
+
+    def has(self, key, level):
+        return key in self._have.get(level, ())
+
+    def lacks(self, key, level):
+        return not self._done(key, level) and self._fails.get((key, level), 0) < FAILS_MAX
+
+    def _front(self):
+        """眼前的頁還有沒有要做的。"""
+        return self._pick(self.plan) if self.plan and self.hub.gone_for(self.plan.client) <= GONE_S else None
+
     def _interrupt(self, why):
         if self._call and not self._call.cancelled:
             self._why = why
@@ -325,11 +347,14 @@ class Rewriter:
             return None
         if self._asks:
             return self._asks.pop(0)
-        job = self._pick(self.plan) if self.plan and self.hub.gone_for(self.plan.client) <= GONE_S else None
-        if job or self._next_plan or not self.idle_job or not self.hub.count():
+        job = self._front()
+        if job or self._next_plan:
             return job
-        found = self.idle_job(self.engine.model)
-        return Ask(found[0], found[1], on_done=found[2]) if found else None
+        behind = self.prep is not None and self.prep.on
+        found = self.idle_job(self.engine.model) if self.idle_job and (behind or self.hub.count()) else None
+        if found:
+            return Ask(found[0], found[1], on_done=found[2])
+        return self.prep.job() if behind else None
 
     def _pick(self, plan):
         s = self.settings.all()
@@ -375,6 +400,12 @@ class Rewriter:
         with self._cv:
             self._adopt()
             r = self._running
+            if r and r["stage"] == "book":  # 背景準備：眼前要用的一來就讓路
+                if self._front():
+                    self._interrupt("目前頁要先做")
+                elif not self.prep.still(r["plan"]):
+                    self._interrupt("不用準備這本了")
+                return
             if not r or not self.plan:
                 return
             plan = self.plan
@@ -490,6 +521,8 @@ class Rewriter:
         with self._cv:
             self._running = None
         self.hub.send("progress", **(self.progress() or {}))
+        if self.prep:
+            self.prep.tell()
 
     def _guard(self, done):
         while not done.wait(0.1):

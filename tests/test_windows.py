@@ -318,7 +318,7 @@ def main(exe, fake, tmp):
     # ---- 小圖示 ----
     check("小圖示在工作列上", until(x.icon), windows(x.proc.pid, False))
     items = x.menu(name="menu_no_model")
-    check("選單四項，還沒啟動模型時不能暫停", [i[0] for i in items] == ["開啟", "暫停模型", "開啟紀錄資料夾", "結束"] and not items[1][1], items)
+    check("選單五項，還沒啟動模型時不能暫停", [i[0] for i in items] == ["開啟", "暫停模型", "背景準備（開／關）：開", "開啟紀錄資料夾", "結束"] and not items[1][1], items)
     user32.PostMessageW(x.tray, WM_ICON, 0, WM_LBUTTONUP)
     check("點小圖示：再打開頁面", until(lambda: pages() == [url] * 2), pages())
     x.menu("開啟")

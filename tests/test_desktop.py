@@ -284,7 +284,7 @@ def program(tmp):
     p = main.Program(tmp / "two", 0)
     items = lambda: {i[0]: i for i in desktop.menu(p.app, p.port, p.quit, p.logs) if i}
     p.app.start_engine()
-    check("選單：沒選模型時不能按暫停", list(items()) == ["開啟", "暫停模型", "開啟紀錄資料夾", "結束"] and items()["暫停模型"][1] is False, list(items()))
+    check("選單：沒選模型時不能按暫停", list(items()) == ["開啟", "暫停模型", "背景準備（開／關）：開", "開啟紀錄資料夾", "結束"] and items()["暫停模型"][1] is False, list(items()))
     p.app.engine.state = "paused"
     check("選單：暫停時變成啟動", items().get("啟動模型", (0, 0))[1] is True)
     p.app.settings.update({"idle_quit_min": 1})

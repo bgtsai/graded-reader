@@ -36,6 +36,9 @@ SPEC = {
     "dwell_ms": _int(1000, 0, 10000),       # 停留多久才送
     "batch_words": _int(350, 100, 800),
     "retries": _int(1, 0, 3),
+    "prep": _bool(True),                    # 背景準備：眼前的備好後，把整本做完
+    "prep_scope": _enum("shelf", ["current", "shelf"]),
+    "prep_awake": _bool(True),              # 還沒做完時不讓電腦睡著
     "mark_seconds": _int(4, 0, 30),
     "redo_on_back": _bool(True),
     "key_easier": _text("["), "key_harder": _text("]"),

@@ -58,11 +58,24 @@ _sign(user32, "DestroyMenu", w.BOOL, w.HMENU)
 _sign(user32, "SetForegroundWindow", w.BOOL, w.HWND)
 _sign(user32, "MessageBoxW", ctypes.c_int, w.HWND, w.LPCWSTR, w.LPCWSTR, w.UINT)
 _sign(shell32, "Shell_NotifyIconW", w.BOOL, w.DWORD, ctypes.POINTER(NOTIFYICONDATA))
+_sign(kernel32, "SetThreadExecutionState", w.DWORD, w.DWORD)
+ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 1
 _sign(kernel32, "GetModuleHandleW", w.HMODULE, w.LPCWSTR)
 
 
 def alert(text):
     user32.MessageBoxW(None, text, NAME, MB_ICONERROR | MB_TOPMOST | MB_SETFOREGROUND)
+
+
+_awake = False
+
+
+def keep_awake(on):
+    """不讓電腦因為沒人碰就睡著（螢幕照樣會關）。要一直由同一條執行緒呼叫，執行緒結束就失效。"""
+    global _awake
+    if on != _awake:
+        _awake = on
+        kernel32.SetThreadExecutionState(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0))
 
 
 def sharp():
