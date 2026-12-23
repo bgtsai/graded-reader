@@ -9,9 +9,12 @@ const SHELF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
   + '<path d="M4 4v16"/><path d="M9 4v16"/><path d="m14 4.5 5.5 15"/><path d="M3 20h18"/></svg>';
 const WORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-1.5A2 2 0 0 1 6 17h14"/><path d="m9 13 3-7 3 7"/><path d="M10 11h4"/></svg>';
+const FLIP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg>';
+const SIDES = [['simple', '改寫'], ['zh', '中文'], ['original', '原文']];
+const nameOf = (what) => SIDES.find(([v]) => v === what)?.[1] ?? '';
 const NOTICE_MS = 6000;
 const GAP_PX = 16; // 跟左右圖示至少隔這麼遠
-const TOO_NARROW = '視窗太窄，放不下左右兩頁';
+const TOO_NARROW = '視窗太窄，放不下左右兩邊';
 
 /** 書頁底色是深是淺：透明就往外找，都沒有就是白色。 */
 function paperIsDark(doc) {
@@ -37,7 +40,8 @@ export class Bar {
     this.seg = modes();
     this.segInPanel = modes();
     this.center = el('div', 'gr read-center');
-    this.center.append(this.easier, this.pill.node, this.harder, this.seg.node);
+    this.buildPages();
+    this.center.append(this.easier, this.pill.node, this.harder, this.seg.node, this.pages);
     this.notice = el('div', 'gr read-notice');
     this.notice.setAttribute('role', 'status');
     this.notice.dataset.off = '';
@@ -49,11 +53,65 @@ export class Bar {
     this.gapText = el('div');
     this.gap.append(this.gapText, acts);
     // 用滑鼠按過之後不要留著焦點，不然接著按 Enter 會變成再按一次那顆按鈕
-    for (const n of [this.center, this.panel, this.gap]) n.addEventListener('click', (e) => { if (e.detail) document.activeElement?.blur(); });
-    document.body.append(this.ring.node, this.notice, this.panel, this.gap);
+    for (const n of [this.center, this.panel, this.gap, this.menu]) n.addEventListener('click', (e) => { if (e.detail) document.activeElement?.blur(); });
+    document.body.append(this.ring.node, this.notice, this.panel, this.gap, this.menu);
     this.watchTheme();
     addEventListener('resize', () => this.closePops());
-    document.addEventListener('pointerdown', (e) => { this.wasOpen = this.open; if (!e.target.closest?.('.read-pop') && !this.pill.node.contains(e.target)) this.closePops(); }, true);
+    document.addEventListener('pointerdown', (e) => { this.wasOpen = this.open; if (!e.target.closest?.('.read-pop') && !this.pill.node.contains(e.target) && !this.pages.contains(e.target)) this.closePops(); }, true);
+  }
+
+  /** 對照時左右兩邊各放什麼：左邊那顆是左邊，右邊那顆是右邊，中間對調。 */
+  buildPages() {
+    this.pages = el('div', 'read-pages');
+    this.pages.hidden = true;
+    this.menu = el('div', 'gr gr-panel read-pop read-menu');
+    this.menu.setAttribute('role', 'menu');
+    this.menu.hidden = true;
+    const one = (which, name) => {
+      const b = btn('', () => this.toggleMenu(which));
+      b.append(el('span'), el('span', 'read-down'));
+      b.setAttribute('aria-haspopup', 'menu');
+      b.setAttribute('aria-expanded', 'false');
+      b.dataset.side = which;
+      return { node: b, name };
+    };
+    this.page = { left: one('left', '左邊'), right: one('right', '右邊') };
+    const flip = el('button', 'gr-icon gr-raised');
+    flip.type = 'button';
+    flip.innerHTML = FLIP;
+    flip.title = '左右對調';
+    flip.setAttribute('aria-label', '左右對調');
+    flip.addEventListener('click', () => { this.closePops(); this.flow.flip(); });
+    this.pages.append(this.page.left.node, flip, this.page.right.node);
+    this.menu.addEventListener('keydown', (e) => {
+      const all = [...this.menu.querySelectorAll('button')], at = all.indexOf(document.activeElement), d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (d) all[(at + d + all.length) % all.length].focus();
+      else if (e.key === 'Escape') { const b = this.page[this.menuFor].node; this.closePops(); b.focus(); } else return;
+      e.preventDefault();
+      e.stopPropagation(); // 上下鍵不要翻頁
+    });
+  }
+  toggleMenu(which) {
+    const same = !this.menu.hidden && this.menuFor === which;
+    this.closePops();
+    if (same) return;
+    this.menuFor = which;
+    const { node, name } = this.page[which], now = this.last[which], other = this.last[which === 'left' ? 'right' : 'left'];
+    this.menu.setAttribute('aria-label', `${name}放什麼`);
+    this.menu.replaceChildren(el('div', 'gr-sm', `${name}放什麼`), ...SIDES.map(([v, text]) => {
+      const b = el('button', 'read-item');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitemradio');
+      b.setAttribute('aria-checked', String(v === now));
+      b.append(el('span', '', text), el('span', 'gr-sm', v === now ? '現在' : v === other ? '兩邊對調' : ''));
+      b.addEventListener('click', () => { this.closePops(); if (v !== now) this.flow.setSide(which, v); });
+      return b;
+    }));
+    this.menu.hidden = false;
+    node.setAttribute('aria-expanded', 'true');
+    const r = node.getBoundingClientRect();
+    this.place(this.menu, r.left + r.width / 2, r.bottom + GAP_PX);
+    this.menu.querySelector('[aria-checked="true"]').focus({ preventScroll: true });
   }
 
   buildPanel() {
@@ -77,7 +135,7 @@ export class Bar {
     this.retry = btn('重試', () => this.doRetry());
     this.sides = el('div', 'gr-sec');
     const side = (name, which) => {
-      const row = el('div', 'gr-row'), s = seg([['simple', '改寫'], ['original', '原文'], ['zh', '中文']], '', (v) => this.flow.setSide(which, v));
+      const row = el('div', 'gr-row'), s = seg(SIDES, '', (v) => this.flow.setSide(which, v));
       s.node.setAttribute('aria-label', `${name}放什麼`);
       row.append(el('span', '', name), s.node);
       this.sides.append(row);
@@ -114,17 +172,19 @@ export class Bar {
     this.fit();
   }
 
-  /** 放在視窗正中間；左右圖示擠過來時依序：縮小間距、藏〔更簡單〕〔更難〕、分段選項搬進面板、藏單詞本（書架裡也有）。 */
+  /** 模式那一組放在視窗正中間，換模式時不會動；難度在它左邊，左右兩邊放什麼在它右邊。
+      左右圖示擠過來時依序：縮小間距、藏〔更簡單〕〔更難〕、左右兩邊搬進面板、模式搬進面板、藏單詞本（書架裡也有）。 */
   fit() {
     const { center, spacer } = this;
     if (!spacer) return;
     let r;
     this.words.hidden = false;
     const steps = [
-      () => { center.classList.remove('read-tight'); this.hide(false, false); },
+      () => { center.classList.remove('read-tight'); this.hide(false, false, false); },
       () => center.classList.add('read-tight'),
-      () => this.hide(true, false),
-      () => this.hide(true, true),
+      () => this.hide(true, false, false),
+      () => this.hide(true, true, false),
+      () => this.hide(true, true, true),
       () => { this.words.hidden = true; },
     ];
     for (const s of steps) {
@@ -132,11 +192,15 @@ export class Bar {
       r = spacer.getBoundingClientRect();
       if (center.offsetWidth <= r.width - GAP_PX * 2) break;
     }
-    const w = center.offsetWidth, mid = document.documentElement.clientWidth / 2;
-    center.style.left = `${Math.round(Math.max(r.left + GAP_PX, Math.min(mid - w / 2, r.right - GAP_PX - w)))}px`;
+    const w = center.offsetWidth, mid = document.documentElement.clientWidth / 2, { node } = this.seg;
+    const own = node.offsetWidth ? node.offsetLeft + node.offsetWidth / 2 : w / 2;
+    center.style.left = `${Math.round(Math.max(r.left + GAP_PX, Math.min(mid - own, r.right - GAP_PX - w)))}px`;
   }
-  hide(steps, modes) {
+  hide(steps, pages, modes) {
+    const compare = this.last?.mode === 'compare';
     this.easier.hidden = this.harder.hidden = steps;
+    this.pages.hidden = pages || !compare;
+    this.sides.hidden = !pages || !compare; // 工具列放得下就不用在面板再放一次
     this.seg.node.hidden = modes;
     this.modeRow.hidden = !modes;
   }
@@ -155,7 +219,7 @@ export class Bar {
     const html = document.documentElement;
     const set = this.applyTheme = () => {
       const dark = html.dataset.cwfmScheme === 'dark';
-      for (const n of [this.center, this.panel, this.gap, this.notice, this.card?.node, this.card?.peek, this.group?.node]) n?.classList.toggle('gr-dark', dark);
+      for (const n of [this.center, this.panel, this.gap, this.menu, this.notice, this.card?.node, this.card?.peek, this.group?.node]) n?.classList.toggle('gr-dark', dark);
       if (html.dataset.cwfmScheme) rememberScheme(dark);
       if (this.doc) this.paint(this.doc);
     };
@@ -174,6 +238,7 @@ export class Bar {
   }
 
   show(s) {
+    const moved = this.last?.mode !== s.mode;
     this.last = s;
     const i = LEVELS.indexOf(s.level);
     this.pill.set(s.kind, s.level);
@@ -196,7 +261,13 @@ export class Bar {
     line(this.engineLine, !s.engine && !s.blocked && s.mode !== 'original' && e.state !== 'ready' ? e.message : '');
     line(this.aheadLine, s.ahead === null ? '' : `往後備好 ${s.ahead} 頁`);
     line(this.gapLine, s.gaps ? `這一頁有 ${s.gaps} 句沒成功，顯示原文` : '');
-    this.sides.hidden = s.mode !== 'compare';
+    if (moved) this.fit();
+    for (const which of ['left', 'right']) {
+      const { node, name } = this.page[which];
+      node.firstElementChild.textContent = nameOf(s[which]);
+      node.title = `${name}放什麼`;
+      node.setAttribute('aria-label', `${name}：${nameOf(s[which])}`);
+    }
     this.sideSegs.left.set(s.left);
     this.sideSegs.right.set(s.right);
     this.again.textContent = s.kinds.join() === 'zh' ? '重新翻譯' : '重新改寫';
@@ -257,10 +328,11 @@ export class Bar {
     pop.style.top = `${Math.round(above !== undefined && below + h > innerHeight - 8 ? Math.max(8, above - h) : below)}px`;
   }
 
-  get open() { return !this.panel.hidden || !this.gap.hidden || !!this.card?.open; }
+  get open() { return !this.panel.hidden || !this.gap.hidden || !this.menu.hidden || !!this.card?.open; }
   closePops() {
     this.card?.close();
-    this.panel.hidden = this.gap.hidden = true;
+    this.panel.hidden = this.gap.hidden = this.menu.hidden = true;
+    for (const { node } of Object.values(this.page)) node.setAttribute('aria-expanded', 'false');
     this.pill.node.setAttribute('aria-expanded', 'false');
   }
 }

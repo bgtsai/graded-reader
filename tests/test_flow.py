@@ -192,7 +192,7 @@ def flow(c):
     pg.keyboard.press("]")
     ok("連按兩次：馬上顯示 C1", pg.locator(".read-center .gr-pill").inner_text() == "C1", pg.locator(".read-center .gr-pill").inner_text())
     ok("內文還是原本的", js("levels()") == level, js("levels()"))
-    ok("最難時〔更難〕停用、寫原因", js("(() => { const b = [...document.querySelectorAll('.read-center .gr-btn')].at(-1); return b.getAttribute('aria-disabled') === 'true' && !!b.title })()"))
+    ok("最難時〔更難〕停用、寫原因", js("(() => { const b = [...document.querySelectorAll('.read-center > .gr-btn')].at(-1); return b.getAttribute('aria-disabled') === 'true' && !!b.title })()"))
     c.rest(700)
     ok("停手才送，中間那級不送", "B2" not in calls and "C1" in calls, calls)
     ok("寫著先顯示 B1", "先顯示 B1" in js("S().text"), js("S()"))
@@ -201,7 +201,7 @@ def flow(c):
     ok("C1 好了", c.until("S().green", 25), js("S()"))
     first = js("F.sentenceAtStart()")
     pg.keyboard.press("Enter")
-    ok("Enter 也能換，頁首還是同一句", set(js("levels()").split()) == {"C1"} and js("F.sentenceAtStart()") == first, (js("levels()"), first, js("F.sentenceAtStart()")))
+    ok("Enter 也能換，頁首還是同一句", settle(c) and set(js("levels()").split()) == {"C1"} and js("F.sentenceAtStart()") == first, (js("levels()"), first, js("F.sentenceAtStart()")))
     pg.keyboard.press("[")
     pg.keyboard.press("[")
     ok("換回有存檔的一級：直接換，不用點", c.until("levels().split(' ').every((x) => x === 'B1') && !S().green", 4), (js("levels()"), js("S()")))
@@ -242,6 +242,7 @@ def flow(c):
         ok("重試好了", c.until("S().green", 15), js("S()"))
         pg.keyboard.press("Enter")
         c.rest()
+        settle(c)
         ok("漏句補上了", js("S().kind") == "ok" and js("S().gaps") == 0, js("S()"))
 
     # ---- 跳章、下一章、重開 ----
@@ -359,6 +360,17 @@ def turns(c):
     c.rest()
 
 
+def settle(c):
+    """新的一級比較短，頁尾可能多放進一段還沒好的，那一段再等一次、再按一次。"""
+    for _ in range(3):
+        if c.js("S().kind === 'ok' && !S().green"):
+            break
+        c.until("S().green || S().kind === 'ok'", 10)
+        c.pg.keyboard.press("Enter")
+        c.rest(100)
+    return True
+
+
 def toolbar(c):
     js, ok, pg = c.js, c.ok, c.pg
     c.rest()
@@ -373,10 +385,10 @@ def toolbar(c):
         got = js("""() => { const m = document.querySelector('.read-center'), r = m.getBoundingClientRect(), bar = [...document.querySelector('.cwfm-toolbar-top').children].filter((e) => e !== m && e.offsetWidth && !e.className.includes?.('spacer'));
           const hit = bar.filter((e) => { const b = e.getBoundingClientRect(); return b.right > r.left - 4 && b.left < r.right + 4 }).length;
           const all = [...m.querySelectorAll('button')].filter((b) => b.offsetWidth).every((b) => { const x = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2)) });
-          return { hit, all, steps: !!m.children[0].offsetWidth, modes: !!m.querySelector('.gr-seg').offsetWidth, mid: Math.abs(r.left + r.width / 2 - innerWidth / 2) } }""")
+          return { hit, all, steps: !!m.children[0].offsetWidth, modes: !!m.querySelector('.gr-seg').offsetWidth, mid: (() => { const s = m.querySelector('.gr-seg').getBoundingClientRect(); return Math.abs(s.left + s.width / 2 - innerWidth / 2); })() } }""")
         ok(f"寬 {w}：工具列不重疊、都點得到", not got["hit"] and got["all"] and got["steps"] == steps and got["modes"] == modes, got)
         if w == 1100:
-            ok("放在正中間", got["mid"] <= 1, got)
+            ok("模式放在正中間", got["mid"] <= 1, got)
         c.shot(f"7_width{w}")
     c.button()
     c.rest(200)
@@ -426,7 +438,7 @@ def languages(c):
         c.rest()
         s = c.js("S()")
         c.ok(f"{label}：不改寫、按鈕停用並寫原因", "不是英文" in s["text"] and c.js("ringNow()") == "off" and c.js(
-            "[...document.querySelectorAll('.read-center .gr-btn, .read-center .gr-seg > button')].every((b) => b.getAttribute('aria-disabled') === 'true' && b.title)"), s)
+            "[...document.querySelectorAll('.read-center > .gr-btn, .read-center .gr-seg > button')].every((b) => b.getAttribute('aria-disabled') === 'true' && b.title)"), s)
 
 
 # 每一條改壞一處，後面是該抓到它的檢查（名稱的一部分）；第一條什麼都沒改壞，要全部通過

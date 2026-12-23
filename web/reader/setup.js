@@ -63,7 +63,7 @@ export function setupGroup(box, flow, spec) {
   // ---- 對照 ----
   const both = part('對照');
   for (const [key, side, name] of [['compare_left', 'left', '左邊'], ['compare_right', 'right', '右邊']]) {
-    controls[key] = seg([['simple', '改寫'], ['original', '原文'], ['zh', '中文']], settings[key], (v) => { flow.setSide(side, v); show(); });
+    controls[key] = seg([['simple', '改寫'], ['zh', '中文'], ['original', '原文']], settings[key], (v) => { flow.setSide(side, v); show(); });
     controls[key].node.setAttribute('aria-label', `${name}放什麼`);
     row(both, name, controls[key].node);
   }

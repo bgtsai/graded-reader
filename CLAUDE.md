@@ -40,7 +40,7 @@
   - `store.js`：呼叫 API；`saver()` 只送最新的一份，關頁面也送得完。
   - `flow.js`：改寫流程的大腦。每一段是「該顯示的樣子」就是 `fine(i)`；`swap(at)` 把準備好的全部換上；`state()` 算出圓點、光圈、文字。要改「什麼時候換」只改這裡。
   - `chapters.js`：各章切好的句子、各級改寫的存檔；`pages.js`：量目前頁與後面幾頁有哪些段落。
-  - `bar.js`：工具列中間那一組、狀態面板、光圈、提示（只負責畫）；`input.js`：書頁點擊與快速鍵；點一下、點兩下、拖曳都在這裡分。
+  - `bar.js`：工具列中間那一組（難度｜模式｜對照時左右各放什麼；模式那組永遠在視窗正中間）、狀態面板、光圈、提示（只負責畫）；`input.js`：書頁點擊與快速鍵；點一下、點兩下、拖曳都在這裡分。
   - `setup.js`：閱讀器設定面板裡的「改寫」分組（分組由 `make_reader.py` 的接點建立）。所有人讀同一個 `flow.settings` 物件，改數值一律走 `flow.tune()`、改左右走 `flow.setSide()`、改難度走 `flow.setLevel()`；新設定加在 `NUMBERS`，範圍來自 `settings.py`。
   - `compare.js`：對照模式。蓋在書上的一個 iframe（`read-compare`，在翻頁區與工具列下面），自己排頁；下面的書保持原文、`visibility:hidden`，只負責章節、樣式、CFI。位置是 `{b 第幾塊, n 第幾句}`；`fill(from, stop)` 排一頁，`headroom()` 替首字放大的書在頁首讓位（只有 Chrome、Safari 會往上凸），`turn()` 翻頁，`report()` 替閱讀器發 `relocate`（書自己發的在捕獲階段擋掉），`range()` 透過 `bridge.coverWith` 變成「這一頁看得到哪裡」，所以書籤、進度、目錄不用另外處理。`flow.want`＝使用者選的模式，`flow.mode`＝現在的（窗寬不到 900 會先退回改寫）。畫的內容一律用 `flow.outOf(i)`，不直接讀存檔。左右各放什麼看設定 `compare_left`／`compare_right`（simple、original、zh），換邊一律走 `flow.setSides()`。
   - `flow.kinds`＝畫面上有哪幾種要等模型（simple、zh），`wanted／fine／ready／pending／outOf` 都可以帶種類。哪一種在這一頁先齊就先亮綠圈、先換。左右是改寫和中文時，改寫還沒好的段落先放原文（`readsOriginal`），不留白。

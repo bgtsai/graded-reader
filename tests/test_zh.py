@@ -38,8 +38,11 @@ def steps(c):
         return [json.loads(x) for x in pathlib.Path(str(c.tmp / "ctl.json") + ".log").read_text(encoding="utf-8").splitlines()]
 
     def pick(row, text):
-        c.button()
-        pg.locator(".read-pop:visible .gr-row", has_text=row).get_by_role("button", name=text, exact=True).click()
+        pg.mouse.move(300, 300)
+        pg.mouse.move(400, 3)
+        c.rest(350)
+        pg.locator(f".read-pages [data-side={'left' if row == '左邊' else 'right'}]").click()
+        pg.locator(".read-menu").get_by_role("menuitemradio", name=text).click()
         c.rest(250)
         pg.keyboard.press("Escape")
 
@@ -178,7 +181,7 @@ def steps(c):
     c.button()
     c.rest(200)
     pop = pg.locator(".read-pop:visible")
-    ok("面板：按鈕改叫重新翻譯、左右選的對", pop.get_by_role("button", name="重新翻譯").count() == 1 and pop.locator(".gr-row [aria-pressed=true]").all_inner_texts() == ["中文", "原文"], pop.inner_text())
+    ok("面板：按鈕改叫重新翻譯、左右選的對", pop.get_by_role("button", name="重新翻譯").count() == 1 and pg.locator(".read-pages .gr-btn").all_inner_texts() == ["中文", "原文"], pop.inner_text())
     ok("面板沒有超出畫面、字沒有被切", js("(() => { const p = document.querySelector('.read-pop:not([hidden])'), r = p.getBoundingClientRect(); const q = document.createRange(); return r.bottom <= innerHeight && [...p.querySelectorAll('button')].filter((b) => b.offsetWidth).every((b) => { q.selectNodeContents(b); const t = q.getBoundingClientRect(), x = b.getBoundingClientRect(); return t.width <= x.width - 8 && x.right <= r.right && x.left >= r.left }) })()"))
     c.shot("5_panel")
     pg.keyboard.press("Escape")

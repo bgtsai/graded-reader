@@ -4,7 +4,17 @@ body{background:#1a1a1a}
 .read-center{position:absolute;top:0;height:48px;display:flex;align-items:center;gap:var(--gr-s2)}
 .read-center .gr-seg{margin-left:var(--gr-s4)}
 .read-center.read-tight .gr-seg{margin-left:0}
+.read-pages{display:flex;align-items:center;gap:var(--gr-s2);margin-left:var(--gr-s4)}
+.read-center.read-tight .read-pages{margin-left:0}
+.read-pages .gr-btn{gap:var(--gr-s1)}
+.read-down{width:0;height:0;border:4px solid transparent;border-top-color:var(--gr-dim);border-bottom:0}
 .read-center [hidden]{display:none!important}
+/* 左頁、右頁放什麼：寬 2 格 */
+.read-menu{width:calc(var(--gr-col)*2 + var(--gr-s2) + var(--gr-s2)*2);padding:var(--gr-s2)}
+.read-menu>.gr-sm{padding:var(--gr-s1) var(--gr-s2) var(--gr-s2)}
+.gr .read-item,.gr.read-menu .read-item{display:flex;align-items:center;justify-content:space-between;width:100%;height:36px;padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
+.gr.read-menu .read-item[aria-checked="true"]{background:var(--gr-track)}
+@media (hover:hover){.gr.read-menu .read-item:hover{background:var(--gr-track)}}
 .read-pop,.read-notice{box-sizing:border-box}
 .read-pop{position:fixed;z-index:1000001}
 .read-pop[hidden]{display:none}
