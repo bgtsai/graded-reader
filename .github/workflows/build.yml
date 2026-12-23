@@ -34,9 +34,10 @@ jobs:
           get ecdict skywind3000/ECDICT "$ECDICT_REF"
           get cmudict cmusphinx/cmudict "$CMUDICT_REF"
           get mod bgtsai/calibre-web-foliate-mod "$(sed -n 's/^MOD_REF = "\([0-9a-f]*\)".*/\1/p' build/make_reader.py)"
-      - run: pip install -q opencc
+      - run: pip install -q opencc fonttools brotli
       - run: python build/make_dict.py ../src/ecdict ../src/cmudict
       - run: python build/make_reader.py ../src/mod
+      - run: python build/make_fonts.py
       - name: 舊 iPad 用的一份
         run: |
           npm install --silent --prefix ../esbuild "esbuild@$ESBUILD"
@@ -47,6 +48,7 @@ jobs:
           path: |
             build/out/dict.db
             web/vendor/reader.js
+            web/fonts
             web-old
           retention-days: 1
           if-no-files-found: error

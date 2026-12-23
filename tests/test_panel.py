@@ -54,7 +54,8 @@ def run(c):
     c.rest(500)
 
     got = js(TYPE)
-    ok("舊設定搬到四組，一個值都沒少", got == {g: OLD for g in ("single_en", "single_zh", "compare_en", "compare_zh")}, got)
+    old_zh = {**OLD, "fontFamily": "霞鶩文楷"}
+    ok("舊設定搬到四組，只有沒選過字型的中文換成內建的", got == {"single_en": OLD, "single_zh": old_zh, "compare_en": OLD, "compare_zh": old_zh, "font": 1}, got)
     ok("其他舊設定照舊", js("[__cwfm.settings.targetContentWidthPx, __cwfm.settings.customBackgroundColor]") == [640, "#fafafa"])
     was = js(LOOK, "single")["en"]
     ok("看起來跟更新前一樣", abs(was[0] - 20.8) < 0.1 and abs(was[1] - 20.8 * 1.7) <= 1.5, was)
@@ -122,7 +123,7 @@ def run(c):
     a = js(LOOK, "single")["en"]
     ok("改單頁的英文，馬上看得到", abs(a[0] - 25.6) < 0.1 and abs(a[1] - 51.2) <= 1.5, a)
     g = js(TYPE)
-    ok("其他三組不動", all(g[k] == OLD for k in ("single_zh", "compare_en", "compare_zh")) and g["single_en"]["fontSize"] == 160, g)
+    ok("其他三組不動", g["single_zh"] == g["compare_zh"] == old_zh and g["compare_en"] == OLD and g["single_en"]["fontSize"] == 160, g)
     seg("中文").click()
     c.rest(100)
     ok("換成中文，畫面不跟著變", js(LOOK, "single")["en"] == a and box("fontSize").input_value() == "130", box("fontSize").input_value())
@@ -308,6 +309,25 @@ def run(c):
     pg.set_viewport_size({"width": 1100, "height": 800})
     c.rest(600)
 
+    # ---- 內建的字型 ----
+    face = lambda n: js("(n) => F.ch.doc.fonts.check(`16px ${JSON.stringify(n)}`, '中') && [...F.ch.doc.fonts].some((f) => f.family.includes(n) && f.status === 'loaded')", n)
+    c.button("中文")
+    ok("中文用霞鶩文楷，字型檔真的載入了", until("[...F.ch.doc.fonts].some((f) => f.family.includes('霞鶩文楷') && f.status === 'loaded')", 10) and face("霞鶩文楷"), js("[...F.ch.doc.fonts].map((f) => [f.family, f.status])"))
+    c.rest(500)
+    c.shot("9_wenkai")
+    panel("gr_text")
+    seg("中文").click()
+    chip = lambda t: pg.locator('[data-setting="font"] .cwfm-keychip').filter(has_text=t).first
+    ok("標籤裡有內建的，而且選著", "cwfm-keychip-selected" in chip("霞鶩文楷").get_attribute("class"))
+    c.shot("10_font_panel")
+    pg.locator('[data-setting="font"] .cwfm-keychip').first.click()
+    ok("可以改回不指定", until(f"{TYPE}.single_zh.fontFamily === ''"))
+    c.rest(800)
+    close()
+    c.open(int(pg.url.rsplit("/", 1)[1].split("#")[0]))
+    c.rest(500)
+    ok("選了不指定，重新打開不會又換回來", js(f"{TYPE}.single_zh.fontFamily") == "" and js(f"{TYPE}.compare_zh.fontFamily") == "霞鶩文楷", js(TYPE))
+
     # ---- 上傳的字型 ----
     font = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans:style=Book"], capture_output=True, text=True).stdout if os.name == "posix" else ""
     if font.endswith(".ttf"):
@@ -332,6 +352,9 @@ MUTANTS = [
     ("type.js", "if (this.#live !== grType) { this.load(settings); return; }", "", "〔還原這次調整〕"),
     ("type.js", ".gr-zh gr-p{display:block;", ".gr-zh gr-p{", "單頁中文：大小、行距"),
     ("type.js", "font-size:${zh.fontSize / base.fontSize}em", "font-size:${zh.fontSize / 100}em", "單頁中文：大小、行距"),
+    ("type.js", "if (grType.font) return;", "", "重新打開不會又換回來"),
+    ("type.js", "if (values) this.#first(values.grType);", "", "舊設定搬到四組"),
+    ("type.js", "/web/fonts/${file}", "/web/font/${file}", "字型檔真的載入了"),
     ("type.js", "if (name !== was) for", "if (false) for", "字型改名"),
     ("compare.js", "body.classList.add('gr-zh');", "", "對照的中文用自己那一組"),
     ("compare.js", "const top = edge ||", "const top =", "對照的上下邊距"),

@@ -42,6 +42,7 @@
 - `build/pack.py`：PyInstaller 打包成資料夾版（只能在 Windows 跑），進入點是 `build/launch.py`。用到新的第三方東西要加進 `THIRD_PARTY.md` 與 `licenses/`，兩邊對不上會停下來。新的資料檔加在 `DATA`。
 - `.github/workflows/build.yml`：每次推送都做：詞典與閱讀器 → 打包 → 在 Windows 上把 exe 真的跑一遍（`tests/test_windows.py`）→ 通過才上傳 artifact `graded-reader-windows`；另一個 job 在 Windows 上跑原本的檢查（Firefox）。`windows-shots` 是當時的螢幕與紀錄檔。不發 Release。
 - `build/make_reader.py`：從 calibre-web-foliate-mod 組出 `web/vendor/reader.js`（不進 repo，建置時產生）。要改閱讀器的接點只改這裡的替換表，每處要剛好命中 1 次。
+- `build/make_fonts.py`：內建字型，下載固定版本、核對、換成 woff2 → `web/fonts/`（不進 repo，5.5 MB）。清單在 `web/reader/type.js` 的 `BUILTIN`，沒選過字型時用哪一種在 `FIRST`；舊設定只換一次（`grType.font`），使用者選過「不指定」就不再換。
 - `build/make_old.py`：把 `web/`、`ui/` 的程式轉一份給 iOS 16.4 以前的瀏覽器（`web-old/`，不進 repo，要 esbuild）。用哪一份由 `web/boot.js` 在瀏覽器裡測，補缺的功能也在那裡。頁面程式不要用正規表示式往回看、不要在最外層 `await`，轉的時候會停下來。
 - `web/`：頁面。每一頁都由 `boot.js` 載入（`<script src="/web/boot.js" data-main="…">`），不要直接寫 `type="module"`。`index.html`＋`shelf.js`＝選書頁（網址 `/`）：我的書架、全部書籍（一次畫 60 本）、搜尋、語言、排序、開檔與拖曳；`program.js`＝選書頁的〔設定〕對話框（書庫、模型、小程式、匯出、關於）。
   `models.js`＝模型來源的清單與編輯，`cost.js`＝估一本書多少錢（沒做過用粗估，做過夠多字改用實際比例）。
@@ -86,6 +87,7 @@ git clone --depth 1 https://github.com/cmusphinx/cmudict ../src/cmudict
 python3 build/make_dict.py ../src/ecdict ../src/cmudict     # 約 12 秒；FORMAT 變了要重建
 git clone --depth 1 https://github.com/bgtsai/calibre-web-foliate-mod ../calibre-web-foliate-mod
 python3 build/make_reader.py ../calibre-web-foliate-mod     # 閱讀器，mod 改版時連 MOD_REF 一起換
+python3 build/make_fonts.py                                  # 內建字型，要 fonttools、brotli；連不到 GitHub raw 就給原檔的資料夾
 python3 build/make_old.py <esbuild>                          # 舊 iPad 用的一份，平常可以不做
 python3 -m graded_reader --data /tmp/gr                     # 跟使用者雙擊一樣（會開瀏覽器，加 --quiet 不開）
 ```

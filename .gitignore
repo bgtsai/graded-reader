@@ -6,3 +6,4 @@ dist/
 *.db
 web/vendor/
 web-old/
+web/fonts/

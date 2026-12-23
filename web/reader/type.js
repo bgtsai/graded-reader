@@ -2,12 +2,16 @@
 // 存在閱讀器設定的 grType，跟著設定檔走。閱讀器自己的 settings.fontSize 這些只是「設定面板正在改的那一組」的工作區：
 // 它的滑桿、字型標籤都讀寫那裡，要套用或存檔時才抄回 grType（sync），所以控制項不用重寫。
 export const KEYS = ['fontFamily', 'fontSize', 'letterSpacing', 'lineSpacing', 'justify', 'hyphenate', 'disableLigatures'];
+/** 內建的字型（build/make_fonts.py）。原檔是 5 MB 上下，畫面用到才去拿，瀏覽器會自己存著。 */
+export const BUILTIN = [{ name: '霞鶩文楷', file: 'LXGWWenKaiTC-Regular.woff2' }];
+const FIRST = { zh: '霞鶩文楷', en: '' }; // 沒有自己選過字型時用的；空的＝書自己的
 export const GROUPS = ['single_en', 'single_zh', 'compare_en', 'compare_zh'];
 const CHINESE = { letterSpacing: 0.2, lineSpacing: 1.8, hyphenate: false }; // 中文要疏一點才好讀，英文加字距反而會散開
 const SANS = '"Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif';
 const pick = (from) => Object.fromEntries(KEYS.filter((k) => from[k] !== undefined).map((k) => [k, from[k]]));
 
 export class Type {
+  builtin = BUILTIN;
   view = 'single';   // 畫面上是單頁還是對照
   chinese = false;   // 書本來就是中文：原文也照中文那一組排
   editing = 'single_en';
@@ -16,10 +20,19 @@ export class Type {
 
   /** 舊設定只有一組值：四組都先照它，更新後看起來跟原本一樣。 */
   migrate(settings) {
-    for (const { values } of settings.savedThemes ?? []) if (values && !values.grType) values.grType = Object.fromEntries(GROUPS.map((g) => [g, pick(values)]));
+    for (const { values } of settings.savedThemes ?? []) {
+      if (values && !values.grType) values.grType = Object.fromEntries(GROUPS.map((g) => [g, pick(values)]));
+      if (values) this.#first(values.grType);
+    }
+  }
+  /** 內建字型出來以前的設定：沒選過的換成新的預設，只做一次，之後自己選「不指定」就照他的。 */
+  #first(grType) {
+    if (grType.font) return;
+    for (const g of GROUPS) grType[g].fontFamily ||= FIRST[g.slice(-2)];
+    grType.font = 1;
   }
   /** 閱讀器照這台裝置算出來的預設（英文）→ 四組預設。 */
-  fresh(base) { base.grType = Object.fromEntries(GROUPS.map((g) => [g, { ...pick(base), ...(g.endsWith('zh') ? CHINESE : {}) }])); }
+  fresh(base) { base.grType = Object.fromEntries(GROUPS.map((g) => [g, { ...pick(base), ...(g.endsWith('zh') ? CHINESE : {}) }])); this.#first(base.grType); }
 
   sync(settings) {
     const { grType } = settings;
@@ -70,7 +83,17 @@ ${font ? `.gr-zh gr-p,.gr-zh gr-p *,.gr-zh::first-letter{font-family:${font}!imp
   async faces(settings, load, formats) {
     const names = new Set([this.base(settings), this.of(settings, 'zh')].map((t) => t.fontFamily)), out = [];
     for (const f of (settings.uploadedFonts ?? []).filter((x) => names.has(x.name))) out.push(await this.#face(f, load, formats));
+    for (const f of BUILTIN) if (names.has(f.name) && !(settings.uploadedFonts ?? []).some((x) => x.name === f.name)) out.push(await this.#builtin(f));
     return out.join('\n');
+  }
+  async #builtin({ name, file }) {
+    if (!this.#cache.has(file)) {
+      // 先整個拿到再套用：直接寫網址的話，字會晚一步才換，換的時候整頁重排
+      const r = await fetch(`/web/fonts/${file}`).catch(() => null);
+      if (!r?.ok) { console.error('[gr] 拿不到內建的字型', name); return ''; }
+      this.#cache.set(file, `src:url(${URL.createObjectURL(await r.blob())}) format("woff2")`);
+    }
+    return `@font-face{font-family:${JSON.stringify(name)};${this.#cache.get(file)}}`;
   }
   #cache = new Map();
   async #face({ id, name }, load, formats) {

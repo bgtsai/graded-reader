@@ -65,6 +65,9 @@ APP = [
     ("排版四組：上傳的字型", "    async function cwfmRefreshActiveFontFace(settings) {\n",
      "    async function cwfmRefreshActiveFontFace(settings) {\n        const faces = await window.__gr.type.faces(settings, cwfmLoadFontBlob, CWFM_FONT_MIME);\n"
      "        if (faces !== cwfmActiveFontFaceCSS) { cwfmActiveFontFaceCSS = faces; applySettings(settings); }\n        return;\n"),
+    ("內建的字型", "                    onSelect: () => selectFont(''),\n                }));\n",
+     "                    onSelect: () => selectFont(''),\n                }));\n"
+     "                window.__gr.type.builtin.forEach(({ name }) => wrap.appendChild(cwfmBuildChip(name, { extraClass: 'cwfm-keychip-builtin' + (settings.fontFamily === name ? ' cwfm-keychip-selected' : ''), onSelect: () => selectFont(name) })));\n"),
     # 設定面板：閱讀器照原本的樣子做好全部控制項，再由 web/reader/panel.js 搬進新的分類。分類的名稱也在那裡
     ("設定面板：控制項寫上是哪個設定", "        beginGroup('group_theme');\n",
      "        const grKeyed = (make) => (...a) => { const made = make(...a); panelTarget.lastElementChild.dataset.setting = a[1]; return made; };\n"
