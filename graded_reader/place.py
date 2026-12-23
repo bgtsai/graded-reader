@@ -110,27 +110,37 @@ def _size(p):
         return -1
 
 
-def _digest(path):
+def _digest(path, tick=None):
     h = hashlib.sha256()
     with open(path, "rb") as f:
         while chunk := f.read(CHUNK):
             h.update(chunk)
+            if tick:
+                tick(len(chunk))
     return h.digest()
 
 
-def copy_file(a, b):
-    """抄好、核對過才換上名字。"""
+def copy_file(a, b, tick=None):
+    """抄好、核對過才換上名字。tick(幾個位元組)＝大檔案的進度，寫一遍、核對一遍各算一次；它丟例外就停，抄到一半的刪掉。"""
     if _size(b) == _size(a) and _digest(a) == _digest(b):
         return
     b.parent.mkdir(parents=True, exist_ok=True)
     part, h = b.with_name(b.name + ".part"), hashlib.sha256()
-    with open(a, "rb") as x, open(part, "wb") as y:
-        while chunk := x.read(CHUNK):
-            h.update(chunk)
-            y.write(chunk)
-        y.flush()
-        os.fsync(y.fileno())
-    if _digest(part) != h.digest():
+    try:
+        with open(a, "rb") as x, open(part, "wb") as y:
+            while chunk := x.read(CHUNK):
+                h.update(chunk)
+                y.write(chunk)
+                if tick:
+                    tick(len(chunk))
+            y.flush()
+            os.fsync(y.fileno())
+        good = _digest(part, tick) == h.digest()
+    except BaseException:
+        if tick:  # 幾 GB 的半個檔不能留著占空間
+            part.unlink(missing_ok=True)
+        raise
+    if not good:
         part.unlink()
         raise PlaceError(f"抄過去的檔案跟原本的不一樣（{a.name}），那個磁碟可能有問題")
     shutil.copystat(a, part)
@@ -240,7 +250,7 @@ class Place:
             self._held = hold(self.data, WAIT_S)
             if not self._held:
                 raise PlaceError(f"書架（{self.data}）正在被另一個 graded-reader 使用。先把那一個結束，再開一次。")
-        self._lock, self._stop, self._thread, self._told = threading.Lock(), threading.Event(), None, 0
+        self._lock, self._stop, self._thread, self._told, self._n = threading.Lock(), threading.Event(), None, 0, 0
         self.state, self.message, self.done, self.total = "idle", "", 0, 0  # idle／running／done／error
 
     @property
@@ -277,7 +287,7 @@ class Place:
 
     # ---- 給頁面看 ----
     def snapshot(self):
-        return {"state": self.state, "message": self.message, "done": self.done, "total": self.total}
+        return {"state": self.state, "message": self.message, "done": self.done, "total": self.total, "n": self._n}
 
     def info(self):
         before = load(self.home / NOTE).get("before", "")
@@ -286,7 +296,7 @@ class Place:
         mine = [p for pattern in ("*.gguf", "*.gguf.part", "llama-b*/**/*") for p in folder.glob(pattern) if p.is_file()] if folder.is_dir() else []
         return {"home": str(self.home), "data": str(self.data), "default": same(self.data, self.home), "beside": self.beside or not self.program,
                 "used": db_size(self.data) + sum(n for _, n in files(self.data)), "free": room(self.data), "before": before if left else "",
-                "models": {"folder": str(folder), "used": sum(p.stat().st_size for p in mine), "free": room(folder)}, "move": self.snapshot()}
+                "models": {"folder": str(folder), "used": sum(p.stat().st_size for p in mine), "free": room(folder)}, "move": self.snapshot(), "carry": self.app.carry.snapshot()}
 
     def look(self, text):
         """選了這個資料夾會怎樣。空的＝放回程式資料夾。"""
@@ -381,7 +391,7 @@ class Place:
             self._held = None
 
     def _set(self, state, message):
-        self.state, self.message, self._told = state, message, time.monotonic()
+        self.state, self.message, self._told, self._n = state, message, time.monotonic(), self._n + 1
         self.app.hub.send("moving", **self.snapshot())
 
     def _tick(self, n):

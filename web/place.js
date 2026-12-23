@@ -1,34 +1,26 @@
 // 〔設定〕的「資料放在哪裡」：看用了多少、換位置、改用別的資料夾裡的那一份。
 import { btn, el, setOff } from '/ui/gr-ui.js';
+import { askBox } from './carry.js';
 import { api } from './reader/store.js';
 import { gb, tell } from './sources.js';
 
 const wait = (ms) => new Promise((go) => { setTimeout(go, ms); });
 const day = (s) => { const d = new Date(s * 1000); return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`; };
 
-/** sec＝那一段；models＝放「新下載的模型」的位置，由 sources.js 填。回傳 { event }。 */
-export function dataPlace(sec, models, canPick, run) {
+/** sec＝那一段；models＝放「新下載的模型」的位置，由 sources.js 填；carrying(進度)＝模型搬到哪裡了。回傳 { event }。 */
+export function dataPlace(sec, models, canPick, run, carrying) {
   const field = el('div', 's-field'), name = el('label', '', '書架、單詞本、改寫'), row = el('div', 'gr-row'), input = el('input', 'gr-input');
-  const usage = el('div', 'gr-row'), used = el('div', 'gr-sm'), ask = el('div', 's-get'), asked = el('div', 'gr-sm'), bar = el('div', 'gr-bar'), full = el('span'), acts = el('div', 'gr-row p-acts');
+  const usage = el('div', 'gr-row'), used = el('div', 'gr-sm'), box = askBox(), { say } = box;
   const old = el('div', 'gr-sm p-path'), size = el('div', 'gr-sm'), fixed = el('div', 'gr-sm p-path');
-  let now = null, moving = false;
+  let now = null;
   input.id = 's-data';
   input.spellcheck = false;
   name.htmlFor = input.id;
-  asked.setAttribute('role', 'status');
 
-  /** 下面那一塊：一句話，加上幾顆按鈕。 */
-  const say = (text, bad, ...buttons) => {
-    tell(asked, text, bad);
-    acts.replaceChildren(...buttons);
-    acts.hidden = !buttons.length;
-    bar.hidden = !moving;
-    ask.hidden = !text;
-  };
   const close = () => { say(''); input.value = now.data; mark(); };
   const cancel = () => btn('取消', close);
   const send = async (what, body) => { try { return await api('POST', `/api/place/${what}`, body); } catch (e) { say(e.message, true, cancel()); return null; } };
-  const move = async (path, over) => { const d = await send('move', { path, over }); if (d) paint(d); };
+  const move = async (path, over) => { const d = await send('move', { path, over }); if (d) { box.moving = true; paint(d); } };
   const use = async (path) => {
     const d = await send('use', { path });
     if (!d) return;
@@ -50,7 +42,7 @@ export function dataPlace(sec, models, canPick, run) {
     else say(`會放在 ${d.path}。${cost}`, !d.fits, go, cancel());
   };
 
-  const change = btn('更換', () => look(input.value)), mark = () => setOff(change, moving || !now || input.value.trim() === now.data, moving ? '正在搬' : '沒有改過');
+  const change = btn('更換', () => look(input.value)), mark = () => setOff(change, box.moving || !now || input.value.trim() === now.data, box.moving ? '正在搬' : '沒有改過');
   const back = btn('改回預設', () => { input.value = now.home; mark(); look(''); });
   input.addEventListener('input', mark);
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && change.getAttribute('aria-disabled') !== 'true') look(input.value); });
@@ -67,16 +59,8 @@ export function dataPlace(sec, models, canPick, run) {
 
   const stop = btn('停止', () => send('stop', {}));
   const paint = (d) => {
-    const was = moving;
-    moving = d.state === 'running';
+    box.paint(d, stop, () => { say(d.message, d.state === 'error', btn('知道了', close)); show(); });
     mark();
-    if (moving) {
-      full.style.width = `${100 * d.done / Math.max(1, d.total)}%`;
-      if (was) { tell(asked, `${d.message}　${gb(d.done)}／${gb(d.total)}`); bar.hidden = false; } else say(d.message, false, stop);
-    } else if (was) {
-      say(d.message, d.state === 'error', btn('知道了', close));
-      show();
-    }
   };
   const show = async () => {
     try { now = await api('GET', '/api/place'); } catch (e) { say(e.message, true); return; }
@@ -84,17 +68,15 @@ export function dataPlace(sec, models, canPick, run) {
     tell(used, `用了 ${gb(now.used)}，磁碟剩 ${gb(now.free)}`);
     back.hidden = now.default;
     tell(old, now.before && `之前的那一份還在 ${now.before}，沒有動過。不需要了可以自己刪：books、covers、backups、graded-reader.db。`);
-    tell(size, `那裡有 ${gb(now.models.used)}，磁碟剩 ${gb(now.models.free)}。換位置只影響之後下載的，正在用的模型不會搬。`);
+    tell(size, `那裡有 ${gb(now.models.used)}，磁碟剩 ${gb(now.models.free)}。換位置時會問要不要把正在用的模型一起搬。`);
     tell(fixed, `設定和紀錄檔在 ${now.home}，固定跟著程式。${now.beside ? '' : '程式資料夾不能寫入，所以資料改放在這裡。'}`);
     paint(now.move);
+    carrying(now.carry);
     mark();
   };
   usage.append(used, back);
   field.append(name, row, usage);
-  bar.append(full);
-  ask.append(asked, bar, acts);
-  say('');
-  sec.append(field, ask, old, models, size, fixed);
+  sec.append(field, box.node, old, models, size, fixed);
   show();
   return { event: (e) => { if (e.type === 'moving' && now) paint(e); }, again: show };
 }

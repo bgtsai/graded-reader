@@ -60,7 +60,7 @@ class Program:
     def watch(self):
         """頁面全關一段時間就結束；順便更新小圖示的說明。"""
         app, told = self.app, ""
-        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.place.busy or app.prep.busy() or app.lan.on)
+        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.place.busy or app.carry.busy or app.prep.busy() or app.lan.on)
         while not self.over.wait(desktop.TICK_S):
             if idle.due():
                 print("頁面都關了，自動結束。", flush=True)

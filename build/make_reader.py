@@ -39,6 +39,9 @@ APP = [
     ("箭頭不跟色塊綁在一起 1", "const animDisabled = scrolledMode || tapVisibleOn;", "const animDisabled = scrolledMode || !tapZoneEnabledCheckbox.checked;"),
     ("箭頭不跟色塊綁在一起 2", "if (tapZone?.classList.contains('cwfm-tap-visible')) return;", "if (!settings.tapZoneEnabled) return;"),
     ("箭頭的畫布跟著視窗換大小", "        if (cwfmPageAnimCanvas) return;\n", "        if (cwfmPageAnimCanvas?.style.width === window.innerWidth + 'px' && cwfmPageAnimCanvas.style.height === window.innerHeight + 'px') return;\n        cwfmPageAnimCanvas?.remove();\n"),
+    # 原本動畫停在點擊區中央偏外 20 單位（畫布是算上滑動的距離置中的），大小也不看點擊區多寬，留白窄的時候會貼到螢幕邊
+    ("翻頁時的箭頭：大小跟著點擊區", "const scale    = CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H;", "const scale    = window.__gr.arrow(CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H, 2 * Math.min(cwfmPageAnimCX, window.innerWidth - cwfmPageAnimCX), CANIM_P2_TIP - CANIM_P2_BACK + CANIM_SVG_H * CANIM_STROKE_W / 24);"),
+    ("翻頁時的箭頭：停在點擊區正中央", "const cx = cwfmPageAnimCX;", "const cx = cwfmPageAnimCX - (cwfmPageAnimDir === 'right' ? 1 : -1) * ((backTgt + tipTgt) / 2 - bmpW / 2);"),
     ("有翻頁時的箭頭就不用固定的箭頭", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);\n            zone.classList.toggle('gr-no-arrow', !!settings.pageFlipAnimEnabled);"),
     # 照螢幕寬算，平板會到 290%，使用者在 iPad 上看是太大
     ("平板的字級", "out.fontSize = Math.max(70,", "out.fontSize = kind === 'tablet' ? 180 : Math.max(70,"),
@@ -57,7 +60,7 @@ APP = [
     ("排版四組：打開面板", "    function buildSettingsPanel() {\n        const settings = loadSettings();\n", "    function buildSettingsPanel() {\n        const settings = loadSettings();\n        window.__gr.type.load(settings);\n"),
     ("排版四組：存檔", "        if (!cwfmBookTrack.ready) return settings;\n", "        if (!cwfmBookTrack.ready) return settings;\n        window.__gr.type.sync(settings);\n"),
     ("排版四組：套用", "    function applySettings(settings) {\n", "    function applySettings(settings) {\n        window.__gr.type.sync(settings);\n"),
-    ("排版四組：樣式", "view.renderer.setStyles?.(getTypographyCSS(settings));", "view.renderer.setStyles?.(window.__gr.type.css(settings, getTypographyCSS));"),
+    ("排版四組：樣式", "view.renderer.setStyles?.(getTypographyCSS(settings));", "view.renderer.setStyles?.(window.__gr.type.css(settings, getTypographyCSS));\n            document.dispatchEvent(new CustomEvent('gr:styled'));"),
     ("排版四組：頁間緩衝", "let px = 16 * (settings.fontSize || 100) / 100;", "let px = 16 * (window.__gr.type.base(settings).fontSize || 100) / 100;"),
     ("排版四組：上傳的字型", "    async function cwfmRefreshActiveFontFace(settings) {\n",
      "    async function cwfmRefreshActiveFontFace(settings) {\n        const faces = await window.__gr.type.faces(settings, cwfmLoadFontBlob, CWFM_FONT_MIME);\n"

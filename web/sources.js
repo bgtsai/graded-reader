@@ -25,8 +25,8 @@ export class Sources {
     for (const f of this.watch) f(download);
   }
 
-  /** 一個路徑：輸入框＋〔選擇〕〔儲存〕。saved(說明那一行)＝存好之後要做的事。 */
-  path(sec, kind, label, saved) {
+  /** 一個路徑：輸入框＋〔選擇〕〔儲存〕。saved(說明那一行)＝存好之後要做的事；ask(新的, 存, 恢復)＝存之前先問。 */
+  path(sec, kind, label, saved, ask = null) {
     const { values } = this, key = `${kind}_path`, field = el('div', 's-field'), name = el('label', '', label), row = el('div', 'gr-row'), input = el('input', 'gr-input'), said = el('div', 'gr-sm');
     input.id = `s-${kind}`;
     input.spellcheck = false;
@@ -34,13 +34,14 @@ export class Sources {
     name.htmlFor = input.id;
     said.setAttribute('role', 'status');
     said.hidden = true;
-    const save = async (v) => {
+    const put = async (v) => {
       try {
         ({ [key]: values[key] } = (await api('PUT', '/api/settings', { [key]: v })).values);
         show();
         await saved(said);
       } catch (e) { tell(said, `沒有存到：${e.message}`, true); }
     };
+    const save = (v) => (ask ? ask(v, () => put(v), show) : put(v));
     const keep = btn('儲存', () => save(input.value)), mark = () => setOff(keep, input.value.trim() === values[key], '沒有改過');
     const show = () => { input.value = values[key]; mark(); };
     input.addEventListener('input', mark);
@@ -91,8 +92,9 @@ export class Sources {
     }
   }
 
-  /** 模型：兩個路徑、下載（放進 sec）、狀態與啟動（放進 foot）。apart＝下載的位置放在別段（〔設定〕的「資料放在哪裡」）。 */
-  model(sec, foot = sec, apart = null, moved = () => {}) {
+  /** 模型：兩個路徑、下載（放進 sec）、狀態與啟動（放進 foot）。apart＝下載的位置放在別段（〔設定〕的「資料放在哪裡」），
+   *  那裡換位置時會問要不要把正在用的一起搬（carry.js）。回傳 again()：路徑被小程式改過，重新讀。 */
+  model(sec, foot = sec, apart = null, moved = () => {}, carry = null) {
     const { values } = this, start = async () => { await api('POST', '/api/engine/start', {}); look(); };
     const fields = [this.path(sec, 'model', '模型檔（.gguf）', start), this.path(sec, 'llama', 'llama.cpp 資料夾', start)];
 
@@ -103,7 +105,8 @@ export class Sources {
       try { paint(await api('POST', `/api/download/${BUSY.includes(now.state) ? 'stop' : 'start'}`, {})); } catch (e) { tell(text, e.message, true); }
     });
     box.append(el('div', '', '還沒有的話，可以在這裡下載'));
-    const place = this.path(apart ?? box, 'download', apart ? '新下載的模型' : '放在哪個資料夾', async () => { await look(); moved(); });
+    const place = this.path(apart ?? box, 'download', apart ? '新下載的模型' : '放在哪個資料夾', async () => { await look(); moved(); }, carry?.ask);
+    const again = async () => { const got = await api('GET', '/api/settings'); if (!got) return; /* 正在離開這一頁 */ Object.assign(values, got.values); [...fields, place].forEach((f) => f.show()); await look(); };
     text.setAttribute('role', 'status');
     bar.append(full);
     row.append(text, act);
@@ -119,7 +122,7 @@ export class Sources {
       now = d;
       const busy = BUSY.includes(d.state);
       if (d.state === 'done' && was !== 'done') { // 小程式已經把路徑寫進設定
-        api('GET', '/api/settings').then((s) => { Object.assign(values, s.values); fields.forEach((f) => f.show()); look(); }).catch((e) => console.error('[gr]', e));
+        again().catch((e) => console.error('[gr]', e));
         return;
       }
       if (!room) return;
@@ -152,5 +155,6 @@ export class Sources {
       if (download) paint(download);
     });
     look();
+    return { again };
   }
 }

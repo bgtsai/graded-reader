@@ -350,12 +350,135 @@ def again(tmp):
     entry.Program.__init__, desktop.show_page = real, show
 
 
+def carry(tmp):
+    """換「新下載的模型」的位置時，正在用的模型一起搬。"""
+    from graded_reader import carry as cy
+    old, here, away = tmp / "D/graded-reader-models", tmp / "D/新的 模型", tmp / "E/models"
+    app = App(tmp / "P/data")
+    begun = []
+    app.start_engine = lambda: begun.append(app.settings.get("model_path"))
+    exe = "llama-server.exe" if os.name == "nt" else "llama-server"
+
+    def fill(folder, lib="llama-b13418"):
+        (folder / lib).mkdir(parents=True, exist_ok=True)
+        (folder / "a-00001-of-00002.gguf").write_bytes(b"GGUF" + b"1" * (3 << 20))
+        (folder / "a-00002-of-00002.gguf").write_bytes(b"GGUF" + b"2" * 999)
+        (folder / "other.gguf").write_bytes(b"not mine")
+        for n in (exe, "ggml-base.dll", "LICENSE"):
+            (folder / lib / n).write_bytes(n.encode())
+        app.settings.update({"model_path": str(folder / "a-00001-of-00002.gguf"), "llama_path": str(folder / lib), "download_path": str(folder)})
+
+    def go(to, wait=True):
+        app.carry.start(str(to))
+        if wait:
+            until(lambda: not app.carry.busy, 20)
+        return app.carry.state
+    names = lambda f: sorted(str(p.relative_to(f)).replace("\\", "/") for p in f.rglob("*") if p.is_file()) if f.exists() else []
+    mine = sorted(["a-00001-of-00002.gguf", "a-00002-of-00002.gguf", f"llama-b13418/{exe}", "llama-b13418/ggml-base.dll", "llama-b13418/LICENSE"])
+    at = lambda f: (app.settings.get("model_path"), app.settings.get("llama_path"), app.settings.get("download_path")) == (str(f / "a-00001-of-00002.gguf"), str(f / "llama-b13418"), str(f))
+
+    check("沒有模型：不用問", app.carry.look(str(here))["items"] == [])
+    fill(old)
+    d = app.carry.look(str(here))
+    check("看得出要搬哪些、多大，同一個磁碟不用另外的空間", d["items"] == ["model_path", "llama_path"] and d["size"] > 3 << 20 and d["need"] == 0 and d["fits"] and d["from"] == str(old) and not d["theirs"] and not d["left"], d)
+    check("位置沒變：不用問", app.carry.look(str(old))["items"] == [])
+    refuse("不能放進書檔的資料夾", lambda: app.carry.look(str(app.place.data / "books")), "程式自己在用")
+    app.local.state = "ready"
+    ino = (old / "a-00001-of-00002.gguf").stat().st_ino
+    check("同一個磁碟：直接改位置，沒有複製", go(here) == "done" and (here / "a-00001-of-00002.gguf").stat().st_ino == ino and names(here) == mine, (app.carry.message, names(here)))
+    check("別的東西不碰、空資料夾收掉", names(old) == ["other.gguf"] and not (old / "llama-b13418").exists(), names(old))
+    check("設定跟著改、模型自己再載入", at(here) and begun == [str(here / "a-00001-of-00002.gguf")] and "重新載入" in app.carry.message, (app.settings.get("llama_path"), begun))
+
+    # 別的磁碟：用假的「不同磁碟」
+    disk, cy._same_disk = cy._same_disk, lambda a, to: False
+    begun.clear()
+    app.local.state = "ready"
+    d = app.carry.look(str(away))
+    check("不同磁碟：算出要多少空間", d["need"] == d["size"] > 3 << 20, d)
+    room, cy.room = cy.room, lambda p: 1 << 20
+    refuse("空間不夠：不開始", lambda: app.carry.start(str(away)), "空間不夠")
+    cy.room = room
+    seen, real = [], place.copy_file
+    gate = threading.Event()
+
+    def slow(a, b, tick=None):
+        seen.append((app.local.state, a.exists(), app.settings.get("model_path")))
+        gate.wait(8)
+        return real(a, b, tick)
+    cy.copy_file = slow
+    go(away, False)
+    until(lambda: seen, 5)
+    check("複製的時候模型照常開著、設定還沒動", seen[0] == ("ready", True, str(here / "a-00001-of-00002.gguf")), seen)
+    c = app.carry
+    threading.Timer(0.2, gate.set).start()
+    c.stop()
+    check("停止：原本的都在、半個檔不留", c.state == "idle" and names(here) == mine and names(away) == [] and at(here) and not begun, (c.state, c.message, names(away)))
+    cy.copy_file = real
+
+    def broken(a, b, tick=None):
+        if a.name == "ggml-base.dll":
+            raise OSError(28, "No space left on device")
+        return real(a, b, tick)
+    cy.copy_file = broken
+    check("複製到一半失敗：原本的都在、抄過去的清掉", go(away) == "error" and "磁碟滿了" in c.message and names(here) == mine and names(away) == [] and at(here), (c.message, names(away)))
+    cy.copy_file = real
+    app.settings.update({"llama_path": ""})
+    cy.copy_file = lambda a, b, tick=None: (real(a, b, tick), app.settings.update({"model_path": str(old / "other.gguf")}))
+    check("中途換了模型：不搬", go(away) == "error" and "換了模型" in c.message and app.settings.get("model_path") == str(old / "other.gguf") and names(away) == [], c.message)
+    cy.copy_file = real
+    app.settings.update({"model_path": str(here / "a-00001-of-00002.gguf"), "llama_path": str(here / "llama-b13418")})
+    app.local.state = "ready"
+    big = []
+    push, app.hub.send = app.hub.send, lambda t, **d: (big.append(d) if t == "carrying" else None, push(t, **d))
+    check("不同磁碟：搬好、原本的刪掉", go(away) == "done" and names(away) == mine and names(here) == [] and at(away) and begun, (c.message, names(here)))
+    app.hub.send = push
+    check("進度走到底", big[-1]["done"] == big[-1]["total"] and [x["n"] for x in big] == sorted({x["n"] for x in big}), big)
+
+    # 那裡本來就有
+    fill(here)
+    check("那裡有一樣的：直接用那一份，這裡的刪掉", go(away) == "done" and names(away) == mine and names(here) == ["other.gguf"] and at(away), (c.message, names(here)))
+    fill(here)
+    (away / "a-00002-of-00002.gguf").write_bytes(b"GGUF" + b"3" * 999)
+    check("大小一樣、內容不同：不蓋掉", go(away) == "error" and "不一樣" in c.message and at(here) and len(names(here)) == 6, c.message)
+    (away / "a-00002-of-00002.gguf").write_bytes(b"x")
+    check("同名、大小不同：先說", app.carry.look(str(away))["clash"] == "a-00002-of-00002.gguf")
+    refuse("同名、大小不同：不開始", lambda: app.carry.start(str(away)), "不一樣")
+    cy._same_disk = disk
+
+    # 混在別的東西裡的 llama.cpp 不動
+    (here / "llama-b13418/我的筆記.docx").write_bytes(b"x")
+    third = tmp / "D/third"
+    d = app.carry.look(str(third))
+    check("llama.cpp 的資料夾裡有別的東西：只搬模型、講出來", d["items"] == ["model_path"] and d["left"] == str(here / "llama-b13418"), d)
+    move, tries = os.rename, []
+
+    def locked(a, b):
+        if str(b).startswith(str(third)):
+            tries.append(a)
+            if len(tries) != 1:
+                raise PermissionError(13, "used by another process")
+        return move(a, b)
+    busy, cy.BUSY_S, cy.os.rename = cy.BUSY_S, 0.3, locked
+    begun.clear()
+    app.local.state = "ready"
+    check("搬到一半檔案被占用：放回去、模型照舊開", go(third) == "error" and names(third) == [] and "a-00001-of-00002.gguf" in names(here) and at(here) and begun, (c.message, names(here)))
+    cy.BUSY_S, cy.os.rename = busy, move
+    check("被占用時會等一下再試", len(tries) > 2, len(tries))
+    app.settings.update({"download_path": str(away)})
+    check("模型不在下載的資料夾裡：提醒別的程式可能也在用", app.carry.look(str(third))["theirs"])
+    app.download.state = "running"
+    refuse("正在下載：先不搬", lambda: app.carry.start(str(third)), "正在下載")
+    app.download.state = "idle"
+    app.close()
+
+
 def run(tmp):
     os.environ["LOCALAPPDATA"] = str(tmp / "nobody")
     away = first(tmp / "a")
     switch(tmp / "a", away)
     where(tmp)
     again(tmp / "b")
+    carry(tmp / "c")
 
 
 MUTANTS = [
@@ -379,6 +502,16 @@ MUTANTS = [
     ("settings.py", "            self.db.run(\"INSERT INTO about VALUES('split','1')\")", "            pass", "恢復預設後不會又從舊的抄回來"),
     ("paths.py", "    if on_network(folder):\n        return False\n", "", "程式放在網路磁碟：退回使用者資料夾"),
     ("__main__.py", "same_port(self.app, port) if again else make_server(self.app, port)", "make_server(self.app, None if again else port)", "同一個網址接得上，換成那一份"),
+    ("carry.py", " or [model]\n", " and [model]\n", "同一個磁碟：直接改位置，沒有複製"),
+    ("carry.py", "if not b.exists() and not _same_disk(a, to)", "", "看得出要搬哪些、多大，同一個磁碟不用另外的空間"),
+    ("carry.py", "if b.exists() or not _same_disk(a, to)]", "]", "同一個磁碟：直接改位置，沒有複製"),
+    ("carry.py", "all(p.is_file() and LLAMA_FILES.fullmatch(p.name) for p in folder.iterdir())", "True", "llama.cpp 的資料夾裡有別的東西：只搬模型、講出來"),
+    ("carry.py", "if any(s[i.key] != i.was for i in items):", "if False:", "中途換了模型：不搬"),
+    ("carry.py", "        for b in made:\n            _gone(b)\n", "", "複製到一半失敗：原本的都在、抄過去的清掉"),
+    ("carry.py", "_digest(a, alive) != _digest(b, alive)", "False", "大小一樣、內容不同：不蓋掉"),
+    ("carry.py", "                _patient(lambda a=a, b=b: os.rename(b, a))\n", "                pass\n", "搬到一半檔案被占用：放回去、模型照舊開"),
+    ("carry.py", "        rest = [a for a, b in copied if not _gone(a)]\n", "        rest = []\n", "不同磁碟：搬好、原本的刪掉"),
+    ("place.py", "        if tick:  # 幾 GB 的半個檔不能留著占空間\n            part.unlink(missing_ok=True)\n", "", "停止：原本的都在、半個檔不留"),
 ]
 
 

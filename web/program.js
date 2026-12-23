@@ -2,6 +2,7 @@
 import { btn, dialog, el, stepper, toggle } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
 import { prepRows } from './prep.js';
+import { carryModel } from './carry.js';
 import { modelSources } from './models.js';
 import { dataPlace } from './place.js';
 import { Sources } from './sources.js';
@@ -30,7 +31,9 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
     from.library(part('Calibre 書庫', '只讀取，不會改動你的書庫。'), { onLibrary });
     const model = part('模型');
     const local = el('div', 'm-local'), foot = el('div');
-    from.model(local, foot, models, () => live.place?.again());
+    live.carry = carryModel(() => { fields.again().catch((e) => console.error('[gr]', e)); live.place?.again(); });
+    const fields = from.model(local, foot, models, () => live.place?.again(), live.carry);
+    models.append(live.carry.node);
     local.append(el('div', 'gr-sm m-about', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
     // 換了來源，背景準備的說明也不一樣（外部 API 要錢，逐本選了才做）
     await modelSources(model, local, values, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
@@ -56,11 +59,12 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
   live.event = (e) => {
     if (here) from.event(e);
     live.place?.event(e);
+    if (e.type === 'carrying') live.carry?.paint(e);
     if (e.type === 'hello' || e.type === 'prep') rows.tell(e.type === 'hello' ? e.prep : e);
   };
 
   // ---- 資料放在哪裡 ----
-  if (here) live.place = dataPlace(part('資料放在哪裡', '換位置時先複製、核對過才改用新的，原本的不會刪。'), models, status.can_pick, status.run);
+  if (here) live.place = dataPlace(part('資料放在哪裡', '換位置時先複製、核對過才改用新的，原本的不會刪。'), models, status.can_pick, status.run, (d) => live.carry.paint(d));
 
   // ---- 小程式 ----
   const run = part('小程式'), said = el('div', 'gr-sm gr-is-bad');

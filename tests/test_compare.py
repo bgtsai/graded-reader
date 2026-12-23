@@ -1,8 +1,10 @@
 """對照模式：左右同一批句子、對齊、不切句、翻頁不漏不重複、位置、點字兩邊標記、視窗太窄。
 python3 tests/test_compare.py [引擎…] [--shots 資料夾] [--mutants（ONLY="程式片段|程式片段" 只跑幾個）]。先跑 build/make_reader.py 與 build/make_dict.py。"""
+import base64
 import io
 import os
 import pathlib
+import subprocess
 import sys
 import tempfile
 import time
@@ -43,6 +45,7 @@ def run(pw, name, tmp, mutant=None):
         steps(c)
         cap(c)
         touch(c)
+        arrow(c)
         c.ok("沒有錯誤訊息", not c.errs, c.errs[:4])
     except Exception:
         c.shot("stopped")
@@ -52,6 +55,7 @@ def run(pw, name, tmp, mutant=None):
 
 
 def opened(c, book):
+    c.last = book
     c.open(book)
     c.js(MORE)
     c.until("C.start || F.mode !== 'compare'", 5)
@@ -388,6 +392,7 @@ def cap(c):
         c.shot(f"7_cap_{way}")
         sound(c, "首字放大")
     odd(c)
+    cold(c)
 
 
 def odd(c):
@@ -407,6 +412,47 @@ def odd(c):
         top = lambda x, w: next((k for k in range(im.height) if min(im.crop((int(x), k, int(x + w), k + 1)).tobytes()) < 110), None)
         big, small = top(g["x"], g["w"]), top(g["x"] + g["w"] + 14, min(120, g["right"] - g["x"] - g["w"] - 14))
         c.ok(f"上下留白很怪的字型：字頭跟第一行對齊（{side}）", big is not None and small is not None and abs(big - small) <= g["size"] * .14, (big, small, g))
+
+
+def arrow(c):
+    """翻頁時的箭頭停在點擊區正中央；點擊區窄的時候跟著縮，旁邊一定留得出空。"""
+    c.pg.set_viewport_size({"width": 1100, "height": 800})
+    for zone in (120, 45, 20):
+        c.js("(n) => { __cwfm.settings.tapZoneWidthPx = n; __gr.panel.apply(); }", zone)
+        c.rest(700)
+        got = c.js("""async (zone) => { const out = [], box = (from) => { const a = document.querySelector('.cwfm-page-anim'), k = a.width / innerWidth, w = Math.round(zone * k), d = a.getContext('2d').getImageData(from ? a.width - w : 0, 0, w, a.height).data; let l = 1e9, r = -1, top = 1e9, low = -1;
+            for (let i = 3; i < d.length; i += 4) if (d[i] > 60) { const p = (i - 3) / 4, x = p % w, y = Math.floor(p / w); l = Math.min(l, x); r = Math.max(r, x); top = Math.min(top, y); low = Math.max(low, y); }
+            return r < 0 ? null : { left: l / k, right: (w - 1 - r) / k, wide: (r - l + 1) / k, tall: (low - top + 1) / k }; };
+          for (const next of [true, false]) { (next ? F.mod.turnRight : F.mod.turnLeft)(); let last = null; const end = performance.now() + 560; while (performance.now() < end) { await new Promise(requestAnimationFrame); } last = box(next); out.push(last); await new Promise((ok) => setTimeout(ok, 900)); } return out; }""", zone)
+        c.ok(f"翻頁的箭頭在點擊區正中央（{zone} px）", all(g and abs(g["left"] - g["right"]) <= 1.6 for g in got), got)
+        c.ok(f"箭頭旁邊至少留四分之一（{zone} px）", all(g and min(g["left"], g["right"]) >= zone / 4 - 1.2 and g["tall"] > 9 for g in got), got)
+
+
+def cold(c):
+    """關掉再打開（iPad 從桌面的捷徑進來）：第一眼就要是使用者上傳的字型、首字放大。字型檔要另外從瀏覽器裡拿，比書晚到。"""
+    font = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans Mono:style=Bold"], capture_output=True, text=True).stdout if os.name == "posix" else ""
+    if not font.endswith(".ttf"):
+        return
+    data = base64.b64encode(pathlib.Path(font).read_bytes()).decode()
+    c.js("""async (data) => { const s = __cwfm.settings, bytes = Uint8Array.from(atob(data), (x) => x.charCodeAt(0)).buffer;
+      const db = await new Promise((ok, no) => { const r = indexedDB.open('cwfm-fonts', 1); r.onupgradeneeded = () => r.result.createObjectStore('fonts', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = no; });
+      await new Promise((ok) => { const t = db.transaction('fonts', 'readwrite'); t.objectStore('fonts').put({ id: 'mono', data: bytes, format: 'ttf' }); t.oncomplete = ok; });
+      s.uploadedFonts = [{ id: 'mono', name: 'My Mono', format: 'ttf' }]; for (const t of Object.values(s.grType)) t.fontFamily = 'My Mono'; __gr.type.load(s); __gr.panel.apply(); }""", data)
+    c.rest(900)
+    c.js("C.show({ b: 0, n: 0 }, 'navigation')")
+    c.rest(900)
+    for turn in (1, 2):  # 第二次讓字型晚 1.5 秒才拿到，中文字型十幾 MB 時就是這樣
+        if turn == 2:
+            c.pg.add_init_script("{ const open = indexedDB.open.bind(indexedDB); IDBFactory.prototype.open = function (n, v) { if (n !== 'cwfm-fonts') return open(n, v); const fake = {}, r = open(n, v); r.onsuccess = () => setTimeout(() => { fake.result = r.result; fake.onsuccess?.(); }, 1500); return fake; }; }")
+        c.pg.goto("about:blank")
+        opened(c, c.last)
+        c.until("window.C?.on && C.start && C.rowsNow()[0] && !C.rowsNow()[0].querySelector('gr-wait')", 12)
+        c.rest(2500)
+        got = c.js("""() => { const p = C.rowsNow()[0].children[1].querySelector('p'), d = C.doc, pen = d.createElement('canvas').getContext('2d'); const w = (t) => { pen.font = '40px "My Mono"'; return pen.measureText(t).width; };
+          const css = (e) => d.defaultView.getComputedStyle(e).fontFamily, b = p.querySelector('gr-big'); return { at: C.start, faces: [...d.fonts].filter((f) => f.family.includes('My Mono')).map((f) => f.status), wide: Math.abs(w('iiii') - w('MMMM')) < 1, font: css(p), big: b && [css(b), b.getBoundingClientRect().height / parseFloat(d.defaultView.getComputedStyle(p).lineHeight)] }; }""")
+        c.ok(f"重新打開：第一眼就是上傳的字型（{turn}）", got["faces"] == ["loaded"] and got["wide"] and "My Mono" in got["font"], got)
+        c.ok(f"重新打開：首字有放大、用同一種字型（{turn}）", got["big"] and "My Mono" in got["big"][0] and got["big"][1] > 1.9, got)
+    c.shot("9_cold")
 
 
 # 每一條改壞一處，後面是該抓到它的檢查；第一條什麼都沒改壞，要全部通過
@@ -429,6 +475,8 @@ MUTANTS = [
     ("compare.js", "forEach(fitLetter);", "forEach(() => {});", "字頭跟第一行對齊"),
     ("compare.js", " || !(font || HAN.test(m[2])))", " || true)", "首字也用同一種"),
     ("compare.js", "f.className = 'read-compare';", "f.className = 'read-compare'; setInterval(() => { const a = document.querySelector('.cwfm-page-anim'); a?.style.setProperty('z-index', '50', 'important'); }, 5);", "手指翻頁也會閃箭頭"),
+    ("compare.js", "document.addEventListener('gr:styled', () => this.again(true));", "", "第一眼就是上傳的字型"),
+    ("bridge.js", "Math.min(scale, zone * ARROW_SHARE / glyph)", "scale", "至少留四分之一"),
     ("bar.js", "const onLeft = last?.mode === 'compare' &&", "const onLeft = false && last?.mode === 'compare' &&", "難度在改寫那一頁上方"),
 ]
 

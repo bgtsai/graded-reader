@@ -19,6 +19,7 @@ import urllib.parse
 from . import __released__, __version__, export, pick, prompts, segment, vault
 from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
+from .carry import Carry
 from .db import SETTING_MIGRATIONS, Database
 from .dictionary import Dictionary
 from .download import DownloadError, Downloader
@@ -82,6 +83,7 @@ class App:
         self.hub = Hub()
         self.notice = Notice(self.hub, self.settings)
         self.download = Downloader(self.place.models, self._download_changed, self._downloaded)
+        self.carry = Carry(self)
         self.rewriter = None
         self.local = self.engine = Engine(self.settings, self.journal, self._engine_changed)  # engine＝現在用的那一個來源
         self.sources = Sources(self.db, self.journal)
@@ -171,6 +173,7 @@ class App:
         self.lan.stop()
         self.hub.close()
         self.download.stop()
+        self.carry.stop()
         self.place.stop()
         self.prep.close()
         self.rewriter.close()
@@ -277,6 +280,22 @@ def place_do(app, req, what):
         return {"restarting": app.place.adopt(path)}
     app.place.start(path, d.get("over") is True)
     return app.place.snapshot()
+
+
+@route("POST", r"/api/carry/(look|move|stop)")
+def carry_do(app, req, what):
+    """模型一起搬。look 只看要搬什麼；move 搬過去，新下載的也改放那裡。folder 空的＝預設位置。"""
+    if what == "stop":
+        app.carry.stop()
+        return app.carry.snapshot()
+    folder = req.json_object().get("folder", "")
+    if not isinstance(folder, str):
+        raise HttpError(400, "folder 要是文字")
+    folder = folder.strip().strip('"').strip()
+    if what == "look":
+        return app.carry.look(folder)
+    app.carry.start(folder)
+    return app.carry.snapshot()
 
 
 @route("GET", r"/api/calibre/libraries")
@@ -633,6 +652,8 @@ def download_look(app, req):
 def download_do(app, req, what):
     if what == "stop":
         app.download.stop()
+    elif app.carry.busy:
+        raise HttpError(409, "正在搬模型，等它搬好。", "busy")
     elif ids := missing(app):
         app.download.start(app.settings.get("download_path"), ids)
     return app.download.snapshot()

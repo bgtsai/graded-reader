@@ -218,6 +218,13 @@ def shelf(c):
     pg.set_viewport_size({"width": 1100, "height": 800})
 
 
+def fx_until(fn, seconds=5):
+    end = time.time() + seconds
+    while not fn() and time.time() < end:
+        time.sleep(0.02)
+    return fn()
+
+
 def places(c):
     """〔設定〕的「資料放在哪裡」。"""
     pg, js, ok, until, app = c.pg, c.js, c.ok, c.until, c.app
@@ -229,7 +236,7 @@ def places(c):
     sec = "[...document.querySelectorAll('dialog .gr-sec')].find((s) => s.querySelector('h3')?.textContent === '資料放在哪裡')"
     text = f"({sec}?.innerText ?? '')"
     ok("資料在哪裡、用了多少、剩多少", until(f"/用了 [\\d.]+ MB，磁碟剩 [\\d.]+ GB/.test({text})") and pg.locator("#s-data").input_value() == str(app.place.data), js(text))
-    ok("新下載的模型、設定的位置也寫了", until(f"/那裡有 .*正在用的模型不會搬/.test({text}) && {text}.includes('固定跟著程式')") and pg.get_by_label("新下載的模型").is_visible(), js(text))
+    ok("新下載的模型、設定的位置也寫了", until(f"/那裡有 .*會問要不要把正在用的模型一起搬/.test({text}) && {text}.includes('固定跟著程式')") and pg.get_by_label("新下載的模型").is_visible(), js(text))
     ok("沒改過不能按更換", name("更換").get_attribute("aria-disabled") == "true" and not name("改回預設").is_visible())
     box = pg.locator("#s-data")
     home, to = app.place.home, c.tmp / "新的 位置"
@@ -262,6 +269,49 @@ def places(c):
     name("用那一份").click()
     ok("沒辦法自己重開時：說下次開就是", until(f"/下次開程式就是那一份/.test({text})") and place.read(home) == home, js(text))
     place.note(home, to / place.SUB, home)
+
+    # ---- 新下載的模型換位置：正在用的要不要一起搬 ----
+    from graded_reader import carry
+    was, new, third = pathlib.Path(app.settings.get("model_path")), c.tmp / "D models", c.tmp / "D models 2"
+    get, box = app.settings.get, pg.locator("#s-download")
+    app.settings.update({"download_path": str(was.parent)})
+    pg.reload()
+    until("document.querySelectorAll('.gr-book').length > 0")
+    name_of("設定").click()
+    until(f"/會問要不要把正在用的模型/.test({text})")
+    box.fill(str(new))
+    box.press("Enter")
+    ok("換位置先問要不要一起搬，還沒存", until(f"/正在用的模型（.*）在 .*要一起搬到/.test({text})") and get("download_path") == str(was.parent) and all(name(x).is_visible() for x in ("一起搬", "不搬", "取消")), js(text))
+    js(f"{sec}.scrollIntoView()")
+    c.shot("9_carry_ask")
+    name("取消").click()
+    ok("取消：什麼都沒變", box.input_value() == str(was.parent) and get("download_path") == str(was.parent) and not name("一起搬").is_visible(), box.input_value())
+    box.fill(str(new))
+    box.press("Enter")
+    name("不搬").click()
+    ok("不搬：只換新下載的位置", until(f"!{text}.includes('要一起搬到')") and fx_until(lambda: get("download_path") == str(new)) and get("model_path") == str(was) and was.exists())
+    c.rest(400)  # 存好的回應會把輸入框寫回去
+    disk, copy, gate = carry._same_disk, carry.copy_file, threading.Event()
+    carry._same_disk, carry.copy_file = (lambda a, t: False), (lambda a, b, tick=None: (gate.wait(8), copy(a, b, tick)))
+    box.fill(str(third))
+    box.press("Enter")
+    ok("模型不在下載的資料夾裡、在別的磁碟：說清楚", until(f"/會先複製、核對過，再刪掉原本的.*別的程式也在用/.test({text})"), js(text))
+    name("一起搬").click()
+    ok("搬模型的時候：可以停止", until(f"[...{sec}.querySelectorAll('button')].some((b) => b.textContent === '停止' && b.offsetParent)", 5), js(text))
+    c.rest(300)
+    c.shot("10_carry_moving")
+    gate.set()
+    now = third / was.name
+    ok("模型搬好了", until(f"/搬好了/.test({text})") and get("model_path") == str(now) and now.exists() and not was.exists() and get("download_path") == str(third), (js(text), get("model_path")))
+    ok("上面的路徑也跟著換", until(f"document.querySelector('#s-model').value === {json.dumps(str(now))} && document.querySelector('#s-download').value === {json.dumps(str(third))}"), js("[document.querySelector('#s-model').value, document.querySelector('#s-download').value]"))
+    c.shot("11_carry_done")
+    name("知道了").click()
+    ok("按了知道了就收起來", not name("知道了").is_visible())
+    carry._same_disk, carry.copy_file = disk, copy
+    box.fill(str(c.tmp / "D models 3"))
+    box.press("Enter")
+    name("一起搬").click()
+    ok("同一個磁碟一下子就好，也看得到結果", until(f"/搬好了/.test({text})") and (c.tmp / "D models 3" / was.name).exists() and not now.exists(), js(text))
     pg.keyboard.press("Escape")
 
 

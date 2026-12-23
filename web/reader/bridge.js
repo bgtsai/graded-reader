@@ -8,6 +8,9 @@ let pinned = null; // 捲動模式剛換完內容時要停的位置；閱讀器�
 const FULL_WAIT_MS = 400;
 /** 左右點擊區最窄幾 px。 */
 export const NARROWEST = 20;
+/** 翻頁時的箭頭多大：scale＝閱讀器照螢幕算的，zone＝點擊區多寬，glyph＝箭頭在 scale 1 時多寬。最寬占點擊區一半，左右各留四分之一。 */
+const ARROW_SHARE = 0.5;
+const arrow = (scale, zone, glyph) => Math.min(scale, zone * ARROW_SHARE / glyph);
 const PIN_MS = 300; // 換完後瀏覽器還會再排一次
 /** 對照模式開著時，「這一頁看得到哪裡」由它回答（fn 回傳原文的範圍，沒開就回傳 null）。 */
 export function coverWith(fn) { cover = fn; }
@@ -27,7 +30,7 @@ export { top };
 
 /** onToolbar(工具列, 中間的空位)：閱讀器做好那一塊時呼叫。panel：重新分類設定面板的那個物件。 */
 export function install(onToolbar, panel) {
-  window.__gr = { shownText, attach, toolbar: onToolbar, panel, type, top, room, NARROWEST };
+  window.__gr = { shownText, attach, toolbar: onToolbar, panel, type, top, room, arrow, NARROWEST };
 }
 
 function attach(m) {

@@ -185,6 +185,8 @@ export class Compare {
     this.sizes = new ResizeObserver(() => { if (this.on && this.start && this.flow.ch.doc.defaultView && this.measure().key !== this.geometry) this.again(); });
     this.sizes.observe(view);
     document.addEventListener('cwfm:gm-set', ({ detail }) => { if (detail.key === 'cwfm-settings') this.again(true); });
+    // 樣式不是只有存設定時才變：上傳的字型要從瀏覽器裡拿，剛打開書時比第一頁晚到，那時不會存設定
+    document.addEventListener('gr:styled', () => this.again(true));
 
     // 焦點在這個框裡時，按鍵送到外面，閱讀器的翻頁鍵與我們的快速鍵才收得到
     doc.addEventListener('keydown', (e) => {
@@ -299,7 +301,11 @@ export class Compare {
       doc.body.replaceChildren(page);
       // 書自己的字型在這個框裡要重新載入，載好後寬度會變
       const { style } = this;
-      doc.fonts?.ready.then(() => { if (this.on && this.dressed === book && this.style === style) this.again(); });
+      const late = () => { if (this.on && this.dressed === book && this.style === style) this.again(); };
+      doc.fonts?.ready.then(late);
+      // 剛換上樣式、還沒排版時 ready 可能馬上就好；使用者的字型自己叫它載入，載好再照真的字型排
+      const mineFonts = new Set(['en', 'zh'].map((l) => type.of(window.__cwfm.settings, l).fontFamily).filter(Boolean));
+      if (mineFonts.size) Promise.all([...mineFonts].map((n) => doc.fonts?.load(`16px ${JSON.stringify(n)}`, 'Aa中'))).then(late, (e) => console.error('[gr] 字型載不進來', e));
       // 書頁底色：跟閱讀器一樣先看書，都透明就往外找
       const seen = (e) => { const c = e.ownerDocument.defaultView.getComputedStyle(e).backgroundColor; return /^rgba\(.*, 0\)$|^transparent$/.test(c) ? '' : c; };
       let bg = seen(book.body) || seen(book.documentElement);

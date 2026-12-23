@@ -8,6 +8,7 @@
   - `server.py`：伺服器與全部網址（`@route`）。只聽 127.0.0.1，`_guard()` 擋別的網站；新增網址不用另外處理安全。錯誤一律回 `{error, message}`，message 是可以直接顯示的中文。
   - `db.py`：改資料庫結構只能在 `MIGRATIONS` 後面加一段；`copy_db()` 抄資料庫一律用它（最近寫的在 -wal，不能直接複製檔案）。
   - `paths.py`、`place.py`：資料放哪裡。home＝程式旁邊的 `data`（設定 `settings.db`、紀錄、鎖），`Place.data`＝書架、單詞本、改寫、書檔，預設同一個、可以另外選，位置記在 `place.json`。搬一律是抄過去 → 核對 → 改 `place.json`，原本的不刪；開著時搬是 `Database.move()` 換掉連線，其他人拿的還是同一個 `app.db`，所以**不要把 `books.files`、資料庫路徑另外存起來**。改用另一份（書號不同）是整個重開（`Program.restart()`，同一個行程、同一個埠）。`%LOCALAPPDATA%\graded-reader\last.json` 記最近用的是哪個程式資料夾。
+  - `carry.py`：「新下載的模型」換位置時，把正在用的模型檔與 llama.cpp 一起搬（真的移動，不留兩份）。同一個磁碟直接改位置；不同磁碟在背景複製、核對，換過去那一下才停模型，改好設定才刪原本的。llama.cpp 的資料夾裡有別的東西就只搬模型。頁面在 `web/carry.js`，問答那一塊 `askBox()` 跟 `place.js` 共用；進度帶 `n`，舊的不畫。
   - `settings.py`：所有設定的預設值與範圍（`SPEC`），新設定加在這裡。
   - `calibre.py`：書庫唯讀；`books.py`：書架、書檔、封面、每本書的狀態（`book_state`，位置與書籤都放這）。
   - `dictionary.py`：查字與分級排名 `rank()`；`traditional()` 把模型混進來的簡體字換掉。
@@ -15,6 +16,7 @@
   - `segment.py`：切句、段落身分（內文雜湊）；回傳給頁面的位置是 UTF-16。
   - `gpu.py`：顯示卡剩多少、誰占用最多（NVML；別家的顯示卡用 llama.cpp 的數字）。`journal.py`：當機記錄，每一步開始前先寫進硬碟；**不能寫進書的內文**。新增會用到模型的動作要包 `journal.step()`。
   - 顯示卡的規則（`engine.py`）：載入前 `_room()` 不夠就不載入；跑的時候 `_guard()` 每 2 秒看一次，快用完就關掉模型；`LOST`（斷線）與暖機完成前當掉都停住、不重開；上次不正常結束由 `App.first_start()` 先不載入、關掉背景準備。
+  - `rewriter.engine` 是手上這一批用的，換來源時要等它停下來才換；問「現在要不要錢、能不能問」一律用 `rewriter.source`（使用者選的那一個）。
   - 模型來源：`app.engine` 是現在用的那一個，`app.local`（`engine.py`）是這台電腦的，外部 API 是 `remote.py` 的 `Remote`，兩個對外的樣子一樣（`ready／state／call()／start／pause／down…`），差別只看 `outside`。換來源一律 `app.use_source(編號)`。
     - `sources.py` 存來源與用量（表 source、usage），`vault.py` 用 Windows DPAPI 加密金鑰；別的系統只放記憶體。金鑰不能出現在回應、紀錄、錯誤訊息裡（`_refused()` 會換掉）；換了網域就要重填。
     - 每家收的參數不同：先送最完整的，被 400／422 退回就照說明調整那一個參數（`RemoteCall._change()`），學到的記在 `learned`。不要寫死哪一家要怎麼送。
@@ -63,6 +65,7 @@
   - `web/words.*`＝單詞本（網址 `/words`）；移除的字在回收桶放 30 天（`KEEP_S`），〔復原〕一次退一步；熟練程度＝離「隔 35 天以上」還要連續記得幾次（`review.left()`）；〔到書裡看〕用閱讀器的 `#cfi=` 預覽，不動閱讀進度。`web/theme.js`：沒有閱讀器的頁面跟著上次閱讀的深淺。
   - `web/review.*`＝複習（網址 `/review`）；`web/say.js`＝唸出來、在句子裡標字，卡片、單詞本、複習共用；`web/prep.js`＝背景準備的狀態文字與設定列；`web/lan.js`＝〔其他裝置〕對話框；`web/pair.*`＝配對頁。
   - `reader/together.js`：同一本書在別的地方也讀過時問要不要跳過去，沒回答前不存舊位置。位置存檔帶 `by`（哪一頁存的）。
+  - 對照頁抄的是書那一頁的樣式：閱讀器每次換樣式都發 `gr:styled`，收到就重抄（上傳的字型比書晚拿到，那時不會存設定）。翻頁的箭頭多大由 `bridge.js` 的 `arrow()` 決定。
   - 換的時機：翻頁（`renderer.next/prev` 包了一層）、跳轉（`renderer.goTo`）、章節載入（排版之前 `place()`）都在畫面畫出來之前換好；停在這一頁時只有使用者點了才換。
   - 捲動模式：停下來 0.4 秒才換畫面外的段落，看得到的不動。閱讀器報的位置可能是捲動前的，要停在哪裡一律自己給 `at`。
 - `ui/`：設計系統，規則見 `docs/設計系統.md`。畫任何畫面先用它。
