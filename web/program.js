@@ -29,6 +29,12 @@ export async function openProgram({ onLibrary, engine, prep }) {
     const model = part('模型');
     from.model(model);
     model.append(el('div', 'gr-sm', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
+    const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', '當機或模型停住時，把這份紀錄貼給 Claude。裡面沒有書的內文。');
+    told.setAttribute('role', 'status');
+    row.append(told, btn('複製紀錄', async () => {
+      try { await navigator.clipboard.writeText((await api('GET', '/api/journal')).text); told.textContent = '已複製，可以貼上了。'; } catch (e) { told.textContent = `沒有複製到：${e.message}`; }
+    }));
+    model.append(row);
     from.event({ type: 'engine', ...engine() });
   }
 

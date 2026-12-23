@@ -1,4 +1,7 @@
-"""管理 llama-server：啟動、暖機、當掉重開、暫停（釋放顯示卡）、跟著小程式一起結束。"""
+"""管理 llama-server：啟動、暖機、當掉重開、暫停（釋放顯示卡）、跟著小程式一起結束。
+顯示卡記憶體不夠時 Windows 不會說不夠，會把塞不下的搬到電腦記憶體，慢到驅動被重置，嚴重時整台當掉。
+所以：載入前先看夠不夠，不夠就不載入；跑的時候一直看，快用完就先關掉模型；顯示卡斷線就停住，不自己重開。"""
+import collections
 import hashlib
 import http.client
 import os
@@ -11,15 +14,33 @@ import sys
 import threading
 import time
 
+from . import gpu
+from .journal import LOADED
 from .llm import Call, ModelError
 from .prompts import WARM_UP
 
-ARGS = ["-ngl", "99", "-c", "8192", "-np", "1", "--reasoning", "off"]
+ARGS = ["-ngl", "99", "-c", "8192", "-np", "1", "--reasoning", "off",
+        "--cache-ram", "0"]  # 不設的話會用掉最多 8 GB 的電腦記憶體記舊的提示詞；我們每次都重讀，用不到
 LOAD_LIMIT_S = 900
 WARM_LIMIT_S = 600
 CRASHES_MAX = 2           # CRASH_WINDOW_S 之內當掉超過這麼多次就不再自動重開
 CRASH_WINDOW_S = 600
 RESTART_WAIT_S = 2
+
+# 顯示卡記憶體，單位 MB
+FIRST_EXTRA_MB = 1200     # 第一次載入時，估模型檔以外還要多少（對話空間、運算空間）；載入過就用實際量到的
+KEEP_MB = 700             # 留給桌面與瀏覽器，載入後至少要剩這麼多
+LOW_MB = 200              # 跑的時候剩不到這麼多，連續 LOW_TIMES 次就先關掉模型
+LOW_TIMES = 2
+LOOK_S = 2
+FREE_WAIT_S = 4           # 剛關掉的程式要一下子才會真的放開
+TAIL = 200
+
+LOST = re.compile(r"device ?lost|ErrorDeviceLost", re.I)
+
+
+class NoRoom(RuntimeError):
+    pass
 
 MESSAGES = {
     "none": "還沒選模型。",
@@ -47,8 +68,10 @@ def model_id(path):
 
 
 class Engine:
-    def __init__(self, settings, folder, on_change=lambda: None):
-        self.settings, self.logs, self.on_change = settings, folder / "logs", on_change
+    def __init__(self, settings, journal, on_change=lambda: None, card=None):
+        self.settings, self.journal, self.on_change = settings, journal, on_change
+        self.gpu, self.who = card or gpu.Gpu(), gpu.who
+        self._tail, self._pump = collections.deque(maxlen=TAIL), None  # llama-server 最近印的字
         self._lock = threading.RLock()
         self._run = 0           # 每次啟動／停止加一；舊的執行緒看到號碼變了就自己結束
         self._proc = None
@@ -57,7 +80,7 @@ class Engine:
         self.model = self.version = ""
         self.since = time.monotonic()
         self._crashes = []
-        self._device = None
+        self._device = self._card = None  # llama.cpp 給的代號、名稱
         self._job = _Job() if os.name == "nt" else None
 
     # ---- 給外面看的 ----
@@ -107,6 +130,12 @@ class Engine:
             self._end()
             self._set("stopped", MESSAGES["stopped"])
 
+    def hold(self, message):
+        """先不載入，等使用者自己按啟動。"""
+        with self._lock:
+            self._end()
+            self._set("error", message)
+
     def hung(self):
         """改寫那邊發現模型當住了：關掉，_watch 會當成當機重開。"""
         with self._lock:
@@ -124,6 +153,8 @@ class Engine:
                 pass
 
     def _set(self, state, message):
+        if state != self.state or state == "error":
+            self.journal.note(f"模型狀態：{state}　{message}")
         self.state, self.message = state, message
         self.on_change()
 
@@ -133,57 +164,69 @@ class Engine:
             try:
                 self._session(run, exe, model)
                 why = "llama-server 自己結束了"
+            except NoRoom as e:
+                with self._lock:
+                    return None if run != self._run else self._set("error", str(e))
             except (OSError, ModelError, RuntimeError) as e:
                 why = str(e)
+            if self._pump:
+                self._pump.join(2)  # 最後幾行才看得出原因
             with self._lock:
                 if run != self._run:
                     return
                 p, self._proc = self._proc, None
                 if p and p.poll() is None:
                     p.kill()
+                stage = self.state
                 now = time.monotonic()
                 self._crashes = [t for t in self._crashes if now - t < CRASH_WINDOW_S] + [now]
                 hint = self._explain()
                 if len(self._crashes) > CRASHES_MAX or hint:
                     return self._set("error", hint or f"模型一直當掉：{why}")
+                if stage != "ready":  # 還沒用到就當掉，再試也一樣，只會讓顯示卡一直重來
+                    return self._set("error", f"{'模型暖機時當掉了' if stage == 'warming' else '模型載入時當掉了'}，先停住：{why}")
                 self.since = time.monotonic()
                 self._set("loading", "模型當掉了，重新載入中")
             time.sleep(RESTART_WAIT_S)
 
     def _session(self, run, exe, model):
-        if self._device is None:
-            self._device = _pick_device(exe)
+        self._room(run, exe, model)
+        free = (self.gpu.read(self._card) or {}).get("free")
         if not self.version:
             self.version = _version(exe)
         port, key = _free_port(), secrets.token_hex(16)
         args = [exe, "-m", model, "--host", "127.0.0.1", "--port", str(port), *ARGS]
         if self._device:
             args += ["-dev", self._device]
-        self.logs.mkdir(parents=True, exist_ok=True)
-        log = self.logs / "llama-server.log"
-        if log.exists():
-            os.replace(log, self.logs / "llama-server.old.log")
-        with self._lock:
-            if run != self._run:
-                return
-            with open(log, "wb") as f:
+        with self.journal.step(LOADED) as step:
+            with self._lock:
+                if run != self._run:
+                    return step.end("中斷")
                 # 金鑰走環境變數，不放在命令列（別的程式看得到命令列）
-                proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, env={**os.environ, "LLAMA_API_KEY": key}, **_hidden())
-            if self._job:
-                self._job.add(proc)
-            self._proc = proc
-        begin = time.monotonic()
-        while not _healthy(port):
-            if proc.poll() is not None:
-                raise RuntimeError(f"llama-server 結束了（代碼 {proc.returncode}）")
-            if time.monotonic() - begin > LOAD_LIMIT_S:
-                raise RuntimeError("模型載入太久")
-            time.sleep(0.25)
+                proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env={**os.environ, "LLAMA_API_KEY": key}, **_hidden())
+                if self._job:
+                    self._job.add(proc)
+                self._proc = proc
+                self._tail.clear()
+                self._pump = threading.Thread(target=self._listen, args=(proc,), daemon=True)
+                self._pump.start()
+            threading.Thread(target=self._guard, args=(run, proc), daemon=True).start()
+            begin = time.monotonic()
+            while not _healthy(port):
+                if run != self._run:
+                    return step.end("中斷")
+                if proc.poll() is not None:
+                    raise RuntimeError(f"llama-server 結束了（代碼 {proc.returncode}）")
+                if time.monotonic() - begin > LOAD_LIMIT_S:
+                    raise RuntimeError("模型載入太久")
+                time.sleep(0.25)
         with self._lock:
             if run != self._run:
                 return
             self._set("warming", MESSAGES["warming"])
-        Call(port, key, WARM_UP, 40, quiet_s=WARM_LIMIT_S).text()
+        with self.journal.step("模型暖機"):
+            Call(port, key, WARM_UP, 40, quiet_s=WARM_LIMIT_S).text()
+        self._learn(model, free)
         with self._lock:
             if run != self._run:
                 return
@@ -193,16 +236,81 @@ class Engine:
         proc.wait()
 
     def _explain(self):
-        """從紀錄認出重開也沒用的原因。"""
-        try:
-            text = (self.logs / "llama-server.log").read_bytes()[-20000:].decode("utf-8", "replace")
-        except OSError:
-            return ""
+        """從 llama-server 印的字認出重開也沒用的原因。"""
+        text = "\n".join(self._tail)
+        if LOST.search(text):
+            return "顯示卡斷線了，模型先停住，不會自己重開。先關掉其他用顯示卡的程式再啟動；又發生就到〔設定〕按〔複製紀錄〕。"
         if re.search(r"OutOfDeviceMemory|out of (device )?memory|failed to allocate|unable to allocate", text, re.I):
             return "顯示卡記憶體不夠。關掉其他用顯示卡的程式再試一次。"
         if re.search(r"invalid magic|failed to load model|error loading model|unknown model architecture", text, re.I):
             return "模型檔讀不起來，可能沒下載完整，或這個 llama.cpp 太舊。"
         return ""
+
+
+    # ---- 顯示卡記憶體 ----
+    def _need(self, model):
+        """這個模型要占多少 MB。載入過就用量到的。"""
+        return self.settings.get("vram").get(model_id(model)) or os.path.getsize(model) // gpu.MB + FIRST_EXTRA_MB
+
+    def _free(self, exe):
+        """剩多少 MB；查不到是 None。別家的顯示卡只有 llama.cpp 說得出來。"""
+        d = self.gpu.read(self._card)
+        return d["free"] if d else _devices(exe).get(self._device, ("", None))[1]
+
+    def _room(self, run, exe, model):
+        """不夠就不載入，並說還差多少、誰占用最多。"""
+        with self.journal.step("檢查顯示卡記憶體") as step:
+            if self._device is None:
+                self._device, self._card = _pick_device(_devices(exe))
+            need, end = self._need(model) + KEEP_MB, time.monotonic() + FREE_WAIT_S
+            while (free := self._free(exe)) is not None and free < need and time.monotonic() < end and run == self._run:
+                time.sleep(0.5)
+            step.end(more=f"{self._card or '沒有顯示卡'}　要 {need} MB（留 {KEEP_MB} 給桌面）　剩 {'查不到' if free is None else f'{free} MB'}")
+        if free is None or free >= need or run != self._run:
+            return
+        who = self.who()
+        self.journal.note(f"占用最多：{who}")
+        most = f"占用最多的是 {'、'.join(f'{n}（{_gb(m)}）' for n, m in who)}。" if who else ""
+        raise NoRoom(f"顯示卡記憶體不夠，模型沒有載入：要 {_gb(need)}，現在剩 {_gb(free)}。{most}關掉其他用顯示卡的程式，再啟動模型。")
+
+    def _learn(self, model, before):
+        """記住實際占了多少，下次就不用估。別的程式同時開關會讓數字不對，差太多的不記。"""
+        after = (self.gpu.read(self._card) or {}).get("free")
+        size = os.path.getsize(model) // gpu.MB
+        if before and after is not None and size <= before - after <= size + 2 * FIRST_EXTRA_MB:
+            self.settings.update({"vram": {**self.settings.get("vram"), model_id(model): before - after}})
+
+    def _guard(self, run, proc):
+        """模型開著的時候一直看顯示卡：寫進記錄，快用完就先關掉模型，不要等到整台當掉。"""
+        low = 0
+        while proc.poll() is None and run == self._run:
+            d = self.gpu.read(self._card)
+            if d is None:
+                return
+            self.journal.sample(d)
+            low = low + 1 if d["free"] < LOW_MB else 0
+            if low >= LOW_TIMES:
+                with self._lock:
+                    if run == self._run:
+                        self.hold(f"顯示卡記憶體快用完了（剩 {d['free']} MB），先把模型關掉，免得電腦當掉。關掉其他用顯示卡的程式，再啟動模型。")
+                return
+            time.sleep(LOOK_S)
+
+    def _listen(self, proc):
+        """收 llama-server 印的字。一定要一直收，不收它會卡住。"""
+        for raw in proc.stdout:
+            line = raw.decode("utf-8", "replace").rstrip()
+            if line:
+                if proc is self._proc:
+                    self._tail.append(line)
+                self.journal.llama(line)
+                if LOST.search(line):  # 它不一定會自己結束；留一秒把後面的說明收完
+                    threading.Timer(1, proc.kill).start()
+        proc.stdout.close()
+
+
+def _gb(mb):
+    return f"{mb / 1024:.1f} GB"
 
 
 def sha256_of(path):
@@ -230,11 +338,16 @@ def _version(exe):
     return m[1].strip() if m else "?"
 
 
-def _pick_device(exe):
+def _devices(exe):
+    """{代號: (名稱, 剩多少 MB)}"""
+    found = re.findall(r"^\s+(Vulkan\d+|CUDA\d+): (.*?)(?: \(\d+ MiB, (\d+) MiB free\))?\s*$", _tool(exe, "--list-devices"), re.M)
+    return {d: (name, int(free) if free else None) for d, name, free in found}
+
+
+def _pick_device(found):
     """只用一張顯示卡，NVIDIA 優先：有內顯時 llama-server 預設會把模型分到兩張，慢很多。"""
-    found = re.findall(r"^\s+(Vulkan\d+|CUDA\d+): (.*)$", _tool(exe, "--list-devices"), re.M)
-    best = [d for d, name in found if re.search("NVIDIA|GeForce", name)] or [d for d, _ in found]
-    return best[0] if best else ""
+    best = [d for d, (name, _) in found.items() if re.search("NVIDIA|GeForce", name)] or list(found)
+    return (best[0], found[best[0]][0]) if best else ("", "")
 
 
 def _free_port():

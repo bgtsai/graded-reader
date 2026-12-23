@@ -29,7 +29,7 @@ def log(**d):
 if "--version" in sys.argv:
     sys.exit("version: 1.2.0-dev (build 13418, commit fake)")
 if "--list-devices" in sys.argv:
-    print("Available devices:\n  Vulkan0: Intel(R) HD Graphics (1 MiB)\n  Vulkan1: NVIDIA GeForce GTX 1080 Ti (11264 MiB, 10000 MiB free)")
+    print("Available devices:\n  Vulkan0: Intel(R) HD Graphics (1 MiB)\n  Vulkan1: NVIDIA GeForce GTX 1080 Ti (11264 MiB, %d MiB free)" % ctl().get("free", 10000))
     sys.exit()
 arg = {a: b for a, b in zip(sys.argv, sys.argv[1:]) if a.startswith("-")}
 log(start=sys.argv[1:], pid=os.getpid())
@@ -77,6 +77,11 @@ class H(http.server.BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         if not first and c.get("hang"):
+            time.sleep(60)
+        if first and c.get("crash_warm"):
+            os._exit(3)
+        if not first and c.get("say_later"):
+            print(c["say_later"], flush=True)
             time.sleep(60)
         if not first and c.get("crash"):
             os._exit(3)

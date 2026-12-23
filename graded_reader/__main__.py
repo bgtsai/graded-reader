@@ -72,7 +72,7 @@ class Program:
                              lambda: desktop.show_page(desktop.url(self.port)), self.end_session)
             self.app.notice.popup = self.tray.popup
         threading.Thread(target=self.watch, daemon=True).start()
-        self.app.start_engine()
+        self.app.first_start()
         on_ready(self.port)
         if self.tray:
             self.tray.run()

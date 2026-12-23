@@ -423,7 +423,7 @@ class Rewriter:
         if a.dropped:
             return
         self._idling = a.on_done is not None
-        call = self._begin(a.messages, a.max_tokens)
+        call = self._begin("補單詞本的中文" if a.on_done else "查字或整句", a.messages, a.max_tokens)
         try:
             a.answer = call.text().strip()
         except Cancelled:
@@ -438,8 +438,10 @@ class Rewriter:
         if a.on_done and a.error is not SUPERSEDED:
             a.on_done(a.answer)
 
-    def _begin(self, messages, max_tokens):
+    def _begin(self, what, messages, max_tokens):
+        """what＝寫進當機記錄的說明，不能有書的內文。"""
         call = Call(self.engine.port, self.engine.key, messages, max_tokens)
+        call.step = self.engine.journal.step(what)
         with self._cv:
             self._why = ""
             self._call = call
@@ -449,7 +451,9 @@ class Rewriter:
 
     def _end_call(self):
         with self._cv:
-            self._call = None
+            call, self._call = self._call, None
+        speed = call.timings.get("predicted_per_second")
+        call.step.end("中斷" if call.cancelled else "完成" if call.finish else "失敗", f"{speed:.0f} token/秒" if speed else "")
 
     def _trouble(self, e):
         if isinstance(e, Hung):
@@ -532,7 +536,9 @@ class Rewriter:
         """送一次。寫完的句子邊收邊放進 partial；fresh＝重送，比原本完整才換掉。"""
         sents = [re.sub(r"\s*\[\d+\]", "", u[2]) for u in units]  # 原文的註腳號碼會跟句子編號混在一起
         parser = Numbered(len(units))
-        call = self._begin(prompts.messages(level, sents, context), 300 + 4 * sum(segment.words(s) for s in sents))
+        job, count = self._running, sum(segment.words(s) for s in sents)
+        what = f"{'翻中文' if level == ZH else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景準備' if job['stage'] == 'book' else '閱讀中'}"
+        call = self._begin(what, prompts.messages(level, sents, context), 300 + 4 * sum(segment.words(s) for s in sents))
         record = {"units": [[u[0], u[1]] for u in units]}
         attempts.append(record)
         begin = time.monotonic()

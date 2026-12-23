@@ -60,6 +60,7 @@ SPEC = {
     "notify_ready": _bool(True),
     "idle_quit_min": _int(10, 0, 240),      # 0＝不自動結束
     "load_s": _int(120, 1, 3600),           # 上次載入花幾秒，用來估剩多久；程式自己更新
+    "vram": {"default": {}, "type": "json"},  # 每個模型實際占多少顯示卡記憶體（MB）；程式自己更新
     "setup_done": _bool(False), "tips_seen": _bool(False),
     "lan": _bool(False),                    # 讓同一個 Wi-Fi 的其他裝置連
     "port": _int(0, 0, 65535),              # 0＝用預設值

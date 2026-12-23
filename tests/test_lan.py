@@ -26,7 +26,7 @@ def rules():
     # 新增網址時沒有想到其他裝置的話，要在這裡停下來想一次
     local = {f"{m} {p.pattern}" for m, p, _ in ROUTES if not any(a == m and b.fullmatch(p.pattern.replace(r"(\d+)", "1").replace(r"\d+", "1").replace(r"([\w-]{1,80})", "x").replace(r"\.", ".").replace("(start|pause)", "start")) for a, b in lan.ALLOW)}
     expect = {"GET /api/calibre/libraries", "POST /api/pick/(library|model|llama|download)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
-              "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "POST /api/pair"}
+              "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "POST /api/pair", "GET /api/journal"}
     check("只能在電腦上用的網址", {x for x in local if "download" not in x} == {x for x in expect if "download" not in x}, local ^ expect)
 
 

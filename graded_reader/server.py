@@ -3,6 +3,7 @@ import http.cookies
 import http.server
 import json
 import os
+import platform
 import re
 import queue
 import socket
@@ -23,6 +24,7 @@ from .download import DownloadError, Downloader
 from .engine import Engine, sha256_of
 from .epub import BadEpub
 from .events import Hub
+from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
 from .paths import dict_path, resource_dir
@@ -55,6 +57,7 @@ class App:
     def __init__(self, folder, dictionary=None):
         self.folder, self._closed, self._told_error = folder, False, ""
         folder.mkdir(parents=True, exist_ok=True)
+        self.journal = Journal(folder, f"graded-reader {__version__}（{__released__}）　{platform.platform()}")
         self.db = Database(folder / "graded-reader.db")
         self.settings = Settings(self.db)
         self.books = Books(self.db, self.settings, folder)
@@ -69,7 +72,8 @@ class App:
         self.notice = Notice(self.hub, self.settings)
         self.download = Downloader(folder, self._download_changed, self._downloaded)
         self.rewriter = None
-        self.engine = Engine(self.settings, folder, self._engine_changed)
+        self.engine = Engine(self.settings, self.journal, self._engine_changed)
+        self.journal.note(f"顯示卡 {'、'.join(self.engine.gpu.names()) or '讀不到'}　驅動 {self.engine.gpu.driver or '?'}")
         self.words = Words(self.db, self.dict, self.hub)
         self.words.review = self.review = Review(self.db, self.settings, self.words)
         self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict)
@@ -85,6 +89,18 @@ class App:
             self.rewriter.forgive()
         self.engine.start()
         self._download_changed()
+
+    def first_start(self):
+        """開程式時載入模型。上次開著模型卻沒有正常結束的話，先不載入，讓使用者決定。"""
+        last = self.journal.last
+        if not last or not last["model"]:
+            return self.start_engine()
+        prep = self.settings.get("prep")
+        if prep:
+            self.set_prep(False)
+        self.engine.hold(f"上次沒有正常結束{'（電腦重新開過機）' if last['rebooted'] else ''}，" + (f"停在「{last['step']}」" if last["step"] else "當時模型閒著")
+                         + f"。這次先不載入模型{'，背景準備也先關掉' if prep else ''}。沒問題的話再啟動模型。")
+        return None
 
     def set_prep(self, on):
         self.settings.update({"prep": on})
@@ -124,6 +140,7 @@ class App:
         self._closed, closed = True, self._closed
         if closed:  # 關機時會先收一次
             return
+        self.journal.leaving()
         self.lan.stop()
         self.hub.close()
         self.download.stop()
@@ -133,6 +150,7 @@ class App:
         self.db.close()
         if self.dict:
             self.dict.close()
+        self.journal.close()
 
 
 ROUTES = []
@@ -446,6 +464,12 @@ def words_page(app, req):
 def engine_do(app, req, what):
     app.start_engine() if what == "start" else app.engine.pause()
     return app.engine.snapshot()
+
+
+@route("GET", r"/api/journal")
+def journal(app, req):
+    """最近幾次的當機記錄。裡面有電腦上的路徑，所以只有在電腦上拿得到（lan.py 沒有列）。"""
+    return {"text": app.journal.text()}
 
 
 def missing(app):

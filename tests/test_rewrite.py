@@ -505,7 +505,7 @@ def real(tmp, exe, gguf):
     except Cancelled:
         pass
     time.sleep(0.5)
-    log = (tmp / "real/logs/llama-server.log").read_text(errors="replace")
+    log = app.journal.text()
     check("llama-server 真的停下來", "cancel" in log.lower(), log[-500:])
     p = app.engine._proc
     app.close()
