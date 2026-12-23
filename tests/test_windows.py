@@ -337,12 +337,14 @@ def main(exe, fake, tmp):
     check("選單〔啟動模型〕", until(lambda: x.state() == "ready", 30), x.state())
     # ---- 背景準備 ----
     ready = lambda: x("GET", "/api/prep")[1]
-    check("沒有頁面也在準備整本書", until(lambda: ready()["state"] in ("work", "done"), 15), ready())
-    if ready()["state"] == "work":
-        asleep = until(lambda: "graded-reader" in subprocess.run(["powercfg", "/requests"], capture_output=True, text=True, errors="replace").stdout, 12)
-        check("還在做的時候不讓電腦睡著", asleep or ready()["state"] == "done", ready())
+    ctl.write_text(json.dumps({"delay": 1, "shrink": True}))  # 夠慢才看得到「正在做」的樣子
+    x("PUT", f"/api/books/{book['id']}/state", {"level": "C1"})
+    check("沒有頁面也在準備整本書", until(lambda: ready()["state"] == "work", 15), ready())
+    held = lambda: "graded-reader" in subprocess.run(["powercfg", "/requests"], capture_output=True, text=True, errors="replace").stdout
+    check("還在做的時候不讓電腦睡著", until(held, 15), ready())
+    ctl.write_text(json.dumps({"delay": 0.01, "shrink": True}))
     check("整個書架做完", until(lambda: ready()["state"] == "done", 90), ready())
-    check("做完就讓電腦睡", until(lambda: "graded-reader" not in subprocess.run(["powercfg", "/requests"], capture_output=True, text=True, errors="replace").stdout, 15))
+    check("做完就讓電腦睡", until(lambda: not held(), 15))
     x.menu("背景準備（開／關）：開")
     check("選單可以關掉背景準備", until(lambda: ready()["state"] == "off") and x.menu()[2][0].endswith("關"), ready())
     x.menu("背景準備（開／關）：關")

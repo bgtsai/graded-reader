@@ -55,7 +55,7 @@ def run(pw, name, tmp, mutant=None):
     c = Case(pw, name, tmp)
     try:
         steps(c)
-        c.ok("沒有錯誤訊息", not [e for e in c.errs if "/api/calibre/books" not in e], c.errs[:4])
+        c.ok("沒有錯誤訊息", not [e for e in c.errs if "/api/calibre/books" not in e and "Load failed" not in e], c.errs[:4])  # 後者：換頁時正在問進度的請求被切斷
     except Exception:
         c.shot("stopped")
         raise
@@ -158,8 +158,9 @@ def steps(c):
     ok("面板寫正在做哪本", c.until("/正在準備《.+》\\d+%，約剩/.test(document.querySelector('.read-set').innerText)", 5), js("document.querySelector('.read-set').innerText")[:300])
     ok("沒有東西超出面板", js("(() => { const g = document.querySelector('.read-set'), r = g.getBoundingClientRect(); return [...g.querySelectorAll('*')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > r.right + 0.5).length })()") == 0)
     c.shot("1_reader")
-    c.ctl(delay=0.03)
-    working()
+    c.ctl(delay=0.6)  # 夠慢，按下去的時候才一定還在做同一批
+    was = app.rewriter._running
+    until(lambda: app.rewriter._running and app.rewriter._running is not was and app.rewriter._running["stage"] == "book", 10)
     pg.get_by_role("switch", name="背景準備").click()
     ok("關掉時正在做的那一批也停", bool(stopped("不用準備這本了")))
     n = len(sent())
