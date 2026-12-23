@@ -142,9 +142,15 @@ def shelf(c):
     c.app.books.set_state(book, {"position": {"cfi": "", "fraction": 0.42}, "level": "A2"})
     out("Jane Eyre").click()
     ok("一個動作就移到回收桶", until("/已移到回收桶/.test(" + toast + ")") and mine() == [] and not js("!!document.querySelector('dialog')"))
+    ok("用滑鼠按：焦點不搬", js("document.activeElement?.textContent") != "回收桶")
     name("復原").click()
     ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and "A2　讀到 42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
     ok("進度條", js("document.querySelector('.gr-bar span').style.width") == "42%")
+    out("Jane Eyre").b.focus()
+    pg.keyboard.press("Enter")
+    ok("用鍵盤按垃圾桶：焦點接到回收桶", until("document.activeElement?.textContent === '回收桶'") and mine() == [], js("document.activeElement?.outerHTML.slice(0, 80)"))
+    name("復原").click()
+    until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1")
     find.fill("locked")
     pg.get_by_role("button", name="閱讀 Locked", exact=True).last.click()
     ok("加密的書：說打不開、不離開", until("/加密/.test(" + toast + ")") and pg.url.rstrip("/") == c.base)
@@ -394,6 +400,8 @@ def places(c):
     box.press("Enter")
     name("一起搬").click()
     ok("同一個磁碟一下子就好，也看得到結果", until(f"/搬好了/.test({text})") and (c.tmp / "D models 3" / was.name).exists() and not now.exists(), js(text))
+    until(f"document.querySelector('#s-model').value === {json.dumps(str(c.tmp / 'D models 3' / was.name))}")
+    c.rest(300)  # 搬好會重讀一次設定，讀到一半就離開這一頁，Firefox 會報連線錯誤
     pg.keyboard.press("Escape")
 
 
@@ -544,6 +552,8 @@ MUTANTS = [
     (SHELF, "|| (lang === 'eng' && !b.langs.length)", "", "預設只列英文與沒標語言的"),
     (SHELF, ".normalize('NFD').replace(/\\p{M}/gu, '')", "", "搜尋：不分重音"),
     (SHELF, "if (b.info.kind === 'drm') { toast.say(LOCKED); return; }", "", "加密的書：說打不開"),
+    (SHELF, "onPick(e.detail === 0)", "onPick()", "用鍵盤按垃圾桶"),
+    (SHELF, "onPick(e.detail === 0)", "onPick(true)", "用滑鼠按"),
     (SHELF, "if (row) row.book_id = got.id;", "", "上面是垃圾桶"),
     (SHELF, "if (kind === 'in') setOff(pick, true, hint); else", "", "上面是垃圾桶"),
     (SHELF, "async () => { toast.hide(); try { await back(b.id);", "async () => { toast.hide(); try {", "復原"),

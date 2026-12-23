@@ -27,6 +27,9 @@ def main(esbuild):
         m = re.search(r"\(\?<[=!]", code)
         if m:
             sys.exit(f"{p.relative_to(OUT)} 有往回看的正規表示式，舊的 Safari 載不進來：{code[max(0, m.start() - 60):m.end() + 20]!r}")
+        m = re.search(r"(?:matches|closest|querySelector(?:All)?)\([^\n)]*:(?:focus-visible|has|modal|open|popover-open|user-invalid)\b", code)
+        if m:  # CSS 裡不認得只是少一條樣式，程式裡是丟例外：iPad 上按垃圾桶沒有反應就是這樣來的
+            sys.exit(f"{p.relative_to(OUT)} 的程式用了舊的 Safari 不認得的選擇器：{m[0]!r}")
         if re.search(r"^(?:await |(?:const|let|var) [^\n]*= await )", code, re.M):
             sys.exit(f"{p.relative_to(OUT)} 最外層有 await，iOS 15 前期會整頁當掉")
         p.write_text(re.sub(r"""((?:from|import)\s*\(?\s*["'])/(ui|web)/""", r"\1/old/\2/", code), encoding="utf-8", newline="\n")

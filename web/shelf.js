@@ -83,7 +83,8 @@ function graded({ book, row, level }) {
   told.set(book ? `b${book}` : row, level); // 清單可能還在路上，拿到的是算好以前的
   document.querySelector(book ? `[data-book="${book}"] .s-grade` : `[data-row="${row}"] .s-grade`)?.replaceWith(gradeLine(level));
 }
-/** pick：封面右上角。add 加到書架／in 已經在書架上，只是記號／out 移到回收桶。 */
+/** onPick(用鍵盤按的嗎)：看 click 的 detail，不用 :focus-visible，iOS 15.4 以前的 Safari 不認得，matches() 會丟例外。
+    pick：封面右上角。add 加到書架／in 已經在書架上，只是記號／out 移到回收桶。 */
 const PICKS = { add: ['plus', (t) => `加入書架 ${t}`, '加入書架'], in: ['check', (t) => `${t} 已經在書架上`, '已經在書架上'], out: ['trash', (t) => `從書架移除 ${t}`, '從書架移除'] };
 function tile({ book, title, author, note = '', series = '', cover, percent, pick: kind, ready, row, grade }, onOpen, onPick) {
   const node = el('div', 'gr-book');
@@ -102,7 +103,7 @@ function tile({ book, title, author, note = '', series = '', cover, percent, pic
     img.src = cover;
     face.append(img);
   }
-  const [picture, label, hint] = PICKS[kind], pick = icon(picture, label(title), () => busy(node, onPick), `gr-pick gr-pick-${kind}`);
+  const [picture, label, hint] = PICKS[kind], pick = icon(picture, label(title), (e) => busy(node, () => onPick(e.detail === 0)), `gr-pick gr-pick-${kind}`);
   if (kind === 'in') setOff(pick, true, hint); else pick.title = hint;
   node.append(face, pick, el('div', 'gr-name', title));
   if (percent !== undefined) {
@@ -149,7 +150,7 @@ const readies = () => { whole.show(prep, blocks.size > 0); for (const [id, box] 
 function drawShelf() {
   blocks.clear();
   const list = shelf.filter((b) => matches(b.title, b.author));
-  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b), ready: ready(b) }, () => openBook(b), () => remove(b))));
+  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b), ready: ready(b) }, () => openBook(b), (keys) => remove(b, keys))));
   whole.show(prep, blocks.size > 0);
   mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
   mine.note.replaceChildren();
@@ -216,8 +217,8 @@ async function put(b) {
   return got;
 }
 /** 一個動作就移除，不先問：書檔在回收桶留 30 天。用鍵盤按的話，焦點移到下一本的同一顆。 */
-async function remove(b) {
-  const at = [...mine.grid.children].findIndex((x) => x.dataset.book === String(b.id)), keys = document.activeElement?.matches('.gr-pick:focus-visible');
+async function remove(b, keys) {
+  const at = [...mine.grid.children].findIndex((x) => x.dataset.book === String(b.id));
   await api('DELETE', `/api/shelf/${b.id}`);
   await loadShelf();
   if (keys) (mine.grid.children[Math.min(at, mine.grid.children.length - 1)]?.querySelector('.gr-pick') ?? bin).focus();

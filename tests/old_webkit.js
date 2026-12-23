@@ -54,6 +54,23 @@ const cut = () => {
     await p.waitForSelector('.gr-book');
     check('掃 QR 配對、看得到書架', true);
     await shot('1_shelf');
+    // 全部書籍：加號加到書架、記號變打勾；垃圾桶移到回收桶、從對話框還原；原文大概哪一級自己補上
+    const mine = () => p.evaluate(() => document.querySelectorAll('.gr-book[data-book]').length), until = (f, a) => p.waitForFunction(f, a, { timeout: 15000 }).then(() => true, () => false);
+    const add = await p.waitForSelector('.gr-book[data-row] .gr-pick-add').catch(() => null);
+    if (add) { await add.scrollIntoViewIfNeeded(); await add.tap(); }
+    check('加號：加到書架、變成打勾', !!add && await until(() => document.querySelectorAll('.gr-book[data-book]').length === 3 && document.querySelector('.gr-book[data-row] .gr-pick-in')), await mine());
+    check('原文大概哪一級：每本都有', await until(() => { const a = [...document.querySelectorAll('.gr-book .s-grade')]; return a.length >= 4 && a.every((x) => /原文約/.test(x.textContent)); }), await p.evaluate(() => [...document.querySelectorAll('.gr-book .s-grade')].map((x) => x.textContent)));
+    await shot('1_all');
+    await p.evaluate(() => scrollTo(0, 0));
+    await p.tap(`.gr-book[data-book="${cap}"] .gr-pick-out`);
+    check('垃圾桶：移到回收桶、有復原', await until(() => document.querySelectorAll('.gr-book[data-book]').length === 2 && /已移到回收桶/.test(document.body.innerText)), await mine());
+    await p.tap('button:has-text("回收桶")');
+    await p.waitForSelector('.gr-dialog [aria-label^="還原"]');
+    await wait(300);
+    await shot('1_bin');
+    await p.tap('.gr-dialog [aria-label^="還原"]');
+    check('回收桶：還原', await until((n) => document.querySelector(`.gr-book[data-book="${n}"]`) && /回收桶是空的/.test(document.querySelector('.gr-dialog').innerText), cap), await mine());
+    await p.click('.gr-dialog [aria-label="關閉"]');
     await p.click('button:has-text("設定") >> nth=-1');
     await p.waitForSelector('.gr-dialog');
     await wait(300);
@@ -99,6 +116,7 @@ const cut = () => {
     await wait(900);
     const sized = await p.evaluate(() => { const d = __gr.flow.cmp.doc, s = (q) => { const e = d.querySelector(q), x = e && d.defaultView.getComputedStyle(e); return x && [parseFloat(x.fontSize), parseFloat(x.lineHeight) / parseFloat(x.fontSize)]; }; return [s('p.gr-zh gr-p'), s('gr-cell[data-side=original] p')]; });
     check('設定面板：中文、英文各用各的', sized[0] && Math.abs(sized[0][0] - 19.2) < 0.2 && Math.abs(sized[0][1] - 1.8) < 0.02 && Math.abs(sized[1][1] - 1.5) < 0.02 && sized[1][0] > 25, sized);
+    check('內建的中文字型載得進來', await p.waitForFunction(() => { const d = __gr.flow.cmp.doc, f = d.defaultView.getComputedStyle(d.querySelector('p.gr-zh gr-p')).fontFamily; return /霞鶩文楷/.test(f) && [...d.fonts].some((x) => /霞鶩文楷/.test(x.family) && x.status === 'loaded'); }, null, { timeout: 8000 }).then(() => true, () => false), await p.evaluate(() => [...__gr.flow.cmp.doc.fonts].map((x) => [x.family, x.status])));
     await shot('6_panel');
     // 首字放大的書（Klara and the Sun 的寫法）：對照模式的頁首不能切到那個字
     await p.goto(`${url}read/${cap}`);
