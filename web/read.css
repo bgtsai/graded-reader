@@ -10,6 +10,8 @@ body{background:#1a1a1a}
 .read-pop[hidden]{display:none}
 .read-pop .gr-btn[hidden],.read-pop .gr-row[hidden],.read-pop .gr-sm[hidden]{display:none}
 .read-card{overflow-y:auto;overscroll-behavior:contain}
+/* 一整句原文：比查字卡片寬，最寬到那一欄的寬度（card.js 給） */
+.read-source{box-sizing:border-box;width:max-content;min-width:min(calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2),100%)}
 /* 對照：蓋在書上面，在閱讀器的翻頁區與工具列（999990 起）下面 */
 .read-compare{position:fixed;z-index:1000;display:block;border:0;color-scheme:normal}
 .read-compare[hidden]{display:none}

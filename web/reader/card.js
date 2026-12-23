@@ -9,6 +9,7 @@ import { caretAt, findWord, looseSentence, wordAt } from './words.js';
 const DOUBLE_MS = 300;     // 等這麼久確定不是點兩下，才加入單詞本、才問模型
 const GAP_PX = 8, EDGE_PX = 8;
 const MIN_H = 120;         // 卡片至少要這麼高才放得進去
+const SOURCE_W = 672;      // 原文卡片最寬 8 格
 const DICT_LINES = 3;
 const PHRASE_WORDS = 8;    // 選到這麼多字以內當成片語，再長就翻譯
 const NOT_READY = '模型還沒好';
@@ -34,7 +35,12 @@ export class Card {
     this.node.setAttribute('role', 'dialog');
     this.node.hidden = true;
     this.node.addEventListener('click', (e) => { if (e.detail && document.activeElement?.tagName === 'BUTTON') document.activeElement.blur(); });
-    document.body.append(this.node);
+    // 查單字時，另一頁同時帶出這一句的原文
+    this.peek = el('div', 'gr gr-panel gr-card read-pop read-card read-source');
+    this.peek.setAttribute('role', 'note');
+    this.peek.setAttribute('aria-label', '原文');
+    this.peek.hidden = true;
+    document.body.append(this.node, this.peek);
     voice(); // 語音清單要先問過一次，瀏覽器才開始載
   }
 
@@ -42,7 +48,7 @@ export class Card {
   close() {
     this.lit?.clear();
     if (!this.open) return;
-    this.node.hidden = true;
+    this.node.hidden = this.peek.hidden = true;
     this.now = null;
     clearTimeout(this.timer);
     window.speechSynthesis?.cancel();
@@ -69,18 +75,48 @@ export class Card {
   // ---- 三種 ----
   word(e) {
     this.close();
-    const side = this.flow.inCompare(e.target) ? this.flow.sentenceUnder(e) : null;
+    const side = this.flow.inCompare(e.target) ? this.flow.sentenceUnder(e) : null, source = this.sourceOf(side);
     if (side?.side === 'zh') { // 中文對不到是哪個英文單字，只標出左右對應的那一句
       const one = this.flow.cmp.find2(side).find((x) => x.side === 'zh');
-      if (one?.made) this.both({ hit: side }, null);
+      if (source) this.original(side, source); else if (one?.made) this.both({ hit: side }, null);
       return;
     }
     const hit = wordAt(e);
-    if (!hit) return;
+    if (!hit) { // 點在字與字中間
+      if (source && e.target.closest('gr-s')) this.original(side, source);
+      return;
+    }
     const at = caretAt(e), where = this.where(at.node, at.offset);
     this.show(hit.range, where, '單字');
     this.both(where, hit.range, hit.word);
+    if (source) {
+      this.peek.replaceChildren(el('div', 'gr-sm', '原文'), el('div', 'gr-ctx', source.text));
+      this.peek.hidden = false;
+      this.peekSpot = { anchor: source.range, keep: source.range, wide: true };
+    }
     this.fill(hit.word, where, true, hit.named);
+  }
+
+  /** 左右是改寫和中文、看不到原文時：這一句的原文，跟中文那一頁上的位置。看得到原文、還沒翻好就回傳 null。 */
+  sourceOf(hit) {
+    const { flow } = this;
+    if (!hit || !flow.cmp.on || !flow.settings.compare_source || flow.settings.compare_left === 'original' || flow.settings.compare_right === 'original') return null;
+    const all = flow.cmp.find2(hit), zh = all.find((x) => x.side === 'zh');
+    if (!zh?.made || !all.find((x) => x.side === 'simple')?.made) return null;
+    const range = zh.el.ownerDocument.createRange();
+    range.selectNodeContents(zh.el);
+    return { text: flow.original(hit).text, zh: zh.el.textContent, range };
+  }
+  /** 整句的卡片，內容是原文：中文就在旁邊，不用再寫一次。 */
+  original(hit, source) {
+    const where = this.whereInCompare(this.flow.cmp.find2(hit).find((x) => x.side === hit.side).el, hit, '');
+    this.show(source.range, { range: source.range }, '原文', true);
+    this.both({ hit }, null);
+    this.zhText = source.zh;
+    const acts = el('div', 'gr-acts');
+    acts.append(btn('回報', () => this.report(acts, where)));
+    this.node.append(el('div', 'gr-sm', '原文'), el('div', 'gr-ctx', source.text), acts);
+    this.place();
   }
 
   selection(sel) {
@@ -97,6 +133,8 @@ export class Card {
     if (!at) return;
     const where = this.where(at.node, at.offset);
     if (!where?.text || !/[a-zà-ÿ]/i.test(where.text)) return;
+    const source = this.sourceOf(where.hit);
+    if (source) { this.original(where.hit, source); return; }
     const mine = this.show(where.range, where, '整句');
     this.both(where, where.range);
     this.zh = el('div', 'gr-ctx');
@@ -190,7 +228,7 @@ export class Card {
     this.timer = setTimeout(() => {
       if (this.now !== mine) return;
       askZh();
-      if (auto && !named && !found?.proper) this.addWord(book, save);
+      if (auto && flow.settings.auto_add && !named && !found?.proper) this.addWord(book, save);
     }, Math.max(0, auto ? DOUBLE_MS - (performance.now() - begin) : 0));
   }
 
@@ -300,16 +338,15 @@ export class Card {
   }
 
   // ---- 放在哪裡 ----
-  show(anchor, where, label) {
+  show(anchor, where, label, wide = false) {
     this.close();
     this.node.replaceChildren();
     this.node.setAttribute('aria-label', label);
+    this.node.classList.toggle('read-source', wide);
     this.node.hidden = false;
     this.zhText = '';
     this.unready = false;
-    this.anchor = anchor;
-    this.keep = where?.range ?? anchor;
-    this.side = null;
+    this.spot = { anchor, keep: where?.range ?? anchor, wide };
     this.now = {};
     return this.now;
   }
@@ -317,23 +354,37 @@ export class Card {
     const f = range.startContainer.ownerDocument.defaultView.frameElement.getBoundingClientRect();
     return [...range.getClientRects()].filter((r) => r.width).map((r) => ({ left: r.left + f.left, right: r.right + f.left, top: r.top + f.top, bottom: r.bottom + f.top }));
   }
+  /** 對照時那個字在哪一欄。 */
+  column(range) {
+    const n = range.startContainer, c = (n.nodeType === 1 ? n : n.parentElement)?.closest('gr-cell');
+    if (!c) return null;
+    const f = c.ownerDocument.defaultView.frameElement.getBoundingClientRect(), r = c.getBoundingClientRect();
+    return { left: r.left + f.left, right: r.right + f.left };
+  }
   /** 字的下方，放不下就上方，不蓋住那一句。位置一開始就定好，內容變多只往外長。 */
   place() {
-    const { node } = this, vw = document.documentElement.clientWidth, vh = innerHeight, on = this.rects(this.anchor)[0];
+    this.put(this.node, this.spot);
+    if (!this.peek.hidden) this.put(this.peek, this.peekSpot);
+  }
+  /** spot：anchor 對著哪個字、keep 不能蓋住的句子、wide 寬的那種。對照時不超出那一欄，左右兩張才不會疊在一起。 */
+  put(node, spot) {
+    const vw = document.documentElement.clientWidth, vh = innerHeight, on = this.rects(spot.anchor)[0], cell = this.column(spot.anchor);
     if (!on) return;
     node.style.maxHeight = 'none';
-    const w = node.offsetWidth, h = node.offsetHeight, left = Math.round(Math.max(EDGE_PX, Math.min((on.left + on.right) / 2 - w / 2, vw - w - EDGE_PX)));
+    node.style.maxWidth = spot.wide && cell ? `min(${Math.floor(cell.right - cell.left)}px, ${SOURCE_W}px)` : '';
+    const w = node.offsetWidth, h = node.offsetHeight, inside = cell && cell.right - cell.left >= w ? cell : { left: EDGE_PX, right: vw - EDGE_PX };
+    const left = Math.round(Math.max(inside.left, Math.min(spot.wide ? Math.min(...this.rects(spot.keep).map((r) => r.left)) : (on.left + on.right) / 2 - w / 2, inside.right - w)));
     node.style.left = `${left}px`;
-    if (!this.side || (this.side.room < h && this.side.room < MIN_H * 2)) {
+    if (!spot.side || (spot.side.room < h && spot.side.room < MIN_H * 2)) {
       // 跟卡片左右有重疊的那幾行才會被蓋到；別頁的不算
-      const near = this.rects(this.keep).filter((r) => r.right > left && r.left < left + w && r.bottom > 0 && r.top < vh);
+      const near = this.rects(spot.keep).filter((r) => r.right > left && r.left < left + w && r.bottom > 0 && r.top < vh);
       const lines = near.length ? near : [on], low = Math.max(...lines.map((r) => r.bottom)), high = Math.min(...lines.map((r) => r.top));
       const sides = [['below', low], ['above', high], ['below', on.bottom], ['above', on.top]]
         .map(([way, y]) => ({ way, y, room: (way === 'below' ? vh - y : y) - GAP_PX - EDGE_PX }));
       const need = Math.max(h, MIN_H);
-      this.side = sides.find((s) => s.room >= need) ?? sides.reduce((a, b) => (b.room > a.room ? b : a));
+      spot.side = sides.find((s) => s.room >= need) ?? sides.reduce((a, b) => (b.room > a.room ? b : a));
     }
-    const { way, y, room } = this.side;
+    const { way, y, room } = spot.side;
     node.style.maxHeight = `${Math.floor(room)}px`;
     node.style.top = way === 'below' ? `${Math.round(y + GAP_PX)}px` : 'auto';
     node.style.bottom = way === 'above' ? `${Math.round(vh - y + GAP_PX)}px` : 'auto';

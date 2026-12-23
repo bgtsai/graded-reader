@@ -11,7 +11,7 @@ const NUMBERS = { // 設定名稱 → [說明, 每按一下加多少, 畫面上�
   compare_ratio: ['左邊佔幾 %', 5], compare_gap: ['中間空隙', 8], compare_margin: ['左右邊距', 8], compare_dim: ['原文調淡幾 %', 10],
 };
 const KEYS = { key_easier: '更簡單', key_harder: '更難', key_compare: '開關對照', key_swap: '換成改寫' };
-const RESET = [...Object.keys(NUMBERS), ...Object.keys(KEYS), 'redo_on_back', 'compare_left', 'compare_right'];
+const RESET = [...Object.keys(NUMBERS), ...Object.keys(KEYS), 'redo_on_back', 'auto_add', 'compare_source', 'compare_left', 'compare_right'];
 const keyName = (k) => ({ ' ': '空白鍵', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' })[k] ?? k;
 
 /** box＝閱讀器面板裡這一組的內容區。 */
@@ -51,8 +51,11 @@ export function setupGroup(box, flow, spec) {
   for (const k of ['pages_first', 'pages_stock', 'near_levels', 'near_pages', 'dwell_ms']) number(ahead, k);
   const how = part('改寫');
   for (const k of ['batch_words', 'retries', 'mark_seconds']) number(how, k);
-  controls.redo_on_back = toggle(settings.redo_on_back, (v) => save({ redo_on_back: v }), '往回翻也換成現在的難度');
-  row(how, '往回翻也換成現在的難度', controls.redo_on_back.node);
+  const onOff = (parent, key, name) => {
+    controls[key] = toggle(settings[key], (v) => save({ [key]: v }), name);
+    row(parent, name, controls[key].node);
+  };
+  onOff(how, 'redo_on_back', '往回翻也換成現在的難度');
 
   // ---- 對照 ----
   const both = part('對照');
@@ -62,6 +65,10 @@ export function setupGroup(box, flow, spec) {
     row(both, name, controls[key].node);
   }
   for (const k of ['compare_ratio', 'compare_gap', 'compare_margin', 'compare_dim']) number(both, k);
+
+  const look = part('查字');
+  onOff(look, 'auto_add', '點單字自動加入單詞本');
+  onOff(look, 'compare_source', '改寫配中文時，點句子看原文');
 
   // ---- 快速鍵 ----
   const keys = part('改寫的快速鍵'), hint = el('div', 'gr-sm gr-is-warn');

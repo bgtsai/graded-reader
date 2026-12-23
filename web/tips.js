@@ -10,7 +10,7 @@ export function showTips(settings, onClose) {
     ['改寫', `四周的藍圈是進度。變成綠色時點一下書頁，或按 ${key(settings.key_swap)}，這一頁就換成改寫版。之後翻的頁，準備好了會直接是改寫版。`],
     ['難度', `上方的〔更簡單〕〔更難〕，或按 ${key(settings.key_easier)}、${key(settings.key_harder)}。`],
     ['對照', `上方選〔對照〕，或按 ${key(settings.key_compare)}，左右並排看。`],
-    ['查字', '點一下單字看意思，並且加入單詞本。點兩下看整句中文。拖曳選幾個字，可以查片語。'],
+    ['查字', `點一下單字看意思${settings.auto_add ? '，並且加入單詞本' : ''}。點兩下看整句中文。拖曳選幾個字，可以查片語。`],
   ]) list.append(el('dt', 'gr-sm', what), el('dd', '', how));
   const acts = el('div', 'gr-acts');
   acts.append(btn('知道了', () => box.close()));

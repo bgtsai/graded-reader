@@ -68,7 +68,7 @@ function draw() {
   if (!shown.length) {
     empty.replaceChildren(...(words.length
       ? [el('p', 'gr-t-sec', '沒有符合的單字'), el('p', 'gr-sm', '換個字找，或把書改回「全部的書」。')]
-      : [el('p', 'gr-t-sec', '還沒有單字'), el('p', 'gr-sm', '讀書時點一下不懂的字，就會自動加進來。')]));
+      : [el('p', 'gr-t-sec', '還沒有單字'), el('p', 'gr-sm', '讀書時點一下不懂的字，就可以加進來。')]));
   }
 }
 function more() {

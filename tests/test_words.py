@@ -157,6 +157,15 @@ def cards(c):
     c.rest(450)
     ok("人名不自動加入，但有按鈕", "加入" in js("card()") and "已加入" not in js("card()") and "Bennet" not in words(), (js("card()"), list(words())))
     pg.keyboard.press("Escape")
+    c.rest(350)
+    js("F.tune({ auto_add: false })")
+    click("child")
+    c.until("part('dict')", 3)
+    c.rest(500)
+    ok("關掉自動加入：點了不加，按鈕還在", "child" not in words() and "已加入" not in js("card()") and pg.locator(".read-card").get_by_role("button", name="加入").count() == 1, (js("card()"), list(words())))
+    js("F.tune({ auto_add: true })")
+    pg.keyboard.press("Escape")
+    c.rest(350)
     a, b = js("at('old')"), js("at('man')")
     pg.mouse.move(a[2] + 1, a[1])
     pg.mouse.down()
@@ -360,7 +369,8 @@ MUTANTS = [
     ("input.js", "last = null; // 上一下", "last = null; // 沒有改壞；上一下", None),
     ("input.js", "first.t - before.t < DOUBLE_MS", "false", "點兩下：整句中文"),
     ("input.js", "if (e.detail > 1) sel?.removeAllRanges();", "", "慢慢點兩下"),
-    ("card.js", "auto && !named && !found?.proper", "auto", "人名不自動加入"),
+    ("card.js", "auto && flow.settings.auto_add", "auto", "關掉自動加入"),
+    ("card.js", "auto && flow.settings.auto_add && !named && !found?.proper", "auto", "人名不自動加入"),
     ("card.js", "Math.max(0, auto ? DOUBLE_MS - (performance.now() - begin) : 0)", "0", "點兩下不加入單詞本"),
     ("input.js", "z === over && word ? 'none' : ''", "''", "小視窗第"),
     ("card.js", "this.unready && engine.state === 'ready'", "false", "模型好了"),

@@ -79,7 +79,52 @@ def steps(c):
     ok("翻頁直接是改寫和中文", set(looks) <= {"SZ", ""} and "SZ" in looks, looks)
     sound(c, "翻頁後")
 
-    # ---- 點中文 ----
+    # ---- 點句子看原文 ----
+    def boxes():
+        return [b.bounding_box() for b in pg.locator(".read-card:visible").all()]
+
+    def apart(a, b):
+        return a["x"] + a["width"] <= b["x"] + 0.5 or b["x"] + b["width"] <= a["x"] + 0.5 or a["y"] + a["height"] <= b["y"] + 0.5 or b["y"] + b["height"] <= a["y"] + 0.5
+    BOX = "([i, n, side]) => { const f = C.frame.getBoundingClientRect(), s = C.find2({ i, n }).find((x) => x.side === side).el; return [...s.getClientRects()].filter((r) => r.width).map((r) => ({ x: r.left + f.left, y: r.top + f.top, width: r.width, height: r.height })) }"
+    CELL = "([i, n, side]) => { const f = C.frame.getBoundingClientRect(), r = C.find2({ i, n }).find((x) => x.side === side).el.closest('gr-cell').getBoundingClientRect(); return [r.left + f.left, r.right + f.left] }"
+    js("T.v.goTo('OEBPS/text/c1.xhtml')")
+    c.rest(500)
+    one = js("() => { const s = C.spans.filter((x) => x.side === 'simple' && x.made && x.el.textContent.split(' ').length > 7)[1]; return [s.i, s.n] }")
+    text = js("([i, n]) => F.original({ i, n }).text", one)
+    click_at(c, "simple", *one, 2)
+    c.rest(500)
+    source = pg.locator(".read-source:visible")
+    ok("點改寫裡的字：另外帶出這一句的原文", pg.locator(".read-card:visible").count() == 2 and source.count() == 1 and source.inner_text().split("\n")[-1] == text, source.all_inner_texts())
+    ok("改寫與中文那一句都標起來", js("[...C.doc.querySelectorAll('.gr-lit')].map((e) => C.who.get(e).side).sort().join()") == "simple,zh")
+    at, (left, right) = source.bounding_box(), js(CELL, [*one, "zh"])
+    ok("原文在中文那一頁、不超出那一欄", at["x"] >= left - 1 and at["x"] + at["width"] <= right + 1, (at, left, right))
+    ok("沒有蓋住中文那一句，兩張卡片沒有疊到", all(apart(at, r) for r in js(BOX, [*one, "zh"])) and apart(*boxes()), (at, boxes()))
+    c.shot("4_source")
+    pg.keyboard.press("Escape")
+    ok("Esc 兩張一起關", pg.locator(".read-card:visible").count() == 0)
+    c.rest(400)
+    r = js(BOX, [*one, "simple"])[0]
+    n = len(sent())
+    pg.mouse.dblclick(r["x"] + 20, r["y"] + r["height"] / 2)
+    c.rest(500)
+    ok("點兩下：只有原文一張、不另外問模型", boxes().__len__() == 1 and source.count() == 1 and text in source.inner_text() and not [x for x in sent()[n:] if x.get("user")], pg.locator(".read-card:visible").all_inner_texts())
+    pg.keyboard.press("Escape")
+    c.rest(400)
+    r = max(js(BOX, [*one, "zh"]), key=lambda x: x["width"])
+    pg.mouse.move(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+    pg.mouse.click(r["x"] + r["width"] / 2, r["y"] + r["height"] / 2)
+    c.rest(400)
+    ok("點中文那一句也帶出原文", source.count() == 1 and text in source.inner_text(), source.all_inner_texts())
+    pg.keyboard.press("Escape")
+    c.rest(400)
+    js("F.tune({ compare_source: false })")
+    click_at(c, "simple", *one, 2)
+    c.rest(500)
+    ok("關掉設定就不帶原文", source.count() == 0 and pg.locator(".read-card:visible").count() == 1)
+    pg.keyboard.press("Escape")
+    c.rest(400)
+
+    # ---- 點中文（不帶原文時）----
     c.until("S().kind === 'ok'", 10)
     js("T.v.goTo('OEBPS/text/c1.xhtml')")
     c.rest(500)
@@ -194,6 +239,9 @@ MUTANTS = [
     ("card.js", "if (side?.side === 'zh') {", "if (false) {", "不出卡片"),
     ("card.js", "level: where.zh ? ZH : where.level", "level: where.level", "回報記在中文那一份"),
     ("input.js", "(bar.open || card.lit)", "bar.open", "Esc 收掉標記"),
+    ("card.js", "!flow.settings.compare_source || ", "", "關掉設定就不帶原文"),
+    ("card.js", "if (source) { this.original(where.hit, source); return; }", "", "只有原文一張"),
+    ("card.js", "this.peekSpot = { anchor: source.range,", "this.peekSpot = { anchor: hit.range,", "原文在中文那一頁"),
     ("bar.js", "{ [this.gapKind]: [this.gapKey] }", "{ simple: [this.gapKey] }", "重試補回來"),
 ]
 

@@ -45,6 +45,8 @@ SPEC = {
     "compare_ratio": _int(50, 30, 70),      # 左欄佔的 %
     "compare_gap": _int(48, 16, 160), "compare_margin": _int(48, 0, 200),
     "compare_dim": _int(0, 0, 60),          # 原文調淡的 %
+    "compare_source": _bool(True),          # 左右都不是原文時，點句子在中文那一頁帶出原文
+    "auto_add": _bool(True),                # 點單字自動加入單詞本
     # 程式
     "shelf_sort": _enum("added", ["added", "title", "author"]),
     "shelf_lang": _text("eng"),             # 選書頁只列這種語言的書（沒標的也列），空的＝全部

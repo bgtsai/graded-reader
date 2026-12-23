@@ -14,6 +14,7 @@ const INDENT_SHARE = 0.2;       // 引文、清單的縮排最多佔一欄的這
 const MIN_PAGE_WORDS = 80;
 const SCROLL_STEP = 0.85;       // 一句比一頁還高時，按翻頁先捲這麼多
 const SWIPE_PX = 50;
+const GLYPH_SPARE = 0.1;        // 字框的最上面這麼多是空的，不算凸出去
 
 const PAGE_CSS = `html,body{display:block!important;margin:0!important;padding:0!important;border:0!important;width:auto!important;max-width:none!important;height:100%!important;overflow:hidden!important}
 gr-page{position:absolute;inset:0;display:block;box-sizing:border-box;overflow:hidden}
@@ -338,6 +339,23 @@ export class Compare {
     return out;
   }
 
+  /** 首字放大的書常把那個字的行高寫得很小，Chrome 會讓字往上凸出那一行；在頁首會被切掉，往下讓出來。 */
+  headroom(row) {
+    let up = 0;
+    for (const cell of row.children) {
+      const w = this.doc.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+      let t = w.nextNode();
+      while (t && !t.data.trim()) t = w.nextNode();
+      if (!t) continue;
+      const r = this.doc.createRange(), at = t.data.search(/\S/);
+      r.setStart(t, at);
+      r.setEnd(t, at + 1);
+      const c = r.getBoundingClientRect();
+      if (c.height) up = Math.max(up, this.top - c.top - c.height * GLYPH_SPARE);
+    }
+    if (up > 1) row.style.marginTop = `${Math.ceil(up)}px`;
+  }
+
   // ---- 排一頁 ----
   fits(row) { return row.getBoundingClientRect().bottom <= this.top + this.height + 0.5; }
 
@@ -355,6 +373,7 @@ export class Compare {
       for (const s of one.spans.filter((x) => x.n >= last)) s.el.remove();
       one.spans = one.spans.filter((x) => x.n < last);
       page.append(one.row);
+      if (!rows.length) this.headroom(one.row);
       rows.push(one);
       this.below = one.bottom;
       if (this.fits(one.row)) continue;

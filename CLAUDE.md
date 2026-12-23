@@ -38,9 +38,10 @@
   - `chapters.js`：各章切好的句子、各級改寫的存檔；`pages.js`：量目前頁與後面幾頁有哪些段落。
   - `bar.js`：工具列中間那一組、狀態面板、光圈、提示（只負責畫）；`input.js`：書頁點擊與快速鍵；點一下、點兩下、拖曳都在這裡分。
   - `setup.js`：閱讀器設定面板裡的「改寫」分組（分組由 `make_reader.py` 的接點建立）。所有人讀同一個 `flow.settings` 物件，改數值一律走 `flow.tune()`、改左右走 `flow.setSide()`、改難度走 `flow.setLevel()`；新設定加在 `NUMBERS`，範圍來自 `settings.py`。
-  - `compare.js`：對照模式。蓋在書上的一個 iframe（`read-compare`，在翻頁區與工具列下面），自己排頁；下面的書保持原文、`visibility:hidden`，只負責章節、樣式、CFI。位置是 `{b 第幾塊, n 第幾句}`；`fill(from, stop)` 排一頁，`turn()` 翻頁，`report()` 替閱讀器發 `relocate`（書自己發的在捕獲階段擋掉），`range()` 透過 `bridge.coverWith` 變成「這一頁看得到哪裡」，所以書籤、進度、目錄不用另外處理。`flow.want`＝使用者選的模式，`flow.mode`＝現在的（窗寬不到 900 會先退回改寫）。畫的內容一律用 `flow.outOf(i)`，不直接讀存檔。左右各放什麼看設定 `compare_left`／`compare_right`（simple、original、zh），換邊一律走 `flow.setSides()`。
+  - `compare.js`：對照模式。蓋在書上的一個 iframe（`read-compare`，在翻頁區與工具列下面），自己排頁；下面的書保持原文、`visibility:hidden`，只負責章節、樣式、CFI。位置是 `{b 第幾塊, n 第幾句}`；`fill(from, stop)` 排一頁，`headroom()` 替首字放大的書在頁首讓位（只有 Chrome、Safari 會往上凸），`turn()` 翻頁，`report()` 替閱讀器發 `relocate`（書自己發的在捕獲階段擋掉），`range()` 透過 `bridge.coverWith` 變成「這一頁看得到哪裡」，所以書籤、進度、目錄不用另外處理。`flow.want`＝使用者選的模式，`flow.mode`＝現在的（窗寬不到 900 會先退回改寫）。畫的內容一律用 `flow.outOf(i)`，不直接讀存檔。左右各放什麼看設定 `compare_left`／`compare_right`（simple、original、zh），換邊一律走 `flow.setSides()`。
   - `flow.kinds`＝畫面上有哪幾種要等模型（simple、zh），`wanted／fine／ready／pending／outOf` 都可以帶種類。哪一種在這一頁先齊就先亮綠圈、先換。左右是改寫和中文時，改寫還沒好的段落先放原文（`readsOriginal`），不留白。
   - `card.js`：查字卡片（單字、整句、選到的範圍），`place()` 決定放哪裡；`words.js`：點到的是哪個字。標記用 CSS Highlight，不動書的內容。
+  - 左右是改寫和中文時看不到原文：點句子由 `card.sourceOf()` 帶出原文，放在中文那一句旁邊（查單字時是第二張卡片 `peek`；點兩下、點中文、點字與字中間是主卡片）。設定 `compare_source`；自動加入單詞本是 `auto_add`。
   - 左右翻頁區是蓋在書上的透明層，滑鼠移到字上時 `input.js` 的 `onHover` 會讓它讓開。
   - `web/words.*`＝單詞本（網址 `/words`）；〔到書裡看〕用閱讀器的 `#cfi=` 預覽，不動閱讀進度。`web/theme.js`：沒有閱讀器的頁面跟著上次閱讀的深淺。
   - 換的時機：翻頁（`renderer.next/prev` 包了一層）、跳轉（`renderer.goTo`）、章節載入（排版之前 `place()`）都在畫面畫出來之前換好；停在這一頁時只有使用者點了才換。

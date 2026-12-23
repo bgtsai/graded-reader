@@ -1,5 +1,6 @@
 """對照模式：左右同一批句子、對齊、不切句、翻頁不漏不重複、位置、點字兩邊標記、視窗太窄。
 python3 tests/test_compare.py [引擎…] [--shots 資料夾] [--mutants（ONLY="程式片段|程式片段" 只跑幾個）]。先跑 build/make_reader.py 與 build/make_dict.py。"""
+import io
 import os
 import pathlib
 import sys
@@ -7,6 +8,7 @@ import tempfile
 import time
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
+from PIL import Image  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
@@ -39,6 +41,7 @@ def run(pw, name, tmp, mutant=None):
     c.app.settings.update({"mode": "compare"})
     try:
         steps(c)
+        cap(c)
         c.ok("沒有錯誤訊息", not c.errs, c.errs[:4])
     except Exception:
         c.shot("stopped")
@@ -286,6 +289,21 @@ def steps(c):
     ok("一句比一頁高：可以捲、翻頁先捲完、不會卡住", tall > 0 and len(order) > 5 and flat == units[:len(flat)], (tall, len(order), flat[:12]))
     c.shot("6_tall")
     ok("還沒捲到底，按下一頁是往下捲", stay)
+
+
+def cap(c):
+    """首字放大、行高寫得很小的書：Chrome 會讓字往上凸，頁首要讓出來（反證只有 Chromium、WebKit 抓得到）。"""
+    c.pg.set_viewport_size({"width": 1100, "height": 800})
+    c.app.settings.update({"mode": "compare", "compare_left": "simple", "compare_right": "original"})
+    opened(c, c.add(fx.rich_epub(c.tmp / "cap.epub", unique=True, cap=True)))
+    for side in ("simple", "original"):
+        x, y = c.js("(side) => { const f = C.frame.getBoundingClientRect(), r = C.rowsNow()[0].querySelector(`[data-side=${side}]`).getBoundingClientRect(); return [r.left + f.left, f.top] }", side)
+        bar = 50  # 上方工具列蓋住的高度
+        im = Image.open(io.BytesIO(c.pg.screenshot(clip={"x": x, "y": y + bar, "width": 60, "height": 100}))).convert("L")
+        ink = [k for k in range(im.height) if min(im.crop((0, k, im.width, k + 1)).tobytes()) < 90]
+        c.ok(f"首字放大沒有被頁首切掉（{side}）", ink and ink[0] >= 2 and ink[-1] - ink[0] > 40, ink[:3] + ink[-2:])
+    c.shot("7_cap")
+    sound(c, "首字放大")
 
 
 # 每一條改壞一處，後面是該抓到它的檢查；第一條什麼都沒改壞，要全部通過
