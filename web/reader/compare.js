@@ -14,7 +14,9 @@ const INDENT_SHARE = 0.2;       // 引文、清單的縮排最多佔一欄的這
 const MIN_PAGE_WORDS = 80;
 const SCROLL_STEP = 0.85;       // 一句比一頁還高時，按翻頁先捲這麼多
 const SWIPE_PX = 50;
-const GLYPH_SPARE = 0.1;        // 字框的最上面這麼多是空的，不算凸出去
+const BIG = 1.2;                 // 比內文大這麼多倍才算首字放大
+const CAP = { latin: 0.74, han: 0.96 }; // 一個字實際有字級的多高（英文大寫、中文），多留一點
+const HAN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 
 const PAGE_CSS = `html,body{display:block!important;margin:0!important;padding:0!important;border:0!important;width:auto!important;max-width:none!important;height:100%!important;overflow:hidden!important}
 gr-page{position:absolute;inset:0;display:block;box-sizing:border-box;overflow:hidden}
@@ -24,6 +26,8 @@ gr-cell{display:flow-root;min-width:0;overflow-wrap:break-word}
 gr-cell[data-side=original]{opacity:var(--gr-original,1)}
 gr-page[data-pick=left] gr-cell:last-child,gr-page[data-pick=right] gr-cell:first-child{-webkit-user-select:none;user-select:none}
 gr-w{position:absolute;display:block;pointer-events:none;border-radius:4px;background:var(--gr-word)!important;mix-blend-mode:var(--gr-blend)}
+gr-page .gr-plain.gr-plain::first-letter{float:none!important;margin:0!important;padding:0!important;font:inherit!important;color:inherit!important;text-transform:inherit!important;letter-spacing:inherit!important}
+gr-big{display:block;text-indent:0;white-space:nowrap}
 gr-wait{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-indent:0;opacity:.55}
 gr-cell img,gr-cell svg{max-width:100%!important;max-height:var(--gr-tall)!important;object-fit:contain}`;
 
@@ -52,6 +56,59 @@ function blocksOf(doc, els) {
   };
   if (index.has(doc.body)) add([doc.body], index.get(doc.body)); else walk(doc.body);
   return out;
+}
+
+/** 裡面第一個有字的地方。 */
+function firstText(root) {
+  const w = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let t = w.nextNode();
+  while (t && !t.data.trim()) t = w.nextNode();
+  return t;
+}
+
+/** 書有沒有把這一段的第一個字放大，兩種寫法都認：樣式的 ::first-letter、用一個標籤包住那個字。
+    只讀「書想要多大」，不看瀏覽器排出來的位置：每種瀏覽器對放大的字算出來的行高、位置都不同，補過三次還是會被頁首切掉。 */
+function bigLetterOf(el) {
+  const view = el.ownerDocument.defaultView, css = (e, pseudo) => view.getComputedStyle(e, pseudo), size = (x) => parseFloat(x.fontSize);
+  const own = css(el), t = firstText(el);
+  if (!t) return null;
+  let from = null, outer = null; // outer＝包住那個字最外面的標籤，浮動與間距寫在它身上
+  for (let e = el; e?.parentElement && firstText(e) === t; e = e.parentElement) { const x = css(e, '::first-letter'); if (size(x) > size(css(e)) * BIG) { from = x; break; } }
+  if (!from && size(css(t.parentElement)) > size(own) * BIG) {
+    for (let e = t.parentElement; e !== el && e.textContent.trim().length <= 3; e = e.parentElement) outer = css(e);
+    if (outer) from = css(t.parentElement);
+  }
+  if (!from) return null;
+  const box = outer ?? from, em = (k) => Math.max(0, parseFloat(box[k]) || 0) / size(from);
+  return { tag: !!outer, size: size(from) / size(own), line: (parseFloat(own.lineHeight) || size(own) * 1.2) / size(own), float: box.cssFloat, gap: Math.max(0.06, em('marginRight') + em('paddingRight')),
+    look: Object.fromEntries(['font-family', 'font-style', 'font-weight', 'text-transform', ...(from.color === own.color ? [] : ['color'])].map((k) => [k, from.getPropertyValue(k)])) };
+}
+
+/** 把第一個字換成自己的元件：高度剛好是整數行，字縮放到放得進去，所以不會凸到外面，每種瀏覽器都一樣。 */
+function enlarge(root, big) {
+  let t = firstText(root);
+  if (!t) return;
+  if (big.tag) { // 書包住那個字的標籤拿掉，不然會放大兩次
+    let e = null;
+    for (let x = t.parentElement; x && x !== root && x.localName !== 'gr-s' && x.textContent.trim().length <= 3; x = x.parentElement) e = x;
+    e?.replaceWith(t);
+  }
+  const m = /^(\s*)([\p{P}]*[^\s\p{P}])/u.exec(t.data);
+  if (!m) return;
+  if (m[1]) t = t.splitText(m[1].length);
+  t.splitText(m[2].length);
+  const box = root.ownerDocument.createElement('gr-big'), cap = HAN.test(m[2]) ? CAP.han : CAP.latin, put = (k, v) => box.style.setProperty(k, v, 'important');
+  t.replaceWith(box);
+  box.append(t);
+  for (const [k, v] of Object.entries(big.look)) put(k, v);
+  if (big.float === 'none') { put('display', 'inline'); put('font-size', `${big.size}em`); put('line-height', '1'); return; } // 只是比較大，沒有讓文字繞著排
+  const need = big.size * cap / big.line, lines = need <= 1.2 ? 1 : Math.max(2, Math.round(need)), tall = lines * big.line, size = Math.min(big.size, tall / cap);
+  put('float', big.float);
+  put('font-size', `${size}em`);
+  put('height', `${tall / size}em`);
+  put('line-height', `${tall / size}em`);
+  put('margin', `0 ${big.gap}em 0 0`);
+  put('padding', '0');
 }
 
 /** 抄出來的東西：不能帶程式，也不能有重複的 id。圖片先寫好尺寸，不然載好之前量到的高度是錯的，頁界會跑掉。
@@ -201,6 +258,7 @@ export class Compare {
     const { doc, view, frame, page } = this, book = this.flow.ch.doc, set = this.flow.settings;
     if (this.dressed !== book) {
       this.dressed = book;
+      for (const b of this.blocks ?? []) delete b.style; // 字級、邊距可能變了
       const box = book.defaultView.frameElement;
       if (this.watched !== box) { if (this.watched) this.sizes.unobserve(this.watched); this.sizes.observe(this.watched = box); }
       const css = [...book.querySelectorAll('style,link[rel~="stylesheet"]')].map((n) => {
@@ -251,7 +309,7 @@ export class Compare {
         pad[0] += parseFloat(x.marginLeft) + parseFloat(x.paddingLeft);
         pad[1] += parseFloat(x.marginRight) + parseFloat(x.paddingRight);
       }
-      return { top: own ? parseFloat(s.marginTop) : 0, bottom: own ? parseFloat(s.marginBottom) : 0, indent: s.textIndent, pad };
+      return { top: own ? parseFloat(s.marginTop) : 0, bottom: own ? parseFloat(s.marginBottom) : 0, indent: s.textIndent, pad, big: own ? bigLetterOf(el) : null };
     })();
     row.style.gridTemplateColumns = this.columns;
     row.style.columnGap = `${set.compare_gap}px`;
@@ -310,10 +368,13 @@ export class Compare {
     const top = body.nodeType === 11 ? body.firstElementChild : body;
     if (top) {
       top.removeAttribute('id');
+      // 搬出來之後書的樣式可能認錯（:first-child），所以一律關掉，要放大的自己放
+      top.classList.add('gr-plain');
+      if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, style.big);
       const put = (k, v) => top.style.setProperty(k, v, 'important');
       put('margin-top', '0');
       put('margin-bottom', '0');
-      put('text-indent', from ? '0' : style.indent); // 「標題後面那段不縮排」這種樣式，搬出來就認不到了
+      put('text-indent', from || style.big && style.big.float !== 'none' ? '0' : style.indent); // 「標題後面那段不縮排」這種樣式，搬出來就認不到了
       if (top.localName === 'li') { if (from) put('list-style', 'none'); else if (el.parentElement.localName === 'ol') top.value = el.value || (el.parentElement.start || 1) + [...el.parentElement.children].filter((x) => x.localName === 'li').indexOf(el); }
     }
     for (let e = nodes[0].parentElement; e && e !== flow.ch.doc.body && e !== flow.ch.doc.documentElement; e = e.parentElement) {
@@ -339,43 +400,6 @@ export class Compare {
     return out;
   }
 
-  /** 首字放大用 ::first-letter 做時，舊 Safari（iOS 15）量第一個字會拿到第二個字的位置。
-      字框比字級還矮就是量錯了：照同樣的樣式另外排一個出來量。 */
-  bigLetter(t, letter, rect) {
-    let p = t.parentElement;
-    const view = this.doc.defaultView;
-    while (p.parentElement && /^(inline|contents)$/.test(view.getComputedStyle(p).display)) p = p.parentElement;
-    const big = view.getComputedStyle(p, '::first-letter'), own = view.getComputedStyle(p);
-    if (!(parseFloat(big.fontSize) > parseFloat(own.fontSize) * 1.2) || rect.height >= parseFloat(big.fontSize)) return rect;
-    const box = this.doc.createElement('div'), one = this.doc.createElement('span'), r = this.doc.createRange();
-    box.style.cssText = 'position:absolute!important;visibility:hidden!important;margin:0!important;padding:0!important;border:0!important;text-indent:0!important;width:max-content!important';
-    for (const k of ['float', 'font-family', 'font-size', 'font-style', 'font-weight', 'line-height', 'vertical-align', 'margin-top', 'padding-top', 'text-transform']) one.style.setProperty(k, big.getPropertyValue(k), 'important');
-    one.textContent = letter;
-    box.append(one);
-    p.append(box);
-    r.selectNodeContents(one);
-    const c = r.getBoundingClientRect(), top = p.getBoundingClientRect().top + parseFloat(own.paddingTop) + c.top - box.getBoundingClientRect().top;
-    box.remove();
-    return { top, height: c.height };
-  }
-
-  /** 首字放大的書常把那個字的行高寫得很小，Chrome 會讓字往上凸出那一行；在頁首會被切掉，往下讓出來。 */
-  headroom(row) {
-    let up = 0;
-    for (const cell of row.children) {
-      const w = this.doc.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
-      let t = w.nextNode();
-      while (t && !t.data.trim()) t = w.nextNode();
-      if (!t) continue;
-      const r = this.doc.createRange(), at = t.data.search(/\S/);
-      r.setStart(t, at);
-      r.setEnd(t, at + 1);
-      const c = this.bigLetter(t, t.data[at], r.getBoundingClientRect());
-      if (c.height) up = Math.max(up, this.top - c.top - c.height * GLYPH_SPARE);
-    }
-    if (up > 1) row.style.marginTop = `${Math.ceil(up)}px`;
-  }
-
   // ---- 排一頁 ----
   fits(row) { return row.getBoundingClientRect().bottom <= this.top + this.height + 0.5; }
 
@@ -393,7 +417,6 @@ export class Compare {
       for (const s of one.spans.filter((x) => x.n >= last)) s.el.remove();
       one.spans = one.spans.filter((x) => x.n < last);
       page.append(one.row);
-      if (!rows.length) this.headroom(one.row);
       rows.push(one);
       this.below = one.bottom;
       if (this.fits(one.row)) continue;

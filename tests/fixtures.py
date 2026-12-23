@@ -51,7 +51,7 @@ def epub(path, title="Pride and Prejudice", author="Jane Austen", lang="en", cha
 def rich_epub(path, repeat=6, unique=False, short=False, cap=False):
     """排版花樣多的書：長段落、行內標記、清單、引文、註腳、圖片、詩、段落裡的錨點。
     unique：每一段的內文都不一樣（內文一樣的段落只會改寫一次，測不到「還沒改寫好」）。short：夾一段短到不改寫的對話。
-    cap：章首沒有標題，第一個字放大、行高寫得很小（Klara and the Sun 的寫法）。"""
+    cap：章首沒有標題，第一個字放大、行高寫得很小（Klara and the Sun 的寫法）；cap="tag" 是另一種寫法，用標籤包住那個字。"""
     para = [f"<p>{t.replace('&', '&amp;')}</p>" for t in ENGLISH]
     note = ('<p class="ind">It was a <em>very</em> long walk, and the <b>old man</b> did not say much.<sup><a id="r1" href="#n1">1</a></sup> '
             'He stopped twice. <a id="mark"/>Then he looked at the river, <i>slowly</i>, and he smiled at the child. '
@@ -69,7 +69,10 @@ def rich_epub(path, repeat=6, unique=False, short=False, cap=False):
         body = body.replace("It was a <em>very", "Chapter CH. It was a <em>very")
     page = ('<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title><style>.ind{text-indent:2em}p{margin:0 0 .5em;text-align:justify}</style></head>'
             '<body><h1>Chapter %d</h1>' + body + '<p id="n1">1. A note about the walk.</p></body></html>')
-    if cap:
+    if cap == "tag":
+        body_from = '<p class="ind">Chapter CH. It'
+        page = page.replace("<h1>Chapter %d</h1>", "<!-- %d -->").replace(body_from, '<p class="ind"><span class="drop"><b>C</b></span>hapter CH. It', 1).replace("</style>", ".drop{float:left;font-size:4.5em;line-height:.35em;margin-right:.1em}</style>")
+    elif cap:
         page = page.replace("<h1>Chapter %d</h1>", "<!-- %d -->").replace("</style>", ".ind:first-of-type{margin-top:9em}.ind:first-of-type::first-letter{float:left;font-size:4.5em;line-height:.35em}</style>")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)

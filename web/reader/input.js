@@ -11,16 +11,17 @@ export function attachInput(flow, bar, view, card) {
   const { settings } = flow;
   let last = null; // 上一下點擊；used＝那一下已經拿去換改寫了
   let down = null;
+  let by = 'mouse'; // 最後一下是用什麼按的。iOS Safari 的 click 不可靠：舊的沒有 pointerType，新的把手指說成 mouse（WebKit 239810、282988）
 
   /** 閱讀器的左右點擊區會翻頁，那一下不能又拿來換改寫。 */
   function inTurnZone(e) {
     const s = window.__cwfm.settings, zone = Math.min(s.tapZoneWidthPx ?? 80, innerWidth / 2), mine = flow.inCompare(e.target);
-    if (!s.tapZoneEnabled || (s.flow === 'scrolled' && !mine) || e.pointerType === 'mouse') return false;
+    if (!s.tapZoneEnabled || (s.flow === 'scrolled' && !mine) || by === 'mouse') return false;
     const f = e.target.ownerDocument.defaultView.frameElement, x = e.clientX + (f ? f.getBoundingClientRect().left : 0);
     const left = x <= zone;
     if (!left && x < innerWidth - zone) return false;
     // 觸控：閱讀器只認書上的點擊，對照的頁面要自己翻
-    if (mine && e.pointerType) { if (left !== !!s.reverseTapZones) view.goLeft(); else view.goRight(); }
+    if (mine) { if (left !== !!s.reverseTapZones) view.goLeft(); else view.goRight(); }
     return true;
   }
 
@@ -78,7 +79,7 @@ export function attachInput(flow, bar, view, card) {
 
   /** 左右翻頁區是蓋在書上面的透明層，視窗窄時會蓋到字。滑鼠移到字上就讓開，移到空白再放回來：點字查字、點空白翻頁。 */
   function onHover(e) {
-    if (e.pointerType !== 'mouse' || e.buttons) return;
+    if (e.pointerType !== 'mouse' || by !== 'mouse' || e.buttons) return; // iOS 點一下之後會補一個假的滑鼠移動
     const zones = [...document.querySelectorAll('.cwfm-tap-zone')], book = flow.cmp.on ? flow.cmp.doc : view.renderer.getContents()[0]?.doc, f = book?.defaultView?.frameElement?.getBoundingClientRect();
     if (!f) return;
     const inBook = e.target.ownerDocument === book, x = inBook ? e.clientX : e.clientX - f.left, y = inBook ? e.clientY : e.clientY - f.top;
@@ -89,6 +90,7 @@ export function attachInput(flow, bar, view, card) {
   }
 
   const attach = (doc) => {
+    doc.addEventListener('pointerdown', (e) => { by = e.pointerType; }, { capture: true, passive: true });
     doc.addEventListener('pointermove', onHover, { passive: true });
     doc.addEventListener('click', onClick);
     if (doc !== flow.cmp.doc) doc.addEventListener('keydown', onKey); // 對照的框會把按鍵轉給外層

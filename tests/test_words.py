@@ -292,7 +292,7 @@ def book_page(c):
     c.app.words.add({"word": "walked", "book_id": None, "title": "Other", "sentence": "He walked home. Then he slept.", "cfi": ""})
     pg.reload()
     pg.wait_for_selector(".w-row")
-    pg.get_by_role("button", name="點最多次").click()
+    pg.get_by_role("button", name="常查").click()
     ok("點最多次在前，變化形算同一個字", js(names)[0] == "walk" and "2 次" in pg.locator(".w-row").first.inner_text(), pg.locator(".w-row").first.inner_text())
     find = pg.get_by_role("searchbox")
     find.fill("行走")

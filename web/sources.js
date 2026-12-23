@@ -5,7 +5,7 @@ import { api } from './reader/store.js';
 
 const PAUSED = ['paused', 'stopped', 'none', 'error'];
 const BUSY = ['running', 'checking'];
-const gb = (n) => `${(n / 2 ** 30).toFixed(1)} GB`; // 照 Windows 的算法
+const gb = (n) => (n < 2 ** 30 ? `${Math.round(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`); // 照 Windows 的算法
 export const tell = (node, text, bad) => { node.textContent = text; node.classList.toggle('gr-is-bad', !!bad); node.hidden = !text; };
 
 export class Sources {

@@ -117,3 +117,27 @@ jobs:
           foreach ($t in "flow", "shelf", "words", "compare", "zh", "prep", "review", "lan") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
           if ($bad) { "沒過：$bad"; exit 1 }
           exit 0
+
+  pages:
+    name: 介面自檢（真的頁面、深淺兩套）
+    needs: parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: parts
+      - run: pip install -q -r requirements.txt playwright && python -m playwright install --with-deps chromium && sudo apt-get install -y -qq fonts-noto-cjk
+      - run: python tests/check_ui.py
+      - run: python tests/check_pages.py --mutants --shots pages
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: page-shots
+          path: pages
+          retention-days: 7
+          if-no-files-found: ignore

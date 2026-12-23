@@ -28,6 +28,11 @@ APP = [
     ("沒有伺服器錯誤紀錄", "if (CWFM_API) {\n            beginGroup('group_errlog');", "if (false) {\n            beginGroup('group_errlog');"),
     # 第一次使用的排版預設：書是英文，字距不能照中文介面加寬
     ("英文書的排版預設", "const isZh = CWFM_LOCALE === 'zh';\n            const out = {", "const isZh = false;\n            const out = {"),
+    # 工具列一直顯示時，字不能排到它下面：iPad 的 Safari 有分頁列，視窗比螢幕矮，照螢幕算的高度會排到工具列底下、第一行被蓋掉
+    ("讓出工具列 1", "const targetHeight = Math.max(50, settings.targetContentHeightPx || 500);", "const targetHeight = Math.max(50, Math.min(settings.targetContentHeightPx || 500, settings.autoHideToolbar ? Infinity : totalHeight - 112));"),
+    ("讓出工具列 2", "effectiveMarginPx = settings.topBottomPadding;", "effectiveMarginPx = settings.autoHideToolbar ? settings.topBottomPadding : Math.max(48, settings.topBottomPadding);"),
+    # 照螢幕寬算，平板會到 290%，使用者在 iPad 上看是太大
+    ("平板的字級", "out.fontSize = Math.max(70,", "out.fontSize = kind === 'tablet' ? 180 : Math.max(70,"),
     # 這裡用不到的介面：沒有雲端進度、教學講的是 mod 的功能、關於寫的是 Docker
     ("不要雲端開關 頭", "const autoSyncCheckbox = addCheckboxField(", "if (false) { const autoSyncCheckbox = addCheckboxField("),
     ("不要雲端開關 尾", "cloudFirstCheckbox.closest('.cwfm-field').appendChild(hint);\n        }", "cloudFirstCheckbox.closest('.cwfm-field').appendChild(hint);\n        } }"),

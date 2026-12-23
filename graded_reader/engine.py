@@ -106,7 +106,7 @@ class Engine:
             if not model or not exe:
                 return self._set("none", MESSAGES["none"])
             exe = server_exe(exe)
-            for label, p in (("模型檔", model), ("llama-server", exe)):
+            for label, p in (("模型檔", model), (" llama-server", exe)):
                 if not os.path.isfile(p):
                     return self._set("error", f"找不到{label}：{p}")
             self.model = model_id(model)

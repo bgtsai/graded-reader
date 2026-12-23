@@ -213,7 +213,7 @@ class Downloader:
 
 def gb(n):
     """照 Windows 的算法：1 GB＝1024³。"""
-    return f"{n / (1 << 30):.1f} GB"
+    return f"{n / (1 << 20):.0f} MB" if n < 1 << 30 else f"{n / (1 << 30):.1f} GB"
 
 
 def _existing(folder):

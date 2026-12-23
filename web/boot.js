@@ -39,6 +39,15 @@
     b[8] = b[8] & 63 | 128;
     return Array.from(b, function (x, i) { return (i === 4 || i === 6 || i === 8 || i === 10 ? '-' : '') + (x + 256).toString(16).slice(1); }).join('');
   });
+  // iPadOS 16.4 以前全螢幕只有加 webkit 前綴的名字。兩種都有的瀏覽器不能動，不然 fullscreenchange 會來兩次
+  var asks = Element.prototype;
+  if (!document.exitFullscreen && document.webkitExitFullscreen && asks.webkitRequestFullscreen) {
+    Object.defineProperty(document, 'fullscreenElement', { get: function () { return document.webkitFullscreenElement || null; }, configurable: true });
+    Object.defineProperty(document, 'fullscreenEnabled', { get: function () { return !!document.webkitFullscreenEnabled; }, configurable: true });
+    add(document, 'exitFullscreen', function () { document.webkitExitFullscreen(); return Promise.resolve(); });
+    add(asks, 'requestFullscreen', function () { this.webkitRequestFullscreen(); return Promise.resolve(); });
+    document.addEventListener('webkitfullscreenchange', function () { document.dispatchEvent(new Event('fullscreenchange')); });
+  }
   // 解開 EPUB（zip 的 deflate，RFC 1951）。iOS 16.4 以前沒有內建。書裡的檔案都不大，收齊了一次解。
   var EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0], FAR = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
   function starts(extra, from) { var out = [], n = from; extra.forEach(function (e) { out.push(n); n += 1 << e; }); return out; }

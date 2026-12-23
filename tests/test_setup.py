@@ -59,7 +59,7 @@ def setup(c):
     name("下一步").click()
 
     # ---- 模型 ----
-    ok("還沒有模型：說要下載多少、剩多少空間", until(f"/要下載 [\\d.]+ GB，這個磁碟剩 [\\d.]+ GB/.test({text})"), js(text))
+    ok("還沒有模型：說要下載多少、剩多少空間", until(f"/要下載 [\\d.]+ [GM]B，這個磁碟剩 [\\d.]+ GB/.test({text})"), js(text))
     ok("沒選模型時不能啟動", js("[...document.querySelectorAll('.s-engine button')][0].getAttribute('aria-disabled')") == "true")
     c.shot("2_model")
     place = pg.get_by_label("放在哪個資料夾")

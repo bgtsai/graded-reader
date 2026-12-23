@@ -11,6 +11,15 @@ const check = (name, ok, got = '') => { console.log(ok ? 'ok  ' : 'FAIL', name, 
 const cut = () => {
   for (const p of [Array.prototype, Object.getPrototypeOf(Int8Array.prototype), String.prototype]) for (const n of ['at', 'findLast', 'findLastIndex']) delete p[n];
   delete window.structuredClone; delete Object.hasOwn; delete crypto.randomUUID; delete window.BroadcastChannel;
+  // 全螢幕只留 webkit 前綴的，而且不真的切換
+  for (const n of ['exitFullscreen', 'fullscreenElement', 'fullscreenEnabled']) delete Document.prototype[n];
+  delete Element.prototype.requestFullscreen;
+  let on = null;
+  const set = (e) => { on = e; document.dispatchEvent(new Event('webkitfullscreenchange')); };
+  Object.defineProperty(document, 'webkitFullscreenElement', { get: () => on, configurable: true });
+  Object.defineProperty(document, 'webkitFullscreenEnabled', { value: true, configurable: true });
+  Object.defineProperty(document, 'webkitExitFullscreen', { value: () => set(null), configurable: true });
+  Object.defineProperty(Element.prototype, 'webkitRequestFullscreen', { value() { set(this); }, configurable: true });
 };
 (async () => {
   const b = await webkit.launch();
@@ -31,6 +40,14 @@ const cut = () => {
       const sums = await Promise.all(['', 'abc', 'x'.repeat(55), 'x'.repeat(64)].map((s) => grDigest('SHA-1', te.encode(s))));
       return [hex(sums[0]) === 'da39a3ee5e6b4b0d3255bfef95601890afd80709', hex(sums[1]) === 'a9993e364706816aba3e25717850c26c9cd0d89d', new Set(sums.map(hex)).size === 4,
         /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(crypto.randomUUID()), [1, 2, 3].at(-1) === 3, [1, 2, 3].findLast((x) => x < 3) === 2, structuredClone({ a: [new Map([[1, 2]])] }).a[0].get(1) === 2].every(Boolean);
+    }));
+    check('全螢幕：前綴版接得上', await p.evaluate(async () => {
+      let n = 0;
+      document.addEventListener('fullscreenchange', () => { n += 1; });
+      await document.documentElement.requestFullscreen();
+      const on = document.fullscreenElement === document.documentElement;
+      await document.exitFullscreen();
+      return on && document.fullscreenEnabled && !document.fullscreenElement && n === 2;
     }));
     await p.goto('about:blank');
     await p.goto(`${url}pair#${key}`);
@@ -77,9 +94,13 @@ const cut = () => {
     await p.waitForFunction('window.__gr?.flow?.ch?.paras');
     await p.evaluate(() => __gr.flow.setMode?.('compare'));
     await wait(1800);
-    const cells = await p.evaluate(() => { const f = document.querySelector('.read-compare'), o = f.getBoundingClientRect(); return [...f.contentDocument.querySelector('gr-row').children].map((x) => ({ x: o.left + x.getBoundingClientRect().left, y: o.top })); });
+    for (const [size, height] of [[100, 810], [180, 690], [290, 690]]) {
+    await p.setViewportSize({ width: 1080, height });
+    await p.evaluate((n) => { __gr.flow.view.renderer.setStyles(`html{font-size:${n}%!important}p,li,div{line-height:1.5!important}`); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })); }, size);
+    await wait(700);
+    const cells = await p.evaluate(() => { const f = document.querySelector('.read-compare'), o = f.getBoundingClientRect(); return [...f.contentDocument.querySelector('gr-row').children].map((x) => ({ x: o.left + x.getBoundingClientRect().left, y: o.top + __gr.flow.cmp.top - 12, h: x.querySelector('gr-big')?.getBoundingClientRect().height ?? 0 })); });
     for (const c of cells) {
-      const png = (await p.screenshot({ clip: { x: c.x, y: c.y + 50, width: 170, height: 100 } })).toString('base64');
+      const png = (await p.screenshot({ clip: { x: c.x, y: c.y, width: 55 * size / 100, height: 18 + (c.h || 100) } })).toString('base64');
       const ink = await p.evaluate(async (src) => {
         const i = new Image(); i.src = `data:image/png;base64,${src}`; await i.decode();
         const v = document.createElement('canvas'); v.width = i.width; v.height = i.height;
@@ -88,9 +109,10 @@ const cut = () => {
         for (let y = 0; y < i.height; y++) for (let x = 0; x < i.width; x++) if (d[(y * i.width + x) * 4] < 90) { out.push(y); break; }
         return out;
       }, png);
-      check('首字放大沒有被頁首切掉', ink.length && ink[0] >= 4 && ink[ink.length - 1] - ink[0] > 40, [ink[0], ink[ink.length - 1]]);
+      check(`首字放大沒有被頁首切掉（${size}%）`, ink.length && ink[0] >= 6 && ink[ink.length - 1] < c.h + 18 && ink[ink.length - 1] - ink[0] > c.h / 2, [ink[0], ink[ink.length - 1], c.h]);
     }
-    await shot('8_cap');
+    await shot(`8_cap_${size}`);
+    }
     for (const path of ['words', 'review']) {
       await p.goto(url + path);
       await wait(900);

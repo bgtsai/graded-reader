@@ -49,7 +49,7 @@ const kind = el('select', 'gr-input w-books');
 kind.setAttribute('aria-label', '依進度篩選');
 kind.append(...Object.entries(STATES).map(([v, [t]]) => new Option(t, v)));
 kind.addEventListener('change', () => draw());
-const order = seg([['recent', '最近加入'], ['most', '點最多次'], ['letter', '字母']], sort, (v) => { sort = v; draw(); });
+const order = seg([['recent', '最近'], ['most', '常查'], ['letter', '字母']], sort, (v) => { sort = v; draw(); });
 order.node.setAttribute('aria-label', '排序');
 order.node.classList.add('w-end');
 tools.append(find, books, kind, order.node);

@@ -42,6 +42,7 @@ def run(pw, name, tmp, mutant=None):
     try:
         steps(c)
         cap(c)
+        touch(c)
         c.ok("沒有錯誤訊息", not c.errs, c.errs[:4])
     except Exception:
         c.shot("stopped")
@@ -334,19 +335,46 @@ def steps(c):
     ok("還沒捲到底，按下一頁是往下捲", stay)
 
 
-def cap(c):
-    """首字放大、行高寫得很小的書：Chrome 會讓字往上凸，頁首要讓出來（反證只有 Chromium、WebKit 抓得到）。"""
+def touch(c):
+    """手指點左右翻頁。iOS Safari 的 click 說不準是手指還是滑鼠（舊的沒有 pointerType、新的一律說 mouse），只有 pointerdown 可靠。"""
     c.pg.set_viewport_size({"width": 1100, "height": 800})
-    c.app.settings.update({"mode": "compare", "compare_left": "simple", "compare_right": "original"})
-    opened(c, c.add(fx.rich_epub(c.tmp / "cap.epub", unique=True, cap=True)))
-    for side in ("simple", "original"):
-        x, y = c.js("(side) => { const f = C.frame.getBoundingClientRect(), r = C.rowsNow()[0].querySelector(`[data-side=${side}]`).getBoundingClientRect(); return [r.left + f.left, f.top] }", side)
-        bar = 50  # 上方工具列蓋住的高度
-        im = Image.open(io.BytesIO(c.pg.screenshot(clip={"x": x, "y": y + bar, "width": 60, "height": 100}))).convert("L")
-        ink = [k for k in range(im.height) if min(im.crop((0, k, im.width, k + 1)).tobytes()) < 90]
-        c.ok(f"首字放大沒有被頁首切掉（{side}）", ink and ink[0] >= 4 and ink[-1] - ink[0] > 40, ink[:3] + ink[-2:])
-    c.shot("7_cap")
-    sound(c, "首字放大")
+    c.rest(500)
+    tap = """([x, kind]) => { const e = C.page, o = { bubbles: true, cancelable: true, clientX: x, clientY: 400, detail: 1 }, down = new C.doc.defaultView.PointerEvent('pointerdown', { ...o, pointerType: 'touch', isPrimary: true });
+      const click = new C.doc.defaultView.MouseEvent('click', o); Object.defineProperty(click, 'pointerType', { value: kind }); e.dispatchEvent(down); e.dispatchEvent(click); }"""
+    for kind in (None, "mouse", "touch"):
+        at = c.js("C.start")
+        c.js(tap, [1080, kind])
+        c.rest(400)
+        there = c.js("C.start")
+        c.js(tap, [20, kind])
+        c.rest(400)
+        c.ok(f"手指點右邊翻頁、點左邊翻回來（click 說是 {kind}）", there != at and c.js("C.start") == at, (at, there, c.js("C.start")))
+
+
+def cap(c):
+    """首字放大的書：兩種寫法、幾種字級與視窗高度，放大的字都要整個在頁面裡、剛好佔整數行。
+    書把那個字的行高寫得很小，交給瀏覽器排的話 Chrome、Safari 會往上凸，在頁首被切掉。"""
+    c.app.settings.update({"mode": "compare", "compare_left": "zh", "compare_right": "simple"})
+    for way in (True, "tag"):
+        opened(c, c.add(fx.rich_epub(c.tmp / f"cap{way}.epub", unique=True, cap=way)))
+        for left, right in (("zh", "simple"), ("simple", "original")):
+            c.js("([a, b]) => F.setSides(a, b)", [left, right])
+            c.until("C.on && C.start && (F.swap(), !C.rowsNow()[0].querySelector('gr-wait'))", 10)
+            for size, width, height in ((100, 1100, 800), (180, 1024, 690), (290, 1024, 690)):
+                c.pg.set_viewport_size({"width": width, "height": height})
+                c.js("(n) => { T.r.setStyles?.(`html{font-size:${n}%!important}p,li,div{line-height:1.5!important}`); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })) }", size)
+                c.rest(500)
+                got = c.js("""() => { const row = C.rowsNow()[0], f = C.frame.getBoundingClientRect(); return [...row.children].map((cell) => {
+                  const big = cell.querySelectorAll('gr-big'), r = big[0]?.getBoundingClientRect(), p = cell.querySelector('p'), line = parseFloat(C.doc.defaultView.getComputedStyle(p).lineHeight);
+                  return r && { n: big.length, text: big[0].textContent, up: r.top - C.top, lines: r.height / line, x: f.left + r.left, y: f.top + r.top, w: r.width, h: r.height, word: p.textContent.trim().slice(0, 12) } }) }""")
+                name = f"首字放大（{'標籤' if way == 'tag' else '樣式'}、{left}＋{right}、{size}%）"
+                c.ok(f"{name}：左右都有、剛好在頁首、整數行", all(g and g["n"] == 1 and len(g["text"]) == 1 and abs(g["up"]) < 1 and g["lines"] > 1 and abs(g["lines"] - round(g["lines"])) < .02 for g in got), got)
+                for g in filter(None, got):
+                    im = Image.open(io.BytesIO(c.pg.screenshot(clip={"x": g["x"], "y": g["y"] - 12, "width": g["w"], "height": g["h"] + 18}))).convert("L")
+                    ink = [k for k in range(im.height) if min(im.crop((0, k, im.width, k + 1)).tobytes()) < 90]
+                    c.ok(f"{name}：字沒有凸出去、也沒有變太小", ink and ink[0] >= 12 - g["h"] * .05 and ink[-1] < 12 + g["h"] * 1.05 and ink[-1] - ink[0] > g["h"] * .5, (ink[:1], ink[-1:], g))
+        c.shot(f"7_cap_{way}")
+        sound(c, "首字放大")
 
 
 # 每一條改壞一處，後面是該抓到它的檢查；第一條什麼都沒改壞，要全部通過
@@ -363,6 +391,9 @@ MUTANTS = [
     ("flow.js", "const compared = this.cmp.on, at = compared ? this.cmp.leaveAt() : this.pageStart();", "const compared = this.cmp.on, at = null;", "那一句還在畫面上"),
     ("card.js", "flatMap((e) => findWord(e, word)) : [];", "flatMap(() => []) : [];", "字兩邊都標"),
     ("compare.js", "for (const [k, v] of [['width', `${w}px`], ['height', 'auto'], ['aspect-ratio', `${w} / ${h}`]]) x.style.setProperty(k, v, 'important');", "", "倒著翻回章首"),
+    ("compare.js", "if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, style.big);", "", "首字放大"),
+    ("input.js", "|| by === 'mouse') return false;", "|| e.pointerType === 'mouse') return false;", "手指點右邊"),
+    ("compare.js", "top.classList.add('gr-plain');", "", "首字放大"),
 ]
 
 

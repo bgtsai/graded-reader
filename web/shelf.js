@@ -42,7 +42,7 @@ find.placeholder = '搜尋書名、作者、系列';
 find.setAttribute('aria-label', '搜尋書名、作者、系列');
 const langs = el('select', 'gr-input s-lang');
 langs.setAttribute('aria-label', '語言');
-const order = seg([['added', '最近加入'], ['title', '書名'], ['author', '作者']], sort, (v) => { sort = v; keep({ shelf_sort: v }); drawAll(); });
+const order = seg([['added', '最近'], ['title', '書名'], ['author', '作者']], sort, (v) => { sort = v; keep({ shelf_sort: v }); drawAll(); });
 order.node.setAttribute('aria-label', '排序');
 order.node.classList.add('s-end');
 tools.append(find, langs, order.node);

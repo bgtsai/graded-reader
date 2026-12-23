@@ -1,0 +1,183 @@
+"""介面自檢：把每一個真的頁面打開，深淺兩套，用程式量有沒有被蓋住、格子太滿、對不齊、字被切掉。
+元件展示頁（check_ui.py）看不出這些：元件本身沒錯，放進頁面才出錯。使用者看出來的每一種問題都加成一條規則。
+python3 tests/check_pages.py [--shots 資料夾] [--mutants]。--mutants 把以前真的發生過的樣子放回去，每一條規則都要抓得到。"""
+import pathlib
+import sys
+import tempfile
+
+sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
+from playwright.sync_api import sync_playwright  # noqa: E402
+
+import fixtures as fx  # noqa: E402
+from test_flow import SHOTS, Case  # noqa: E402
+from test_position import BAD, check  # noqa: E402
+
+LOOK = r"""() => {
+  const out = [], css = (e) => getComputedStyle(e), box = (e) => e.getBoundingClientRect();
+  const name = (e) => `${e.localName}.${[...e.classList].join('.')}「${(e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 14)}」`;
+  const shown = (e) => { const r = box(e); return r.width > 0 && r.height > 0 && css(e).visibility !== 'hidden' && e.checkVisibility?.({ opacityProperty: true }) !== false; };
+  const top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1); // 有對話框時只看對話框，後面的頁面本來就被蓋住
+  const all = [...(top ?? document).querySelectorAll('*')].filter((e) => e.closest('.gr') && !e.closest('svg,.cwfm-panel:not(.cwfm-open)') && shown(e));
+  const solid = (e) => { const c = css(e).backgroundColor; return !/, 0\)$|^transparent$/.test(c); };
+  const width = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
+  const say = (rule, e, more = '') => out.push(`${rule}：${name(e)} ${more}`);
+
+  // 1. 浮起來的框，四邊外面 4px 內不能緊貼別的不透明的東西（框線與陰影會被蓋掉）
+  for (const e of all.filter((x) => x.matches('.gr-box,.gr-panel,.gr-toast'))) {
+    const r = box(e);
+    for (const x of document.querySelectorAll('.gr *')) {
+      if (x.contains(e) || e.contains(x) || !shown(x) || !solid(x) || !['sticky', 'fixed', 'absolute'].includes(css(x).position)) continue;
+      const q = box(x);
+      if (q.right <= r.left || q.left >= r.right) continue;
+      if (q.bottom > r.top - 4 && q.top < r.top) say('上緣被蓋住', e, `← ${name(x)}`);
+      if (q.top < r.bottom + 4 && q.bottom > r.bottom && css(x).position !== 'fixed') say('下緣被蓋住', e, `← ${name(x)}`);
+    }
+  }
+  // 2. 分段選項：字的兩側至少留 10，同一組的字數最多差一個
+  for (const g of all.filter((x) => x.matches('.gr-seg'))) {
+    const parts = [...g.children].filter(shown);
+    for (const b of parts) { const free = (box(b).width - width(b)) / 2; if (free < 10) say('格子太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
+    const n = parts.map((b) => b.textContent.trim().length);
+    if (Math.max(...n) - Math.min(...n) > 1) say('同一組字數差太多', g, n.join());
+  }
+  // 3. 按鈕：字的兩側至少留 6
+  for (const b of all.filter((x) => x.matches('.gr-btn,.gr-pill'))) { const free = (box(b).width - width(b)) / 2; if (free < 6) say('按鈕太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
+  // 4. 字被切掉：放不下又沒有「…」
+  for (const e of all) {
+    const s = css(e);
+    if (!/hidden|clip/.test(s.overflowX) || s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none' || e.matches('input,.gr-cover,.gr-bar,.gr-list') || !e.textContent.trim()) continue;
+    if (e.scrollWidth > e.clientWidth + 1) say('字被切掉', e, `${e.scrollWidth} > ${e.clientWidth}`);
+  }
+  // 5. 同一段裡，靠右的控制項右緣要對齊
+  for (const sec of all.filter((x) => x.matches('.gr-sec,.read-set>div:first-child'))) {
+    const ends = [...sec.querySelectorAll('.gr-row')].filter((r) => shown(r) && r.closest('.gr-sec,.read-set>div:first-child') === sec && r.children.length > 1 && css(r).justifyContent === 'space-between').map((r) => [...r.children].filter(shown).at(-1)).filter((x) => x?.matches('.gr-btn,.gr-seg,.gr-sw,.gr-step,.gr-icon'));
+    const right = ends.map((x) => Math.round(box(x).right));
+    if (new Set(right).size > 1) say('右緣沒對齊', sec, right.join());
+  }
+  // 6. 超出視窗、整頁可以左右捲
+  if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`整頁可以左右捲：${document.documentElement.scrollWidth} > ${innerWidth}`);
+  const edge = top ? box(top) : { left: 0, right: innerWidth };
+  for (const e of all.filter((x) => x.matches('button,input,select'))) { const r = box(e); if ((r.left < edge.left - 1 || r.right > edge.right + 1) && r.bottom > 0 && r.top < innerHeight) say('超出邊界', e, `${Math.round(r.left)}～${Math.round(r.right)}`); }
+  // 7. 蓋在上面：控制項的正中間要點得到自己
+  for (const e of all.filter((x) => x.matches('button,input,select,a[href]'))) {
+    const r = box(e), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+    const hit = document.elementFromPoint(x, y);
+    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.gr-toast')) say('被蓋住點不到', e, `← ${name(hit)}`);
+  }
+  // 8. 深色時字色要跟著換（<dialog> 不繼承頁面的字色）
+  const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); return .3 * r + .6 * g + .1 * b; };
+  for (const e of all.filter((x) => x.matches('.gr-t-page,.gr-t-sec,.gr-dialog'))) {
+    const dark = !!e.closest('.gr-dark');
+    if (dark !== lum(css(e).color) > 128) say('字色跟主題相反', e, css(e).color);
+  }
+  return [...new Set(out)];
+}"""
+
+SIZES = {"電腦": (1280, 860), "平板": (1080, 715), "手機": (390, 780)}
+
+
+def pages(c, book):
+    """每一頁怎麼打開。"""
+    def go(path):
+        c.pg.goto(c.base + path)
+        c.rest(700)
+
+    def click(text, last=False):
+        b = c.pg.get_by_role("button", name=text, exact=True)
+        (b.last if last else b.first).click()
+        c.rest(400)
+
+    def reading(group=None):
+        c.open(book)
+        c.rest(600)
+        if group:
+            c.pg.mouse.move(400, 3)
+            c.rest(300)
+            c.pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
+            c.rest(300)
+            c.pg.locator(f'.cwfm-sec-item[data-cwfm-sec="{group}"]').click()
+            c.rest(300)
+    return {
+        "書架": lambda: go("/"),
+        "設定": lambda: (go("/"), click("設定")),
+        "其他裝置": lambda: (go("/"), click("其他裝置")),
+        "單詞本": lambda: go("/words"),
+        "複習": lambda: go("/review"),
+        "第一次使用": lambda: go("/setup"),
+        "閱讀": reading,
+        "閱讀的設定": lambda: reading("group_rewrite"),
+    }
+
+
+def fill(c):
+    fx.library(c.tmp / "lib")
+    c.app.settings.update({"library_path": str(c.tmp / "lib"), "prep": True})
+    path = fx.rich_epub(c.tmp / "a.epub", unique=True)
+    book = c.add(path)
+    for k, w in enumerate(["river", "slowly", "acknowledged", "neighbourhood", "walked", "impatiently"]):
+        c.app.words.add({"word": w, "book_id": book, "title": "A rather long title for a small book", "chapter": "Chapter 1", "sentence": f"He saw the {w} there, number {k}.", "cfi": "epubcfi(/6/2!/4/2)", "level": "B1"})
+    return book
+
+
+def look(c, name, dark, size, spoil=""):
+    if dark and "閱讀" not in name:  # 閱讀頁跟著系統的深淺（run 裡設好了）
+        c.js("() => document.querySelectorAll('.gr').forEach((e) => e.classList.add('gr-dark'))")
+    if spoil:
+        c.js(spoil)
+    c.rest(150)
+    if SHOTS and not spoil:
+        c.pg.screenshot(path=str(SHOTS / f"{name}_{size}_{'深' if dark else '淺'}.png"))
+    return c.js(LOOK)
+
+
+def run(c):
+    book = fill(c)
+    opens = pages(c, book)
+    for size, (w, h) in SIZES.items():
+        c.pg.set_viewport_size({"width": w, "height": h})
+        for name, go in opens.items():
+            for dark in (False, True):
+                label = f"{name}（{size}、{'深' if dark else '淺'}）"
+                c.pg.emulate_media(color_scheme="dark" if dark else "light")
+                try:
+                    go()
+                    got = look(c, name, dark, size)
+                except Exception as e:  # noqa: BLE001 — 一頁打不開，其他頁照看
+                    got = [f"打不開：{str(e)[:200]}"]
+                check(label, not got, got)
+    if "--mutants" not in sys.argv:
+        return
+    c.pg.set_viewport_size({"width": 1280, "height": 860})
+    # 後面三個是使用者或自己真的看過的樣子
+    for name, rule, spoil in [
+        ("單詞本", None, "() => {}"),
+        ("單詞本", "上緣被蓋住", "() => document.querySelectorAll('.gr-box').forEach((e) => { e.style.marginTop = '0'; })"),
+        ("設定", "格子太滿", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '目前'); b.textContent = '正在讀的'; }"),
+        ("設定", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '目前'); b.textContent = '正在讀的'; }"),
+        ("設定", "按鈕太滿", "() => { document.querySelector('.gr-dialog .gr-btn:not(.gr-btn2)').textContent = '複製這份紀錄'; }"),
+        ("設定", "右緣沒對齊", "() => { document.querySelector('.gr-dialog .gr-sw').style.marginRight = '12px'; }"),
+        ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
+        ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),
+        ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
+        ("單詞本", "被蓋住點不到", "() => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;z-index:99'; document.body.append(e); }"),
+    ]:
+        opens[name]()
+        got = look(c, name, False, "", spoil)
+        hit = any(g.startswith(rule) for g in got) if rule else not got
+        check(f"反證 {'抓到' if hit else '沒抓到'} {rule or '什麼都沒改壞'}", hit, got[:3])
+
+
+if __name__ == "__main__":
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as pw, tempfile.TemporaryDirectory() as t:
+        c = Case(pw, "chromium", pathlib.Path(t))
+        try:
+            run(c)
+            errs = [e for e in c.errs if "/api/calibre/" not in e]  # 測試沒有書庫
+            check("沒有錯誤訊息", not errs, errs[:4])
+        finally:
+            c.close()
+    print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
+    sys.exit(bool(BAD))
