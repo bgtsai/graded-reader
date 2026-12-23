@@ -103,6 +103,8 @@ const cut = () => {
       await wait(700);
       await shot('5_card');
     } else check('這一頁找得到可以點的字', false);
+    const slanted = () => p.waitForFunction(() => { const d = __gr.flow.ch.doc; return [...d.querySelectorAll('gr-p gr-f')].some((e) => d.defaultView.getComputedStyle(e).fontStyle === 'italic'); }, null, { timeout: 8000 }).then(() => true, () => false);
+    check('改寫有斜體', await slanted(), await p.evaluate(() => [__gr.flow.mode, __gr.flow.ch.doc.querySelectorAll('gr-p').length, __gr.flow.ch.doc.querySelector('gr-p')?.innerHTML.slice(0, 300)]));
     await p.evaluate(() => __gr.flow.setMode?.('compare'));
     await wait(1500);
     await shot('6_compare');
@@ -116,7 +118,6 @@ const cut = () => {
     await wait(900);
     const sized = await p.evaluate(() => { const d = __gr.flow.cmp.doc, s = (q) => { const e = d.querySelector(q), x = e && d.defaultView.getComputedStyle(e); return x && [parseFloat(x.fontSize), parseFloat(x.lineHeight) / parseFloat(x.fontSize)]; }; return [s('p.gr-zh gr-p'), s('gr-cell[data-side=original] p')]; });
     check('設定面板：中文、英文各用各的', sized[0] && Math.abs(sized[0][0] - 19.2) < 0.2 && Math.abs(sized[0][1] - 1.8) < 0.02 && Math.abs(sized[1][1] - 1.5) < 0.02 && sized[1][0] > 25, sized);
-    check('改寫有斜體', await p.waitForFunction(() => { const d = __gr.flow.cmp.doc; return [...d.querySelectorAll('gr-cell[data-side=simple] gr-f')].some((e) => d.defaultView.getComputedStyle(e).fontStyle === 'italic'); }, null, { timeout: 8000 }).then(() => true, () => false), await p.evaluate(() => __gr.flow.cmp.doc.querySelector('gr-cell[data-side=simple] p')?.innerHTML.slice(0, 200)));
     check('內建的中文字型載得進來', await p.waitForFunction(() => { const d = __gr.flow.cmp.doc, f = d.defaultView.getComputedStyle(d.querySelector('p.gr-zh gr-p')).fontFamily; return /霞鶩文楷/.test(f) && [...d.fonts].some((x) => /霞鶩文楷/.test(x.family) && x.status === 'loaded'); }, null, { timeout: 8000 }).then(() => true, () => false), await p.evaluate(() => [...__gr.flow.cmp.doc.fonts].map((x) => [x.family, x.status])));
     await shot('6_panel');
     // 首字放大的書（Klara and the Sun 的寫法）：對照模式的頁首不能切到那個字
