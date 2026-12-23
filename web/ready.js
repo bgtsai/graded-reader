@@ -10,11 +10,11 @@ const short = (k) => (k === 'ZH' ? '中文' : k), long = (k) => (k === 'ZH' ? '�
 /** 做了百分之幾；沒有全部做完就不寫 100。 */
 const percent = ([have, all]) => (have >= all ? 100 : have ? Math.max(1, Math.min(99, Math.floor((100 * have) / all))) : 0);
 
-/** prep＝小程式回報的狀態（prep.py 的 status）。回傳書架上那一塊的內容：{ text 一句話, rows: [{ kind, percent, want }] }；還不知道就回傳 null。 */
+/** prep＝小程式回報的狀態（prep.py 的 status）。回傳書架上那一塊的內容：{ text 一句話, rows: [{ kind, percent, want }] }。 */
 export function readyOf(prep, id) {
   const d = prep.detail?.[id];
-  if (!d) return null;
-  const rows = KINDS.map((kind) => ({ kind, percent: percent(d.share[kind]), want: d.kinds.includes(kind) })).filter((r) => (r.want && prep.state !== 'off') || r.percent);
+  if (!d) return { text: '還沒看過這本書', rows: KINDS.map((kind) => ({ kind, percent: 0, want: false })), all: false };
+  const rows = KINDS.map((kind) => ({ kind, percent: percent(d.share[kind]), want: d.kinds.includes(kind) })); // 五種固定都列，每本書才對得齊
   const left = rows.filter((r) => r.want && r.percent < 100);
   const text = !d.kinds.length ? '不另外準備' : !left.length ? '都準備好了' : prep.state === 'off' ? '背景準備關著' : prep.book_id === Number(id) ? (prep.state === 'work' ? '正在準備' : '等模型') : '排隊中';
   return { text, rows, all: !left.length && d.kinds.length > 0 };
@@ -26,19 +26,16 @@ export function readyBox(title, onOpen) {
   node.type = 'button';
   node.addEventListener('click', onOpen);
   node.append(said, list);
-  node.hidden = true;
   return { node, show(r) {
-    node.hidden = !r;
-    if (!r) return;
     said.textContent = r.text;
     node.title = '按一下決定要準備什麼';
-    node.setAttribute('aria-label', `${title}：${r.text}。${r.rows.map((x) => `${long(x.kind)} ${x.percent}%`).join('、')}。決定要準備什麼`);
+    node.setAttribute('aria-label', `${title}：${r.text}。${r.rows.filter((x) => x.want || x.percent).map((x) => `${long(x.kind)} ${x.percent}%`).join('、')}。決定要準備什麼`);
     list.replaceChildren(...r.rows.map((x) => {
       const row = el('span', 'gr-ready-row'), bar = el('span', 'gr-bar'), full = el('span');
-      row.dataset.state = x.percent === 100 ? 'ok' : x.want ? 'busy' : 'idle';
+      row.dataset.state = x.percent === 100 ? 'ok' : x.want ? 'busy' : x.percent ? 'idle' : 'none';
       full.style.width = `${x.percent}%`;
       bar.append(full);
-      row.append(el('span', '', short(x.kind)), bar, el('span', 'gr-ready-n', x.percent === 100 ? '✓' : `${x.percent}%`));
+      row.append(el('span', '', short(x.kind)), bar, el('span', 'gr-ready-n', x.percent === 100 ? '✓' : x.want || x.percent ? `${x.percent}%` : '—'));
       return row;
     }));
   } };

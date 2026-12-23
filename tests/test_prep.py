@@ -177,6 +177,7 @@ def steps(c):
     ok("書架上每本寫出做了哪幾種、各做多少", c.until("document.querySelectorAll('.gr-ready-row').length > 3", 8) and {x[1] for x in rows(a)} >= {"B1", "B2", "中文"} and [x[2] for x in rows(a) if x[1] == "中文"] == ["✓"], rows(a))
     ok("以前做過、現在不用做的是灰的；要做的是藍的", {x[1]: x[0] for x in rows(a)}["B1"] in ("idle", "ok") and {x[1]: x[0] for x in rows(a)}["B2"] in ("busy", "ok"), rows(a))
     ok("不是英文的書不寫", not tile(pic).count())
+    ok("五種固定都列，沒有跑的寫 —", [x[1] for x in rows(a)] == [x[1] for x in rows(b)] == ["A2", "B1", "B2", "C1", "中文"] and ["none", "C1", "—"] in rows(b) and len({js("(i) => document.querySelector(`[data-book='${i}'] .gr-ready`).offsetHeight", i) for i in (a, b)}) == 1, rows(b))
     c.shot("3_shelf")
     want = lambda i=a: app.prep.status()["detail"][i]
     # 逐本決定

@@ -183,6 +183,7 @@
 .gr-ready-n{text-align:right;font-variant-numeric:tabular-nums}
 [data-state="ok"]>.gr-ready-n{color:var(--gr-ok)}
 [data-state="ok"] .gr-bar>span{background:var(--gr-ok)}
+[data-state="none"].gr-ready-row{color:var(--gr-dim);opacity:.6}
 [data-state="idle"] .gr-bar>span{background:var(--gr-idle)}
 @media (hover:hover){.gr .gr-ready:hover{box-shadow:inset 0 0 0 1px var(--gr-line)}}
 

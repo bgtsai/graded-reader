@@ -117,7 +117,7 @@ const about = (b) => {
 const blocks = new Map();
 function ready(b) {
   if (b.info.kind !== 'text' || b.info.english === false) return null;
-  const box = readyBox(b.title, () => settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: (p) => { prep = p; readies(); } })));
+  const box = readyBox(b.title, () => prep.detail?.[b.id] && settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: (p) => { prep = p; readies(); } })));
   blocks.set(b.id, box);
   box.show(readyOf(prep, b.id));
   return box.node;
