@@ -20,7 +20,7 @@ const TOO_NARROW = '視窗太窄，放不下左右兩邊';
 
 /** 書頁底色是深是淺：透明就往外找，都沒有就是白色。 */
 function paperIsDark(doc) {
-  for (const e of [doc.body, doc.documentElement]) {
+  for (const e of [doc.body, doc.documentElement].filter(Boolean)) {
     const [r, g, b, a = 1] = doc.defaultView.getComputedStyle(e).backgroundColor.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0];
     if (a > 0.5) return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128;
   }
@@ -250,7 +250,7 @@ export class Bar {
   /** 光圈與句子標記的顏色看書頁底色。書的文件讀不到這裡的樣式，把算好的值交過去。 */
   paint(doc) {
     this.doc = doc;
-    if (!doc.defaultView) return;
+    if (!doc.defaultView || !doc.documentElement) return; // 書正在換章節，換好會再叫一次
     const docs = [doc, this.flow?.cmp.doc].filter(Boolean);
     this.paper.classList.toggle('gr-paper-dark', paperIsDark(doc));
     const from = getComputedStyle(this.paper);

@@ -115,6 +115,7 @@ def pages(c, book):
         "書架 回收桶": lambda: (go("/"), click("回收桶"), c.rest(300)),
         "設定": lambda: (source(0), go("/"), click("設定")),
         "設定 資料放在哪裡": lambda: (go("/"), click("設定"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
+        "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / "沒有這個")}), go("/"), click("設定"), c.rest(800), c.app.settings.update({"folder_path": ""})),
         "設定 換位置": lambda: (go("/"), click("設定"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 用外部 API": lambda: (source(1), go("/"), click("設定"), source(0)),
         "要準備什麼": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300)),

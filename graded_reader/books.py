@@ -12,6 +12,7 @@ import time
 from . import calibre as cal
 from .db import dumps
 from .epub import BadEpub, Epub
+from .folder import ID_FROM, Folder
 
 COVER_SIZE = (308, 448)  # 畫面上 154×224，兩倍給高解析度螢幕
 ICON = 180                 # iPad 主畫面圖示的邊長
@@ -27,6 +28,7 @@ class Books:
     def __init__(self, db, settings, folder):
         self.db, self.settings = db, settings
         self.calibre = cal.Calibre()
+        self.folder = Folder(db, lambda: [self.files])
         self.use(folder)
         for left in self.files.glob("*.part"):  # 上次抄到一半就關掉的
             left.unlink(missing_ok=True)
@@ -68,6 +70,25 @@ class Books:
             out.append(row)
         return out
 
+    def folder_books(self):
+        folder = self.settings.get("folder_path")
+        if not folder:
+            raise cal.LibraryError("none")
+        on = {r["id"] for r in self.db.all("SELECT id FROM book WHERE on_shelf=1")}
+        books, linked = self.folder.books(folder), self.folder.linked()
+        return [{**{k: v for k, v in b.items() if k != "path"}, "book_id": linked.get(b["path"]) if linked.get(b["path"]) in on else None} for b in books.values()]
+
+    def all_books(self):
+        books, wrong = [], []
+        for read in (self.calibre_books, self.folder_books):
+            try:
+                books += read()
+            except cal.LibraryError as e:
+                wrong.append(e)
+        if len(wrong) == 2:  # 兩邊都沒有：沒設定的那一邊不用講
+            raise next((e for e in wrong if e.state != "none"), wrong[0])
+        return {"books": books, "wrong": [{"code": "library_" + e.state, "message": str(e)} for e in wrong if e.state != "none"], "folder": self.folder.state()}
+
     def _key(self, b):
         return b["uuid"] or f"{os.path.normcase(self.library)}#{b['id']}"
 
@@ -97,6 +118,27 @@ class Books:
             except OSError as e:
                 raise NotFound("讀不到這本書的檔案。書庫的硬碟或 NAS 沒有開的話，開了再試一次。") from e
             return self._store("calibre", self._key(b), b["id"], b["title"], b["author"], stamp, part)
+
+    def add_folder(self, number):
+        """一般資料夾裡的一本。身分跟自己開啟的檔案一樣是檔案內容，所以以前開過同一個檔就會接上。"""
+        b = self.folder.books(self.settings.get("folder_path")).get(number)
+        if not b:
+            raise NotFound("資料夾裡沒有這本書了。")
+        with self._lock:
+            old = self.db.one("SELECT b.id, b.source, b.source_key, b.file_stamp FROM scan s JOIN book b ON b.id=s.book_id WHERE s.path=?", (b["path"],))
+            return self._from_path(b["path"], old)
+
+    def _from_path(self, path, old):
+        """old＝已經是書架上哪一本：檔案改過也還是它。"""
+        try:
+            stamp = _stamp(path)
+            part = None if old and old["file_stamp"] == stamp and self._file(old["id"]).exists() else self._copy(path)
+        except OSError as e:
+            raise NotFound("讀不到這本書的檔案。硬碟或 NAS 沒有開的話，開了再試一次。") from e
+        key = old["source_key"] if old else _sha(part)
+        out = self._store(old["source"] if old else "file", key, None, None, None, stamp, part, os.path.splitext(os.path.basename(path))[0])
+        self.folder.link(path, out["id"])
+        return out
 
     def add_file(self, stream, length, name=""):
         part = self._part()
@@ -187,8 +229,7 @@ class Books:
         r = self.get(book_id)
         with self._lock:
             if not r["on_shelf"] and not self._file(book_id).exists():
-                if r["source"] == "calibre":
-                    self._refresh(r)  # 書檔已經刪了，書庫裡還有就再抄一份
+                self._refresh(r)  # 書檔已經刪了，書庫裡還有就再抄一份
                 if not self._file(book_id).exists():
                     raise NotFound("這本書的檔案已經刪掉了，再加入一次就會接回原本的位置。")
             self.db.run("UPDATE book SET on_shelf=1, removed_at=NULL WHERE id=?", (book_id,))
@@ -216,7 +257,7 @@ class Books:
         r = self.get(book_id)
         if r["removed_at"]:  # 從主畫面圖示、單詞本打開回收桶裡的書：要讀它，就放回書架
             self.restore(book_id)
-        if r["source"] == "calibre":
+        if r["source"] == "calibre" or self.folder.path_of(book_id):
             try:
                 cal.with_timeout(lambda: self._refresh(r), cal.FILE_WAIT_S)
             except (cal.LibraryError, NotFound, BadEpub, OSError):
@@ -227,6 +268,12 @@ class Books:
         return self.public(book_id)
 
     def _refresh(self, r):
+        if r["source"] != "calibre":
+            path = self.folder.path_of(r["id"])
+            if path:
+                with self._lock:
+                    self._from_path(path, r)
+            return
         for b in self.calibre.books(self.library).values():
             if self._key(b) == r["source_key"]:
                 self.add_calibre(b["id"])
@@ -308,7 +355,24 @@ class Books:
         os.replace(tmp, out)
         return out
 
+    def folder_cover(self, number):
+        b = self.folder.books(self.settings.get("folder_path")).get(number)
+        if not b:
+            raise NotFound("沒有封面。")
+        stem = f"f{number}"
+        out = self.covers / f"{stem}_{b['modified']}.jpg"
+        if not out.exists():
+            for old in self.covers.glob(f"{stem}_*"):
+                old.unlink(missing_ok=True)
+
+        def make():
+            with Epub(b["path"]) as e:
+                return e.cover()
+        return self._thumb(out, make)
+
     def calibre_cover(self, calibre_id):
+        if calibre_id >= ID_FROM:
+            return self.folder_cover(calibre_id)
         b = self.calibre.books(self.library).get(calibre_id)
         if not b or not b["has_cover"]:
             raise NotFound("沒有封面。")
@@ -356,6 +420,11 @@ class Books:
 def _stamp(path):
     st = os.stat(path)
     return f"{st.st_size}-{st.st_mtime_ns}"
+
+
+def _sha(path):
+    with open(path, "rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
 
 
 def _remove(path):

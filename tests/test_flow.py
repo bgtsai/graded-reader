@@ -56,7 +56,7 @@ class Case:
         self.pg.set_default_timeout(6000)
         self.pg.set_default_navigation_timeout(30000)  # Windows 上瀏覽器第一次開網頁可能要十幾秒
         self.errs = []
-        self.pg.on("pageerror", lambda e: self.errs.append(str(e)) if not any(x in str(e) for x in QUIET) else None)
+        self.pg.on("pageerror", lambda e: self.errs.append(str(e) + " " + str(e.stack)[:700]) if not any(x in str(e) for x in QUIET) else None)
         self.pg.on("console", lambda m: self.errs.append(f"{m.text} {m.location.get('url')}") if m.type == "error" and not any(x in m.text for x in QUIET) else None)
 
     def ctl(self, **kw):

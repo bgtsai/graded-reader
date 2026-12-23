@@ -129,6 +129,14 @@ MIGRATIONS = [
     """
     ALTER TABLE book ADD COLUMN removed_at REAL;
     """,
+    # 8：一般資料夾裡的 EPUB 看過的結果（folder.py）
+    """
+    CREATE TABLE scan(
+      path TEXT PRIMARY KEY, stamp TEXT NOT NULL,  -- 大小與修改時間，變了就重看
+      info TEXT NOT NULL,          -- 書名、作者、語言，空的＝讀不出來
+      book_id INTEGER);            -- 加進書架的是哪一本
+    CREATE INDEX scan_book ON scan(book_id);
+    """,
 ]
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用

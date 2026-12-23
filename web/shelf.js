@@ -18,7 +18,7 @@ const SORTS = {
 };
 const LOCKED = '這本書有加密（DRM），打不開。';
 const app = document.getElementById('app');
-let shelf = [], all = null, shown = [], drawn = 0, problem = null, sort = 'added', lang = 'eng', engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
+let shelf = [], all = null, shown = [], drawn = 0, problem = null, reading = null, sort = 'added', lang = 'eng', engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
 
 followScheme(document.body);
 const names = new Intl.DisplayNames(['zh-Hant'], { type: 'language', fallback: 'none' });
@@ -170,13 +170,13 @@ function drawAll({ stay = false } = {}) {
     shown = inLang.filter((b) => matches(b.title, b.author, b.series)).sort(SORTS[sort]);
     rest.count.textContent = count(shown.length, inLang.length);
   } else { shown = []; rest.count.textContent = ''; }
-  rest.note.replaceChildren(...(problem ? trouble() : !all ? [el('p', 'gr-sm', '正在讀書庫')] : !all.length ? [el('p', 'gr-sm', '這個書庫裡沒有 EPUB 的書。')] : []));
+  rest.note.replaceChildren(...(problem ? trouble() : reading !== null && all ? [el('p', 'gr-sm', `正在看資料夾裡的書${reading ? `，還有 ${reading.toLocaleString()} 個檔` : ''}`)] : !all ? [el('p', 'gr-sm', '正在讀書庫')] : !all.length ? [el('p', 'gr-sm', '這個書庫裡沒有 EPUB 的書。')] : []));
   more();
   if (stay) { while (drawn < Math.min(n, shown.length)) more(); scrollTo(0, y); }
   nothing();
 }
 function trouble() {
-  const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? (others.hidden ? '在電腦上' : '') + '選好 Calibre 書庫，裡面的書就會列在這裡。' : problem.message);
+  const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? (others.hidden ? '在電腦上' : '') + '選好 Calibre 書庫，或一個放 EPUB 的資料夾，裡面的書就會列在這裡。' : problem.message);
   return [text, ...(others.hidden ? [] : [btn('設定書庫', () => settings())]), ...(problem.code === 'library_none' ? [] : [btn('再試一次', () => loadAll())])];
 }
 function nothing() {
@@ -305,11 +305,13 @@ async function loadShelf() {
 async function loadAll() {
   clearTimeout(later);
   const run = allRun += 1;
-  let books = null, bad = null;
-  try { ({ books } = await api('GET', '/api/calibre/books')); } catch (e) { bad = e; }
+  let books = null, bad = null, wrong = [], folder = {};
+  try { ({ books, wrong, folder } = await api('GET', '/api/calibre/books')); } catch (e) { bad = e; }
   if (run !== allRun) return;
   all = books;
-  if (bad?.code === 'library_loading' || bad?.code === 'library_busy') later = setTimeout(loadAll, LOOK_AGAIN_MS);
+  if (folder.busy || [bad, ...wrong].some((w) => w?.code === 'library_loading' || w?.code === 'library_busy')) later = setTimeout(loadAll, LOOK_AGAIN_MS);
+  reading = folder.busy ? folder.left : null;
+  bad ??= wrong[0]; // 兩個書庫其中一個讀不到：另一個照列，上面寫原因
   problem = !bad || bad.code === 'library_loading' ? null : bad.code ? bad : { message: '跟小程式連不上，確認它還開著。' };
   if (all) langList();
   drawAll({ stay: true });

@@ -26,6 +26,7 @@ from .download import DownloadError, Downloader
 from .engine import Engine, sha256_of
 from .epub import BadEpub
 from .events import Hub
+from .folder import ID_FROM
 from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
@@ -254,7 +255,7 @@ def reset_settings(app, req):
     return {"values": values}
 
 
-@route("POST", r"/api/pick/(library|model|llama|download|data)")
+@route("POST", r"/api/pick/(library|folder|model|llama|download|data)")
 def pick_path(app, req, kind):
     return {"path": app.pick(kind, str(app.place.data) if kind == "data" else app.settings.get(kind + "_path"))}
 
@@ -307,7 +308,8 @@ def libraries(app, req):
 
 @route("GET", r"/api/calibre/books")
 def calibre_books(app, req):
-    return {"books": app.books.calibre_books()}
+    """全部書籍：Calibre 書庫與一般資料夾放在一起。其中一個讀不到時，另一個照列，wrong 寫原因；都沒有才整個失敗。"""
+    return app.books.all_books()
 
 
 @route("GET", r"/api/calibre/books/(\d+)/cover")
@@ -325,7 +327,7 @@ def shelf_add(app, req):
     cid = req.json_object().get("calibre_id")
     if isinstance(cid, bool) or not isinstance(cid, int):
         raise HttpError(400, "少了 calibre_id")
-    out = app.books.add_calibre(cid)
+    out = app.books.add_folder(cid) if cid >= ID_FROM else app.books.add_calibre(cid)
     app.prep.changed()
     return out
 

@@ -288,6 +288,55 @@ def run(tmp, schema):
     con.close()
     check("音標字元乾淨", not weird, weird)
 
+    # ---- 一般的資料夾 ----
+    from graded_reader import folder as fd
+    plain = tmp / "books"
+    (plain / "Sub").mkdir(parents=True)
+    one = fx.epub(plain / "one.epub", title="The One", author="Ann Lee")
+    fx.epub(plain / "Sub/two.epub", title="Two")
+    (plain / "bad.epub").write_bytes(b"x")
+    c("PUT", "/api/settings", {"folder_path": str(plain), "library_path": ""})
+
+    def listed():
+        app.books.folder._done_at = 1e-9  # 不等五秒
+        end = time.time() + 5
+        while True:
+            s, d = c("GET", "/api/calibre/books")
+            if s != 200 or not d["folder"]["busy"] or time.time() > end:
+                return d
+    d = listed()
+    row = {b["title"]: b for b in d.get("books", [])}
+    check("資料夾：含子資料夾，壞的不列、有數", set(row) == {"The One", "Two"} and d["folder"]["bad"] == 1 and row["The One"]["title_sort"] == "One" and row["The One"]["author_sort"] == "Lee Ann" and row["Two"]["langs"] == ["eng"] and not d["wrong"], d)
+    check("不把路徑給頁面", all("path" not in b for b in d["books"]))
+    check("資料夾的書有封面", c.raw("GET", f"/api/calibre/books/{row['Two']['id']}/cover")[0] == 200)
+    s, got = c("POST", "/api/shelf", {"calibre_id": row["The One"]["id"]})
+    check("從資料夾加入", s == 200 and got["title"] == "The One" and next(b for b in listed()["books"] if b["title"] == "The One")["book_id"] == got["id"], got)
+    c("PUT", f"/api/books/{got['id']}/state", {"position": {"fraction": 0.3}})
+    looked = []
+    real_look, fd._look = fd._look, lambda p: looked.append(p) or real_look(p)
+    fx.epub(one, title="One, renamed", author="Ann Lee")
+    s, again = c("POST", f"/api/books/{got['id']}/open")
+    check("檔案改過還是同一本，讀到哪裡都在", again["id"] == got["id"] and again["title"] == "One, renamed" and again["position"]["fraction"] == 0.3, again)
+    d = listed()
+    check("只重看改過的那一個", [os.path.basename(p) for p in looked] == ["one.epub"] and next(b for b in d["books"] if b["title"] == "One, renamed")["book_id"] == got["id"], looked)
+    fd._look = real_look
+    c("DELETE", f"/api/shelf/{got['id']}")
+    c("DELETE", "/api/shelf/removed")
+    check("書檔刪了，資料夾裡還有就能還原", c("POST", f"/api/shelf/{got['id']}/restore")[0] == 200 and c.raw("GET", f"/api/books/{got['id']}/file.epub")[0] == 200)
+    s, raw, _ = c.raw("POST", "/api/shelf/file", (plain / "Sub/two.epub").read_bytes(), {"X-Filename": "two.epub", "Origin": me})
+    s, same = c("POST", "/api/shelf", {"calibre_id": row["Two"]["id"]})
+    check("跟自己開過的同一個檔是同一本", same["id"] == json.loads(raw)["id"])
+    c("PUT", "/api/settings", {"folder_path": str(app.books.files.parent)})
+    check("不列自己抄來的那一份", listed()["books"] == [], listed()["books"][:2])
+    c("PUT", "/api/settings", {"folder_path": str(tmp / "沒有")})
+    s, d = c("GET", "/api/calibre/books")
+    check("資料夾不在有說明", s == 503 and d["error"] == "library_folder_missing" and "沒有" in d["message"], d)
+    c("PUT", "/api/settings", {"library_path": str(lib)})
+    s, d = c("GET", "/api/calibre/books")
+    check("一個不在，另一個照列", s == 200 and d["books"] and d["wrong"][0]["code"] == "library_folder_missing", d)
+    check("資料夾裡的檔案沒有被動到", sorted(p.name for p in plain.rglob("*") if p.is_file()) == ["bad.epub", "one.epub", "two.epub"])
+    c("PUT", "/api/settings", {"folder_path": ""})
+
     # ---- 擋別的網站 ----
     check("改過的 Host 擋掉", c("GET", "/api/shelf", host="evil.example")[0] == 403)
     check("Host 埠號不對擋掉", c("GET", "/api/shelf", host="127.0.0.1:1")[0] == 403)
@@ -347,10 +396,10 @@ def run(tmp, schema):
     keep = dbm.MIGRATIONS
     dbm.MIGRATIONS = [*keep, "CREATE TABLE extra(x); INSERT INTO extra VALUES(7)"]
     d = dbm.Database(p)
-    check("升級後資料還在", d.version == len(keep) + 1 and d.one("SELECT x FROM extra")["x"] == 7 and d.one("SELECT count(*) n FROM book")["n"] == 3)
+    check("升級後資料還在", d.version == len(keep) + 1 and d.one("SELECT x FROM extra")["x"] == 7 and d.one("SELECT count(*) n FROM book")["n"] == 5)
     d.close()
     saved = list((tmp / "data/backups").glob("*.db"))
-    check("升級前有備份", len(saved) == 1 and count_books(saved[0]) == 3, saved)
+    check("升級前有備份", len(saved) == 1 and count_books(saved[0]) == 5, saved)
     dbm.MIGRATIONS = keep
     try:
         dbm.Database(p).close()
@@ -379,7 +428,12 @@ MUTANTS = [
     ("server.py", ' and not self.path.startswith("/api/")', "", "別的網頁連進 API 擋掉"),
     ("server.py", "if full.startswith(root + os.sep) and os.path.isfile(full):", "if os.path.isfile(full):", "出不了資料夾 /ui/../README.md"),
     ("server.py", 'if not self.body_read and (', "if False and (", "錯誤回應後不留殘餘內容"),
-    ("db.py", 'self._con.executescript(f"BEGIN;{MIGRATIONS[i]};PRAGMA user_version={i + 1};COMMIT;")', 'self._con.executescript(f"{MIGRATIONS[i]};PRAGMA user_version={i + 1};")', "升級失敗整段退回"),
+    ("db.py", 'self._con.executescript(f"BEGIN;{self.migrations[i]};PRAGMA user_version={i + 1};COMMIT;")', 'self._con.executescript(f"{self.migrations[i]};PRAGMA user_version={i + 1};")', "升級失敗整段退回"),
+    ("folder.py", "ON CONFLICT(path) DO UPDATE SET book_id=excluded.book_id", "ON CONFLICT(path) DO NOTHING", "從資料夾加入"),
+    ("folder.py", 'if r and r["stamp"] == stamp:', "if False:", "只重看改過的"),
+    ("folder.py", "skip = {os.path.normcase(os.path.abspath(p)) for p in self.skip()}", "skip = set()", "不列自己抄來的"),
+    ("books.py", "if len(wrong) == 2:", "if wrong:", "只列有 EPUB 的"),
+    ("books.py", '        key = old["source_key"] if old else _sha(part)', "        key = _sha(part) if part else old['source_key']", "檔案改過還是同一本"),
     ("db.py", "            self._backup(now)", "            pass", "升級前有備份"),
     ("settings.py", "check(k, v)  # 全部合法才寫，不寫一半", "pass", "擋掉不合法設定 {'level': 'Z9'}"),
     ("settings.py", "isinstance(value, bool) or not", "not", "擋掉不合法設定 {'pages_first': True}"),
@@ -401,8 +455,8 @@ def mutants():
         file, old, new, want = m
         with tempfile.TemporaryDirectory() as t:
             root = pathlib.Path(t)
-            for d in ("graded_reader", "ui", "model-test"):
-                shutil.copytree(ROOT / d, root / d, ignore=shutil.ignore_patterns("__pycache__"))
+            for d in ("graded_reader", "ui", "web", "model-test"):
+                shutil.copytree(ROOT / d, root / d, ignore=shutil.ignore_patterns("__pycache__", "vendor", "fonts"))
             (root / "README.md").write_text("x")
             (root / "build").mkdir()
             os.symlink(ROOT / "build/out", root / "build/out")
@@ -412,7 +466,7 @@ def mutants():
             p.write_text(s.replace(old, new), encoding="utf-8")
             r = subprocess.run([sys.executable, __file__], env={**os.environ, "GR_ROOT": t}, capture_output=True, text=True, timeout=300)
             fails = [x[5:].split("  ")[0] for x in r.stdout.splitlines() if x.startswith("FAIL ")]
-            return want in fails, want, fails, r.stderr[-300:]
+            return any(want in f for f in fails), want, fails, r.stderr[-300:]
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(2) as ex:
         out = list(ex.map(one, MUTANTS))

@@ -10,7 +10,7 @@
   - `paths.py`、`place.py`：資料放哪裡。home＝程式旁邊的 `data`（設定 `settings.db`、紀錄、鎖），`Place.data`＝書架、單詞本、改寫、書檔，預設同一個、可以另外選，位置記在 `place.json`。搬一律是抄過去 → 核對 → 改 `place.json`，原本的不刪；開著時搬是 `Database.move()` 換掉連線，其他人拿的還是同一個 `app.db`，所以**不要把 `books.files`、資料庫路徑另外存起來**。改用另一份（書號不同）是整個重開（`Program.restart()`，同一個行程、同一個埠）。`%LOCALAPPDATA%\graded-reader\last.json` 記最近用的是哪個程式資料夾。
   - `carry.py`：「新下載的模型」換位置時，把正在用的模型檔與 llama.cpp 一起搬（真的移動，不留兩份）。同一個磁碟直接改位置；不同磁碟在背景複製、核對，換過去那一下才停模型，改好設定才刪原本的。llama.cpp 的資料夾裡有別的東西就只搬模型。頁面在 `web/carry.js`，問答那一塊 `askBox()` 跟 `place.js` 共用；進度帶 `n`，舊的不畫。
   - `settings.py`：所有設定的預設值與範圍（`SPEC`），新設定加在這裡。
-  - `calibre.py`：書庫唯讀；`books.py`：書架、書檔、封面、每本書的狀態（`book_state`，位置與書籤都放這）。從書架移除＝放進回收桶（`on_shelf=0` 加 `removed_at`），書檔留 30 天（`KEEP_S`）；過期只刪書檔，`book` 那一列與狀態永遠留著。清空回收桶只能在電腦上。
+  - `calibre.py`：書庫唯讀；`folder.py`：一般的資料夾當書庫（設定 `folder_path`），唯讀，背景慢慢看、結果記在表 `scan`，編號從 `ID_FROM` 開始，跟 Calibre 的一起由 `books.all_books()` 給 `/api/calibre/books`（兩邊各自的錯誤在 `wrong`）。書架上那一本的身分是檔案內容（跟自己開檔一樣），`scan.book_id` 記住路徑對到哪一本，所以檔案改過還是同一本；`books.py`：書架、書檔、封面、每本書的狀態（`book_state`，位置與書籤都放這）。從書架移除＝放進回收桶（`on_shelf=0` 加 `removed_at`），書檔留 30 天（`KEEP_S`）；過期只刪書檔，`book` 那一列與狀態永遠留著。清空回收桶只能在電腦上。
   - `dictionary.py`：查字與分級排名 `rank()`；`traditional()` 把模型混進來的簡體字換掉。
   - `words.py`：單詞本（word 一個原形一筆、click 每點一次一筆）與模型回答的存檔（answer）；`idle_job()` 是模型閒著時補句子的中文。
   - `segment.py`：切句、段落身分（內文雜湊）；回傳給頁面的位置是 UTF-16。

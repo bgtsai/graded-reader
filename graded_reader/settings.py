@@ -56,7 +56,9 @@ SPEC = {
     # 程式
     "shelf_sort": _enum("added", ["added", "title", "author"]),
     "shelf_lang": _text("eng"),             # 選書頁只列這種語言的書（沒標的也列），空的＝全部
-    "library_path": _text(), "model_path": _text(), "llama_path": _text(),
+    "library_path": _text(),                # Calibre 書庫
+    "folder_path": _text(),                 # 一般的資料夾，裡面的 EPUB 也列在全部書籍
+    "model_path": _text(), "llama_path": _text(),
     "source": _int(0, 0, 2 ** 31),          # 用哪個模型：0＝這台電腦的，其他＝外部 API 的編號（sources.py）
     "api_near": _bool(False),               # 用外部 API 時也預先改寫上下各一級
     "download_path": _text(),               # 空的＝資料夾裡的 models

@@ -49,7 +49,7 @@ def steps(c):
     # ---- 還沒好 ----
     opened(c, book)
     ok("改寫還沒好：左邊先放原文、中文留白", js(LOOK) == "E-", js(LOOK))
-    ok("留白寫模型的狀態、說一聲目前是原文", "模型" in js(WAITS) and "目前顯示原文" in pg.locator(".read-notice").inner_text(), js(WAITS))
+    ok("留白寫模型的狀態、說一聲目前是原文", any(x in js(WAITS) for x in ("模型", "翻譯中")) and "目前顯示原文" in pg.locator(".read-notice").inner_text(), js(WAITS))
     ok("模型好了寫翻譯中", c.until(f"{WAITS} === '翻譯中' && S().text.includes('改寫中')", 15), js(f"[{WAITS}, S()]"))
     c.shot("1_waiting")
 

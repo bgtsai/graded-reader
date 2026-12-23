@@ -67,12 +67,13 @@ try {
   level = from.values.level;
   const library = el('div'), model = el('div'), source = el('div', 'u-from'), quote = el('div', 'u-text', ORIGINAL);
   from.library(library, { first: true });
+  from.folder(library);
   from.model(model);
   if (last) from.event(last);
   quote.lang = 'en';
   source.append(el('div', 'gr-sm', '原文，《傲慢與偏見》開頭'), quote);
   pages = [
-    page(0, 'Calibre 書庫', '選好之後，書庫裡的英文書會直接列出來。只讀取，不會改動你的書庫。沒有用 Calibre 就按〔下一步〕，之後可以直接開啟 EPUB 檔。', library),
+    page(0, '書放在哪裡', '選好之後，裡面的英文書會直接列出來。只讀取，不會改動你的檔案。兩種可以只選一種，也可以都不選，之後直接開啟 EPUB 檔。', library),
     page(1, '模型', '改寫、翻譯都在這台電腦上做，需要一個模型檔和 llama.cpp。下載可以在背景進行，不用在這裡等。', model),
     page(2, '難度', '挑一個讀起來順、偶爾有幾個生字的。閱讀時隨時可以換。', source, levels(level, (v) => { level = v; })),
   ];

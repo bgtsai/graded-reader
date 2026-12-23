@@ -4,6 +4,7 @@ import { span } from './prep.js';
 import { api } from './reader/store.js';
 
 const PAUSED = ['paused', 'stopped', 'none', 'error'];
+const FOLDER_FROM = 2 ** 48; // folder.py 的 ID_FROM
 const BUSY = ['running', 'checking'];
 export const gb = (n) => (n < 2 ** 30 ? `${Math.round(n / 2 ** 20)} MB` : `${(n / 2 ** 30).toFixed(1)} GB`); // 照 Windows 的算法
 export const tell = (node, text, bad) => { node.textContent = text; node.classList.toggle('gr-is-bad', !!bad); node.hidden = !text; };
@@ -73,12 +74,20 @@ export class Sources {
       return row;
     }));
     const read = async (said) => {
-      tell(said, '正在讀書庫');
+      tell(said, values.library_path ? '正在讀書庫' : '');
       onLibrary();
-      try { tell(said, `讀到 ${(await api('GET', '/api/calibre/books')).books.length.toLocaleString()} 本有 EPUB 的書`); } catch (e) { tell(said, e.message, true); }
       others();
+      if (values.library_path) await count(said, true);
     };
-    const box = this.path(sec, 'library', '書庫資料夾', read);
+    /** 只看 Calibre 這一邊；一般資料夾讀不到是另一格的事。all＝沒有錯也寫有幾本。 */
+    const count = async (said, all) => {
+      try {
+        const { books, wrong } = await api('GET', '/api/calibre/books'), bad = wrong.find((w) => !w.code.startsWith('library_folder'));
+        if (bad) tell(said, bad.message, true);
+        else if (all) tell(said, `讀到 ${books.filter((b) => b.id < FOLDER_FROM).length.toLocaleString()} 本有 EPUB 的書`);
+      } catch (e) { tell(said, e.message, true); }
+    };
+    const box = this.path(sec, 'library', 'Calibre 書庫', read);
     sec.append(found);
     api('GET', '/api/calibre/libraries').then((d) => {
       list = d.found;
@@ -88,8 +97,33 @@ export class Sources {
     }).catch((e) => console.error('[gr]', e));
     if (values.library_path) {
       if (first) read(box.said);
-      else api('GET', '/api/calibre/books').catch((e) => tell(box.said, e.message, true));
+      else count(box.said, false);
     }
+  }
+
+  /** 一般的資料夾：沒有用 Calibre 的人，或 Calibre 以外還有別的書。 */
+  folder(sec, { onLibrary = () => {} } = {}) {
+    let run = 0;
+    const read = async (said, quiet) => {
+      const now = run += 1;
+      if (!quiet) onLibrary();
+      if (!this.values.folder_path) { tell(said, ''); return; }
+      for (;;) {
+        let d;
+        try { d = await api('GET', '/api/calibre/books'); } catch (e) { if (now === run) tell(said, e.message, true); return; }
+        if (now !== run) return;
+        const wrong = d.wrong.find((w) => w.code.startsWith('library_folder')), n = d.books.filter((b) => b.id >= FOLDER_FROM).length;
+        if (wrong) { tell(said, wrong.message, true); return; }
+        const { left, bad, busy } = d.folder;
+        tell(said, `${busy ? `正在看裡面有哪些書，還有 ${left.toLocaleString()} 個檔。已經` : ''}找到 ${n.toLocaleString()} 本 EPUB${bad ? `，另外 ${bad.toLocaleString()} 個檔壞了、打不開` : ''}`);
+        if (!busy) { if (!quiet) onLibrary(); return; }
+        await new Promise((go) => { setTimeout(go, 2000); });
+        if (!said.isConnected) return;
+      }
+    };
+    const box = this.path(sec, 'folder', '放 EPUB 的資料夾', read);
+    box.input.placeholder = '沒有就空著';
+    if (this.values.folder_path) read(box.said, true);
   }
 
   /** 模型：兩個路徑、下載（放進 sec）、狀態與啟動（放進 foot）。apart＝下載的位置放在別段（〔設定〕的「資料放在哪裡」），
@@ -115,6 +149,7 @@ export class Sources {
     sec.append(box);
     const look = async () => {
       try { room = await api('GET', '/api/download'); } catch (e) { room = null; box.hidden = false; setOff(act, true, e.message); tell(text, e.message, true); return; }
+      if (!room) return; // 正在離開這一頁
       paint(room.now);
     };
     const paint = (d) => {

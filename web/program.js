@@ -29,7 +29,9 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
   // ---- 書庫、模型 ----
   // 電腦上的路徑、小程式本身的設定，只有在電腦上才看得到、改得了
   if (here) {
-    from.library(part('Calibre 書庫', '只讀取，不會改動你的書庫。'), { onLibrary });
+    const books = part('書放在哪裡', '兩種可以只選一種。裡面的書列在「全部書籍」。只讀取，不會改動你的檔案。');
+    from.library(books, { onLibrary });
+    from.folder(books, { onLibrary });
     const model = part('模型');
     const local = el('div', 'm-local'), foot = el('div');
     live.carry = carryModel(() => { fields.again().catch((e) => console.error('[gr]', e)); live.place?.again(); });
