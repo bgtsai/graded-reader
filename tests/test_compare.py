@@ -425,7 +425,7 @@ def arrow(c):
             return r < 0 ? null : { left: l / k, right: (w - 1 - r) / k, wide: (r - l + 1) / k, tall: (low - top + 1) / k }; };
           for (const next of [true, false]) { (next ? F.mod.turnRight : F.mod.turnLeft)(); let last = null; const end = performance.now() + 560; while (performance.now() < end) { await new Promise(requestAnimationFrame); } last = box(next); out.push(last); await new Promise((ok) => setTimeout(ok, 900)); } return out; }""", zone)
         c.ok(f"翻頁的箭頭在點擊區正中央（{zone} px）", all(g and abs(g["left"] - g["right"]) <= 1.6 for g in got), got)
-        c.ok(f"箭頭旁邊至少留四分之一（{zone} px）", all(g and min(g["left"], g["right"]) >= zone / 4 - 1.2 and g["tall"] > 9 for g in got), got)
+        c.ok(f"箭頭旁邊至少留四分之一（{zone} px）", all(g and min(g["left"], g["right"]) >= zone / 4 - 0.8 and g["tall"] > 9 for g in got), got)
 
 
 def cold(c):
