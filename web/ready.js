@@ -10,7 +10,7 @@ const short = (k) => (k === 'ZH' ? '中文' : k), long = (k) => (k === 'ZH' ? '�
 /** 做了百分之幾；沒有全部做完就不寫 100。 */
 const percent = ([have, all]) => (have >= all ? 100 : have ? Math.max(1, Math.min(99, Math.floor((100 * have) / all))) : 0);
 
-/** prep＝小程式回報的狀態（prep.py 的 status）。回傳書架上那一塊的內容：{ text 一句話（四個字以內，旁邊有按鈕）, rows: [{ kind, percent, want }], act 按鈕要做的事（run／stop），空的＝不能按 }。 */
+/** prep＝小程式回報的狀態（prep.py 的 status）。回傳書架上那一塊的內容：{ text 一句話（四個字以內，旁邊有按鈕）, rows: [{ kind, percent, want }], act 按鈕要做的事（run／stop），空的＝不能按, wait 在排隊 }。 */
 export function readyOf(prep, id) {
   const d = prep.detail?.[id];
   if (!d) return { text: '還沒看過', rows: KINDS.map((kind) => ({ kind, percent: 0, want: false })), act: '', why: '還在看這本書有哪些段落' };
@@ -19,11 +19,12 @@ export function readyOf(prep, id) {
   if (d.kinds.length && !left.length) return { text: '準備好了', rows, act: '', why: '選的都準備好了' };
   if (!d.kinds.length || d.finished) return { text: d.kinds.length ? '已讀完' : '不準備', rows, act: 'run' };
   if (prep.state === 'off' || d.hold) return { text: '暫停中', rows, act: 'run' };
-  return { text: prep.book_id === Number(id) ? (prep.state === 'work' ? '正在準備' : '等模型') : '排隊中', rows, act: 'stop' };
+  if (prep.book_id === Number(id)) return { text: prep.state === 'work' ? '正在準備' : '等模型', rows, act: 'stop' };
+  return { text: prep.queue?.[id] ? `排隊第 ${prep.queue[id]}` : '排隊中', rows, act: 'stop', wait: true };
 }
 
-/** 書架上那一塊。上面是現在的狀態與〔開始〕〔暫停〕，下面整塊按下去決定要準備哪幾種。onRun(要開始嗎)。 */
-export function readyBox(title, onOpen, onRun) {
+/** 書架上那一塊。上面是現在的狀態與〔開始〕〔暫停〕，下面整塊按下去決定要準備哪幾種，排隊的最下面多一顆〔先做〕。onRun(要開始嗎)、onFirst()。 */
+export function readyBox(title, onOpen, onRun, onFirst) {
   const node = el('div', 'gr-ready'), head = el('div', 'gr-row'), said = el('span', 'gr-sm'), list = el('button', 'gr-ready-rows');
   let act = '';
   const go = btn('開始', () => onRun(act === 'run'));
@@ -38,9 +39,14 @@ export function readyBox(title, onOpen, onRun) {
     list.append(row);
     return { row, full, n };
   });
-  node.append(head, list);
+  const foot = el('div', 'gr-row gr-ready-foot'), first = btn('先做', onFirst);
+  first.title = '排到最前面，做完這本再做別本';
+  first.setAttribute('aria-label', `先做 ${title}`);
+  foot.append(el('span'), first);
+  node.append(head, list, foot);
   return { node, show(r) {
     act = r.act;
+    foot.hidden = !r.wait;
     said.textContent = r.text;
     go.textContent = act === 'stop' ? '暫停' : '開始';
     go.setAttribute('aria-label', `${go.textContent}準備 ${title}`);

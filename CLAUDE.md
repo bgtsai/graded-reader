@@ -10,7 +10,7 @@
   - `paths.py`、`place.py`：資料放哪裡。home＝程式旁邊的 `data`（設定 `settings.db`、紀錄、鎖），`Place.data`＝書架、單詞本、改寫、書檔，預設同一個、可以另外選，位置記在 `place.json`。搬一律是抄過去 → 核對 → 改 `place.json`，原本的不刪；開著時搬是 `Database.move()` 換掉連線，其他人拿的還是同一個 `app.db`，所以**不要把 `books.files`、資料庫路徑另外存起來**。改用另一份（書號不同）是整個重開（`Program.restart()`，同一個行程、同一個埠）。`%LOCALAPPDATA%\graded-reader\last.json` 記最近用的是哪個程式資料夾。
   - `carry.py`：「新下載的模型」換位置時，把正在用的模型檔與 llama.cpp 一起搬（真的移動，不留兩份）。同一個磁碟直接改位置；不同磁碟在背景複製、核對，換過去那一下才停模型，改好設定才刪原本的。llama.cpp 的資料夾裡有別的東西就只搬模型。頁面在 `web/carry.js`，問答那一塊 `askBox()` 跟 `place.js` 共用；進度帶 `n`，舊的不畫。
   - `settings.py`：所有設定的預設值與範圍（`SPEC`），新設定加在這裡。
-  - `calibre.py`：書庫唯讀；`books.py`：書架、書檔、封面、每本書的狀態（`book_state`，位置與書籤都放這）。
+  - `calibre.py`：書庫唯讀；`books.py`：書架、書檔、封面、每本書的狀態（`book_state`，位置與書籤都放這）。從書架移除＝放進回收桶（`on_shelf=0` 加 `removed_at`），書檔留 30 天（`KEEP_S`）；過期只刪書檔，`book` 那一列與狀態永遠留著。清空回收桶只能在電腦上。
   - `dictionary.py`：查字與分級排名 `rank()`；`traditional()` 把模型混進來的簡體字換掉。
   - `words.py`：單詞本（word 一個原形一筆、click 每點一次一筆）與模型回答的存檔（answer）；`idle_job()` 是模型閒著時補句子的中文。
   - `segment.py`：切句、段落身分（內文雜湊）；回傳給頁面的位置是 UTF-16。
@@ -26,7 +26,7 @@
   - `rewrite.py`：排程與存檔。寫好的句子先放 `_partial`，隨時可以中斷再接著做；查字用 `ask()` 插隊，同一個 slot 只留最新的問題；沒事做時才跑 `idle_job`，有人要用就中斷。
   - 中文對照（`ZH`）當成第五種「難度」走同一套排程、存檔、漏句處理；`settings.LEVELS` 是使用者能選的，`WORK` 多一個 ZH。`Plan.show` 是畫面上要的（simple／zh），一頁一頁兩種都備齊才做下一頁。輸出過 `traditional()`；翻好一段就抄進 `answer`（`words.keep`），整句卡片與單詞本直接用。
   - `prep.py`：背景準備。眼前的備好後，從目前位置把整本改寫、翻完；頁面沒開也做，所以用 `paras.py` 自己從 EPUB 切段落。`paras.py` 必須跟 `web/reader/paras.js` 切得一模一樣（段落身分是內文雜湊），改一邊就要改另一邊，`tests/test_prep.py` 會比。讓路在 `rewrite.py` 的 `check_running`（stage＝`book`）。
-  - 每本書要準備什麼：`book_state` 的 `prep`＝`{mode: auto／pick／off, kinds, paid}`，只能從 `PUT /api/books/<n>/prep` 改（`Prep.choose()`）。暫停另外記在 `prep_hold`（`self` 單獨暫停、`all` 跟著全部暫停），全部暫停＝設定 `prep` 關著；一本的走 `Prep.run()`，書架上三顆的走 `PUT /api/prep`（`run_all()`）。狀態帶 `n`（第幾次變）：請求的回應可能比後來推的事件晚到，頁面只收 `n` 不比手上舊的。書架上那一塊與對話框是 `web/ready.js`，數字來自 `status()` 的 `detail`、`rate`。
+  - 每本書要準備什麼：`book_state` 的 `prep`＝`{mode: auto／pick／off, kinds, paid}`，只能從 `PUT /api/books/<n>/prep` 改（`Prep.choose()`）。暫停另外記在 `prep_hold`（`self` 單獨暫停、`all` 跟著全部暫停），全部暫停＝設定 `prep` 關著；一本的走 `Prep.run()`，書架上三顆的走 `PUT /api/prep`（`run_all()`）。〔先做〕＝`book_state` 的 `prep_first`（按的時間，後按的在前），走 `Prep.first()`：手上是別本就停下來換它，這本做完就忘掉；`status()` 的 `queue` 是各本排第幾。狀態帶 `n`（第幾次變）：請求的回應可能比後來推的事件晚到，頁面只收 `n` 不比手上舊的。書架上那一塊與對話框是 `web/ready.js`，數字來自 `status()` 的 `detail`、`rate`。
   - `review.py`：單字複習的排程與紀錄；凌晨 4 點換日。讀書時又查＝忘了（`met()`）。
   - `lan.py`：其他裝置。另開一個埠聽區域網路，配對後給 cookie。**新增網址時其他裝置預設不能用**，要用就加進 `ALLOW`；設定要各裝置分開記的加進 `OWN`，共用的加進 `SHARED`，都沒列就只有電腦上能改。`req.device`＝哪台裝置，None＝就在這台電腦。
   - `prompts.py`：七種提示詞（四級、ZH、SENSE、SENTENCE），`TEXT` 使用者可以改、`LOCKED` 固定接在後面。改過的存在設定 `prompts`，一律用 `app.prompts` 拿，不直接讀 `TEXT`。版本＝整段的雜湊；**改原本的字會讓使用者做好的全部變成舊版本**，`tests/test_prompts.py` 的 `WAS` 會擋。`only`＝按了〔重做〕，`Store.have()`、`Words._ready()` 只算那個版本；舊的不刪，新的好了才蓋過去。改了之後走 `rewriter.edited()`，跟換模型一樣等手上那一批停下來才生效，所以一批從頭到尾是同一份。頁面是 `web/prompts.js`；開著的書由 `flow.renew()` 接新的。

@@ -1,5 +1,5 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、開啟檔案。
-import { btn, dialog, el, icon, seg, toaster } from '/ui/gr-ui.js';
+import { btn, dialog, el, icon, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
@@ -72,7 +72,9 @@ async function busy(node, fn) {
   node.dataset.busy = '1';
   try { await fn(); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); } finally { delete node.dataset.busy; }
 }
-function tile({ book, title, author, note = '', series = '', cover, percent, on, ready }, onOpen, onPick) {
+/** pick：封面右上角。add 加到書架／in 已經在書架上，只是記號／out 移到回收桶。 */
+const PICKS = { add: ['plus', (t) => `加入書架 ${t}`, '加入書架'], in: ['check', (t) => `${t} 已經在書架上`, '已經在書架上'], out: ['trash', (t) => `從書架移除 ${t}`, '從書架移除'] };
+function tile({ book, title, author, note = '', series = '', cover, percent, pick: kind, ready }, onOpen, onPick) {
   const node = el('div', 'gr-book');
   if (book) node.dataset.book = book;
   const face = el('button', 'gr-cover', title);
@@ -88,9 +90,8 @@ function tile({ book, title, author, note = '', series = '', cover, percent, on,
     img.src = cover;
     face.append(img);
   }
-  const pick = icon(on ? 'check' : 'plus', on ? `從書架移除 ${title}` : `加入書架 ${title}`, () => busy(node, onPick), 'gr-pick');
-  pick.setAttribute('aria-pressed', String(!!on));
-  pick.title = on ? '在書架上，按一下移除' : '加入書架';
+  const [picture, label, hint] = PICKS[kind], pick = icon(picture, label(title), () => busy(node, onPick), `gr-pick gr-pick-${kind}`);
+  if (kind === 'in') setOff(pick, true, hint); else pick.title = hint;
   node.append(face, pick, el('div', 'gr-name', title));
   if (percent !== undefined) {
     const bar = el('div', 'gr-bar'), full = el('span');
@@ -118,7 +119,8 @@ const about = (b) => {
 const blocks = new Map();
 function ready(b) {
   if (b.info.kind !== 'text' || b.info.english === false) return null;
-  const box = readyBox(b.title, () => prep.detail?.[b.id] && choose(b), (run) => (run && engine.source && !prep.detail[b.id].kinds.length ? choose(b) : api('PUT', `/api/books/${b.id}/prep`, { run }).then(took).catch((e) => toast.say(e.message)))); // 外部 API 要錢，還沒選過的先選
+  const box = readyBox(b.title, () => prep.detail?.[b.id] && choose(b), (run) => (run && engine.source && !prep.detail[b.id].kinds.length ? choose(b) : api('PUT', `/api/books/${b.id}/prep`, { run }).then(took).catch((e) => toast.say(e.message))),
+    () => api('PUT', `/api/books/${b.id}/prep`, { first: true }).then(took).catch((e) => toast.say(e.message))); // 外部 API 要錢，還沒選過的先選
   blocks.set(b.id, box);
   box.show(readyOf(prep, b.id));
   return box.node;
@@ -127,12 +129,15 @@ const took = (p) => { if (p.n >= (prep.n ?? 0)) { prep = p; readies(); } }; // �
 const choose = (b) => settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: took }));
 const whole = prepAll(took, (text) => toast.say(text));
 mine.note.before(whole.node);
+const bin = btn('回收桶', () => openBin());
+bin.classList.add('s-end');
+mine.count.after(bin);
 const readies = () => { whole.show(prep, blocks.size > 0); for (const [id, box] of blocks) box.show(readyOf(prep, id)); };
 
 function drawShelf() {
   blocks.clear();
   const list = shelf.filter((b) => matches(b.title, b.author));
-  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, on: true, cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b), ready: ready(b) }, () => openBook(b), () => remove(b))));
+  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b), ready: ready(b) }, () => openBook(b), () => remove(b))));
   whole.show(prep, blocks.size > 0);
   mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
   mine.note.replaceChildren();
@@ -183,9 +188,9 @@ function nothing() {
 function more() {
   const now = shown.slice(drawn, drawn + CHUNK);
   drawn += now.length;
-  rest.grid.append(...now.map((b) => tile({ ...b, on: !!b.book_id, cover: b.has_cover ? `/api/calibre/books/${b.id}/cover` : '' },
+  rest.grid.append(...now.map((b) => tile({ ...b, pick: b.book_id ? 'in' : 'add', cover: b.has_cover ? `/api/calibre/books/${b.id}/cover` : '' },
     async () => openBook(shelf.find((x) => x.id === b.book_id) ?? await put(b)),
-    () => { const got = shelf.find((x) => x.id === b.book_id); return got ? remove(got) : put(b).then(() => toast.say(`已加入 ${b.title}`)); })));
+    () => put(b).then(() => toast.say(`已加入 ${b.title}`)))));
   // 只有「靠近／離開」改變時才會通知：畫完一批還是很近（螢幕很大、一開始就捲到底）要重新問一次
   near.unobserve(end);
   if (drawn < shown.length) near.observe(end);
@@ -198,21 +203,63 @@ async function put(b) {
   await loadShelf();
   return got;
 }
+/** 一個動作就移除，不先問：書檔在回收桶留 30 天。用鍵盤按的話，焦點移到下一本的同一顆。 */
 async function remove(b) {
-  // 現在的書庫裡有，才能按一下就接回來；自己開啟的檔案、書庫不在、換過書庫的都先問
-  const row = all?.find((x) => x.book_id === b.id);
-  if (!row) { ask(b); return; }
-  await drop1(b);
-  toast.say(`已從書架移除 ${b.title}`, { button: btn('復原', async () => { toast.hide(); try { await put(row); } catch (e) { toast.say(e.message); } }) });
-}
-async function drop1(b) {
+  const at = [...mine.grid.children].findIndex((x) => x.dataset.book === String(b.id)), keys = document.activeElement?.matches('.gr-pick:focus-visible');
   await api('DELETE', `/api/shelf/${b.id}`);
   await loadShelf();
+  if (keys) (mine.grid.children[Math.min(at, mine.grid.children.length - 1)]?.querySelector('.gr-pick') ?? bin).focus();
+  toast.say(`已移到回收桶：${b.title}`, { ms: 10000, button: btn('復原', async () => { toast.hide(); try { await back(b.id); } catch (e) { toast.say(e.message); } }) });
 }
-function ask(b) {
-  const box = dialog('從書架移除？'), acts = el('div', 'gr-acts');
-  acts.append(btn('移除', async () => { box.close(); try { await drop1(b); } catch (e) { toast.say(e.message); } }), btn('取消', () => box.close()));
-  box.node.append(el('p', '', b.title), el('p', 'gr-sm', b.source === 'file' ? '這裡存的那份檔案會刪掉，你電腦上原本的檔案不受影響。讀到哪裡、書籤都留著，再開啟同一個檔案就會接回來。' : '現在讀不到書庫，移除後要等書庫連得上才能再加回來。讀到哪裡、書籤都留著。'), acts);
+async function back(id) {
+  await api('POST', `/api/shelf/${id}/restore`);
+  await loadShelf();
+}
+
+// ---- 回收桶 ----
+async function openBin() {
+  if (document.querySelector('dialog[open]')) return;
+  let gone;
+  const read = async () => { ({ books: gone } = await api('GET', '/api/shelf/removed')); };
+  try { await read(); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); return; }
+  toast.hide();
+  const box = dialog('回收桶'), line = el('div', 'gr-row s-bin'), kept = el('p', 'gr-sm s-kept', '讀到哪裡、書籤、做好的改寫都不會刪。書檔刪了之後，再加入同一本書也會接回來。'), wrong = el('div', 'gr-sm gr-is-bad'), rows = el('ul', 'gr-box gr-list');
+  const clear = btn('清空', () => sure(true));
+  wrong.setAttribute('role', 'status');
+  function sure(ask) {
+    if (!gone.length) line.replaceChildren(el('span', 'gr-sm', '回收桶是空的。從書架移除的書會在這裡放 30 天。'));
+    else if (!ask) line.replaceChildren(el('span', 'gr-sm', `${gone.length} 本，放 30 天後刪掉書檔`), ...(here ? [clear] : []));
+    else {
+      const acts = el('div', 'gr-row'), no = btn('取消', () => { sure(false); clear.focus(); });
+      acts.append(btn('刪除', () => act('DELETE', '/api/shelf/removed')), no);
+      line.replaceChildren(el('span', '', `刪掉這 ${gone.length} 本的書檔？`), acts);
+      no.focus();
+    }
+  }
+  async function act(how, url) {
+    wrong.textContent = '';
+    try { await api(how, url); } catch (e) { wrong.textContent = e.message; }
+    try { await read(); draw(); await loadShelf(); } catch (e) { wrong.textContent = e.message; }
+  }
+  function draw() {
+    sure(false);
+    rows.hidden = kept.hidden = !gone.length;
+    rows.replaceChildren(...gone.map((b) => {
+      const li = el('li'), item = el('div', 'gr-item'), what = el('div', 's-gone'), text = el('div'), img = el('img'), days = Math.max(1, Math.ceil((b.until - Date.now() / 1000) / 86400));
+      img.alt = '';
+      img.addEventListener('error', () => { img.style.visibility = 'hidden'; }); // 沒有封面：位置留著，書名才對得齊
+      img.src = `/api/books/${b.id}/cover`;
+      text.append(el('div', 'gr-line1', b.title), el('div', 'gr-sm gr-line1', [b.author, `剩 ${days} 天`].filter(Boolean).join('　')));
+      what.append(img, text);
+      const again = btn('還原', () => act('POST', `/api/shelf/${b.id}/restore`));
+      again.setAttribute('aria-label', `還原 ${b.title}`);
+      item.append(what, again);
+      li.append(item);
+      return li;
+    }));
+  }
+  draw();
+  box.node.append(line, wrong, rows, kept);
   box.open();
 }
 

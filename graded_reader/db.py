@@ -125,6 +125,10 @@ MIGRATIONS = [
       cost REAL);                  -- 用那時候的價格算的，null＝沒填價格
     CREATE INDEX usage_source ON usage(source_id);
     """,
+    # 7：書架的回收桶。on_shelf=0 而且有 removed_at＝書檔還留著，放滿 30 天才刪；沒有 removed_at＝書檔已經刪了
+    """
+    ALTER TABLE book ADD COLUMN removed_at REAL;
+    """,
 ]
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用

@@ -339,6 +339,24 @@ def shelf_file(app, req):
     return book
 
 
+@route("GET", r"/api/shelf/removed")
+def shelf_removed(app, req):
+    return {"books": app.books.removed()}
+
+
+@route("DELETE", r"/api/shelf/removed")
+def shelf_purge(app, req):
+    app.books.purge()
+    return {}
+
+
+@route("POST", r"/api/shelf/(\d+)/restore")
+def shelf_restore(app, req, book_id):
+    out = app.books.restore(int(book_id))
+    app.prep.changed()
+    return out
+
+
 @route("DELETE", r"/api/shelf/(\d+)")
 def shelf_remove(app, req, book_id):
     app.books.remove(int(book_id))
@@ -361,7 +379,7 @@ def book_open(app, req, book_id):
 @route("PUT", r"/api/books/(\d+)/state")
 def book_state(app, req, book_id):
     d = req.json_object()
-    for k in ("prep", "prep_hold"):
+    for k in ("prep", "prep_hold", "prep_first"):
         d.pop(k, None)  # 要不要準備走下面那個網址，外部 API 要錢，不能從別的地方改
     app.books.set_state(int(book_id), d)
     if "level" in d:
@@ -376,6 +394,9 @@ def book_prep(app, req, book_id):
     d = req.json_object()
     if isinstance(d.get("run"), bool):  # 暫停、開始：不會多做沒選過的，所以其他裝置也可以按
         app.prep.run(int(book_id), d["run"])
+        return app.prep.tell()
+    if d.get("first") is True:
+        app.prep.first(int(book_id))
         return app.prep.tell()
     if req.device and app.engine.outside and d.get("mode") != "off":
         raise HttpError(403, "現在用外部 API，要花錢的事只能在電腦上決定。", "forbidden")

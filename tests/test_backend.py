@@ -220,7 +220,24 @@ def run(tmp, schema):
 
     # 下架再上架
     c("DELETE", f"/api/shelf/{k['id']}")
-    check("下架", len(c("GET", "/api/shelf")[1]["books"]) == 1 and not (tmp / f"data/books/{k['id']}.epub").exists())
+    kept = tmp / f"data/books/{k['id']}.epub"
+    gone = lambda: c("GET", "/api/shelf/removed")[1]["books"]
+    check("下架：書檔留在回收桶 30 天", len(c("GET", "/api/shelf")[1]["books"]) == 1 and kept.exists() and [b["id"] for b in gone()] == [k["id"]] and 29.9 < (gone()[0]["until"] - time.time()) / 86400 <= 30, gone())
+    check("從回收桶還原", c("POST", f"/api/shelf/{k['id']}/restore")[0] == 200 and len(c("GET", "/api/shelf")[1]["books"]) == 2 and not gone())
+    c("DELETE", f"/api/shelf/{k['id']}")
+    c("DELETE", f"/api/shelf/{k['id']}")  # 已經在回收桶裡的再移一次，天數不重算
+    app.db.run("UPDATE book SET removed_at=removed_at-29*86400 WHERE id=?", (k["id"],))
+    c("DELETE", f"/api/shelf/{k['id']}")
+    check("第 29 天還在", [b["id"] for b in gone()] == [k["id"]] and gone()[0]["until"] - time.time() < 86400 and kept.exists())
+    app.db.run("UPDATE book SET removed_at=removed_at-2*86400 WHERE id=?", (k["id"],))
+    check("滿 30 天刪掉書檔，書架上的不動", gone() == [] and not kept.exists() and len(list((tmp / "data/books").glob("*.epub"))) == 1)
+    check("書檔刪了，書庫裡還有就能還原", c("POST", f"/api/shelf/{k['id']}/restore")[0] == 200 and kept.exists())
+    c("DELETE", f"/api/shelf/{k['id']}")
+    s, again = c("POST", f"/api/books/{k['id']}/open")
+    check("打開回收桶裡的書：放回書架", s == 200 and again["on_shelf"] and not gone())
+    c("DELETE", f"/api/shelf/{k['id']}")
+    c("DELETE", "/api/shelf/removed")
+    check("清空回收桶", gone() == [] and not kept.exists() and len(c("GET", "/api/shelf")[1]["books"]) == 1)
     s, again = c("POST", "/api/shelf", {"calibre_id": 1})
     check("再上架接回進度", again["id"] == k["id"] and again["position"]["percent"] == 0.4 and c.raw("GET", f"/api/books/{k['id']}/file.epub")[0] == 200)
 

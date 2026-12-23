@@ -112,16 +112,36 @@ def shelf(c):
     ok("重新整理後照舊", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0") and rest()[0] == "Jane Eyre" and js("document.querySelector('.s-lang').value") == "")
 
     # ---- 上架、下架 ----
-    add = lambda t: pg.get_by_role("button", name=f"加入書架 {t}", exact=True)
-    out = lambda t: pg.get_by_role("button", name=f"從書架移除 {t}", exact=True)
+    class Pick:
+        """封面右上角的按鈕：滑鼠移到那一格才出現。"""
+        def __init__(self, label):
+            self.b = pg.get_by_role("button", name=label, exact=True)
+            self.count = self.b.count
+
+        def click(self):
+            pg.locator(".gr-book", has=self.b).first.hover()
+            self.b.first.click()
+    add, out, there = (lambda t: Pick(f"加入書架 {t}")), (lambda t: Pick(f"從書架移除 {t}")), (lambda t: Pick(f"{t} 已經在書架上"))
+    seen = lambda p: p.b.first.evaluate("async (e) => { await new Promise((r) => setTimeout(r, 200)); return Number(getComputedStyle(e).opacity) }")
     find.fill("jane")
+    pg.mouse.move(2, 2)
+    ok("滑鼠沒移上去：看不到＋", seen(add("Jane Eyre")) == 0)
+    pg.locator(".gr-book", has=add("Jane Eyre").b).hover()
+    ok("移到封面：＋出現", seen(add("Jane Eyre")) == 1)
+    add("Jane Eyre").b.focus()
+    pg.mouse.move(2, 2)
+    ok("用鍵盤移過去也出現", seen(add("Jane Eyre")) == 1)
     add("Jane Eyre").click()
     ok("＋：加入書架、不離開這一頁", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and mine() == ["Jane Eyre"] and pg.url.rstrip("/") == c.base, mine())
-    ok("兩邊都變成 ✓", out("Jane Eyre").count() == 2, out("Jane Eyre").count())
+    pg.mouse.move(2, 2)
+    ok("上面是垃圾桶，下面是一直看得到、不能按的 ✓", out("Jane Eyre").count() == 1 and there("Jane Eyre").count() == 1 and seen(there("Jane Eyre")) == 1 and there("Jane Eyre").b.get_attribute("aria-disabled") == "true")
+    there("Jane Eyre").b.click(force=True)
+    c.rest(200)
+    ok("按 ✓ 不會移除", mine() == ["Jane Eyre"])
     book = c.app.books.shelf()[0]["id"]
     c.app.books.set_state(book, {"position": {"cfi": "", "fraction": 0.42}, "level": "A2"})
-    out("Jane Eyre").first.click()
-    ok("Calibre 的書：不問就下架", until("/已從書架移除/.test(" + toast + ")") and mine() == [] and not js("!!document.querySelector('dialog')"))
+    out("Jane Eyre").click()
+    ok("一個動作就移到回收桶", until("/已移到回收桶/.test(" + toast + ")") and mine() == [] and not js("!!document.querySelector('dialog')"))
     name("復原").click()
     ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and "A2　讀到 42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
     ok("進度條", js("document.querySelector('.gr-bar span').style.width") == "42%")
@@ -147,13 +167,32 @@ def shelf(c):
     pg.goto(c.base + "/")
     until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0")
     ok("剛讀的排最前面", mine()[0] == "My Own File", mine())
+    own = next(b["id"] for b in c.app.books.shelf() if b["title"] == "My Own File")
     out("My Own File").click()
-    ok("自己的檔案：先問", js("document.querySelector('dialog')?.innerText.includes('My Own File')") is True)
-    name("取消").click()
-    ok("取消就留著", until("!document.querySelector('dialog')") and "My Own File" in mine())
+    ok("自己開的檔案也不問，書檔留著", until("!/My Own File/.test(document.querySelector('.s-part').innerText)") and not js("!!document.querySelector('dialog')") and c.app.books._file(own).exists())
+
+    # ---- 回收桶 ----
+    d = pg.locator("dialog")
+    says = lambda t: until(f"document.querySelector('dialog')?.innerText.includes({json.dumps(t)})", 4)
+    name("回收桶").click()
+    ok("回收桶列出來，寫剩幾天", says("My Own File") and says("剩 30 天") and says("1 本，放 30 天後刪掉書檔"), js("document.querySelector('dialog')?.innerText"))
+    c.rest(300)
+    c.shot("1b_bin")
+    d.get_by_role("button", name="還原 My Own File", exact=True).click()
+    ok("還原：回到書架、桶子空了", says("回收桶是空的") and until("/My Own File/.test(document.querySelector('.s-part').innerText)"))
+    pg.keyboard.press("Escape")
     out("My Own File").click()
-    name("移除").click()
-    ok("確定才移除", until("!/My Own File/.test(document.querySelector('.s-part').innerText)"))
+    until("!/My Own File/.test(document.querySelector('.s-part').innerText)")
+    name("回收桶").click()
+    says("My Own File")
+    d.get_by_role("button", name="清空", exact=True).click()
+    ok("清空先問一次", says("刪掉這 1 本的書檔？") and c.app.books._file(own).exists())
+    d.get_by_role("button", name="取消", exact=True).click()
+    ok("取消就不刪", says("1 本，放") and len(c.app.books.removed()) == 1)
+    d.get_by_role("button", name="清空", exact=True).click()
+    d.get_by_role("button", name="刪除", exact=True).click()
+    ok("清空：書檔刪掉", says("回收桶是空的") and not c.app.books._file(own).exists() and "My Own File" not in mine())
+    pg.keyboard.press("Escape")
 
     # ---- 書庫不在 ----
     os.rename(lib, c.tmp / "gone")
@@ -161,8 +200,9 @@ def shelf(c):
     ok("書庫不在：寫原因、可以再試", until("/找不到書庫/.test(document.body.innerText)") and name("再試一次").is_visible())
     ok("書架照樣在", "Jane Eyre" in mine(), mine())
     out("Jane Eyre").click()
-    ok("書庫不在時下架先問", js("/現在讀不到書庫/.test(document.querySelector('dialog')?.innerText)"))
-    name("取消").click()
+    until("!/Jane Eyre/.test(document.querySelector('.s-part').innerText)")
+    name("復原").click()
+    ok("書庫不在也能移除、復原", until("/Jane Eyre/.test(document.querySelector('.s-part').innerText)"), mine())
     os.rename(c.tmp / "gone", lib)
     name("再試一次").click()
     ok("再試就好了", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0"))
@@ -216,6 +256,16 @@ def shelf(c):
     ok("視窗窄也不會左右捲", js("document.documentElement.scrollWidth <= innerWidth"), js("document.documentElement.scrollWidth"))
     c.shot("3_narrow")
     pg.set_viewport_size({"width": 1100, "height": 800})
+    if c.name != "firefox":  # Playwright 的 Firefox 不能當成手機
+        with contextlib.closing(c.br.new_context(viewport={"width": 1080, "height": 715}, has_touch=True, is_mobile=True, locale="zh-TW")) as ctx:
+            c.spoil(ctx)
+            pad = ctx.new_page()
+            pad.goto(c.base + "/")
+            pad.wait_for_selector(".gr-pick-add")
+            faint = pad.evaluate("[...document.querySelectorAll('.gr-pick')].filter((e) => getComputedStyle(e).opacity !== '1' || getComputedStyle(e).pointerEvents === 'none').length")
+            ok("觸控：垃圾桶和加號一直都在", faint == 0 and pad.locator(".gr-pick-out").count() > 0, faint)
+            if tf.SHOTS:
+                pad.screenshot(path=str(tf.SHOTS / f"{c.name}_3b_touch.png"))
 
 
 def fx_until(fn, seconds=5):
@@ -462,8 +512,13 @@ MUTANTS = [
     (SHELF, "|| (lang === 'eng' && !b.langs.length)", "", "預設只列英文與沒標語言的"),
     (SHELF, ".normalize('NFD').replace(/\\p{M}/gu, '')", "", "搜尋：不分重音"),
     (SHELF, "if (b.info.kind === 'drm') { toast.say(LOCKED); return; }", "", "加密的書：說打不開"),
-    (SHELF, "if (!row) { ask(b); return; }", "", "自己的檔案：先問"),
-    (SHELF, "if (row) row.book_id = got.id;", "", "兩邊都變成 ✓"),
+    (SHELF, "if (row) row.book_id = got.id;", "", "上面是垃圾桶"),
+    (SHELF, "if (kind === 'in') setOff(pick, true, hint); else", "", "上面是垃圾桶"),
+    (SHELF, "async () => { toast.hide(); try { await back(b.id);", "async () => { toast.hide(); try {", "復原"),
+    (SHELF, "btn('清空', () => sure(true))", "btn('清空', () => act('DELETE', '/api/shelf/removed'))", "清空先問一次"),
+    ("ui/gr-ui.css", "{opacity:0;pointer-events:none;transition:opacity .12s}", "{}", "滑鼠沒移上去"),
+    ("ui/gr-ui.css", "@media (hover:hover){\n .gr .gr-book .gr-pick", "@media all{\n .gr .gr-book .gr-pick", "觸控：垃圾桶"),
+    ("ui/gr-ui.css", ":is(:hover,:focus-within) .gr-pick", ":hover .gr-pick", "用鍵盤移過去"),
     (SHELF, "if (!here.has(b.book_id)) b.book_id = null;", "b.book_id = shelf.find((x) => x.calibre_id === b.id)?.id ?? null;", "別的書庫同號"),
     (SHELF, "e.preventDefault(); const ok", "const ok", "拖一個檔進來"),
     ("ui/gr-ui.css", "color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "深色時對話框的字"),

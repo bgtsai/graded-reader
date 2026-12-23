@@ -16,6 +16,7 @@ from .epub import BadEpub, Epub
 COVER_SIZE = (308, 448)  # 畫面上 154×224，兩倍給高解析度螢幕
 ICON = 180                 # iPad 主畫面圖示的邊長
 COPY_CHUNK = 1 << 20
+KEEP_S = 30 * 86400  # 從書架移除的書，書檔在回收桶放這麼久
 
 
 class NotFound(Exception):
@@ -133,7 +134,7 @@ class Books:
                 old = self.db.one("SELECT id FROM book WHERE source=? AND source_key=?", (source, key))
                 if old:
                     book_id = old["id"]
-                    self.db.run("UPDATE book SET on_shelf=1, calibre_id=?, title=COALESCE(?,title), author=COALESCE(?,author),"
+                    self.db.run("UPDATE book SET on_shelf=1, removed_at=NULL, calibre_id=?, title=COALESCE(?,title), author=COALESCE(?,author),"
                                 " added_at=CASE on_shelf WHEN 1 THEN added_at ELSE ? END WHERE id=?",
                                 (calibre_id, title, author, time.time(), book_id))
                 else:
@@ -170,12 +171,41 @@ class Books:
             raise
 
     def remove(self, book_id):
-        """下架只刪抄來的檔；位置、書籤留著，再上架會接回來。"""
+        """放進回收桶：書檔留 30 天。位置、書籤、改寫一直都留著，書檔刪了以後再加回來也會接上。"""
         self.get(book_id)
         with self._lock:
-            self.db.run("UPDATE book SET on_shelf=0, file_stamp='' WHERE id=?", (book_id,))
-            _remove(self._file(book_id))
-            self._forget_cover(book_id)
+            self.db.run("UPDATE book SET on_shelf=0, removed_at=? WHERE id=? AND on_shelf=1", (time.time(), book_id))
+        self._purge()
+
+    def removed(self):
+        """回收桶：最近移除的在前。until＝書檔什麼時候刪掉。"""
+        self._purge()
+        return [{"id": r["id"], "title": r["title"], "author": r["author"], "source": r["source"], "until": r["removed_at"] + KEEP_S}
+                for r in self.db.all("SELECT * FROM book WHERE on_shelf=0 AND removed_at IS NOT NULL ORDER BY removed_at DESC, id DESC")]
+
+    def restore(self, book_id):
+        r = self.get(book_id)
+        with self._lock:
+            if not r["on_shelf"] and not self._file(book_id).exists():
+                if r["source"] == "calibre":
+                    self._refresh(r)  # 書檔已經刪了，書庫裡還有就再抄一份
+                if not self._file(book_id).exists():
+                    raise NotFound("這本書的檔案已經刪掉了，再加入一次就會接回原本的位置。")
+            self.db.run("UPDATE book SET on_shelf=1, removed_at=NULL WHERE id=?", (book_id,))
+        return self.public(book_id)
+
+    def purge(self):
+        """清空回收桶。"""
+        self._purge(0)
+
+    def _purge(self, keep_s=KEEP_S):
+        with self._lock:
+            for r in self.db.all("SELECT id FROM book WHERE on_shelf=0 AND removed_at<=?", (time.time() - keep_s,)):
+                _remove(self._file(r["id"]))
+                if self._file(r["id"]).exists():  # Windows：正在被讀，刪不掉，下次再說
+                    continue
+                self._forget_cover(r["id"])
+                self.db.run("UPDATE book SET removed_at=NULL, file_stamp='' WHERE id=?", (r["id"],))
 
     # ---- 讀 ----
     def _file(self, book_id):
@@ -184,6 +214,8 @@ class Books:
     def open(self, book_id):
         """要開始讀了：Calibre 那邊換過檔就重抄，書庫連不上就用手上這份。"""
         r = self.get(book_id)
+        if r["removed_at"]:  # 從主畫面圖示、單詞本打開回收桶裡的書：要讀它，就放回書架
+            self.restore(book_id)
         if r["source"] == "calibre":
             try:
                 cal.with_timeout(lambda: self._refresh(r), cal.FILE_WAIT_S)

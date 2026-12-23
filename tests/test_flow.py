@@ -34,7 +34,7 @@ MORE = """() => {
 
 class Case:
     def __init__(self, pw, name, tmp, mutant=None):
-        self.name, self.tmp = name, tmp
+        self.name, self.tmp, self.spoil = name, tmp, lambda ctx: None  # 另外開的視窗也要換上改壞的程式
         self.ctl(delay=0.01)
         self.app = srv.App(tmp / "data")
         model = tmp / "fake.gguf"
@@ -50,7 +50,8 @@ class Case:
             file = file if "/" in file else f"web/reader/{file}"
             code = (ROOT / file).read_text(encoding="utf-8")
             assert code.count(old) == 1, old
-            self.ctx.route(f"**/{file}", lambda r: r.fulfill(body=code.replace(old, new), content_type="text/css" if file.endswith(".css") else "text/javascript"))
+            self.spoil = lambda ctx: ctx.route(f"**/{file}", lambda r: r.fulfill(body=code.replace(old, new), content_type="text/css" if file.endswith(".css") else "text/javascript"))
+            self.spoil(self.ctx)
         self.pg = self.ctx.new_page()
         self.pg.set_default_timeout(6000)
         self.errs = []

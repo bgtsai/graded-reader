@@ -1,10 +1,11 @@
 """背景準備：眼前要用的都備好之後，把整本書接著改寫、翻完。頁面沒開也做，所以段落由這裡自己從 EPUB 切。
 
-順序：最近讀的書在前；書裡從目前位置往後到這一章結束，再補這一章前面，接著後面各章，最後是前面各章（近的先）。
+順序：按過〔先做〕的書在前（最後按的最前面），其他照最近讀的；書裡從目前位置往後到這一章結束，再補這一章前面，接著後面各章，最後是前面各章（近的先）。
 每次挑工作都重新算，使用者跳到別處就跟著換。真正送給模型、存檔、讓路都在 rewrite.py。"""
 import json
 import os
 import threading
+import time
 import traceback
 
 from . import paras, prompts, segment
@@ -92,6 +93,7 @@ class Prep:
         self._lock = threading.RLock()
         self._list, self._out, self._bad = [], {}, {}
         self._now = None           # 正在做的那本書
+        self._jump = None          # 剛按了〔先做〕的書：手上是別本就停下來換它
         self._told, self._tell, self._n = None, threading.Lock(), 0
         self._stop, self._look = False, threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
@@ -129,9 +131,9 @@ class Prep:
     # ---- 有哪些書 ----
     def _books(self):
         rows = self.db.all(
-            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice, h.value AS hold FROM book b"
+            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice, h.value AS hold, f.value AS first FROM book b"
             " LEFT JOIN book_state p ON p.book_id=b.id AND p.key='position' LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level'"
-            " LEFT JOIN book_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN book_state c ON c.book_id=b.id AND c.key='prep' LEFT JOIN book_state h ON h.book_id=b.id AND h.key='prep_hold'"
+            " LEFT JOIN book_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN book_state c ON c.book_id=b.id AND c.key='prep' LEFT JOIN book_state h ON h.book_id=b.id AND h.key='prep_hold' LEFT JOIN book_state f ON f.book_id=b.id AND f.key='prep_first'"
             " WHERE b.on_shelf=1 ORDER BY b.read_at IS NULL, b.read_at DESC, b.added_at DESC, b.id DESC")
         out = []
         for r in rows:
@@ -142,8 +144,8 @@ class Prep:
             fraction = (position or {}).get("fraction") or 0
             out.append({"id": r["id"], "title": r["title"], "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
                         "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": json.loads(r["level"]) if r["level"] else self.settings.get("level"),
-                        "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else ""})
-        return out
+                        "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0})
+        return sorted(out, key=lambda b: -b["first"])  # 沒按過的都是 0，順序不變
 
     def _wanted(self, books):
         """照順序，要做的書。"""
@@ -194,6 +196,19 @@ class Prep:
                     self.books.set_state(other["id"], {"prep_hold": ALL})
             self.settings.update({"prep": True})
         return self._again()
+
+    def first(self, book_id):
+        """〔先做〕：排到最前面。記在書上，之後讀別本不會打亂；這本做完就忘掉。"""
+        books = self._books()
+        if not self.on or book_id not in [b["id"] for b in self._wanted(books)]:
+            raise BadChoice("這本現在沒有在排隊。")
+        self.books.set_state(book_id, {"prep_first": max(time.time(), max(b["first"] for b in books) + 1)})  # 電腦的時鐘往回調過也要排得到最前面
+        with self._lock:  # 順序跟「換它」要一起改，中間被挑走工作的話會挑到別本
+            self._list = self._books()
+            self._now = self._jump = book_id
+        self.rewriter.wake()
+        self.changed()
+        self.tell()
 
     def run_all(self, do):
         """stop 全部暫停／resume 接續之前／start 全部開始。設成不要準備的書都不會被打開。"""
@@ -251,6 +266,8 @@ class Prep:
             if old and not old.known:
                 self.rewriter.know(old.keys, WORK)  # 之後新做好的 rewrite.py 自己會記
                 old.known = True
+            if b["first"] and not b["hold"] and old and self._count(b, old)[0] >= self._count(b, old)[1]:
+                self.books.set_state(b["id"], {"prep_first": None})
             self.rewriter.wake()
         self.tell()
 
@@ -270,10 +287,11 @@ class Prep:
 
     # ---- 挑工作（rewrite.py 拿著鎖呼叫）----
     def job(self):
-        self._now = None
+        was, self._now = self._now, None
         if not self.on:
             return None
         with self._lock:
+            self._jump = None
             books = [(b, self._out.get(b["id"])) for b in self._wanted(self._list)]
         for b, o in books:
             if not o:
@@ -282,6 +300,8 @@ class Prep:
             job = plan and self.rewriter._pick(plan)
             if job:
                 self._now = b["id"]
+                if was != self._now:
+                    self.changed()  # 換一本了：書架上馬上寫對，不等下一段做完。這裡拿著鎖，不能直接 tell()
                 return job
         return None
 
@@ -313,6 +333,11 @@ class Prep:
 
     def _todo(self, o, i, kind):
         return o.words[i] >= (1 if kind == ZH else segment.MIN_WORDS) and self.rewriter.lacks(o.keys[i], kind)
+
+    def jumping(self, plan):
+        """使用者要別本先做。"""
+        with self._lock:
+            return bool(self._jump) and self._jump != plan.book_id
 
     def still(self, plan):
         """正在做的這一段還要不要。"""
@@ -355,7 +380,8 @@ class Prep:
         state = "none" if not shares else "done" if not left else "work" if self.rewriter.source.ready else "wait"
         out = {"state": state, "books": shares, **more}
         if now:
-            out.update(book_id=now[0]["id"], title=now[0]["title"], percent=shares[now[0]["id"]], eta_s=round(now[1]), more=len(left) - 1)
+            out.update(book_id=now[0]["id"], title=now[0]["title"], percent=shares[now[0]["id"]], eta_s=round(now[1]), more=len(left) - 1,
+                       queue={b["id"]: n for n, b in enumerate((b for b, _ in left if b["id"] != now[0]["id"]), 1)})
         return out
 
     def tell(self):

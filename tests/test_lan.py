@@ -26,7 +26,7 @@ def rules():
     from graded_reader.server import ROUTES
     # 新增網址時沒有想到其他裝置的話，要在這裡停下來想一次
     local = {f"{m} {p.pattern}" for m, p, _ in ROUTES if not any(a == m and b.fullmatch(p.pattern.replace(r"(\d+)", "1").replace(r"\d+", "1").replace(r"([\w-]{1,80})", "x").replace(r"\.", ".").replace("(start|pause)", "start")) for a, b in lan.ALLOW)}
-    expect = {"GET /api/place", "POST /api/place/(look|move|use|stop)", "POST /api/carry/(look|move|stop)", "GET /api/calibre/libraries", "POST /api/pick/(library|model|llama|download|data)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
+    expect = {"DELETE /api/shelf/removed", "GET /api/place", "POST /api/place/(look|move|use|stop)", "POST /api/carry/(look|move|stop)", "GET /api/calibre/libraries", "POST /api/pick/(library|model|llama|download|data)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
               "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "POST /api/pair", "GET /api/journal", "GET /icon/(\\d+)-([0-9a-f]{24})\\.png",
               "GET /api/sources", "POST /api/sources(?:/(\\d+))?", "DELETE /api/sources/(\\d+)", "POST /api/sources/(\\d+)/use", "POST /api/sources/models", "POST /api/sources/try",
               "GET /api/prompts", "POST /api/prompts", "POST /api/prompts/try"}

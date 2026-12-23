@@ -75,7 +75,7 @@ def steps(c):
     def batches(first=0):
         return app.db.all("SELECT id, book_id, level, stage, status, source FROM batch WHERE id>? ORDER BY id", (first,))
     a = c.add(fx.rich_epub(c.tmp / "a.epub", unique=True, short=True))
-    b = c.add(fx.epub(c.tmp / "b.epub", title="Second", chapters=["The second book has its own words, and they are not the same. " * 12]))
+    b = c.add(fx.epub(c.tmp / "b.epub", title="Second", chapters=[f"The second book has its own words in part {n}, and they are not the same. " * 12 for n in range(6)]))
     pic = c.add(fx.epub(c.tmp / "p.epub", title="Dutch", lang="nl", chapters=["Dit is een heel ander boek met andere woorden erin. " * 20]))
     a, b, pic = (x["id"] if isinstance(x, dict) else x for x in (a, b, pic))
     app.settings.update({"batch_words": 100, "mode": "compare", "compare_left": "zh", "compare_right": "simple"})
@@ -178,7 +178,7 @@ def steps(c):
     ok("書架上每本寫出做了哪幾種、各做多少", c.until("document.querySelectorAll('.gr-ready-row').length > 3", 8) and {x[1] for x in rows(a)} >= {"B1", "B2", "中文"} and [x[2] for x in rows(a) if x[1] == "中文"] == ["✓"], rows(a))
     ok("以前做過、現在不用做的是灰的；要做的是藍的", {x[1]: x[0] for x in rows(a)}["B1"] in ("idle", "ok") and {x[1]: x[0] for x in rows(a)}["B2"] in ("busy", "ok"), rows(a))
     ok("不是英文的書不寫", not tile(pic).count())
-    ok("五種固定都列，沒有跑的寫 —", [x[1] for x in rows(a)] == [x[1] for x in rows(b)] == ["A2", "B1", "B2", "C1", "中文"] and ["none", "C1", "—"] in rows(b) and len({js("(i) => document.querySelector(`[data-book='${i}'] .gr-ready`).offsetHeight", i) for i in (a, b)}) == 1, rows(b))
+    ok("五種固定都列，沒有跑的寫 —", [x[1] for x in rows(a)] == [x[1] for x in rows(b)] == ["A2", "B1", "B2", "C1", "中文"] and ["none", "C1", "—"] in rows(b) and len({js("(i) => document.querySelector(`[data-book='${i}'] .gr-ready-rows`).offsetHeight", i) for i in (a, b)}) == 1, rows(b))
     c.shot("3_shelf")
     box = pg.locator(f'[data-book="{a}"] .gr-ready-rows').bounding_box()
     js("window.hits = 0; document.querySelector('.gr-ready-rows').addEventListener('click', (e) => { window.hits++; e.stopImmediatePropagation(); }, { capture: true, once: true })")
@@ -223,8 +223,8 @@ def steps(c):
     state = lambda i: js("(i) => { const e = document.querySelector(`[data-book='${i}'] .gr-ready .gr-row`); return [e.children[0].textContent, e.children[1].textContent].join() }", i)
     says = lambda **w: until(lambda: all(state({"a": a, "b": b}[k]) == v for k, v in w.items()), 5)
     both = lambda: (state(a), state(b), {i: want(i)["hold"] for i in (a, b)}, app.settings.get("prep"))
-    going = lambda: until(lambda: sorted((state(a), state(b))) == ["排隊中,暫停", "正在準備,暫停"], 5)  # 手上那一批會做完，先做哪本不一定
-    one = lambda i: pg.locator(f"[data-book='{i}'] .gr-ready .gr-btn").click()
+    going = lambda: until(lambda: sorted((state(a), state(b))) == ["排隊第 1,暫停", "正在準備,暫停"], 5)  # 手上那一批會做完，先做哪本不一定
+    one = lambda i: pg.locator(f"[data-book='{i}'] .gr-ready>.gr-row:first-child .gr-btn").click()
     whole = lambda name: pg.locator(".s-prep").get_by_role("button", name=name, exact=True)
     can = lambda *names: until(lambda: [n for n in ("全部暫停", "接續之前", "全部開始") if whole(n).get_attribute("aria-disabled") == "false"] == list(names), 3)
     working_on = lambda *ids: until(lambda: {x["id"] for x in app.prep._wanted(app.prep._list)} == set(ids) and (r := app.rewriter._running) and r["stage"] == "book" and r["plan"].book_id in ids, 8)
@@ -250,7 +250,38 @@ def steps(c):
     ok("一本單獨暫停、一本跟著停住：接續之前只恢復後者", {i: want(i)["hold"] for i in (a, b)} == {a: "self", b: ""}, both())
     whole("全部開始").click()
     ok("全部開始：單獨暫停的也開始", going() and working_on(a, b), both())
+
+    # ---- 先做：排到最前面 ----
+    now_on = lambda: (r := app.rewriter._running) and r["stage"] == "book" and r["plan"].book_id
+    app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), a))  # 最近讀的是 a，照平常 a 先
+    app.books.set_state(a, {"prep_first": None})
+    app.books.set_state(b, {"prep_first": None})
+    app.prep.changed()
+    until(lambda: now_on() == a, 30)
+    foot = lambda i: pg.locator(f"[data-book='{i}'] .gr-ready-foot")
+    ok("排隊的寫第幾、多一顆〔先做〕；在做的沒有", says(a="正在準備,暫停", b="排隊第 1,暫停") and foot(b).is_visible() and not foot(a).is_visible(), both())
+    c.shot("5b_queue")
+    was = app.rewriter._running
+    foot(b).get_by_role("button").click()
+    ok("按〔先做〕：畫面馬上換成正在準備", until(lambda: state(b) == "正在準備,暫停" and state(a) == "排隊第 1,暫停", 1), both())
+    ok("手上那本停下來換它", until(lambda: now_on() == b, 2) and bool(stopped("別本要先做")), now_on())
+    app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time() + 1, a))
+    app.prep.changed()
+    was = app.rewriter._running
+    ok("開始讀別本不會打亂", until(lambda: app.rewriter._running is not was and now_on(), 20) == b and says(a="排隊第 1,暫停"), both())
+    foot(a).get_by_role("button").click()
+    ok("再按另一本：後按的在最前面", until(lambda: now_on() == a, 2) and says(b="排隊第 1,暫停"), both())
+    app.engine.pause()
+    says(a="等模型,暫停")
+    foot(b).get_by_role("button").click()
+    ok("模型停著時按〔先做〕也馬上換", says(b="等模型,暫停", a="排隊第 1,暫停"), both())
+    app.engine.start()
+    until(lambda: app.engine.ready)
+    r = c.pg.request.put(f"{c.base}/api/books/{pic}/prep", data={"first": True}, headers={"Origin": c.base})
+    ok("沒有在排隊的不能按", r.status == 400, r.status)
     app.prep.choose(a, "off", [])
+    ok("做完或不用做了就忘掉", until(lambda: "prep_first" not in app.books.state(a), 5), app.books.state(a))
+    app.books.set_state(b, {"prep_first": None})
     app.prep.run_all("stop")
     app.prep.run_all("start")
     ok("全部開始不會打開設成不要的", says(a="不準備,開始", b="正在準備,暫停") and working_on(b), both())
@@ -311,6 +342,10 @@ MUTANTS = [
     ("prep.py", '"resume": (ALL,)', '"resume": (ALL, SELF)', "只恢復後者"),
     ("prep.py", '"start": (ALL, SELF)', '"start": (ALL,)', "單獨暫停的也開始"),
     ("prep.py", '"n": self._n}', '"n": self._n + 9}', "全部暫停時選"),
+    ("prep.py", "key=lambda b: -b[\"first\"]", "key=lambda b: 0", "開始讀別本不會打亂"),
+    ("prep.py", "self._now = self._jump = book_id", "self._now = book_id", "手上那本停下來換它"),
+    ("prep.py", "self._now = self._jump = book_id", "self._jump = book_id", "模型停著時按"),
+    ("prep.py", 'self.books.set_state(b["id"], {"prep_first": None})', "pass", "就忘掉"),
     ("paras.py", 'if not note:', "if True:", "各種寫法"),
 ]
 

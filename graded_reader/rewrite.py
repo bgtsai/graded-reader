@@ -495,6 +495,8 @@ class Rewriter:
                     self._interrupt("目前頁要先做")
                 elif not self.prep.still(r["plan"]):
                     self._interrupt("不用準備這本了")
+                elif self.prep.jumping(r["plan"]):
+                    self._interrupt("別本要先做")
                 return
             if not r or not self.plan:
                 return

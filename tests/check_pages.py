@@ -111,6 +111,8 @@ def pages(c, book):
             c.rest(300)
     return {
         "書架": lambda: go("/"),
+        "書架 滑鼠在封面上": lambda: (go("/"), c.pg.locator(".gr-book").first.hover(), c.rest(200)),
+        "書架 回收桶": lambda: (go("/"), click("回收桶"), c.rest(300)),
         "設定": lambda: (source(0), go("/"), click("設定")),
         "設定 資料放在哪裡": lambda: (go("/"), click("設定"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 換位置": lambda: (go("/"), click("設定"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
@@ -138,6 +140,7 @@ def fill(c):
     (c.tmp / "other").mkdir()  # 別的資料夾裡也有一份書架
     dbm.copy_db(c.app.db._con, c.tmp / "other/graded-reader.db")
     book = c.add(path)
+    c.app.books.remove(c.add(fx.epub(c.tmp / "gone.epub", title="A rather long title for a book that was removed from the shelf")))
     # 不會真的連出去：沒有人在讀，也沒有按〔試一次〕
     one = c.app.sources.save({"name": "Gemini 便宜的那一個", "url": "https://api.example.com/v1", "model": "gemini-3.1-flash-lite-preview-long-name", "key": "sk-x", "price_in": 0.1, "price_out": 0.4, "cap": 5})
     for at, cost in ((time.time(), 0.0123), (time.time() - 60 * 86400, 1.5)):
