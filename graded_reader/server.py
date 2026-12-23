@@ -27,6 +27,7 @@ from .engine import Engine, sha256_of
 from .epub import BadEpub
 from .events import Hub
 from .folder import ID_FROM
+from .grade import Grades
 from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
@@ -99,6 +100,9 @@ class App:
         self.rewriter.on_chinese = self.words.keep
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
         self.prep.start()
+        self.grades = Grades(self.db, self.books, self.dict, self.hub)
+        self.books.grade = self.grades.of
+        self.grades.start()
         self.lan = Lan(self, lambda port: Server(("0.0.0.0", port), type("LanHandler", (Handler,), {"app": self, "lan": True})))
 
     def use_source(self, number):
@@ -178,6 +182,7 @@ class App:
         self.download.stop()
         self.carry.stop()
         self.place.stop()
+        self.grades.close()
         self.prep.close()
         self.rewriter.close()
         self.engine.stop()
@@ -309,7 +314,9 @@ def libraries(app, req):
 @route("GET", r"/api/calibre/books")
 def calibre_books(app, req):
     """全部書籍：Calibre 書庫與一般資料夾放在一起。其中一個讀不到時，另一個照列，wrong 寫原因；都沒有才整個失敗。"""
-    return app.books.all_books()
+    out = app.books.all_books()
+    app.grades.changed()  # 可能剛換了書庫
+    return out
 
 
 @route("GET", r"/api/calibre/books/(\d+)/cover")
@@ -329,6 +336,7 @@ def shelf_add(app, req):
         raise HttpError(400, "少了 calibre_id")
     out = app.books.add_folder(cid) if cid >= ID_FROM else app.books.add_calibre(cid)
     app.prep.changed()
+    app.grades.changed()
     return out
 
 
@@ -338,6 +346,7 @@ def shelf_file(app, req):
     book = app.books.add_file(req.rfile, n, urllib.parse.unquote(req.headers.get("X-Filename", "")))
     req.body_read = True
     app.prep.changed()
+    app.grades.changed()
     return book
 
 

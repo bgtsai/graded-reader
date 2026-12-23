@@ -72,11 +72,23 @@ async function busy(node, fn) {
   node.dataset.busy = '1';
   try { await fn(); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); } finally { delete node.dataset.busy; }
 }
+/** 原文大概是哪一級。還沒算好也先占一行，算好了才不會往下跳。 */
+function gradeLine(level) {
+  const e = el('div', 'gr-sm gr-line1 s-grade', level ? `原文約 ${level}` : '　');
+  if (level) e.title = '估計值：看用字多難、句子多長，沒有真的讀過';
+  return e;
+}
+const told = new Map();
+function graded({ book, row, level }) {
+  told.set(book ? `b${book}` : row, level); // 清單可能還在路上，拿到的是算好以前的
+  document.querySelector(book ? `[data-book="${book}"] .s-grade` : `[data-row="${row}"] .s-grade`)?.replaceWith(gradeLine(level));
+}
 /** pick：封面右上角。add 加到書架／in 已經在書架上，只是記號／out 移到回收桶。 */
 const PICKS = { add: ['plus', (t) => `加入書架 ${t}`, '加入書架'], in: ['check', (t) => `${t} 已經在書架上`, '已經在書架上'], out: ['trash', (t) => `從書架移除 ${t}`, '從書架移除'] };
-function tile({ book, title, author, note = '', series = '', cover, percent, pick: kind, ready }, onOpen, onPick) {
+function tile({ book, title, author, note = '', series = '', cover, percent, pick: kind, ready, row, grade }, onOpen, onPick) {
   const node = el('div', 'gr-book');
   if (book) node.dataset.book = book;
+  if (row) node.dataset.row = row;
   const face = el('button', 'gr-cover', title);
   face.type = 'button';
   face.setAttribute('aria-label', `閱讀 ${title}`);
@@ -99,7 +111,7 @@ function tile({ book, title, author, note = '', series = '', cover, percent, pic
     bar.append(full);
     node.append(bar);
   }
-  node.append(el('div', 'gr-sm gr-line1', note || author || '　'));
+  node.append(el('div', 'gr-sm gr-line1', note || author || '　'), gradeLine(told.get(book ? `b${book}` : row) ?? grade));
   if (ready) node.append(ready);
   return node;
 }
@@ -188,7 +200,7 @@ function nothing() {
 function more() {
   const now = shown.slice(drawn, drawn + CHUNK);
   drawn += now.length;
-  rest.grid.append(...now.map((b) => tile({ ...b, pick: b.book_id ? 'in' : 'add', cover: b.has_cover ? `/api/calibre/books/${b.id}/cover` : '' },
+  rest.grid.append(...now.map((b) => tile({ ...b, row: b.id, pick: b.book_id ? 'in' : 'add', cover: b.has_cover ? `/api/calibre/books/${b.id}/cover` : '' },
     async () => openBook(shelf.find((x) => x.id === b.book_id) ?? await put(b)),
     () => put(b).then(() => toast.say(`已加入 ${b.title}`)))));
   // 只有「靠近／離開」改變時才會通知：畫完一批還是很近（螢幕很大、一開始就捲到底）要重新問一次
@@ -353,5 +365,6 @@ live((e) => {
     if (e.type === 'hello') prep = { n: 0 }; // 重新連上：小程式可能重開過，編號從頭算
     took(e.prep ?? e);
   }
+  if (e.type === 'grade') graded(e);
   program?.event?.(e);
 }, (text) => toast.say(text));

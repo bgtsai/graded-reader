@@ -137,6 +137,10 @@ MIGRATIONS = [
       book_id INTEGER);            -- 加進書架的是哪一本
     CREATE INDEX scan_book ON scan(book_id);
     """,
+    # 9：原文大概是哪一級（grade.py）。key：b書號＝書架上的；其他是書庫裡的
+    """
+    CREATE TABLE grade(key TEXT PRIMARY KEY, stamp TEXT NOT NULL, ver INTEGER NOT NULL, score REAL);  -- score 空的＝看不出來
+    """,
 ]
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用

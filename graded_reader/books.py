@@ -29,6 +29,7 @@ class Books:
         self.db, self.settings = db, settings
         self.calibre = cal.Calibre()
         self.folder = Folder(db, lambda: [self.files])
+        self.grade = lambda key: None  # 由外面接上：原文大概是哪一級（grade.py）
         self.use(folder)
         for left in self.files.glob("*.part"):  # 上次抄到一半就關掉的
             left.unlink(missing_ok=True)
@@ -51,7 +52,7 @@ class Books:
     def shelf(self):
         rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position'"
                            " LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
-        return [{**self._public(r), "level": json.loads(r["level"]) if r["level"] else None} for r in rows]
+        return [{**self._public(r), "level": json.loads(r["level"]) if r["level"] else None, "grade": self.grade(f"b{r['id']}")} for r in rows]
 
     def _public(self, r):
         out = {k: r[k] for k in ("id", "source", "calibre_id", "title", "author", "added_at", "read_at")}
@@ -67,6 +68,7 @@ class Books:
         for b in self.calibre.books(self.library).values():
             row = {k: v for k, v in b.items() if k not in ("path", "file", "uuid")}
             row["book_id"] = shelf.get(self._key(b))
+            row["grade"] = self.grade(self._key(b)) or (self.grade(f"b{row['book_id']}") if row["book_id"] else None)
             out.append(row)
         return out
 
@@ -76,7 +78,25 @@ class Books:
             raise cal.LibraryError("none")
         on = {r["id"] for r in self.db.all("SELECT id FROM book WHERE on_shelf=1")}
         books, linked = self.folder.books(folder), self.folder.linked()
-        return [{**{k: v for k, v in b.items() if k != "path"}, "book_id": linked.get(b["path"]) if linked.get(b["path"]) in on else None} for b in books.values()]
+        out = []
+        for b in books.values():
+            mine = linked.get(b["path"]) if linked.get(b["path"]) in on else None
+            out.append({**{k: v for k, v in b.items() if k != "path"}, "book_id": mine, "grade": self.grade(f"f{b['id']}") or (self.grade(f"b{mine}") if mine else None)})
+        return out
+
+    def library_files(self):
+        """兩種書庫裡的每一本，給 grade.py：(身分, 檔案版本, 在哪裡, 是不是英文, 畫面上是哪一本)。讀不到的那一邊略過。"""
+        def english(b):
+            return True if "eng" in b["langs"] else False if b["langs"] else None
+        library, folder = self.library, self.settings.get("folder_path")
+        for read, key, path in ((lambda: self.calibre.books(library), self._key, lambda b: self.calibre.file_of(library, b)),
+                                (lambda: self.folder.books(folder) if folder else {}, lambda b: f"f{b['id']}", lambda b: b["path"])):
+            try:
+                books = read()
+            except cal.LibraryError:
+                continue
+            for b in sorted(books.values(), key=lambda b: -b["added"]):
+                yield key(b), str(b["modified"]), (lambda b=b, path=path: path(b)), english(b), {"row": b["id"]}
 
     def all_books(self):
         books, wrong = [], []

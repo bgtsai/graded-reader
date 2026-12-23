@@ -1,0 +1,147 @@
+"""原文大概是哪一級（A2～C1）。估計值：看用字多難（95% 的字落在常用排名的哪裡）和句子多長，不用模型。
+
+界線是拿公版書與 Brown 語料庫對過的：Burgess 的兒童故事 B1、愛麗絲與一般推理小說 B2、Emma 與白鯨記 C1、寫給 A2 讀者的改寫 A2。
+書架上的書先算，再算全部書籍；一次一本，算完休息，不搶使用者在用的。"""
+import collections
+import math
+import re
+import threading
+import time
+import traceback
+
+from . import paras, segment
+from .calibre import LibraryError
+from .epub import BadEpub, Epub, looks_english
+
+VERSION = 1              # 算法變了就加一，全部重算
+SAMPLE_WORDS = 30_000    # 一本看這麼多字就夠穩，不用整本
+LEAST_WORDS = 800        # 太短的看不準，不寫
+SKIP_SHARE = 0.1         # 前面一成多半是目錄、版權頁
+COVER = 0.95             # 看懂 95% 的字大致就讀得下去
+EASY_RANK, EASY_WORDS, LONG_STEP = 2000, 10, 8
+EDGES = [(0.8, "A2"), (1.7, "B1"), (2.4, "B2")]
+REST = 2                 # 算一本花幾秒，就休息幾倍的時間
+LOOK_EVERY_S = 60
+WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
+
+
+def level(score):
+    return None if score is None else next((name for edge, name in EDGES if score < edge), "C1")
+
+
+def score(texts, rank):
+    """texts＝段落；rank(字)＝常用排名，不認得是 None。字太少回傳 None。"""
+    count, capital, sentences = collections.Counter(), collections.Counter(), 0
+    for t in texts:
+        for a, b in segment.split(t):
+            found = WORD.findall(t[a:b])
+            sentences += bool(found)
+            for i, w in enumerate(found):
+                count[w.lower()] += 1
+                capital[w.lower()] += bool(i and w[0].isupper())
+    total = sum(count.values())
+    if total < LEAST_WORDS:
+        return None
+    ranks, size = [], 0
+    for w, n in count.items():
+        r = rank(w)
+        if w != "i" and capital[w] and (r is None or capital[w] * 2 > n):
+            continue  # 人名地名不算難字
+        ranks.append((r or math.inf, n))
+        size += n
+    seen, edge = 0, EASY_RANK
+    for r, n in sorted(ranks):
+        seen += n
+        if seen >= COVER * size:
+            edge = min(r, 60_000)
+            break
+    return round(math.log2(max(edge, 100) / EASY_RANK) + (total / max(1, sentences) - EASY_WORDS) / LONG_STEP, 3)
+
+
+def sample(path, english=None):
+    """抽一部分段落。english＝None 是還不知道是不是英文，由這裡看；不是英文回傳 []。"""
+    out, size = [], 0
+    with Epub(path) as book:
+        if book.has_drm():
+            return []
+        names = book.spine()
+        for name in names[int(len(names) * SKIP_SHARE):]:
+            try:
+                got = paras.paragraphs(book._read(name))
+            except (BadEpub, RecursionError):
+                continue
+            out += got
+            size += sum(map(segment.words, got))
+            if size >= SAMPLE_WORDS:
+                break
+    return out if english or looks_english(" ".join(out)[:60_000]) else []
+
+
+class Grades:
+    def __init__(self, db, books, dictionary, hub):
+        self.db, self.books, self.dict, self.hub = db, books, dictionary, hub
+        self._ranks, self._stop, self._look = {}, threading.Event(), threading.Event()
+        self._have = {r["key"]: (r["stamp"], r["score"]) for r in db.all("SELECT * FROM grade WHERE ver=?", (VERSION,))}
+        self.rest = REST
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+
+    def start(self):
+        if self.dict:  # 沒有詞典就沒有排名，算不出來
+            self._thread.start()
+
+    def close(self):
+        self._stop.set()
+        self._look.set()
+        if self._thread.is_alive():
+            self._thread.join(10)
+
+    def changed(self):
+        self._look.set()
+
+    def of(self, key):
+        return level(self._have.get(key, ("", None))[1])
+
+    def _loop(self):
+        while not self._stop.is_set():
+            self._look.clear()
+            try:
+                self._round()
+            except Exception:  # noqa: BLE001 — 只是標示用，出錯不能影響別的
+                if not self._stop.is_set():
+                    traceback.print_exc()
+            self._look.wait(LOOK_EVERY_S)
+
+    def _todo(self):
+        """(身分, 檔案版本, 在哪裡（要用才問）, 是不是英文, 畫面上是哪一本)"""
+        for r in self.db.all("SELECT id, file_stamp, info FROM book WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC"):
+            yield f"b{r['id']}", r["file_stamp"], lambda r=r: self.books._file(r["id"]), '"english":true' in r["info"], {"book": r["id"]}
+        yield from self.books.library_files()
+
+    def _round(self):
+        for key, stamp, path, english, who in self._todo():
+            if self._stop.is_set():
+                return
+            if self._have.get(key, (None,))[0] == stamp or english is False and "book" not in who:
+                continue
+            begin = time.monotonic()
+            got = None
+            if english is not False:
+                try:
+                    got = score(sample(path(), english), self._rank)
+                except (BadEpub, LibraryError, OSError, RecursionError):
+                    if "book" not in who:  # NAS 剛好斷線也會這樣：這次先跳過，下次開程式再試
+                        self._have[key] = (stamp, None)
+                        continue
+            self.db.run("INSERT INTO grade(key,stamp,ver,score) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET stamp=excluded.stamp, ver=excluded.ver, score=excluded.score", (key, stamp, VERSION, got))
+            self._have[key] = (stamp, got)
+            if got is not None:
+                self.hub.send("grade", **who, level=level(got))
+            self._stop.wait(self.rest * (time.monotonic() - begin))
+            if self._look.is_set() and "book" not in who:
+                self._look.clear()
+                return self._round()  # 書架剛加了書：先做它
+
+    def _rank(self, word):
+        if word not in self._ranks:
+            self._ranks[word] = self.dict.rank(word)
+        return self._ranks[word]
