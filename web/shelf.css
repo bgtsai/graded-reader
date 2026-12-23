@@ -18,6 +18,11 @@ html,body{margin:0;min-height:100%}
 .s-note{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2) var(--gr-s4)}
 .s-note p{margin:0}
 .s-drop{position:fixed;inset:var(--gr-s4);z-index:4;display:flex;align-items:center;justify-content:center;border:2px dashed var(--gr-accent);border-radius:var(--gr-r-panel);background:var(--gr-bg);pointer-events:none}
+/* 控制全部的準備：左邊一句話，右邊三顆按鈕；手機放不下時按鈕自己一列 */
+.s-prep{flex-wrap:wrap}
+.s-prep>:first-child{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-part>.gr-row.s-prep{margin-top:calc(var(--gr-s2)*-1)}
+@media (max-width:480px){.s-prep>:first-child{flex-basis:100%}}
 /* 設定對話框 */
 .s-set .gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px)}
 .s-set .gr-row+.gr-row,.s-set .gr-sec>.gr-sm+.gr-row{margin-top:var(--gr-s2)}

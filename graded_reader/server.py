@@ -305,7 +305,8 @@ def book_open(app, req, book_id):
 @route("PUT", r"/api/books/(\d+)/state")
 def book_state(app, req, book_id):
     d = req.json_object()
-    d.pop("prep", None)  # 要不要準備走下面那個網址，外部 API 要錢，不能從別的地方改
+    for k in ("prep", "prep_hold"):
+        d.pop(k, None)  # 要不要準備走下面那個網址，外部 API 要錢，不能從別的地方改
     app.books.set_state(int(book_id), d)
     if "level" in d:
         app.prep.changed()
@@ -317,10 +318,13 @@ def book_state(app, req, book_id):
 @route("PUT", r"/api/books/(\d+)/prep")
 def book_prep(app, req, book_id):
     d = req.json_object()
+    if isinstance(d.get("run"), bool):  # 暫停、開始：不會多做沒選過的，所以其他裝置也可以按
+        app.prep.run(int(book_id), d["run"])
+        return app.prep.tell()
     if req.device and app.engine.outside and d.get("mode") != "off":
         raise HttpError(403, "現在用外部 API，要花錢的事只能在電腦上決定。", "forbidden")
     app.prep.choose(int(book_id), d.get("mode"), d.get("kinds", []))
-    return app.prep.status()
+    return app.prep.tell()
 
 
 @route("GET", r"/api/books/(\d+)/cover")
@@ -658,7 +662,16 @@ def rewrite_redo(app, req):
 
 @route("GET", r"/api/prep")
 def prep_status(app, req):
-    return app.prep.status()
+    return app.prep.tell()
+
+
+@route("PUT", r"/api/prep")
+def prep_all(app, req):
+    do = req.json_object().get("do")
+    if do not in ("stop", "resume", "start"):
+        raise HttpError(400, "do 不對")
+    app.prep.run_all(do)
+    return app.prep.tell()
 
 
 @route("GET", r"/api/rewrite/stats")
@@ -761,7 +774,7 @@ def events(app, req):
     try:
         req.close_connection = True
         req.start_stream("text/event-stream; charset=utf-8")
-        first = {"type": "hello", "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot(), "prep": app.prep.status()}
+        first = {"type": "hello", "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot(), "prep": app.prep.tell()}
         req.wfile.write(sse(first, req.veil))
         while True:
             try:

@@ -1,5 +1,5 @@
 // 每本書準備了什麼：書架上封面下面那一塊，以及按下去之後決定要準備哪幾種的對話框。
-import { btn, dialog, el, seg, toggle } from '/ui/gr-ui.js';
+import { btn, dialog, el, seg, setOff, toggle } from '/ui/gr-ui.js';
 import { cost, money, tokens } from './cost.js';
 import { span } from './prep.js';
 import { api } from './reader/store.js';
@@ -10,34 +10,49 @@ const short = (k) => (k === 'ZH' ? '中文' : k), long = (k) => (k === 'ZH' ? '�
 /** 做了百分之幾；沒有全部做完就不寫 100。 */
 const percent = ([have, all]) => (have >= all ? 100 : have ? Math.max(1, Math.min(99, Math.floor((100 * have) / all))) : 0);
 
-/** prep＝小程式回報的狀態（prep.py 的 status）。回傳書架上那一塊的內容：{ text 一句話, rows: [{ kind, percent, want }] }。 */
+/** prep＝小程式回報的狀態（prep.py 的 status）。回傳書架上那一塊的內容：{ text 一句話（四個字以內，旁邊有按鈕）, rows: [{ kind, percent, want }], act 按鈕要做的事（run／stop），空的＝不能按 }。 */
 export function readyOf(prep, id) {
   const d = prep.detail?.[id];
-  if (!d) return { text: '還沒看過這本書', rows: KINDS.map((kind) => ({ kind, percent: 0, want: false })), all: false };
+  if (!d) return { text: '還沒看過', rows: KINDS.map((kind) => ({ kind, percent: 0, want: false })), act: '', why: '還在看這本書有哪些段落' };
   const rows = KINDS.map((kind) => ({ kind, percent: percent(d.share[kind]), want: d.kinds.includes(kind) })); // 五種固定都列，每本書才對得齊
   const left = rows.filter((r) => r.want && r.percent < 100);
-  const text = !d.kinds.length ? '不另外準備' : !left.length ? '都準備好了' : prep.state === 'off' ? '背景準備關著' : prep.book_id === Number(id) ? (prep.state === 'work' ? '正在準備' : '等模型') : '排隊中';
-  return { text, rows, all: !left.length && d.kinds.length > 0 };
+  if (d.kinds.length && !left.length) return { text: '準備好了', rows, act: '', why: '選的都準備好了' };
+  if (!d.kinds.length || d.finished) return { text: d.kinds.length ? '已讀完' : '不準備', rows, act: 'run' };
+  if (prep.state === 'off' || d.hold) return { text: '暫停中', rows, act: 'run' };
+  return { text: prep.book_id === Number(id) ? (prep.state === 'work' ? '正在準備' : '等模型') : '排隊中', rows, act: 'stop' };
 }
 
-/** 書架上那一塊。 */
-export function readyBox(title, onOpen) {
-  const node = el('button', 'gr-ready'), said = el('span', 'gr-sm'), list = el('span', 'gr-ready-rows');
-  node.type = 'button';
-  node.addEventListener('click', onOpen);
-  node.append(said, list);
+/** 書架上那一塊。上面是現在的狀態與〔開始〕〔暫停〕，下面整塊按下去決定要準備哪幾種。onRun(要開始嗎)。 */
+export function readyBox(title, onOpen, onRun) {
+  const node = el('div', 'gr-ready'), head = el('div', 'gr-row'), said = el('span', 'gr-sm'), list = el('button', 'gr-ready-rows');
+  let act = '';
+  const go = btn('開始', () => onRun(act === 'run'));
+  list.type = 'button';
+  list.addEventListener('click', onOpen);
+  head.append(said, go);
+  // 只改數字，不重做元素：按下去到放開之間元素換掉的話，Firefox 會當成沒按到
+  const rows = KINDS.map((kind) => {
+    const row = el('span', 'gr-ready-row'), bar = el('span', 'gr-bar'), full = el('span'), n = el('span', 'gr-ready-n');
+    bar.append(full);
+    row.append(el('span', '', short(kind)), bar, n);
+    list.append(row);
+    return { row, full, n };
+  });
+  node.append(head, list);
   return { node, show(r) {
+    act = r.act;
     said.textContent = r.text;
-    node.title = '按一下決定要準備什麼';
-    node.setAttribute('aria-label', `${title}：${r.text}。${r.rows.filter((x) => x.want || x.percent).map((x) => `${long(x.kind)} ${x.percent}%`).join('、')}。決定要準備什麼`);
-    list.replaceChildren(...r.rows.map((x) => {
-      const row = el('span', 'gr-ready-row'), bar = el('span', 'gr-bar'), full = el('span');
+    go.textContent = act === 'stop' ? '暫停' : '開始';
+    go.setAttribute('aria-label', `${go.textContent}準備 ${title}`);
+    setOff(go, !act, r.why);
+    list.title = '按一下決定要準備什麼';
+    list.setAttribute('aria-label', `${title}：${r.text}。${r.rows.filter((x) => x.want || x.percent).map((x) => `${long(x.kind)} ${x.percent}%`).join('、')}。決定要準備什麼`);
+    r.rows.forEach((x, i) => {
+      const { row, full, n } = rows[i];
       row.dataset.state = x.percent === 100 ? 'ok' : x.want ? 'busy' : x.percent ? 'idle' : 'none';
       full.style.width = `${x.percent}%`;
-      bar.append(full);
-      row.append(el('span', '', short(x.kind)), bar, el('span', 'gr-ready-n', x.percent === 100 ? '✓' : x.want || x.percent ? `${x.percent}%` : '—'));
-      return row;
-    }));
+      n.textContent = x.percent === 100 ? '✓' : x.want || x.percent ? `${x.percent}%` : '—';
+    });
   } };
 }
 
@@ -80,8 +95,8 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
   });
   const go = btn('開始準備', send, { wide: true }), foot = el('div', 'gr-row');
   foot.append(total, go);
-  paused.append(el('div', '', '背景準備現在關著，選了也不會開始。'), btn('打開', async () => {
-    try { await api('PUT', '/api/settings', { prep: true }); onPrep(await api('GET', '/api/prep')); } catch (e) { said.textContent = e.message; said.hidden = false; }
+  paused.append(el('div', '', '這本現在暫停著，選了也不會開始。'), btn('開始', async () => {
+    try { onPrep(await api('PUT', `/api/books/${book.id}/prep`, { run: true })); } catch (e) { said.textContent = e.message; said.hidden = false; }
     paint();
   }));
   node.append(list, foot, paused, said);
@@ -113,7 +128,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
     what.textContent = mode === 'auto' ? `跟著你讀的樣子：這本的難度是 ${it.level}，看得到中文的時候也做中文。換了難度就改做新的。` : mode === 'off' ? '只在你讀的時候做那幾頁。已經做好的都留著。' : outside ? '選好之後按〔開始準備〕才會送出去、開始花錢。' : '只做你打開的這幾種。已經做好的都留著。';
     total.textContent = !want.size ? '' : !left ? '選的都準備好了' : `選的還要${write(sum) || '一些時間'}`;
     go.hidden = !draft || !left;
-    paused.hidden = prep().state !== 'off' || !want.size || !left;
+    paused.hidden = (prep().state !== 'off' && !it.hold) || !want.size || !left || draft;
   }
   paint();
   d.open();

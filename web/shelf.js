@@ -4,6 +4,7 @@ import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
 import { openProgram } from './program.js';
+import { prepAll } from './prep.js';
 import { openReady, readyBox, readyOf } from './ready.js';
 import { followScheme } from './theme.js';
 
@@ -117,17 +118,22 @@ const about = (b) => {
 const blocks = new Map();
 function ready(b) {
   if (b.info.kind !== 'text' || b.info.english === false) return null;
-  const box = readyBox(b.title, () => prep.detail?.[b.id] && settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: (p) => { prep = p; readies(); } })));
+  const box = readyBox(b.title, () => prep.detail?.[b.id] && choose(b), (run) => (run && engine.source && !prep.detail[b.id].kinds.length ? choose(b) : api('PUT', `/api/books/${b.id}/prep`, { run }).then(took).catch((e) => toast.say(e.message)))); // 外部 API 要錢，還沒選過的先選
   blocks.set(b.id, box);
   box.show(readyOf(prep, b.id));
   return box.node;
 }
-const readies = () => { for (const [id, box] of blocks) box.show(readyOf(prep, id)); };
+const took = (p) => { if (p.n >= (prep.n ?? 0)) { prep = p; readies(); } }; // 按了之後的回應可能比後來推的還晚到，舊的不要蓋掉新的
+const choose = (b) => settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: took }));
+const whole = prepAll(took, (text) => toast.say(text));
+mine.note.before(whole.node);
+const readies = () => { whole.show(prep, blocks.size > 0); for (const [id, box] of blocks) box.show(readyOf(prep, id)); };
 
 function drawShelf() {
   blocks.clear();
   const list = shelf.filter((b) => matches(b.title, b.author));
   mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, on: true, cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b), ready: ready(b) }, () => openBook(b), () => remove(b))));
+  whole.show(prep, blocks.size > 0);
   mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
   mine.note.replaceChildren();
   if (!shelf.length) mine.note.append(el('p', 'gr-sm', '還沒有書。點下面任何一本就能開始讀，也可以按〔開啟檔案〕，或把 EPUB 拖進這個視窗。'));
@@ -295,8 +301,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) agai
 live((e) => {
   if (e.type === 'hello' || e.type === 'engine') engine = e.type === 'hello' ? e.engine : e;
   if (e.type === 'hello' || e.type === 'prep') {
-    prep = e.type === 'hello' ? e.prep : e;
-    readies();
+    if (e.type === 'hello') prep = { n: 0 }; // 重新連上：小程式可能重開過，編號從頭算
+    took(e.prep ?? e);
   }
   program?.event?.(e);
 }, (text) => toast.say(text));

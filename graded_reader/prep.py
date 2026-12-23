@@ -17,6 +17,8 @@ LOOK_EVERY_S = 30    # 多久重看一次書架；有變動時會馬上叫醒
 CHUNK_SHARE = 2      # 一次挑出一批的幾倍，實際送多少由 rewrite.py 決定
 BUSY_ENGINE = ("ready", "loading", "warming")
 MODES = ("auto", "pick", "off")  # 自動（跟著使用者讀的樣子）／自己選哪幾種／不要
+# 暫停分兩種，〔接續之前〕才分得出來：SELF＝使用者單獨按了這本的〔暫停〕；ALL＝全部暫停時只叫別本開始，這本跟著停住
+SELF, ALL = "self", "all"
 
 
 class BadChoice(ValueError):
@@ -86,7 +88,7 @@ class Prep:
         self._lock = threading.RLock()
         self._list, self._out, self._bad = [], {}, {}
         self._now = None           # 正在做的那本書
-        self._told, self._tell = None, threading.Lock()
+        self._told, self._tell, self._n = None, threading.Lock(), 0
         self._stop, self._look = False, threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
@@ -109,9 +111,9 @@ class Prep:
     # ---- 有哪些書 ----
     def _books(self):
         rows = self.db.all(
-            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice FROM book b"
+            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice, h.value AS hold FROM book b"
             " LEFT JOIN book_state p ON p.book_id=b.id AND p.key='position' LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level'"
-            " LEFT JOIN book_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN book_state c ON c.book_id=b.id AND c.key='prep'"
+            " LEFT JOIN book_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN book_state c ON c.book_id=b.id AND c.key='prep' LEFT JOIN book_state h ON h.book_id=b.id AND h.key='prep_hold'"
             " WHERE b.on_shelf=1 ORDER BY b.read_at IS NULL, b.read_at DESC, b.added_at DESC, b.id DESC")
         out = []
         for r in rows:
@@ -122,12 +124,12 @@ class Prep:
             fraction = (position or {}).get("fraction") or 0
             out.append({"id": r["id"], "title": r["title"], "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
                         "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": json.loads(r["level"]) if r["level"] else self.settings.get("level"),
-                        "choice": json.loads(r["choice"]) if r["choice"] else {}})
+                        "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else ""})
         return out
 
     def _wanted(self, books):
         """照順序，要做的書。"""
-        return [b for b in books if self.kinds(b) and (not b["done"] or self.mode(b) == "pick")]
+        return [b for b in books if not b["hold"] and self.kinds(b) and (not b["done"] or self.mode(b) == "pick")]
 
     def mode(self, book):
         """這本書要怎麼準備。外部 API 要錢：只有用外部 API 時親手選的才算數。"""
@@ -140,11 +142,52 @@ class Prep:
         """使用者在書架上決定這本書要準備什麼。"""
         if mode not in MODES or not isinstance(kinds, list) or not all(k in WORK for k in kinds) or (mode == "pick" and not kinds):
             raise BadChoice("要準備什麼不對")
+        self._choose(book_id, mode, kinds)
+        self._again()
+
+    def _choose(self, book_id, mode, kinds):
         self.books.set_state(book_id, {"prep": {"mode": mode, "kinds": [k for k in WORK if k in kinds], "paid": self.rewriter.engine.outside}})
+
+    def _again(self):
         with self._lock:
             self._list = self._books()
         self.changed()
         self.tell()
+
+    def run(self, book_id, on):
+        """書架上一本書的〔開始〕〔暫停〕。暫停只是停住，選了哪幾種、做好的都留著。"""
+        books = self._books()
+        b = next((b for b in books if b["id"] == book_id), None)
+        if not b:
+            raise BadChoice("這本書不能準備。")
+        if not on:
+            self.books.set_state(book_id, {"prep_hold": SELF})
+            return self._again()
+        if self.mode(b) == "off":
+            if self.rewriter.engine.outside:
+                raise BadChoice("用外部 API 要花錢，先選要準備哪幾種。")
+            self._choose(book_id, "auto", [])
+        elif b["done"] and self.mode(b) == "auto":  # 讀完的平常不做，使用者按了就是要
+            self._choose(book_id, "pick", self.kinds(b))
+        self.books.set_state(book_id, {"prep_hold": ""})
+        if not self.on:  # 全部暫停著，只有這一本要開始：其他的記下來一起停住
+            for other in books:
+                if other["id"] != book_id and not other["hold"]:
+                    self.books.set_state(other["id"], {"prep_hold": ALL})
+            self.settings.update({"prep": True})
+        return self._again()
+
+    def run_all(self, do):
+        """stop 全部暫停／resume 接續之前／start 全部開始。設成不要準備的書都不會被打開。"""
+        if do == "resume" and not self.on:
+            clear = ()  # 停住之前在跑的就是沒有記號的那幾本
+        else:
+            clear = {"stop": (), "resume": (ALL,), "start": (ALL, SELF)}[do]
+        for b in self._books():
+            if b["hold"] and b["hold"] in clear:
+                self.books.set_state(b["id"], {"prep_hold": ""})
+        self.settings.update({"prep": do != "stop"})
+        self._again()
 
     def kinds(self, book):
         mode = self.mode(book)
@@ -275,7 +318,7 @@ class Prep:
         with self._lock:
             known = [(b, self._out.get(b["id"])) for b in self._list]
         # 書架上每一本各種做了多少：{書號: {mode, kinds 要做的, share {難度: [做好的字數, 全部字數]}}}
-        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "share": {k: o.share(k, self.rewriter) for k in WORK}} for b, o in known if o and o.known and o.total}
+        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter) for k in WORK}} for b, o in known if o and o.known and o.total}
         more = {"detail": detail, "rate": {"simple": round(self.rewriter.rate[False], 4), "zh": round(self.rewriter.rate[True], 4)}}
         if not self.on:
             return {"state": "off", "books": {}, **more}
@@ -298,11 +341,14 @@ class Prep:
         return out
 
     def tell(self):
+        """有變就推給頁面；回傳現在的狀態。n＝第幾次變：請求的回應可能比後來推的還晚到，頁面看 n 才知道哪個是新的。"""
         with self._tell:  # 兩條執行緒同時講時，後講的一定要是後算的，不然畫面會停在舊的
             s = self.status()
             if s != self._told:
                 self._told = s
-                self.hub.send("prep", **s)
+                self._n += 1
+                self.hub.send("prep", **s, n=self._n)
+            return {**s, "n": self._n}
 
     def busy(self):
         """還有事做：不自動結束、不讓電腦睡著。"""

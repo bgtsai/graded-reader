@@ -28,7 +28,7 @@ ALLOW = [(m, re.compile(p)) for m, p in [
     ("POST", r"/api/shelf|/api/shelf/file"), ("DELETE", r"/api/shelf/\d+"),
     ("GET", r"/api/books/\d+(/cover|/file\.epub)?"), ("POST", r"/api/books/\d+/open"), ("PUT", r"/api/books/\d+/(state|prep)"),
     ("GET", r"/api/reader/book/\d+"), ("PUT", r"/api/reader/book/\d+/(navhist|bookmark/[\w-]{1,80})"), ("DELETE", r"/api/reader/book/\d+/bookmark/[\w-]{1,80}"),
-    ("POST", r"/api/text/split|/api/rewrite/(get|redo)|/api/ask/(sense|sentence)|/api/feedback"), ("PUT", r"/api/rewrite/plan"),
+    ("POST", r"/api/text/split|/api/rewrite/(get|redo)|/api/ask/(sense|sentence)|/api/feedback"), ("PUT", r"/api/rewrite/plan|/api/prep"),
     ("POST", r"/api/words|/api/words/state|/api/words/\d+/restore|/api/review|/api/review/undo"), ("DELETE", r"/api/words/\d+"),
     ("POST", r"/api/engine/(start|pause)|/api/notice/\d+/seen"),
 ]]
