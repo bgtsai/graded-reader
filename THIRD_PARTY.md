@@ -17,6 +17,8 @@
 | [fflate](https://github.com/101arrowz/fflate) | foliate-js 附的解壓縮 | MIT | `licenses/fflate.txt` |
 | [PDF.js](https://github.com/mozilla/pdf.js) | foliate-js 附的，這裡沒有用到 | Apache-2.0 | `licenses/pdf.js.txt` |
 | [霞鶩文楷 TC](https://github.com/lxgw/LxgwWenkaiTC) | 中文的預設字型（原檔換成 woff2，沒有裁字） | OFL-1.1 | `licenses/LXGWWenKaiTC.txt` |
+| [TeX Gyre Schola](https://www.gust.org.pl/projects/e-foundry/tex-gyre/schola) | 英文的預設字型（原檔換成 woff2，沒有裁字） | GUST Font License（LPPL 1.3c） | `licenses/TeXGyreSchola.txt` |
+| [Source Serif 4](https://github.com/adobe-fonts/source-serif) | 英文可以選的字型（原檔換成 woff2，沒有裁字） | OFL-1.1 | `licenses/SourceSerif4.txt` |
 | [Pillow](https://github.com/python-pillow/Pillow) | 封面縮圖 | MIT-CMU | `licenses/Pillow.txt` |
 | [certifi](https://github.com/certifi/python-certifi) | 連外部 API 時用的根憑證 | MPL-2.0 | `licenses/certifi.txt` |
 | [segno](https://github.com/heuer/segno) | 畫 QR code | BSD 3-Clause | `licenses/segno.txt` |

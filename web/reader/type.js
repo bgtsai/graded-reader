@@ -2,9 +2,13 @@
 // 存在閱讀器設定的 grType，跟著設定檔走。閱讀器自己的 settings.fontSize 這些只是「設定面板正在改的那一組」的工作區：
 // 它的滑桿、字型標籤都讀寫那裡，要套用或存檔時才抄回 grType（sync），所以控制項不用重寫。
 export const KEYS = ['fontFamily', 'fontSize', 'letterSpacing', 'lineSpacing', 'justify', 'hyphenate', 'disableLigatures'];
-/** 內建的字型（build/make_fonts.py）。原檔是 5 MB 上下，畫面用到才去拿，瀏覽器會自己存著。 */
-export const BUILTIN = [{ name: '霞鶩文楷', file: 'LXGWWenKaiTC-Regular.woff2' }];
-const FIRST = { zh: '霞鶩文楷', en: '' }; // 沒有自己選過字型時用的；空的＝書自己的
+/** 內建的字型（build/make_fonts.py）。畫面用到才去拿，瀏覽器會自己存著：中文 5 MB，英文四個檔一共不到 0.5 MB。
+    斜體、粗體有自己的檔：沒有的話瀏覽器會把正的字硬拉斜。 */
+const four = (name, file) => ({ name, files: [['Regular', 400, 'normal'], ['Italic', 400, 'italic'], ['Bold', 700, 'normal'], ['BoldItalic', 700, 'italic']].map(([k, weight, style]) => ({ file: `${file}-${k}.woff2`, look: `font-weight:${weight};font-style:${style};` })) });
+export const BUILTIN = [{ name: '霞鶩文楷', files: [{ file: 'LXGWWenKaiTC-Regular.woff2', look: '' }] }, four('TeX Gyre Schola', 'TeXGyreSchola'), four('Source Serif 4', 'SourceSerif4')];
+// 沒有自己選過字型時用的，n＝第幾次加的：grType.font 記做到第幾次，每一種只幫他換一次
+const FIRST = { zh: { font: '霞鶩文楷', n: 1 }, en: { font: 'TeX Gyre Schola', n: 2 } };
+const LAST = 2;
 export const GROUPS = ['single_en', 'single_zh', 'compare_en', 'compare_zh'];
 const CHINESE = { letterSpacing: 0.2, lineSpacing: 1.8, hyphenate: false }; // 中文要疏一點才好讀，英文加字距反而會散開
 const SANS = '"Microsoft JhengHei","PingFang TC","Noto Sans CJK TC",sans-serif';
@@ -27,9 +31,8 @@ export class Type {
   }
   /** 內建字型出來以前的設定：沒選過的換成新的預設，只做一次，之後自己選「不指定」就照他的。 */
   #first(grType) {
-    if (grType.font) return;
-    for (const g of GROUPS) grType[g].fontFamily ||= FIRST[g.slice(-2)];
-    grType.font = 1;
+    for (const g of GROUPS) { const { font, n } = FIRST[g.slice(-2)]; if ((grType.font ?? 0) < n) grType[g].fontFamily ||= font; }
+    grType.font = LAST;
   }
   /** 閱讀器照這台裝置算出來的預設（英文）→ 四組預設。 */
   fresh(base) { base.grType = Object.fromEntries(GROUPS.map((g) => [g, { ...pick(base), ...(g.endsWith('zh') ? CHINESE : {}) }])); this.#first(base.grType); }
@@ -86,14 +89,17 @@ ${font ? `.gr-zh gr-p,.gr-zh gr-p *,.gr-zh::first-letter{font-family:${font}!imp
     for (const f of BUILTIN) if (names.has(f.name) && !(settings.uploadedFonts ?? []).some((x) => x.name === f.name)) out.push(await this.#builtin(f));
     return out.join('\n');
   }
-  async #builtin({ name, file }) {
-    if (!this.#cache.has(file)) {
-      // 先整個拿到再套用：直接寫網址的話，字會晚一步才換，換的時候整頁重排
-      const r = await fetch(`/web/fonts/${file}`).catch(() => null);
-      if (!r?.ok) { console.error('[gr] 拿不到內建的字型', name); return ''; }
-      this.#cache.set(file, `src:url(${URL.createObjectURL(await r.blob())}) format("woff2")`);
-    }
-    return `@font-face{font-family:${JSON.stringify(name)};${this.#cache.get(file)}}`;
+  async #builtin({ name, files }) {
+    const all = await Promise.all(files.map(async ({ file, look }) => {
+      if (!this.#cache.has(file)) {
+        // 先整個拿到再套用：直接寫網址的話，字會晚一步才換，換的時候整頁重排
+        const r = await fetch(`/web/fonts/${file}`).catch(() => null);
+        if (!r?.ok) { console.error('[gr] 拿不到內建的字型', file); return ''; }
+        this.#cache.set(file, `src:url(${URL.createObjectURL(await r.blob())}) format("woff2")`);
+      }
+      return `@font-face{font-family:${JSON.stringify(name)};${look}${this.#cache.get(file)}}`;
+    }));
+    return all.join('\n');
   }
   #cache = new Map();
   async #face({ id, name }, load, formats) {

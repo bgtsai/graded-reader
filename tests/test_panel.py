@@ -54,8 +54,8 @@ def run(c):
     c.rest(500)
 
     got = js(TYPE)
-    old_zh = {**OLD, "fontFamily": "霞鶩文楷"}
-    ok("舊設定搬到四組，只有沒選過字型的中文換成內建的", got == {"single_en": OLD, "single_zh": old_zh, "compare_en": OLD, "compare_zh": old_zh, "font": 1}, got)
+    old_zh, old_en = {**OLD, "fontFamily": "霞鶩文楷"}, {**OLD, "fontFamily": "TeX Gyre Schola"}
+    ok("舊設定搬到四組，沒選過字型的換成內建的", got == {"single_en": old_en, "single_zh": old_zh, "compare_en": old_en, "compare_zh": old_zh, "font": 2}, got)
     ok("其他舊設定照舊", js("[__cwfm.settings.targetContentWidthPx, __cwfm.settings.customBackgroundColor]") == [640, "#fafafa"])
     was = js(LOOK, "single")["en"]
     ok("看起來跟更新前一樣", abs(was[0] - 20.8) < 0.1 and abs(was[1] - 20.8 * 1.7) <= 1.5, was)
@@ -123,7 +123,7 @@ def run(c):
     a = js(LOOK, "single")["en"]
     ok("改單頁的英文，馬上看得到", abs(a[0] - 25.6) < 0.1 and abs(a[1] - 51.2) <= 1.5, a)
     g = js(TYPE)
-    ok("其他三組不動", g["single_zh"] == g["compare_zh"] == old_zh and g["compare_en"] == OLD and g["single_en"]["fontSize"] == 160, g)
+    ok("其他三組不動", g["single_zh"] == g["compare_zh"] == old_zh and g["compare_en"] == old_en and g["single_en"]["fontSize"] == 160, g)
     seg("中文").click()
     c.rest(100)
     ok("換成中文，畫面不跟著變", js(LOOK, "single")["en"] == a and box("fontSize").input_value() == "130", box("fontSize").input_value())
@@ -328,6 +328,22 @@ def run(c):
     c.rest(500)
     ok("選了不指定，重新打開不會又換回來", js(f"{TYPE}.single_zh.fontFamily") == "" and js(f"{TYPE}.compare_zh.fontFamily") == "霞鶩文楷", js(TYPE))
 
+    ok("上一版的設定：只補英文，選過不指定的中文、選過字型的英文不動", js("""async () => { const { Type } = await import('/web/reader/type.js'), t = new Type(), g = { font: 1 };
+      for (const k of ['single_en', 'single_zh', 'compare_en', 'compare_zh']) g[k] = { fontFamily: k === 'compare_en' ? 'Mine' : '' };
+      t.migrate({ savedThemes: [{ values: { grType: g } }] }); return [g.single_en.fontFamily, g.single_zh.fontFamily, g.compare_en.fontFamily, g.font]; }""") == ["TeX Gyre Schola", "", "Mine", 2])
+    real = lambda n: until(f"[...F.ch.doc.fonts].filter((f) => f.family.includes('{n}') && f.status === 'loaded').map((f) => f.style + (+f.weight > 500 || f.weight === 'bold' ? 'b' : '')).sort().join() === 'italic,normal,normalb'", 10)
+    faces = lambda: js("[...F.ch.doc.fonts].map((f) => [f.family, f.weight, f.style, f.status])")
+    c.button("原文")
+    ok("英文用 TeX Gyre Schola，斜體、粗體有自己的檔", real("TeX Gyre Schola"), faces())
+    c.rest(500)
+    c.shot("11_schola")
+    panel("gr_text")
+    seg("英文").click()
+    chip("Source Serif 4").click()
+    ok("換成 Source Serif 4，畫面跟著換", real("Source Serif 4") and js("getComputedStyle(F.ch.doc.querySelector('p')).fontFamily").find("Source Serif 4") >= 0, faces())
+    c.shot("12_source_serif")
+    close()
+
     # ---- 上傳的字型 ----
     font = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans:style=Book"], capture_output=True, text=True).stdout if os.name == "posix" else ""
     if font.endswith(".ttf"):
@@ -338,7 +354,7 @@ def run(c):
         name = js("__cwfm.settings.uploadedFonts[0].name")
         pg.locator('[data-setting="font"] .cwfm-keychip', has_text=name).first.click()
         until("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))", 5)
-        ok("上傳的字型只給中文用", js(f"{TYPE}.single_zh.fontFamily") == name and js(f"{TYPE}.single_en.fontFamily") == "" and js("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))"))
+        ok("上傳的字型只給中文用", js(f"{TYPE}.single_zh.fontFamily") == name and js(f"{TYPE}.single_en.fontFamily") == "Source Serif 4" and js("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))"))
         seg("英文").click()
         js("""(() => { const s = __cwfm.settings; s.uploadedFonts[0].name = '新名字'; __gr.panel.apply(); })()""")
         ok("字型改名，其他組跟著改", js(f"{TYPE}.single_zh.fontFamily") == "新名字")
@@ -352,7 +368,9 @@ MUTANTS = [
     ("type.js", "if (this.#live !== grType) { this.load(settings); return; }", "", "〔還原這次調整〕"),
     ("type.js", ".gr-zh gr-p{display:block;", ".gr-zh gr-p{", "單頁中文：大小、行距"),
     ("type.js", "font-size:${zh.fontSize / base.fontSize}em", "font-size:${zh.fontSize / 100}em", "單頁中文：大小、行距"),
-    ("type.js", "if (grType.font) return;", "", "重新打開不會又換回來"),
+    ("type.js", "(grType.font ?? 0) < n", "true", "重新打開不會又換回來"),
+    ("type.js", "(grType.font ?? 0) < n", "!grType.font", "上一版的設定"),
+    ("type.js", "${look}${this.#cache", "${this.#cache", "斜體、粗體有自己的檔"),
     ("type.js", "if (values) this.#first(values.grType);", "", "舊設定搬到四組"),
     ("type.js", "/web/fonts/${file}", "/web/font/${file}", "字型檔真的載入了"),
     ("type.js", "if (name !== was) for", "if (false) for", "字型改名"),

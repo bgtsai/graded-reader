@@ -13,7 +13,7 @@ from graded_reader import __version__  # noqa: E402
 
 NAME = "graded-reader"
 DATA = [("web", "web"), ("web-old", "web-old"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/icon.ico", "ui"), ("ui/touch.png", "ui"), ("build/out/dict.db", "build/out")]
-NEEDED = ["web/vendor/reader.js", "web/fonts/LXGWWenKaiTC-Regular.woff2", "web-old/web/vendor/reader.js", "build/out/dict.db"]
+NEEDED = ["web/vendor/reader.js", "web/fonts/LXGWWenKaiTC-Regular.woff2", *(f"web/fonts/{f}-{k}.woff2" for f in ("TeXGyreSchola", "SourceSerif4") for k in ("Regular", "Italic", "Bold", "BoldItalic")), "web-old/web/vendor/reader.js", "build/out/dict.db"]
 README = """graded-reader {version}
 
 雙擊 graded-reader.exe。瀏覽器會自己打開，右下角會多一個小圖示（沒看到的話，按一下「^」就在裡面）。
