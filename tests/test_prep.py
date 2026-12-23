@@ -134,12 +134,13 @@ def steps(c):
     begin = time.monotonic()
     got = app.words.translate("A brand new sentence to translate.", "", app.rewriter)
     ok("查字插隊", got["zh"] and time.monotonic() - begin < 1.5, time.monotonic() - begin)
-    c.ctl(delay=0.1)  # 機器忙的時候，那一批也不會在跳過去之前就做完
-    working = lambda: until(lambda: app.rewriter._running and app.rewriter._running["stage"] == "book" and app.rewriter._result, 20)
+    was = app.rewriter._running
+    c.ctl(delay=0.6)  # 夠慢，而且要等新的一批：正在做的那批還是照舊的快慢，慢的機器上會在頁面跳過去之前做完
+    working = lambda: until(lambda: app.rewriter._running and app.rewriter._running is not was and app.rewriter._running["stage"] == "book", 20)
     stopped = lambda why: until(lambda: [r for r in app.db.all("SELECT reason FROM batch WHERE stage='book' AND status='interrupted'") if r["reason"] == why], 3)
     working()
     js("T.v.goTo('OEBPS/text/c3.xhtml')")
-    ok("跳到還沒做的地方：背景那一批馬上讓開", bool(stopped("目前頁要先做")))
+    ok("跳到還沒做的地方：背景那一批馬上讓開", bool(stopped("目前頁要先做")), app.db.all("SELECT id, level, stage, status, reason, words, seconds FROM batch ORDER BY id DESC LIMIT 6"))
     c.ctl(delay=0.004)
     ok("跳到還沒做的地方：那一頁先做", c.until("S().green || S().kind === 'ok'", 8), js("S()"))
     last = batches()[-1]["id"]

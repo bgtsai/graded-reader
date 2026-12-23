@@ -221,6 +221,12 @@ class Rewriter:
             self._interrupt("換模型")
             self._cv.notify_all()
 
+    @property
+    def source(self):
+        """使用者選的模型來源。手上那一批停下來之前（Windows 上連一個關掉的埠要兩秒）engine 還是舊的：
+        寫存檔、紀錄用 engine；問「現在要不要錢、能不能問」一律用這個，不然剛換過去選的書會記成沒付錢的。"""
+        return self._new_engine or self.engine
+
     def _swap(self):
         if self._new_engine:
             self.engine, self._new_engine = self._new_engine, None
@@ -233,11 +239,11 @@ class Rewriter:
             self._fails.clear()
 
     def ask(self, messages, max_tokens=300, timeout=60, slot=None, book_id=None):
-        if self.engine.outside:
+        if self.source.outside:
             return self._ask_outside(messages, max_tokens, slot, book_id)
         a = Ask(messages, max_tokens, slot)
         with self._cv:
-            if not self.engine.ready:
+            if not self.source.ready:
                 raise NotReady("模型還沒好。")
             for old in [x for x in self._asks if slot and x.slot == slot]:
                 self._asks.remove(old)
@@ -258,7 +264,7 @@ class Rewriter:
 
     def _ask_outside(self, messages, max_tokens, slot, book_id):
         """外部 API 可以同時做好幾件事，不用插隊，也不用讓正在改寫的那批白花錢。"""
-        engine = self.engine
+        engine = self.source
         if not engine.ready:
             raise NotReady("模型還沒好。")
         call = engine.call(messages, max_tokens, {"kind": "ask", "book_id": book_id})

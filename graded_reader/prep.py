@@ -134,7 +134,7 @@ class Prep:
     def mode(self, book):
         """這本書要怎麼準備。外部 API 要錢：只有用外部 API 時親手選的才算數。"""
         c = book["choice"]
-        if self.rewriter.engine.outside and not c.get("paid"):
+        if self.rewriter.source.outside and not c.get("paid"):
             return "off"
         return c.get("mode", "auto")
 
@@ -146,7 +146,7 @@ class Prep:
         self._again()
 
     def _choose(self, book_id, mode, kinds):
-        self.books.set_state(book_id, {"prep": {"mode": mode, "kinds": [k for k in WORK if k in kinds], "paid": self.rewriter.engine.outside}})
+        self.books.set_state(book_id, {"prep": {"mode": mode, "kinds": [k for k in WORK if k in kinds], "paid": self.rewriter.source.outside}})
 
     def _again(self):
         with self._lock:
@@ -164,7 +164,7 @@ class Prep:
             self.books.set_state(book_id, {"prep_hold": SELF})
             return self._again()
         if self.mode(b) == "off":
-            if self.rewriter.engine.outside:
+            if self.rewriter.source.outside:
                 raise BadChoice("用外部 API 要花錢，先選要準備哪幾種。")
             self._choose(book_id, "auto", [])
         elif b["done"] and self.mode(b) == "auto":  # 讀完的平常不做，使用者按了就是要
@@ -334,7 +334,7 @@ class Prep:
                 left.append((b, eta))
         if left:
             now = next((x for x in left if x[0]["id"] == self._now), left[0])
-        state = "none" if not shares else "done" if not left else "work" if self.rewriter.engine.ready else "wait"
+        state = "none" if not shares else "done" if not left else "work" if self.rewriter.source.ready else "wait"
         out = {"state": state, "books": shares, **more}
         if now:
             out.update(book_id=now[0]["id"], title=now[0]["title"], percent=shares[now[0]["id"]], eta_s=round(now[1]), more=len(left) - 1)
@@ -352,7 +352,7 @@ class Prep:
 
     def busy(self):
         """還有事做：不自動結束、不讓電腦睡著。"""
-        return self.on and self.rewriter.engine.state in BUSY_ENGINE and (self._told or {}).get("state") in ("work", "wait")
+        return self.on and self.rewriter.source.state in BUSY_ENGINE and (self._told or {}).get("state") in ("work", "wait")
 
 
 def _stamp(path):

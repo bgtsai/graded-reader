@@ -80,7 +80,7 @@ class Words:
             out["simple"] = said if real and len(said) < len(simpler) / 2 else ""
         if not out["zh"]:
             return {"zh": "", "simple": ""}
-        self._save("sense", key, out, rewriter.engine.model, prompts.ask_version())
+        self._save("sense", key, out, rewriter.source.model, prompts.ask_version())
         return out
 
     def translate(self, text, before, rewriter, book_id=None):
@@ -90,7 +90,7 @@ class Words:
             return old
         out = {"zh": self._clean(rewriter.ask(prompts.translate(text, before), 600, slot="card", book_id=book_id))}
         if out["zh"]:
-            self._save("zh", key, out, rewriter.engine.model, prompts.ask_version())
+            self._save("zh", key, out, rewriter.source.model, prompts.ask_version())
         return out
 
     def idle_job(self, model):
