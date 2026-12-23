@@ -412,7 +412,11 @@ def main(exe, fake, tmp):
     lock = data / "running.lock"
     x.info.write_text(json.dumps({**info, "version": "0.0.1"}), encoding="utf-8")
     y = Exe(exe, data, **env)
-    check("當掉之後可以再開，模型自己載入", y.ready() and until(lambda: y.state() == "ready", 40), y.port)
+    check("當掉之後可以再開，先不載入模型", y.ready() and until(lambda: y.state() == "error", 10) and not y.models(), (y.port, y.state()))
+    text = y("GET", "/api/journal")[1]["text"]
+    check("當機記錄：每一步都有", all(f"完成 {s}" in text for s in ("檢查顯示卡記憶體", "載入模型", "模型暖機")) and "上次沒有正常結束" in text, text[-600:])
+    y("POST", "/api/engine/start", {})
+    check("按啟動就照常載入", until(lambda: y.state() == "ready", 40), y.state())
     kids = y.models()
     tray = y.tray
     ok = user32.SendMessageW(tray, WM_QUERYENDSESSION, 0, None)
@@ -421,6 +425,7 @@ def main(exe, fake, tmp):
     y.kill()
     z = Exe(exe, data, **env)
     check("關機後資料還在", z.ready() and z("GET", "/api/shelf")[1] and z("GET", "/api/settings")[1], z.port)
+    check("關機不算當機，模型自己載入", until(lambda: z.state() == "ready", 40), z.state())
     until(lambda: z.state() == "ready", 40)
     kids = z.models()
     z.menu("結束")

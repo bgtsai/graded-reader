@@ -125,6 +125,7 @@ def journal_test(tmp):
     k = jn.Journal(folder)
     check("關機來不及收完，不算當機", k.last is None, k.last)
     k.close()
+    j._file.close()  # 開著的檔案 Windows 刪不掉
     boot = jn.boot_time()
     check("認得出電腦重開過", jn.look_back(f"\n開機時間 {int(boot) - 5000}\n", boot)["rebooted"] is True)
     for _ in range(12):
