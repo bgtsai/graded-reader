@@ -41,7 +41,7 @@ MIGRATIONS = [
     CREATE TABLE batch(
       id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL,
       book_id INTEGER, title TEXT NOT NULL, chapter TEXT NOT NULL,
-      level TEXT NOT NULL, stage TEXT NOT NULL,   -- now／next／near／stock
+      level TEXT NOT NULL, stage TEXT NOT NULL,   -- now／next／near／stock／book（背景準備）
       model TEXT NOT NULL, engine TEXT NOT NULL, prompt TEXT NOT NULL, params TEXT NOT NULL,
       source TEXT NOT NULL, context TEXT NOT NULL, attempts TEXT NOT NULL, result TEXT NOT NULL, checks TEXT NOT NULL,
       words INTEGER NOT NULL, seconds REAL NOT NULL, tok_s REAL,
@@ -75,6 +75,22 @@ MIGRATIONS = [
       PRIMARY KEY(kind, key));
     ALTER TABLE feedback ADD COLUMN text TEXT NOT NULL DEFAULT '';
     ALTER TABLE feedback ADD COLUMN zh TEXT NOT NULL DEFAULT '';
+    """,
+    # 4：單字複習。沒有 review 的字＝還沒開始複習
+    """
+    CREATE TABLE review(
+      word_id INTEGER PRIMARY KEY REFERENCES word(id) ON DELETE CASCADE,
+      days INTEGER NOT NULL,       -- 目前隔幾天；0＝剛忘了，這一輪再考
+      due REAL NOT NULL, seen INTEGER NOT NULL,   -- 答過幾次
+      known INTEGER NOT NULL,      -- 1＝使用者說已經會了，不再考
+      at REAL NOT NULL);           -- 最近一次作答
+    CREATE TABLE review_log(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      word_id INTEGER NOT NULL REFERENCES word(id) ON DELETE CASCADE,
+      at REAL NOT NULL, way TEXT NOT NULL,        -- read 認字／type 拼字／book 讀書時又查了
+      grade INTEGER NOT NULL,      -- 0 忘了／1 有點難／2 記得
+      before TEXT NOT NULL);       -- 作答前的 review，null＝第一次
+    CREATE INDEX review_log_word ON review_log(word_id);
     """,
 ]
 

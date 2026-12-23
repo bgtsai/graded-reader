@@ -30,7 +30,9 @@ file.multiple = true;
 file.hidden = true;
 const openBtn = btn('開啟檔案', () => file.click());
 openBtn.classList.add('s-end');
-top.append(el('h1', 'gr-t-page', '書架'), openBtn, btn('單詞本', () => { location.href = '/words'; }), btn('設定', () => settings()), file);
+const review = btn('複習', () => { location.href = '/review'; });
+const countReview = () => api('GET', '/api/review/count').then(({ due, new: fresh }) => { review.textContent = due + fresh ? `複習 ${due + fresh}` : '複習'; }).catch((e) => console.error('[gr]', e));
+top.append(el('h1', 'gr-t-page', '書架'), openBtn, review, btn('單詞本', () => { location.href = '/words'; }), btn('設定', () => settings()), file);
 const find = el('input', 'gr-input s-find');
 find.type = 'search';
 find.placeholder = '搜尋書名、作者、系列';
@@ -256,6 +258,7 @@ async function settings() {
     ({ shelf_sort: sort, shelf_lang: lang } = values);
     order.set(sort);
     await loadShelf();
+    countReview();
   } catch (e) {
     console.error('[gr]', e);
     head.hidden = rest.sec.hidden = true;
@@ -264,7 +267,7 @@ async function settings() {
   }
   loadAll();
 })();
-const again = () => { loadShelf().catch((e) => console.error('[gr]', e)); };
+const again = () => { countReview(); loadShelf().catch((e) => console.error('[gr]', e)); };
 addEventListener('pageshow', (e) => { if (e.persisted) { again(); loadAll(); } }); // 從書裡按上一頁回來
 document.addEventListener('visibilitychange', () => { if (!document.hidden) again(); }); // 書開在別的分頁，進度可能變了
 

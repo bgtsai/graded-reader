@@ -27,6 +27,7 @@ from .paths import dict_path, resource_dir
 from .prep import Prep
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
 from .settings import SPEC, WORK, BadSetting, Settings
+from .review import WAYS, Review
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
 
 DEFAULT_PORT = 43117
@@ -68,6 +69,7 @@ class App:
         self.rewriter = None
         self.engine = Engine(self.settings, folder, self._engine_changed)
         self.words = Words(self.db, self.dict, self.hub)
+        self.words.review = self.review = Review(self.db, self.settings, self.words)
         self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict)
         self.rewriter.idle_job = self.words.idle_job
         self.rewriter.on_chinese = self.words.keep
@@ -344,6 +346,57 @@ def words_restore(app, req, word_id):
     if not app.words.restore(int(word_id)):
         raise HttpError(404, "這個字已經刪掉了。", "not_found")
     return {}
+
+
+@route("POST", r"/api/words/state")
+def words_state(app, req):
+    """一次處理好幾個字：移除、復原、已經會了、還要複習。"""
+    d = req.json_object()
+    ids, do = d.get("ids"), d.get("do")
+    if not isinstance(ids, list) or not all(type(i) is int for i in ids) or do not in ("remove", "restore", "known", "learn"):
+        raise HttpError(400, "ids、do 不對")
+    if do == "remove":
+        app.words.remove(*ids)
+    elif do == "restore":
+        return {"count": app.words.restore(*ids)}
+    else:
+        app.review.know(ids, do == "known")
+    return {"count": len(ids)}
+
+
+@route("GET", r"/api/review")
+def review_queue(app, req):
+    extra = req.query.get("extra", "0")
+    return app.review.queue(min(1000, int(extra)) if extra.isdecimal() else 0)
+
+
+@route("GET", r"/api/review/count")
+def review_count(app, req):
+    return app.review.counts()
+
+
+@route("POST", r"/api/review")
+def review_grade(app, req):
+    d = req.json_object()
+    if type(d.get("id")) is not int or d.get("grade") not in (0, 1, 2) or type(d["grade"]) is not int or d.get("way") not in WAYS:
+        raise HttpError(400, "id、grade、way 不對")
+    out = app.review.grade(d["id"], d["grade"], d["way"])
+    if not out:
+        raise HttpError(404, "這個字已經移除了。", "not_found")
+    return out
+
+
+@route("POST", r"/api/review/undo")
+def review_undo(app, req):
+    log = req.json_object().get("log")
+    if type(log) is not int:
+        raise HttpError(400, "log 不對")
+    return {"card": app.review.undo(log)}
+
+
+@route("GET", r"/review")
+def review_page(app, req):
+    return req.file(resource_dir() / "web" / "review.html", cache=True)
 
 
 @route("GET", r"/words")

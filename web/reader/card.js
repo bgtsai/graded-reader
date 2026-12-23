@@ -3,6 +3,7 @@ import { btn, el, setOff } from '/ui/gr-ui.js';
 import { ZH } from './flow.js';
 import { pointAt } from './paras.js';
 import { spansOf } from './position.js';
+import { speaker, voice } from '../say.js';
 import { api } from './store.js';
 import { caretAt, findWord, looseSentence, wordAt } from './words.js';
 
@@ -13,20 +14,8 @@ const SOURCE_W = 672;      // 原文卡片最寬 8 格
 const DICT_LINES = 3;
 const PHRASE_WORDS = 8;    // 選到這麼多字以內當成片語，再長就翻譯
 const NOT_READY = '模型還沒好';
-const SPEAKER = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
-  + '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 
 const count = (s) => s.match(/\S+/g)?.length ?? 0;
-
-/** 英文語音；電腦沒有就不顯示喇叭。 */
-function voice() {
-  const all = window.speechSynthesis?.getVoices() ?? [];
-  for (const want of ['en-US', 'en-GB', 'en']) {
-    const same = all.filter((v) => v.lang.replace('_', '-').startsWith(want));
-    if (same.length) return same.find((v) => v.localService) ?? same[0];
-  }
-  return null;
-}
 
 export class Card {
   constructor(flow, view) {
@@ -178,22 +167,8 @@ export class Card {
     const mine = this.now, { node, flow } = this, phrase = count(word) <= PHRASE_WORDS;
     const head = el('div', 'gr-row'), name = el('div', 'gr-head', word), ipa = el('span', 'gr-sm');
     head.append(name);
-    const said = voice();
-    if (said && phrase) {
-      const b = el('button', 'gr-icon gr-raised');
-      b.type = 'button';
-      b.innerHTML = SPEAKER;
-      b.title = '唸出來';
-      b.setAttribute('aria-label', '唸出來');
-      b.addEventListener('click', () => {
-        const u = new SpeechSynthesisUtterance(word);
-        u.voice = said;
-        u.lang = said.lang;
-        speechSynthesis.cancel();
-        speechSynthesis.speak(u);
-      });
-      head.append(b);
-    }
+    const sound = phrase && speaker(word);
+    if (sound) head.append(sound);
     this.zh = el('div', 'gr-ctx');
     this.zh.dataset.part = 'sense';
     const label = el('div', 'gr-sm'), dict = el('div', 'gr-sec'), simple = el('div', 'gr-sm'), book = el('div', 'gr-sec gr-row');

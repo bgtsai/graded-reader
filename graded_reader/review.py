@@ -1,0 +1,156 @@
+"""單字複習。一個字一筆目前的進度（review），每答一次記一筆（review_log）。
+
+間隔：第一次記得 2 天，之後每次乘 2.3；有點難至少 1 天、乘 1.2；忘了就從頭來，10 分鐘後同一輪再考。
+到期算在「那一天」（凌晨 4 點換日），不會因為昨天晚上才答、今天早上就說還沒到。"""
+import json
+import random
+import time
+
+from .db import dumps
+
+AGAIN_S = 600
+DAY_S = 86400
+MAX_DAYS = 365
+NEW_DAY_HOUR = 4
+FORGOT, HARD, GOOD = 0, 1, 2
+WAYS = ("read", "type")
+MERGE_S = 600       # 讀書時連著點同一個字好幾下，只算忘了一次
+
+
+def day_start(now):
+    """這一天從什麼時候開始（當地凌晨 4 點）。"""
+    t = time.localtime(now - NEW_DAY_HOUR * 3600)
+    return time.mktime((t.tm_year, t.tm_mon, t.tm_mday, NEW_DAY_HOUR, 0, 0, 0, 0, -1))
+
+
+def step(days, seen, word_id, grade):
+    """答完之後隔幾天。0＝這一輪再考。差一點點錯開，同一天加的字才不會永遠同一天到期；同樣的輸入一定得到同樣的結果，按鈕上寫的才會準。"""
+    if grade == FORGOT:
+        return 0
+    n = max(1, days * 1.2) if grade == HARD else max(2, days * 2.3)
+    if n >= 4:
+        n *= random.Random(f"{word_id}-{seen}-{grade}").uniform(0.9, 1.1)
+    return min(MAX_DAYS, round(n))
+
+
+class Review:
+    def __init__(self, db, settings, words):
+        self.db, self.settings, self.words = db, settings, words
+
+    # ---- 有哪些要考 ----
+    def _rows(self, where, args=(), order="r.due, w.id"):
+        return self.db.all("SELECT w.id, w.word, w.ipa, w.zh, r.word_id AS started, r.days, r.due, r.seen, r.known,"
+                           " (SELECT count(*) FROM click c WHERE c.word_id=w.id) AS clicks FROM word w LEFT JOIN review r ON r.word_id=w.id"
+                           f" WHERE w.removed_at IS NULL AND {where} ORDER BY {order}", args)
+
+    def _due(self, now):
+        return self._rows("r.known=0 AND (r.due<=? OR r.days=0)", (now,), "r.days=0, r.due, w.id")
+
+    def _new_today(self, now):
+        return self.db.one("SELECT count(DISTINCT word_id) n FROM review_log WHERE before='null' AND way<>'book' AND at>=?", (day_start(now),))["n"]
+
+    def _fresh(self, now, extra=0):
+        """今天還能學的新字：點最多次的先。"""
+        room = max(0, self.settings.get("review_new") - self._new_today(now)) + extra
+        rows = self._rows("r.word_id IS NULL", (), "clicks DESC, w.added_at DESC, w.id DESC")
+        return rows[:room], len(rows)
+
+    def counts(self, now=None):
+        now = now or time.time()
+        fresh, _ = self._fresh(now)
+        return {"due": len(self._due(now)), "new": len(fresh)}
+
+    def queue(self, extra=0, now=None):
+        """這一輪要考的，照順序：到期的、新的，剛剛忘了的在最後。"""
+        now = now or time.time()
+        due, (fresh, waiting) = self._due(now), self._fresh(now, extra)
+        ripe = [r for r in due if r["days"]]
+        later = self.db.one("SELECT min(r.due) t FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>?", (now,))["t"]
+        soon = 0
+        if later is not None:
+            soon = self.db.one("SELECT count(*) n FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND r.due<?",
+                               (now, day_start(later) + DAY_S))["n"]
+        return {"cards": [self.card(r) for r in ripe + fresh + [r for r in due if not r["days"]]],
+                "words": self.db.one("SELECT count(*) n FROM word WHERE removed_at IS NULL")["n"],
+                "waiting": waiting - len(fresh), "next": {"at": later, "count": soon}}
+
+    def card(self, r):
+        """一張卡片。例句每次換一句，學的是字，不是背下那一句。"""
+        seen = r["seen"] or 0
+        said = [c for c in self.words.detail(r["id"]) if c["shown"]]
+        c = said[seen % len(said)] if said else {}
+        zh = r["zh"] or next((x["sense"] for x in said if x["sense"]), "")
+        return {"id": r["id"], "word": r["word"], "ipa": r["ipa"], "zh": zh, "clicks": r["clicks"], "new": r["started"] is None, "due": r["due"], "days": r["days"] or 0,
+                "next": [step(r["days"] or 0, seen, r["id"], g) for g in (FORGOT, HARD, GOOD)],
+                "seen": {k: c.get(k) for k in ("surface", "shown", "zh", "sense", "title", "chapter", "book_id", "cfi", "on_shelf")} if c else None}
+
+    def _one(self, word_id):
+        rows = self._rows("w.id=?", (word_id,))
+        return self.card(rows[0]) if rows else None
+
+    # ---- 答題 ----
+    def _state(self, word_id):
+        return self.db.one("SELECT * FROM review WHERE word_id=?", (word_id,))
+
+    def _put(self, word_id, days, due, seen, known, at):
+        self.db.run("INSERT INTO review VALUES(?,?,?,?,?,?) ON CONFLICT(word_id) DO UPDATE SET days=excluded.days, due=excluded.due, seen=excluded.seen, known=excluded.known, at=excluded.at",
+                    (word_id, days, due, seen, known, at))
+
+    def _log(self, word_id, way, grade, before, now):
+        return self.db.run("INSERT INTO review_log(word_id,at,way,grade,before) VALUES(?,?,?,?,?)", (word_id, now, way, grade, dumps(before)))
+
+    def grade(self, word_id, grade, way, now=None):
+        """回傳 {log, card}；這個字已經移除就回傳 None。log 給〔上一題〕用。"""
+        now = now or time.time()
+        with self.db.tx():
+            if not self.db.one("SELECT 1 FROM word WHERE id=? AND removed_at IS NULL", (word_id,)):
+                return None
+            old = self._state(word_id)
+            seen = old["seen"] if old else 0
+            days = step(old["days"] if old else 0, seen, word_id, grade)
+            log = self._log(word_id, way, grade, old, now)
+            self._put(word_id, days, day_start(now) + days * DAY_S if days else now + AGAIN_S, seen + 1, 0, now)
+        return {"log": log, "card": self._one(word_id)}
+
+    def undo(self, log):
+        """收回一次作答，只收得回那個字最後的一次。"""
+        with self.db.tx():
+            r = self.db.one("SELECT * FROM review_log WHERE id=? AND id=(SELECT max(id) FROM review_log WHERE word_id=(SELECT word_id FROM review_log WHERE id=?))", (log, log))
+            if not r:
+                return None
+            old = json.loads(r["before"])
+            if old:
+                self._put(old["word_id"], old["days"], old["due"], old["seen"], old["known"], old["at"])
+            else:
+                self.db.run("DELETE FROM review WHERE word_id=?", (r["word_id"],))
+            self.db.run("DELETE FROM review_log WHERE id=?", (log,))
+        return self._one(r["word_id"])
+
+    def met(self, word_id, now=None):
+        """讀書時又查了這個字：開始複習過的（或說已經會了的）就當成忘了，馬上排回來。還沒開始複習的不用管。"""
+        now = now or time.time()
+        old = self._state(word_id)
+        if not old or (not old["known"] and (old["days"] == 0 or now - old["at"] < MERGE_S)):
+            return
+        self._log(word_id, "book", FORGOT, old, now)
+        self._put(word_id, 0, now, old["seen"], 0, now)
+
+    def know(self, ids, known, now=None):
+        """已經會了：留在單詞本，不再考。取消時回到原本的進度，從來沒複習過的就當新字。"""
+        now = now or time.time()
+        with self.db.tx():
+            for i in ids:
+                old = self._state(i)
+                if known:
+                    if self.db.one("SELECT 1 FROM word WHERE id=?", (i,)):
+                        self._put(i, old["days"] if old else 0, old["due"] if old else 0, old["seen"] if old else 0, 1, old["at"] if old else 0)
+                elif old and old["seen"]:
+                    self.db.run("UPDATE review SET known=0 WHERE word_id=?", (i,))
+                elif old:
+                    self.db.run("DELETE FROM review WHERE word_id=?", (i,))
+
+    def states(self, now=None):
+        """單詞本用：{字: 狀態}。new 還沒開始／due 該複習／learning 學習中／known 已經會了"""
+        now = now or time.time()
+        return {r["word_id"]: {"state": "known" if r["known"] else "due" if r["due"] <= now or not r["days"] else "learning", "due": r["due"]}
+                for r in self.db.all("SELECT * FROM review")}

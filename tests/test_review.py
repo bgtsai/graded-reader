@@ -1,0 +1,303 @@
+"""單字複習、單詞本的選取與篩選。python3 tests/test_review.py [引擎…] [--shots 資料夾] [--mutants]（ONLY="程式片段"）。"""
+import os
+import pathlib
+import sys
+import tempfile
+import time
+
+from playwright.sync_api import sync_playwright
+
+from test_flow import BAD, ENGINES, SHOTS, Case, check, fx
+from graded_reader import review as rv
+from graded_reader.db import Database
+from graded_reader.review import DAY_S, FORGOT, GOOD, HARD, day_start, step
+
+T0 = time.mktime((2026, 12, 23, 22, 0, 0, 0, 0, -1))  # 晚上 10 點
+
+
+class Settings(dict):
+    pass
+
+
+def engine(tmp):
+    """排程本身：假的時間，不開頁面。"""
+    from graded_reader.words import Words
+    db = Database(tmp / "e.db")
+    hub = type("H", (), {"send": lambda *a, **k: None})()
+    words = Words(db, None, hub)
+    s = Settings(review_new=3)
+    r = words.review = rv.Review(db, s, words)
+    ids = [words.add({"word": w, "sentence": f"I like {w} a lot.", "title": "B", "cfi": "x"})["id"] for w in ("one", "two", "three", "four", "five")]
+    for _ in range(2):
+        words.add({"word": "four", "sentence": "Then four came.", "title": "B", "cfi": "x"})
+    q = r.queue(now=T0)
+    check("新字：點最多次的先、每天有上限", [c["word"] for c in q["cards"]] == ["four", "five", "three"] and q["waiting"] == 2 and r.counts(T0) == {"due": 0, "new": 3}, q)
+    check("第一次：10 分鐘、1 天、2 天", q["cards"][0]["next"] == [0, 1, 2], q["cards"][0]["next"])
+    a, b, c = (x["id"] for x in q["cards"])
+    r.grade(a, GOOD, "read", T0)
+    r.grade(b, HARD, "read", T0)
+    got = r.grade(c, FORGOT, "read", T0)
+    check("忘了：10 分鐘後", got["card"]["due"] == T0 + 600 and got["card"]["next"][0] == 0)
+    q = r.queue(now=T0 + 5)
+    check("今天的新字學完了，剩忘了的那個", [x["id"] for x in q["cards"]] == [c] and q["waiting"] == 2, [x["word"] for x in q["cards"]])
+    check("還想學：再多給幾個", len(r.queue(extra=1, now=T0 + 5)["cards"]) == 2)
+    early = T0 + 9 * 3600  # 隔天早上 7 點
+    check("隔天早上就到期（凌晨 4 點換日）", b in [x["id"] for x in r.queue(now=early)["cards"]] and a not in [x["id"] for x in r.queue(now=early)["cards"]])
+    check("隔天又有新字的額度", r.counts(early)["new"] == 2, r.counts(early))
+    check("凌晨兩點還算同一天", day_start(T0 + 4 * 3600) == day_start(T0) and day_start(T0 + 7 * 3600) == day_start(T0) + DAY_S)
+    now, gaps = T0, []
+    for _ in range(9):
+        card = r._one(a)
+        now = max(card["due"], now) + 3600
+        out = r.grade(a, GOOD, "type", now)["card"]
+        check(f"按鈕上寫的就是實際隔的（{card['next'][2]} 天）", out["days"] == card["next"][2] and out["due"] == day_start(now) + out["days"] * DAY_S)
+        gaps.append(out["days"])
+    check("記得：越隔越久，最多 365 天", gaps == sorted(gaps) and gaps[0] in (4, 5) and gaps[-1] == 365, gaps)
+    check("有點難比記得短、比忘了長", all(0 < step(d, 3, 7, HARD) <= step(d, 3, 7, GOOD) for d in range(300)))
+    # 收回
+    before = r._state(a)
+    log = r.grade(a, FORGOT, "read", now)["log"]
+    check("忘了就從頭來", r._state(a)["days"] == 0)
+    check("收回上一題：完全回到原樣", r.undo(log)["id"] == a and r._state(a) == before and r.undo(log) is None)
+    log = r.grade(ids[0], GOOD, "read", now)["log"]
+    r.undo(log)
+    check("收回第一次作答：又是新字", r._state(ids[0]) is None and r._one(ids[0])["new"])
+    # 讀書時又查
+    words.add({"word": "one", "sentence": "x one", "title": "B", "cfi": "x"})
+    check("還沒開始複習的字，再查也不動", r._state(ids[0]) is None)
+    r.met(a, now + 10)
+    check("剛答完又點到，不算忘了", r._state(a)["days"] == 365)
+    r.met(a, now + 9999)
+    check("讀書時又查了：馬上排回來", r._state(a)["days"] == 0 and a in [x["id"] for x in r.queue(now=now + 9999)["cards"]])
+    used = r._new_today(now + 9999)
+    # 已經會了
+    r.know([a, ids[0]], True)
+    ok = not {a, ids[0]} & {x["id"] for x in r.queue(extra=99, now=now + 9999)["cards"]}
+    check("已經會了：不再考", ok and r.states(now)[a]["state"] == "known")
+    r.know([a, ids[0]], False)
+    check("還要複習：回到原本的進度", r._state(a)["seen"] and r._state(ids[0]) is None, (r._state(a), used))
+    r.know([a], True)
+    r.met(a, now + 99999)
+    check("說會了、讀書時又查：排回來", r.states(now + 99999)[a]["state"] == "due")
+    words.remove(a)
+    check("移除的不考、答了也不算", a not in [x["id"] for x in r.queue(now=now + 99999)["cards"]] and r.grade(a, GOOD, "read") is None)
+    words.restore(a)
+    check("復原後進度還在", r._state(a) is not None)
+    words.remove(a)
+    words._purge(time.time() + 9999)
+    check("真的刪掉時紀錄一起刪", not db.one("SELECT 1 FROM review WHERE word_id=?", (a,)) and not db.one("SELECT 1 FROM review_log WHERE word_id=?", (a,)))
+    cs = [r.card(r._rows("w.id=?", (ids[1],))[0] | {"seen": n})["seen"]["shown"] for n in range(2)]
+    words.add({"word": "two", "sentence": "Another two here.", "title": "B", "cfi": "x"})
+    cs = [r.card(r._rows("w.id=?", (ids[1],))[0] | {"seen": n})["seen"]["shown"] for n in range(2)]
+    check("例句每次換一句", len(set(cs)) == 2, cs)
+    db.close()
+
+
+def run(pw, name, tmp, mutant=None):
+    c = Case(pw, name, tmp, mutant)
+    try:
+        page(c)
+        book(c)
+        c.ok("沒有錯誤訊息", not [e for e in c.errs if "/api/calibre/books" not in e], c.errs[:4])
+    except Exception:
+        c.shot("stopped")
+        raise
+    finally:
+        c.close()
+
+
+def page(c):
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    text = lambda: js("document.querySelector('#app').innerText")
+    pg.goto(c.base + "/review")
+    ok("沒有單字：說怎麼開始", c.until("/還沒有單字/.test(document.body.innerText)", 5), text())
+    book = c.book = c.add(fx.epub(c.tmp / "a.epub", title="Walks"))
+    said = [("walk", "walked", "He walked home, then walked back."), ("reluctant", "reluctant", "The reluctant man smiled."), ("the old man", "the old man", "He saw the old man."),
+            ("house", "house", "A warehouse by the house on the hill."), ("river", "river", "The river was slow.")]
+    ids = {}
+    for w, surface, sentence in said:
+        ids[w] = app.words.add({"word": surface, "book_id": book, "title": "Walks", "chapter": "Chapter 1", "sentence": sentence, "cfi": "epubcfi(/6/2!/4/2)", "level": "B1"})
+    ids = {w["word"]: w["id"] for w in app.words.all()}
+    app.words._save("zh", app.words.db.one("SELECT zh_key FROM click WHERE surface='walked'")["zh_key"], {"zh": "他走回家，又走回來。"}, "m", "p")
+    app.words.add({"word": "walked", "book_id": book, "title": "Walks", "chapter": "Chapter 1", "sentence": said[0][2], "cfi": "epubcfi(/6/2!/4/2)"})
+    pg.goto(c.base + "/")
+    ok("書架上寫幾個要複習", c.until("[...document.querySelectorAll('.gr-btn')].some((b) => b.textContent === '複習 5')", 5), text()[:200])
+    c.shot("1_shelf")
+    pg.get_by_role("button", name="複習 5").click()
+    ok("第一張：點最多次的字，先不給答案", c.until("document.querySelector('.v-word')?.innerText.includes('walk')", 5) and "走" not in js("document.querySelector('.v-card').innerText"), text())
+    ok("句子裡標出那個字", js("[...document.querySelectorAll('.v-en mark')].map((e) => e.textContent).join()") == "walked")
+    c.shot("2_front")
+    pg.keyboard.press("Space")
+    ok("空白鍵看答案，寫下次隔多久", c.until("/走/.test(document.querySelector('.v-back')?.innerText ?? '') && /10 分鐘[^]*1 天[^]*2 天/.test(document.querySelector('.v-acts').innerText)", 3), text())
+    top = js("document.querySelector('.v-acts').getBoundingClientRect().top")
+    c.shot("3_back")
+    pg.keyboard.press("3")
+    ok("按 3＝記得，換下一張", c.until("!document.querySelector('.v-word').innerText.includes('walk')", 3) and app.review._state(ids["walk"])["days"] == 2 and "還有 4 個" in text(), text())
+    ok("看答案前後按鈕不跳", abs(js("document.querySelector('.v-acts').getBoundingClientRect().top") - top) < 1, top)
+    pg.get_by_role("button", name="上一題").click()
+    ok("上一題：回到那張、紀錄收回", c.until("document.querySelector('.v-word').innerText.includes('walk')", 3) and app.review._state(ids["walk"]) is None and "還有 5 個" in text(), text())
+    pg.keyboard.press("Enter")
+    c.until("!!document.querySelector('.v-back')", 2)
+    pg.keyboard.press("1")
+    c.until("!document.querySelector('.v-back')", 2)
+    ok("忘了的留在這一輪", "還有 5 個" in text(), text())
+    js("() => { const real = Date.now; window.back = () => { Date.now = real; }; Date.now = () => real() + 700000; }")
+    pg.keyboard.press("Space")
+    c.until("!!document.querySelector('.v-back')", 2)
+    pg.keyboard.press("2")
+    ok("十分鐘到了，忘了的插隊", c.until("!document.querySelector('.v-back') && document.querySelector('.v-word').innerText.includes('walk')", 2), text())
+    js("back()")
+    pg.keyboard.press("Space")
+    c.until("!!document.querySelector('.v-back')", 2)
+    pg.keyboard.press("1")
+    c.until("!document.querySelector('.v-back')", 2)
+    first = js("document.querySelector('.v-word .gr-t-page').textContent")
+    ok("別的字裡面的不算", first == "house" and js("document.querySelector('.v-en').innerHTML") == "A warehouse by the <mark class=\"\">house</mark> on the hill." or js("document.querySelector('.v-en mark').previousSibling.data") == "A warehouse by the ", (first, js("document.querySelector('.v-en').innerHTML")))
+    pg.keyboard.press("Space")
+    pg.get_by_role("button", name="已經會了").click()
+    ok("已經會了：換下一張，可以復原", c.until("/不再考/.test(document.querySelector('.gr-toast').innerText)", 3) and app.review.states()[ids[first]]["state"] == "known")
+    pg.locator(".gr-toast").get_by_role("button", name="復原").click()
+    ok("復原：回到那張", c.until(f"document.querySelector('.v-word .gr-t-page').textContent === {first!r}", 3) and app.review._state(ids[first]) is None)
+    for _ in range(3):
+        pg.keyboard.press("Space")
+        c.until("!!document.querySelector('.v-back')", 2)
+        pg.keyboard.press("Space")
+        c.until("!document.querySelector('.v-back')", 2)
+    ok("空白鍵＝記得", app.review._state(ids[first])["days"] == 2, app.review._state(ids[first]))
+    ok("最後再考忘了的那個", "還有 1 個" in text() and "walk" in js("document.querySelector('.v-word').innerText"), text())
+
+    # ---- 拼字 ----
+    pg.get_by_role("button", name="拼字").click()
+    ok("拼字：看得到中文，看不到那個字", c.until("!!document.querySelector('.v-type')", 3) and "walk" not in text() and "他走回家" in text() and js("document.querySelectorAll('.v-hole').length") == 2, text())
+    c.shot("4_type")
+    box = pg.get_by_role("textbox", name="把這個字打出來")
+    box.fill("wolk")
+    box.press("Enter")
+    ok("寫錯：寫出你寫的，預設忘了", c.until("/你寫的是 wolk/.test(document.body.innerText) && document.querySelector('[data-main]').textContent === '忘了'", 3), text())
+    c.shot("5_wrong")
+    pg.keyboard.press("Space")
+    c.until("!!document.querySelector('.v-type')", 3)
+    ok("寫錯後重考，空格是空的", box.input_value() == "")
+    pg.get_by_role("button", name="提示").click()
+    ok("提示：第一個字母與長度", "w 開頭，4 個字母" in js("document.querySelector('.gr-toast').innerText"))
+    pg.keyboard.type("Walked 1"[:6])
+    pg.keyboard.press("Enter")
+    ok("書裡的寫法也算對；看過提示就預設有點難", c.until("/對了/.test(document.body.innerText) && document.querySelector('[data-main]').textContent === '有點難'", 3), text())
+    pg.keyboard.press("Enter")
+    ok("都考完：寫下次是什麼時候", c.until("/複習完了/.test(document.body.innerText) && /下次：.+個/.test(document.body.innerText)", 4), text())
+    c.shot("6_done")
+    ok("練習方式記得住", app.settings.get("review_way") == "type")
+    app.settings.update({"review_new": 0, "review_way": "read"})
+    app.words.add({"word": "slowly", "book_id": book, "title": "Walks", "sentence": "He went slowly.", "cfi": ""})
+    pg.reload()
+    ok("今天的額度用完，可以再學", c.until("/都複習過了/.test(document.body.innerText) && /還有 1 個字沒開始學/.test(document.body.innerText)", 4), text())
+    pg.get_by_role("button", name="再學新字").click()
+    ok("再學新字", c.until("document.querySelector('.v-word')?.innerText.includes('slowly')", 4), text())
+    pg.set_viewport_size({"width": 390, "height": 700})
+    pg.keyboard.press("Space")
+    c.rest(200)
+    ok("手機寬度不會左右捲", js("document.documentElement.scrollWidth <= innerWidth"), js("document.documentElement.scrollWidth"))
+    c.shot("7_phone")
+    pg.set_viewport_size({"width": 1100, "height": 800})
+    app.db.run("UPDATE review SET due=1 WHERE word_id=?", (ids["river"],))
+    pg.reload()
+    c.until("document.querySelector('.v-word')?.innerText.includes('river')", 4)
+    app.words.remove(ids["river"])
+    pg.keyboard.press("Space")
+    c.until("!!document.querySelector('.v-back')", 2)
+    pg.keyboard.press("3")
+    ok("別的地方移除了這個字：直接換下一張", c.until("!/river/.test(document.body.innerText)", 4), text())
+    app.words.restore(ids["river"])
+    c.errs[:] = [e for e in c.errs if "/api/review" not in e]  # 上面那個 404，瀏覽器自己會印
+
+
+def book(c):
+    """單詞本：篩選、選取。"""
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    names = lambda: js("[...document.querySelectorAll('.w-word')].map((e) => e.textContent)")
+    pg.goto(c.base + "/words")
+    pg.wait_for_selector(".w-row")
+    pick = pg.get_by_label("依進度篩選")
+    seen = {}
+    for label in ("該複習", "學習中", "還沒開始", "已經會了", "常見字"):
+        pick.select_option(label=label)
+        seen[label] = names()
+    ok("依進度篩選", "river" in seen["該複習"] and set(seen["該複習"]) < set(seen["學習中"]) and seen["還沒開始"] == ["slowly"] and not seen["已經會了"], seen)
+    ok("常見字：B1 以內的", "house" in seen["常見字"] and "reluctant" not in seen["常見字"], seen["常見字"])
+    pg.get_by_role("button", name="選取").click()
+    pg.get_by_role("button", name="全選").click()
+    n = len(seen["常見字"])
+    ok("全選只選篩出來的", js("document.querySelector('.w-batch').innerText").startswith(f"已選 {n} 個"), js("document.querySelector('.w-batch').innerText"))
+    c.shot("8_pick")
+    pg.locator(".w-batch").get_by_role("button", name="已經會了").click()
+    ok("一次標好幾個已經會了", c.until(f"/不再考 {n} 個字/.test(document.querySelector('.gr-toast').innerText)", 3) and names() == [] and sum(w["state"] == "known" for w in app.words.all()) == n, names())
+    pg.locator(".gr-toast").get_by_role("button", name="復原").click()
+    ok("復原：進度都還在", c.until(f"document.querySelectorAll('.w-word').length === {n}", 3) and app.review._state(next(w["id"] for w in app.words.all() if w["word"] == "house"))["seen"] == 1)
+    pick.select_option("")
+    rows = pg.locator(".w-row")
+    rows.nth(0).click()
+    rows.nth(3).click(modifiers=["Shift"])
+    ok("按住 Shift 選一段", "已選 4 個" in js("document.querySelector('.w-batch').innerText"))
+    gone = names()[:4]
+    pg.locator(".w-batch").get_by_role("button", name="移除").click()
+    ok("一次移除", c.until("/已移除 4 個字/.test(document.querySelector('.gr-toast').innerText)", 3) and not set(gone) & {w["word"] for w in app.words.all()})
+    pg.locator(".gr-toast").get_by_role("button", name="復原").click()
+    c.until("document.querySelectorAll('.w-word').length > 4", 3)
+    ok("一次復原", set(gone) <= {w["word"] for w in app.words.all()})
+    ok("沒選字不能按、寫原因", js("[...document.querySelectorAll('.w-batch button')].slice(1).every((b) => b.getAttribute('aria-disabled') === 'true' && b.title)"))
+    pg.get_by_role("button", name="取消").click()
+    pg.locator(".w-row", has_text="reluctant").click()
+    ok("點開寫下次複習", c.until("/下次複習 \\d+\\/\\d+/.test(document.querySelector('.w-more').innerText)", 3), js("document.querySelector('.w-more').innerText"))
+    pg.locator(".w-more").get_by_role("button", name="已經會了").click()
+    ok("單個字也能標已經會了", c.until("[...document.querySelectorAll('.w-known')].some((e) => /reluctant[^]*已經會了/.test(e.innerText))", 3))
+    pg.set_viewport_size({"width": 390, "height": 700})
+    c.rest(200)
+    ok("手機寬度不會左右捲", js("document.documentElement.scrollWidth <= innerWidth"), js("document.documentElement.scrollWidth"))
+    c.shot("9_words_phone")
+    pg.set_viewport_size({"width": 1100, "height": 800})
+    c.shot("10_words")
+
+
+# 頁面的反證；第一條沒有改壞
+MUTANTS = [
+    ("web/review.js", "const MORE_NEW = 10;", "const MORE_NEW = 10; // 沒有改壞", None),
+    ("web/review.js", "if (g === 0 && got.card) later.push(got.card);", "", "忘了的留在這一輪"),
+    ("web/review.js", "later[0]?.due <= Date.now() / 1000", "false", "十分鐘到了"),
+    ("web/review.js", "return h; }, hide);", "return h; }, false);", "看不到那個字"),
+    ("web/review.js", "!right() ? 0 : hinted ? 1 : 2", "2", "預設忘了"),
+    ("web/review.js", "if (now) queue.unshift(now);\n    now = card;", "now = card;", "紀錄收回"),
+    ("web/review.js", "if (e.code === 'not_found') next(); else sorry(e);", "sorry(e);", "直接換下一張"),
+    ("web/say.js", "!/[\\p{L}\\p{M}]$/u.test(text.slice(0, m.index))", "true", "別的字裡面的不算"),
+    ("web/words.js", "for (const w of shown) all", "for (const w of words) all", "全選只選篩出來的"),
+    ("web/words.js", "e.shiftKey", "false", "按住 Shift"),
+]
+
+
+def once(name, mutant=None):
+    begin = time.time()
+    with tempfile.TemporaryDirectory() as t, sync_playwright() as pw:
+        try:
+            run(pw, name, pathlib.Path(t), mutant)
+        except Exception as e:  # noqa: BLE001
+            check(f"{name} 測試中斷", False, str(e))
+    print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
+
+
+if __name__ == "__main__":
+    if SHOTS:
+        SHOTS.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as t:
+        engine(pathlib.Path(t))
+    for name in ENGINES:
+        once(name)
+    if "--mutants" in sys.argv and not BAD:
+        missed, only = 0, os.environ.get("ONLY", "")
+        for m in [m for m in MUTANTS if not only or only in m[1]]:
+            BAD.clear()
+            once(ENGINES[0], m)
+            hit = any(m[3] in b for b in BAD) if m[3] else not BAD
+            missed += not hit
+            print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)
+        BAD[:] = ["反證"] * missed
+    print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
+    sys.exit(bool(BAD))

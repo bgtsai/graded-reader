@@ -2,6 +2,7 @@
 import { btn, el, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
+import { dressed } from './say.js';
 import { followScheme } from './theme.js';
 
 const CHUNK = 200; // 一次畫這麼多列，捲到底再畫下一批
@@ -10,9 +11,17 @@ const SORTS = {
   most: (a, b) => b.clicks - a.clicks || b.last_at - a.last_at,
   letter: (a, b) => a.word.localeCompare(b.word, 'en'),
 };
+const STATES = {
+  '': ['全部的字', () => true],
+  due: ['該複習', (w) => w.state === 'due'],
+  learning: ['學習中', (w) => w.state === 'learning' || w.state === 'due'],
+  new: ['還沒開始', (w) => w.state === 'new'],
+  known: ['已經會了', (w) => w.state === 'known'],
+  easy: ['常見字', (w) => w.easy && w.state !== 'known'], // 排名在 B1 以內，可能早就會，方便一次清掉
+};
 const app = document.getElementById('app');
 const from = Number(new URLSearchParams(location.search).get('book')) || null;
-let words = [], shown = [], sort = 'recent', drawn = 0, opened = null;
+let words = [], shown = [], sort = 'recent', drawn = 0, opened = null, picked = null, anchor = null; // picked＝選取中的字（沒在選取時是 null）
 
 const day = (t) => { const d = new Date(t * 1000); return `${d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}/`}${d.getMonth() + 1}/${d.getDate()}`; };
 const moment = (t) => new Date(t * 1000).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -22,10 +31,11 @@ followScheme(document.body);
 // ---- 上方 ----
 const head = el('header', 'w-head'), top = el('div', 'w-line'), tools = el('div', 'w-line');
 const total = el('span', 'gr-sm');
-top.append(btn('書架', () => { location.href = '/'; }), el('h1', 'gr-t-page w-title', '單詞本'), total);
+const review = btn('複習', () => { location.href = '/review'; }), choose = btn('選取', () => pick(picked ? null : new Set()));
+review.classList.add('w-end');
+top.append(btn('書架', () => { location.href = '/'; }), el('h1', 'gr-t-page w-title', '單詞本'), total, review, choose);
 if (from) {
   const back = btn('回到書裡', () => { location.href = `/read/${from}`; });
-  back.classList.add('w-end');
   top.append(back);
 }
 const find = el('input', 'gr-input w-find');
@@ -34,11 +44,22 @@ find.placeholder = '搜尋單字或中文';
 find.setAttribute('aria-label', '搜尋單字或中文');
 const books = el('select', 'gr-input w-books');
 books.setAttribute('aria-label', '依書篩選');
+const kind = el('select', 'gr-input w-books');
+kind.setAttribute('aria-label', '依進度篩選');
+kind.append(...Object.entries(STATES).map(([v, [t]]) => new Option(t, v)));
+kind.addEventListener('change', () => draw());
 const order = seg([['recent', '最近加入'], ['most', '點最多次'], ['letter', '字母']], sort, (v) => { sort = v; draw(); });
 order.node.setAttribute('aria-label', '排序');
 order.node.classList.add('w-end');
-tools.append(find, books, order.node);
-head.append(top, tools);
+tools.append(find, books, kind, order.node);
+// 選取時，搜尋與篩選照樣能用：先篩出常見字，再全選、一次處理
+const batch = el('div', 'w-line w-batch'), many = el('span', ''), acts = [
+  btn('全選', () => { const all = shown.every((w) => picked.has(w.id)); for (const w of shown) all ? picked.delete(w.id) : picked.add(w.id); mark(); }),
+  btn('已經會了', () => handle('known', '不再考', 'learn')), btn('還要複習', () => handle('learn', '會再考', 'known')), btn('移除', () => handle('remove', '已移除', 'restore'))];
+many.setAttribute('role', 'status');
+batch.hidden = true;
+batch.append(many, ...acts);
+head.append(top, tools, batch);
 const list = el('ul', 'w-list'), empty = el('div', 'w-empty'), end = el('div'), toast = toaster();
 empty.hidden = true;
 app.append(head, list, empty, end);
@@ -56,18 +77,19 @@ function bookList() {
 }
 
 function draw() {
-  const q = find.value.trim().toLowerCase(), book = books.value;
-  shown = words.filter((w) => (!q || w.word.toLowerCase().includes(q) || w.zh.toLowerCase().includes(q)) && (!book || w.books.some((b) => String(b.id) === book))).sort(SORTS[sort]);
+  const q = find.value.trim().toLowerCase(), book = books.value, [, fits] = STATES[kind.value];
+  shown = words.filter((w) => (!q || w.word.toLowerCase().includes(q) || w.zh.toLowerCase().includes(q)) && (!book || w.books.some((b) => String(b.id) === book)) && fits(w)).sort(SORTS[sort]);
   total.textContent = shown.length === words.length ? `${words.length} 個` : `${words.length} 個裡的 ${shown.length} 個`;
   list.replaceChildren();
   drawn = 0;
   more();
   list.hidden = !shown.length;
-  tools.hidden = !words.length;
+  tools.hidden = review.hidden = choose.hidden = !words.length;
+  if (picked) mark();
   empty.hidden = !!shown.length;
   if (!shown.length) {
     empty.replaceChildren(...(words.length
-      ? [el('p', 'gr-t-sec', '沒有符合的單字'), el('p', 'gr-sm', '換個字找，或把書改回「全部的書」。')]
+      ? [el('p', 'gr-t-sec', '沒有符合的單字'), el('p', 'gr-sm', '換個字找，或把篩選改回「全部」。')]
       : [el('p', 'gr-t-sec', '還沒有單字'), el('p', 'gr-sm', '讀書時點一下不懂的字，就可以加進來。')]));
   }
 }
@@ -82,7 +104,9 @@ function row(w) {
   b.type = 'button';
   const book = w.books[0]?.title ?? '';
   b.append(el('span', 'w-word', w.word), el('span', '', w.zh || '等模型解釋'), el('span', 'gr-sm w-book', w.books.length > 1 ? `${book} 等 ${w.books.length} 本` : book),
-    el('span', 'gr-sm w-num w-day', day(w.added_at)), el('span', 'gr-sm w-num', `${w.clicks} 次`));
+    el('span', 'gr-sm w-num w-day', day(w.added_at)), el('span', 'gr-sm w-num', w.state === 'known' ? '已經會了' : `${w.clicks} 次`));
+  li.classList.toggle('w-known', w.state === 'known');
+  if (picked) { b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(picked.has(w.id))); b.addEventListener('click', (e) => tick(w, e.shiftKey)); li.append(b); return li; }
   b.setAttribute('aria-expanded', 'false');
   b.addEventListener('click', () => toggle(w, li, b));
   li.append(b);
@@ -105,7 +129,8 @@ function toggle(w, li, b) {
   opened = w.id;
   b.setAttribute('aria-expanded', 'true');
   const box = el('div', 'w-more'), line = el('div', 'gr-row');
-  line.append(el('span', 'gr-sm', [w.ipa && `[${w.ipa}]`, w.from_model && w.zh ? '中文是模型解釋的' : ''].filter(Boolean).join('　')), btn('移除', () => remove(w)));
+  line.append(el('span', 'gr-sm w-grow', [w.ipa && `[${w.ipa}]`, w.from_model && w.zh ? '中文是模型解釋的' : '', when(w)].filter(Boolean).join('　')), 
+    w.state === 'known' ? btn('還要複習', () => handle('learn', '會再考', 'known', [w])) : btn('已經會了', () => handle('known', '不再考', 'learn', [w])), btn('移除', () => handle('remove', '已移除', 'restore', [w])));
   box.append(line);
   li.append(box);
   fill(w, box);
@@ -129,28 +154,52 @@ async function fill(w, box) {
   }
 }
 /** 句子裡把那個字標出來。 */
-function marked(node, text, word) {
-  const at = text.search(new RegExp(`(?<![\\p{L}\\p{M}])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{M}])`, 'iu'));
-  if (at < 0) { node.textContent = text; return; }
-  node.append(text.slice(0, at), el('mark', '', text.slice(at, at + word.length)), text.slice(at + word.length));
+const marked = (node, text, word) => dressed(node, text, word, (w) => el('mark', '', w));
+/** 複習到哪裡了。 */
+function when(w) {
+  if (w.state === 'due') return '該複習了';
+  return w.state === 'learning' ? `下次複習 ${day(w.due)}` : w.state === 'new' ? '還沒開始複習' : '';
 }
 
-// ---- 移除與復原 ----
-async function remove(w) {
+// ---- 選取好幾個 ----
+function pick(set) {
+  picked = set;
+  anchor = null;
+  opened = null;
+  choose.textContent = set ? '取消' : '選取';
+  batch.hidden = !set;
+  keepScroll(draw);
+}
+function tick(w, range) {
+  const at = shown.indexOf(w), from = range && anchor ? shown.findIndex((x) => x.id === anchor) : at, on = !picked.has(w.id);
+  for (const x of shown.slice(Math.min(at, from < 0 ? at : from), Math.max(at, from) + 1)) on ? picked.add(x.id) : picked.delete(x.id);
+  anchor = w.id;
+  mark();
+}
+function mark() {
+  many.textContent = `已選 ${picked.size} 個`;
+  acts[0].textContent = shown.length && shown.every((w) => picked.has(w.id)) ? '全不選' : '全選';
+  for (const b of acts.slice(1)) setOff(b, !picked.size, '先點選單字');
+  [...list.children].forEach((li, i) => li.firstChild.setAttribute('aria-checked', String(picked.has(shown[i].id))));
+}
+
+// ---- 移除、已經會了：一個或一次好幾個，都能復原 ----
+async function handle(what, text, undoing, which = null) {
+  const ids = which ? which.map((w) => w.id) : [...picked];
   try {
-    await api('DELETE', `/api/words/${w.id}`);
-    words = words.filter((x) => x.id !== w.id);
+    await api('POST', '/api/words/state', { ids, do: what });
     opened = null;
-    bookList();
-    keepScroll(draw);
-    toast.say(`已移除 ${w.word}`, { button: btn('復原', async () => {
+    if (picked) picked.clear();
+    await load();
+    const name = ids.length === 1 ? (which?.[0] ?? words.find((w) => w.id === ids[0]))?.word : '';
+    toast.say(`${text} ${name || `${ids.length} 個字`}`, { button: btn('復原', async () => {
       try {
-        await api('POST', `/api/words/${w.id}/restore`);
+        await api('POST', '/api/words/state', { ids, do: undoing });
         toast.hide();
         await load();
       } catch (e) { toast.say(e.message); }
     }) });
-  } catch (e) { toast.say(`沒有移除：${e.message}`); }
+  } catch (e) { toast.say(`沒有存到：${e.message}`); }
 }
 /** 重畫時已經捲到的地方要先畫夠，不然會跳回上面。 */
 function keepScroll(fn) {

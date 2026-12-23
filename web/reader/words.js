@@ -1,8 +1,8 @@
 // 書裡點到的是哪個字、哪一句。畫面上可能是原文也可能是改寫，兩種都要能拿。
 import { shownText } from './position.js';
 
-// 連字號連著的算一個字；撇號在字中間（don't、o'clock），或是 'tis 這種開頭省略的
-const WORD = /(?<![\p{L}\p{M}])['’](?:tis|twas|twill|em|cause)(?![\p{L}\p{M}])|[\p{L}\p{M}\d]+(?:['’‐‑\u00ad-][\p{L}\p{M}\d]+)*/giu;
+// 連字號連著的算一個字；撇號在字中間（don't、o'clock），或是 'tis 這種開頭省略的（前面是字母時，那個撇號已經被前一個字吃掉，不用另外排除）
+const WORD = /['’](?:tis|twas|twill|em|cause)(?![\p{L}\p{M}])|[\p{L}\p{M}\d]+(?:['’‐‑\u00ad-][\p{L}\p{M}\d]+)*/giu;
 const BLOCK = 'gr-s,p,li,dd,dt,blockquote,div,section,article,h1,h2,h3,h4,h5,h6,td,th,figcaption,caption,pre,body';
 const HIT_PX = 3;
 const LOOSE_SENTENCE_MAX = 400;

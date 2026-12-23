@@ -7,17 +7,21 @@ html,body{margin:0;min-height:100%}
 .w-line+.w-line{margin-top:var(--gr-s3)}
 .w-line .w-end{margin-left:auto}
 .w-title{margin:0 var(--gr-s2)}
-.words .w-find{flex:0 1 316px}
-.words .w-books{flex:0 1 235px;cursor:pointer}
+.words .w-find{flex:0 1 235px}
+.words .w-books{flex:0 1 154px;cursor:pointer}
 .words .w-books option{color:initial;background:initial}
 .words.gr-dark .w-books option{color:var(--gr-fg);background:var(--gr-bg)}
 .w-list{margin:0;padding:0;list-style:none;border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow:hidden}
 .w-list>li+li{border-top:1px solid var(--gr-line)}
 /* 一列五欄：單字、中文、出處、日期、次數。數字欄固定寬，才會上下對齊 */
-.words .w-row{display:grid;grid-template-columns:154px minmax(0,1.4fr) minmax(0,1fr) 73px 65px;gap:var(--gr-s3);align-items:center;width:100%;min-height:44px;padding:var(--gr-s2) var(--gr-s4);border:0;background:none;text-align:left;cursor:pointer}
+.words .w-row{display:grid;grid-template-columns:154px minmax(0,1.4fr) minmax(0,1fr) 57px 65px;gap:var(--gr-s3);align-items:center;width:100%;min-height:44px;padding:var(--gr-s2) var(--gr-s4);border:0;background:none;text-align:left;cursor:pointer}
 .words .w-row:focus-visible{outline-offset:-2px}
 @media (hover:hover){.words .w-row:hover{background:var(--gr-track)}}
 .w-row>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.w-list [role="checkbox"][aria-checked="true"]{background:var(--gr-mark)}
+.w-known .w-row{color:var(--gr-dim)}
+.w-more .w-grow{flex:1 1 auto}
+.w-batch>span{min-width:var(--gr-col)}
 .w-word{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}
 .w-num{text-align:right;font-variant-numeric:tabular-nums}
 .w-more{padding:0 var(--gr-s4) var(--gr-s4)}
