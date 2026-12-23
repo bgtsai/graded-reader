@@ -520,7 +520,7 @@ MUTANTS = [
     ("rewrite.py", '(s["near_levels"] if self.level in self.show else 0)', 's["near_levels"]', "左右是原文和中文時不改寫"),
     ("rewrite.py", "if len(mine) > len(asked & old.keys()):", "if False:", "重送補回來的有補"),
     ("rewrite.py", "self._settle(key, level, gaps=True)", "pass", "還是漏的記成空的"),
-    ("rewrite.py", 'self._interrupt("目前頁要先做")', "pass", "跳頁馬上改做目前頁"),
+    ("rewrite.py", "if now and not now & busy:\n                self._interrupt(\"目前頁要先做\")", "if now and not now & busy:\n                pass", "跳頁馬上改做目前頁"),
     ("rewrite.py", 'rest = [(p["key"], n, t) for n, t in enumerate(p["sents"]) if n not in have]', 'rest = [(p["key"], n, t) for n, t in enumerate(p["sents"])]', "中斷過的從沒寫完的句子接著做"),
     ("rewrite.py", "if now and not now & busy:", "if now:", "正在做的就是要的就不中斷"),
     ("rewrite.py", 'self._asks.append(a)\n            self._interrupt("查字插隊")', "self._asks.append(a)", "查字插隊"),

@@ -15,6 +15,9 @@
   - `engine.py`：llama-server 的啟動、暖機、重開、暫停；`llm.py`：串流與中斷、讀 `[n]` 編號；中斷是等字時每 0.05 秒看一次旗標，不能改成從別的執行緒 `shutdown()`（Windows 叫不醒）。
   - `rewrite.py`：排程與存檔。寫好的句子先放 `_partial`，隨時可以中斷再接著做；查字用 `ask()` 插隊，同一個 slot 只留最新的問題；沒事做時才跑 `idle_job`，有人要用就中斷。
   - 中文對照（`ZH`）當成第五種「難度」走同一套排程、存檔、漏句處理；`settings.LEVELS` 是使用者能選的，`WORK` 多一個 ZH。`Plan.show` 是畫面上要的（simple／zh），一頁一頁兩種都備齊才做下一頁。輸出過 `traditional()`；翻好一段就抄進 `answer`（`words.keep`），整句卡片與單詞本直接用。
+  - `prep.py`：背景準備。眼前的備好後，從目前位置把整本改寫、翻完；頁面沒開也做，所以用 `paras.py` 自己從 EPUB 切段落。`paras.py` 必須跟 `web/reader/paras.js` 切得一模一樣（段落身分是內文雜湊），改一邊就要改另一邊，`tests/test_prep.py` 會比。讓路在 `rewrite.py` 的 `check_running`（stage＝`book`）。
+  - `review.py`：單字複習的排程與紀錄；凌晨 4 點換日。讀書時又查＝忘了（`met()`）。
+  - `lan.py`：其他裝置。另開一個埠聽區域網路，配對後給 cookie。**新增網址時其他裝置預設不能用**，要用就加進 `ALLOW`；設定要各裝置分開記的加進 `OWN`，共用的加進 `SHARED`，都沒列就只有電腦上能改。`req.device`＝哪台裝置，None＝就在這台電腦。
   - `prompts.py`：提示詞，版本＝內容雜湊，改了字版本自己會變。
   - `pick.py`：開 Windows 的選檔視窗（tkinter），網頁拿不到完整路徑所以由小程式開；開不了就請使用者貼上路徑。
   - `__main__.py`：啟動與結束（`Program`，`quit()` 從哪裡呼叫都可以）；`desktop.py`：只開一份（`running.lock` 是系統的檔案鎖、`running.json` 是門牌）、頁面全關自動結束（`IdleQuit`）、小圖示選單的內容。這兩支的判斷在任何系統都測得到。
@@ -27,7 +30,8 @@
 - `build/pack.py`：PyInstaller 打包成資料夾版（只能在 Windows 跑），進入點是 `build/launch.py`。用到新的第三方東西要加進 `THIRD_PARTY.md` 與 `licenses/`，兩邊對不上會停下來。新的資料檔加在 `DATA`。
 - `.github/workflows/build.yml`：每次推送都做：詞典與閱讀器 → 打包 → 在 Windows 上把 exe 真的跑一遍（`tests/test_windows.py`）→ 通過才上傳 artifact `graded-reader-windows`；另一個 job 在 Windows 上跑原本的檢查（Firefox）。`windows-shots` 是當時的螢幕與紀錄檔。不發 Release。
 - `build/make_reader.py`：從 calibre-web-foliate-mod 組出 `web/vendor/reader.js`（不進 repo，mod 還沒有授權檔）。要改閱讀器的接點只改這裡的替換表，每處要剛好命中 1 次。
-- `web/`：頁面。`index.html`＋`shelf.js`＝選書頁（網址 `/`）：我的書架、全部書籍（一次畫 60 本）、搜尋、語言、排序、開檔與拖曳；`program.js`＝選書頁的〔設定〕對話框（書庫、模型、小程式、匯出、關於）。
+- `build/make_old.py`：把 `web/`、`ui/` 的程式轉一份給 iOS 16.4 以前的瀏覽器（`web-old/`，不進 repo，要 esbuild）。用哪一份由 `web/boot.js` 在瀏覽器裡測，補缺的功能也在那裡。頁面程式不要用正規表示式往回看、不要在最外層 `await`，轉的時候會停下來。
+- `web/`：頁面。每一頁都由 `boot.js` 載入（`<script src="/web/boot.js" data-main="…">`），不要直接寫 `type="module"`。`index.html`＋`shelf.js`＝選書頁（網址 `/`）：我的書架、全部書籍（一次畫 60 本）、搜尋、語言、排序、開檔與拖曳；`program.js`＝選書頁的〔設定〕對話框（書庫、模型、小程式、匯出、關於）。
   `setup.*`＝第一次使用三步（網址 `/setup`，`setup_done` 是 false 時 `/` 會轉過來）；`sources.js`＝書庫、模型、下載的欄位，跟〔設定〕共用；`tips.js`＝操作說明（第一次開書出現一次，`tips_seen`）；`live.js`＝SSE 連線，每一頁都要用它，小程式靠它知道還有沒有頁面開著。
   `read.html`＋`read.js`＝閱讀頁（網址 `/read/<書號>`），`reader/` 是模組：
   - `paras.js`：哪些算一段、段落文字與節點的對應。註腳號碼不算進文字。
@@ -44,6 +48,8 @@
   - 左右是改寫和中文時看不到原文：點句子由 `card.sourceOf()` 帶出原文，放在中文那一句旁邊（查單字時是第二張卡片 `peek`；點兩下、點中文、點字與字中間是主卡片）。設定 `compare_source`；自動加入單詞本是 `auto_add`。
   - 左右翻頁區是蓋在書上的透明層，滑鼠移到字上時 `input.js` 的 `onHover` 會讓它讓開。
   - `web/words.*`＝單詞本（網址 `/words`）；〔到書裡看〕用閱讀器的 `#cfi=` 預覽，不動閱讀進度。`web/theme.js`：沒有閱讀器的頁面跟著上次閱讀的深淺。
+  - `web/review.*`＝複習（網址 `/review`）；`web/say.js`＝唸出來、在句子裡標字，卡片、單詞本、複習共用；`web/prep.js`＝背景準備的狀態文字與設定列；`web/lan.js`＝〔其他裝置〕對話框；`web/pair.*`＝配對頁。
+  - `reader/together.js`：同一本書在別的地方也讀過時問要不要跳過去，沒回答前不存舊位置。位置存檔帶 `by`（哪一頁存的）。
   - 換的時機：翻頁（`renderer.next/prev` 包了一層）、跳轉（`renderer.goTo`）、章節載入（排版之前 `place()`）都在畫面畫出來之前換好；停在這一頁時只有使用者點了才換。
   - 捲動模式：停下來 0.4 秒才換畫面外的段落，看得到的不動。閱讀器報的位置可能是捲動前的，要停在哪裡一律自己給 `at`。
 - `ui/`：設計系統，規則見 `docs/設計系統.md`。畫任何畫面先用它。
@@ -63,9 +69,10 @@ git clone --depth 1 https://github.com/cmusphinx/cmudict ../src/cmudict
 python3 build/make_dict.py ../src/ecdict ../src/cmudict     # 約 12 秒；FORMAT 變了要重建
 git clone --depth 1 https://github.com/bgtsai/calibre-web-foliate-mod ../calibre-web-foliate-mod
 python3 build/make_reader.py ../calibre-web-foliate-mod     # 閱讀器，mod 改版時連 MOD_REF 一起換
+python3 build/make_old.py <esbuild>                          # 舊 iPad 用的一份，平常可以不做
 python3 -m graded_reader --data /tmp/gr                     # 跟使用者雙擊一樣（會開瀏覽器，加 --quiet 不開）
 ```
-測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_compare.py`（對照模式，各約 45 秒；`--mutants` 約 7 分鐘）、`tests/test_zh.py`（對照的中文，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_shelf.py`（選書頁、程式設定、「改寫」分組，各約 20 秒；`--mutants` 約 6 分鐘）、`tests/test_setup.py`（第一次使用、操作說明、頁面上的通知，各約 12 秒；`--mutants` 約 2 分鐘）、`tests/test_desktop.py`（只開一份、自動結束、通知、下載，約 10 秒；`--mutants` 約 1 分半）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）、`tests/test_windows.py`（打包好的 exe，只在 Actions 跑，約 3 分鐘；從外面按選單、選檔視窗，程式裡沒有為了測試加的東西）。
+測試：`tests/test_backend.py`（加 `--mutants` 跑反證）、`tests/test_rewrite.py`（改寫引擎，用 `fake_llama.py`；`--mutants` 約 3 分半，`ONLY="名稱|名稱"` 只跑幾個；`--real <llama-server> <gguf>` 用真的跑，小模型用 ggml-org/models 的 stories260K）、`tests/test_position.py`（閱讀頁的位置，三種瀏覽器各約 45 秒；`--mutants` 約 8 分鐘，第一條是什麼都沒壞的對照）、`tests/test_flow.py`（閱讀頁的改寫流程，用 `fake_llama.py`，各約 1 分鐘；`--mutants` 約 11 分鐘、只用第一種引擎；`--shots 資料夾` 留截圖）、`tests/test_words.py`（查字卡片與單詞本，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_compare.py`（對照模式，各約 45 秒；`--mutants` 約 7 分鐘）、`tests/test_zh.py`（對照的中文，各約 30 秒；`--mutants` 約 5 分鐘）、`tests/test_shelf.py`（選書頁、程式設定、「改寫」分組，各約 20 秒；`--mutants` 約 6 分鐘）、`tests/test_setup.py`（第一次使用、操作說明、頁面上的通知，各約 12 秒；`--mutants` 約 2 分鐘）、`tests/test_desktop.py`（只開一份、自動結束、通知、下載，約 10 秒；`--mutants` 約 1 分半）、`tests/test_prep.py`（背景準備，各約 12 秒；`--mutants` 約 2 分鐘；`--books <解開的 EPUB 資料夾>` 拿真的書比段落）、`tests/test_review.py`（複習與單詞本的選取，各約 8 秒；`--mutants` 約 1 分半）、`tests/test_lan.py`（其他裝置，各約 25 秒；`--mutants` 約 5 分鐘）、`tests/old_webkit.py`（舊 iPad，要舊版 WebKit，準備方法寫在 `tests/old_webkit.js` 開頭；改了 `web/` 的寫法就跑）、`tests/test_browser_guard.py`（三種瀏覽器）、`tests/check_ui.py`（改過 `ui/` 才要跑）、`tests/test_windows.py`（打包好的 exe，只在 Actions 跑，約 3 分鐘；從外面按選單、選檔視窗，程式裡沒有為了測試加的東西）。
 在 Windows 上跑原本的檢查要設 `FAKE_LLAMA`（用 PyInstaller 把 `fake_llama.py` 包成 exe 的資料夾），測試讀寫檔一定要寫 `encoding`。
 新的 Playwright 要先 `python3 -m playwright install firefox webkit`。
 

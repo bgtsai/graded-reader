@@ -361,7 +361,7 @@ MUTANTS = [
     (SHELF, "if (!here.has(b.book_id)) b.book_id = null;", "b.book_id = shelf.find((x) => x.calibre_id === b.id)?.id ?? null;", "別的書庫同號"),
     (SHELF, "e.preventDefault(); const ok", "const ok", "拖一個檔進來"),
     ("ui/gr-ui.css", "color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y", "深色時對話框的字"),
-    ("web/program.js", "live.event = (e) => from.event(e);", "", "啟動模型，狀態自己更新"),
+    ("web/program.js", "if (here) from.event(e);", "", "啟動模型，狀態自己更新"),
     (SETUP, "e.preventDefault(); // 選空白", "// 選空白", "選空白鍵"),
     (SETUP, "if (own || theirs) {", "if (own) {", "閱讀器在用的鍵不能選"),
     (SETUP, "}).observe(node);", "}).observe(first);", "自己重複的也不行"),
