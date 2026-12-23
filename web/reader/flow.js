@@ -141,6 +141,24 @@ export class Flow {
     this.mod.restyle();
   }
 
+  /** 單頁、對照時，字的左右各留白多少 px（取比較窄的一邊）；用不到的那一種是 null。 */
+  blanks() {
+    const { ch, view } = this, o = view.getBoundingClientRect(), out = { single: null, compare: null };
+    if (!this.narrow && !this.blocked) out.compare = Math.round(Math.min(o.left, innerWidth - o.right) + this.settings.compare_margin);
+    const f = ch?.doc.defaultView?.frameElement?.getBoundingClientRect();
+    if (!f) return out;
+    // 量段落的框，不量字：最後一行很短的時候，右邊的留白看起來會比較寬
+    let left = Infinity, right = Infinity;
+    for (const p of ch.els) for (const r of p.getClientRects()) {
+      const a = r.left + f.left, b = r.right + f.left;
+      if (r.width < 20 || a < -1 || b > innerWidth + 1) continue;
+      left = Math.min(left, a);
+      right = Math.min(right, innerWidth - b);
+    }
+    if (left < Infinity) out.single = Math.round(Math.min(left, right));
+    return out;
+  }
+
   // ---- 哪些段落 ----
   /** 太短的段落（“Yes, sir.”）不改寫，但中文還是要翻。 */
   wanted(i, kind = 'simple') { const p = this.ch.paras[i]; return (kind === 'zh' ? p.words > 0 : p.rewrite) && !this.blocked; }

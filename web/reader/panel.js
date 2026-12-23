@@ -22,8 +22,8 @@ const RENAME = {
   customTextColor: ['文字顏色'], customBackgroundColor: ['背景顏色', '開關關掉，就用書自己的顏色。'],
   flow: ['一頁一頁翻，還是往下捲', '往下捲的時候只有一欄。'], preferBookDirection: ['書有標示方向時照書的'], reverseTapZones: ['左右翻頁對調'],
   preciseAnchorAlign: ['停在原本的字', '切換全螢幕、縮放視窗、改排版之後，頁首還是同一個字。'],
-  tapZoneEnabled: ['點左右兩側翻頁'], tapZoneWidthPx: ['兩側多寬(px)'], tapZoneVisible: ['看得到翻頁的箭頭', '關掉一樣能點，只是看不到。'],
-  pageFlipAnimColor: ['翻頁動畫', '看得到箭頭的時候不播。'], pageFlipDebounceMs: ['防止連翻兩頁(ms)', '翻頁後這段時間內再翻不算。'],
+  tapZoneEnabled: ['點左右兩側翻頁'], tapZoneWidthPx: ['點擊區多寬(px)'], tapZoneVisible: ['顯示左右點擊區', '關掉就看不到色塊和箭頭，點了一樣會翻頁。'],
+  pageFlipAnimColor: ['翻頁動畫', '顯示左右點擊區的時候不播。'], pageFlipDebounceMs: ['防止連翻兩頁(ms)', '翻頁後這段時間內再翻不算。'],
   autoHideToolbar: ['工具列自動收起來', '3 秒沒動就收起來；滑鼠移到上下邊緣，或點一下那裡就出現。'],
   cursorAutoHideEnabled: ['滑鼠不動時藏起游標'], cursorAutoHideDelaySeconds: ['幾秒沒動才藏(秒)'], showBookmarkHighlights: ['在書裡標出書籤的摘錄'],
   uiLanguage: ['閱讀器的介面語言', '換了要重新整理才生效。'],
@@ -32,7 +32,7 @@ const RENAME = {
 const ALSO = {
   font: '字體 上傳字型 楷體 明體', fontSize: '字級 字太小 字太大 放大 縮小', letterSpacing: '間距 太擠 太開', lineSpacing: '間距 太擠 太開 行高', justify: '兩端對齊 靠左 切齊', hyphenate: '連字號 斷字',
   disableLigatures: '詞彙替換', convertS2T: '簡轉繁 繁體 簡體', horizontalSizeMode: '寬度 太寬 邊距 每行幾個字 留白', verticalSizeMode: '高度 邊距 留白', maxColumnCount: '兩欄 雙欄', leftRightPadding: '邊距', topBottomPadding: '邊距',
-  flow: '捲動 滾動 分頁', preferBookDirection: '直書', reverseTapZones: '反了 左右相反 反轉', tapZoneEnabled: '點擊區', tapZoneVisible: '提示 點擊區', pageFlipDebounceMs: '滾輪 翻太多頁 翻太快',
+  flow: '捲動 滾動 分頁', preferBookDirection: '直書', reverseTapZones: '反了 左右相反 反轉', tapZoneEnabled: '點擊區', tapZoneWidthPx: '兩側 太寬 蓋到字 擋住', tapZoneVisible: '提示 隱藏 藏起來 箭頭 色塊 翻頁區', pageFlipDebounceMs: '滾輪 翻太多頁 翻太快',
   autoHideToolbar: '擋住 上面那一排 隱藏', cursorAutoHideEnabled: '擋住 隱藏', customTextColor: '字色 太黑', customBackgroundColor: '底色 太亮 太白 護眼 夜間 深色', scheme: '主題 深色 暗色 夜間 護眼 太亮', uiLanguage: '英文介面 language',
   翻頁方向: '反了 右翻 左翻 直書', 左邊: '左頁 交換 原文 中文 改寫', 右邊: '右頁 交換 原文 中文 改寫', 左右對調: '交換 反了', 原文調淡: '太搶眼 變淡 顏色', 中間空隙: '欄距 間距 太擠', 左右邊距: '留白', 上下邊距: '留白', 左邊佔: '比例 寬度 一樣寬',
   難度: '太難 太簡單 級數 英檢', 空閒時: '背景 整本 先做好', 點單字: '生字', 句子標記: '藍底 底色', 換模型: '顯示卡 下載 記憶體', 模型: '顯示卡 下載 calibre 費用', 加入書籤: '快捷鍵', 往左: '快捷鍵 方向鍵', 往右: '快捷鍵 方向鍵', 更簡單: '快捷鍵', 更難: '快捷鍵', 開關對照: '快捷鍵', 換成改寫: '快捷鍵', 文字書: '備份 整套', 閱讀頁怎麼操作: '操作說明 教學',
@@ -66,6 +66,8 @@ export class Panel {
     ctx.panel.classList.add('gr-dress');
     this.nodes.push(ctx.panel);
     this.rename(from);
+    // 左右點擊區蓋到字的提醒：調寬度的地方、調單頁留白的地方各一個（對照的在 boxes.compare），內容由 setup.js 填
+    this.wide = ['tapZoneWidthPx', 'horizontalSizeMode'].map((name) => { const n = el('div', 'gr read-set'); field(name).after(n); this.nodes.push(n); return n; });
     const top = own('gr_text');
     move('gr_text', 'group_font', 'group_typography');
     this.convert = el('div', 'read-convert');
@@ -89,6 +91,7 @@ export class Panel {
     move('gr_color', 'group_color');
     this.boxes.colorEnd = own('gr_color');
     move('gr_turn', flowField, 'group_page_turn', field('pageFlipDebounceMs'));
+    own('gr_show').append(this.link('左右點擊區', '翻頁', 'gr_turn', 'tapZoneVisible'));
     move('gr_show', field('autoHideToolbar'), field('cursorAutoHideEnabled'), field('cursorAutoHideDelaySeconds'), field('showBookmarkHighlights'));
     move('gr_keys', 'group_keybindings');
     this.boxes.keys = own('gr_keys');

@@ -5,15 +5,27 @@ import { CSS, Positions, cfiFilter, restore, show, shownText } from './position.
 export const positions = new Positions();
 let mod = null, ready, cover = () => null;
 let pinned = null; // 捲動模式剛換完內容時要停的位置；閱讀器自己記的可能是捲動前的
+const FULL_WAIT_MS = 400;
+/** 左右點擊區最窄幾 px。 */
+export const NARROWEST = 20;
 const PIN_MS = 300; // 換完後瀏覽器還會再排一次
 /** 對照模式開著時，「這一頁看得到哪裡」由它回答（fn 回傳原文的範圍，沒開就回傳 null）。 */
 export function coverWith(fn) { cover = fn; }
 /** 閱讀器交出來之後才會完成。 */
 export const attached = new Promise((r) => { ready = r; });
 
+// iPad 全螢幕時系統的時間、電量和三個小圓點還在，疊在網頁最上面，網頁量不到它的高度（safe-area 是 0）。read.css 的 --gr-status 要一樣
+const STATUS_PX = 24, BAR_PX = 48, BAR_NEAR_PX = 8;
+const status = () => (document.documentElement.classList.contains('cwfm-ipad-fs') ? STATUS_PX : 0);
+/** 書的字從上緣算起要讓開多少：系統那一列，加上一直顯示的工具列。 */
+const top = (hides) => status() + (hides ? 0 : BAR_PX);
+/** 照螢幕算高度時，最多能排多高。上下留一樣多。 */
+const room = (hides, height) => (hides && !status() ? Infinity : height - 2 * (top(hides) + (hides ? 0 : BAR_NEAR_PX)));
+export { status };
+
 /** onToolbar(工具列, 中間的空位)：閱讀器做好那一塊時呼叫。panel：重新分類設定面板的那個物件。 */
 export function install(onToolbar, panel) {
-  window.__gr = { shownText, attach, toolbar: onToolbar, panel, type };
+  window.__gr = { shownText, attach, toolbar: onToolbar, panel, type, top, room, NARROWEST };
 }
 
 function attach(m) {
@@ -37,6 +49,9 @@ function attach(m) {
 
   // 重新排版後要停在哪個字。閱讀器自己的對位關掉、或是捲動模式時，它回傳 null，由這裡補
   const { renderer } = view;
+  // 尺寸變化可能比 fullscreenchange 早到，那時還不知道要讓開系統那一列
+  let was = status();
+  document.addEventListener('fullscreenchange', () => setTimeout(() => { if (was !== status()) { was = status(); m.restyle(); } }, FULL_WAIT_MS));
   const visible = renderer.getVisibleRange.bind(renderer);
   renderer.getVisibleRange = () => cover() ?? firstChar(renderer, visible());
   const align = renderer.cwfmResolveAnchor;

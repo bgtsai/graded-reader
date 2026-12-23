@@ -1,7 +1,7 @@
 html,body{margin:0;height:100%}
 body{background:#1a1a1a}
 /* 上方工具列我們放的三組：模式（最左）、正中央看的是什麼、難度。各自的左緣由 bar.js 算 */
-.read-center{position:absolute;inset:0 auto auto 0;height:48px}
+.read-center{position:absolute;inset:var(--gr-status,0px) auto auto 0;height:48px}
 .read-center>*{position:absolute;top:0;height:48px;display:flex;align-items:center;gap:var(--gr-s2);width:max-content}
 .gr.read-center>.gr-seg{top:6px;height:36px}
 .gr .gr-pill.read-wide>span:last-child{width:auto}
@@ -26,11 +26,19 @@ body{background:#1a1a1a}
 .read-compare[hidden]{display:none}
 .read-pop .gr-acts[hidden],.read-pop .gr-sec[hidden]{display:none}
 .read-pop .gr-sec .gr-row+.gr-row{margin-top:var(--gr-s2)}
-.read-notice{position:fixed;z-index:999997;top:56px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:var(--gr-s2) var(--gr-s4);border-radius:var(--gr-r);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);pointer-events:none;transition:opacity .2s}
+.read-notice{position:fixed;z-index:999997;top:calc(56px + var(--gr-status,0px));left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:var(--gr-s2) var(--gr-s4);border-radius:var(--gr-r);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);pointer-events:none;transition:opacity .2s}
 .read-notice[data-off]{opacity:0;visibility:hidden}
 .read-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;--gr-fg:#8a8a86}
 .read-failed{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--gr-s4);padding:var(--gr-s6);background:var(--gr-page);text-align:center}
 .cwfm-toolbar-top>button[hidden]{display:none!important}
+/* iPad 全螢幕：系統的時間、電量、三個小圓點疊在最上面，整排往下讓開。高度跟 bridge.js 的 STATUS_PX 一樣 */
+html.cwfm-ipad-fs{--gr-status:24px}
+html.cwfm-ipad-fs .cwfm-toolbar-top{padding-top:calc(8px + var(--gr-status))}
+html.cwfm-ipad-fs :is(.cwfm-toolbar-top-bg,.cwfm-autohide-zone.cwfm-top){height:calc(48px + var(--gr-status))}
+html.cwfm-ipad-fs .cwfm-panel{top:calc(48px + var(--gr-status))}
+html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
+/* 點擊區比箭頭窄時，箭頭跟著縮 */
+.cwfm-tap-chevron{max-width:100%;object-fit:contain}
 /* 從單詞本過來時的「預覽模式」：閱讀器放在上緣，會蓋住按鈕或剛跳到的那一行 */
 .cwfm-preview-bar{top:auto!important;bottom:56px}
 /* 設定面板裡我們自己的部分（panel.js、setup.js）。閱讀器的面板寬度固定是 4 格，跟這裡一樣 */

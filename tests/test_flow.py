@@ -227,7 +227,9 @@ def flow(c):
 
     # ---- 重新改寫、漏句、重試 ----
     c.rest()
-    word = js("() => { const i = F.pages[0].filter((i) => F.wanted(i))[1], [a, b] = F.ch.paras[i].sentences[0]; return F.ch.texts[i].slice(a, b).replace(/\\s+/g, ' ').slice(0, 25) }")
+    # 附近只出現一次的句子：「Part 0 of chapter 1.」每一段都有，補好一段、排版往前移之後，下一段的漏句就跑進這一頁
+    word = js("""() => { const near = (i) => F.ch.texts.slice(Math.max(0, i - 6), i + 7).join(' ').replace(/\\s+/g, ' '), page = F.pages[0].filter((i) => F.wanted(i));
+      for (const i of [...page.slice(1), page[0]]) for (const [a, b] of F.ch.paras[i].sentences) { const s = F.ch.texts[i].slice(a, b).replace(/\\s+/g, ' ').trim(); if (s.length > 25 && near(i).split(s).length === 2) return s; } }""")
     c.ctl(drop={word: 9}, delay=0.03)
     c.button()
     c.rest()

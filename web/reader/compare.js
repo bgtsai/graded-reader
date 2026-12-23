@@ -1,6 +1,7 @@
 // 對照模式：左右兩頁、同一批句子、每段開頭對齊、不切斷句子。
 // 閱讀器只會把一份內容排成多欄，所以另外用一個蓋在書上的框自己排頁；下面那本書保持原文，負責章節、樣式與位置（CFI）。
 // 位置一律是 { b 第幾塊, n 第幾句 }；一塊＝一段、一個標題、一張圖或一個表格。
+import { status } from './bridge.js';
 import { BLOCK, offsetIn, paraText, pointAt } from './paras.js';
 import { CSS, keepExtras, sentenceAt } from './position.js';
 import { type } from './type.js';
@@ -252,7 +253,7 @@ export class Compare {
   // ---- 樣式 ----
   measure() {
     const { view } = this, { compare_edge: edge } = this.flow.settings, o = view.getBoundingClientRect(), f = this.flow.ch.doc.defaultView.frameElement.getBoundingClientRect(), { scrolled } = view.renderer;
-    const top = edge || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : f.top - o.top), bottom = edge || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : o.bottom - f.bottom);
+    const top = (edge && Math.max(edge, status())) || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : f.top - o.top), bottom = edge || Math.max(EDGE_PX, scrolled ? SCROLLED_EDGE_PX : o.bottom - f.bottom);
     return { o, top, bottom, key: [o.left, o.top, o.width, o.height, top, bottom].join() };
   }
   dress() {

@@ -29,8 +29,12 @@ APP = [
     # 第一次使用的排版預設：書是英文，字距不能照中文介面加寬
     ("英文書的排版預設", "const isZh = CWFM_LOCALE === 'zh';\n            const out = {", "const isZh = false;\n            const out = {"),
     # 工具列一直顯示時，字不能排到它下面：iPad 的 Safari 有分頁列，視窗比螢幕矮，照螢幕算的高度會排到工具列底下、第一行被蓋掉
-    ("讓出工具列 1", "const targetHeight = Math.max(50, settings.targetContentHeightPx || 500);", "const targetHeight = Math.max(50, Math.min(settings.targetContentHeightPx || 500, settings.autoHideToolbar ? Infinity : totalHeight - 112));"),
-    ("讓出工具列 2", "effectiveMarginPx = settings.topBottomPadding;", "effectiveMarginPx = settings.autoHideToolbar ? settings.topBottomPadding : Math.max(48, settings.topBottomPadding);"),
+    ("讓出工具列 1", "const targetHeight = Math.max(50, settings.targetContentHeightPx || 500);", "const targetHeight = Math.max(50, Math.min(settings.targetContentHeightPx || 500, window.__gr.room(settings.autoHideToolbar, totalHeight)));"),
+    ("讓出工具列 2", "effectiveMarginPx = settings.topBottomPadding;", "effectiveMarginPx = Math.max(window.__gr.top(settings.autoHideToolbar), settings.topBottomPadding);"),
+    # 點擊區原本不能比箭頭窄，留白窄的時候就沒辦法不蓋到字；箭頭會跟著縮（read.css）
+    ("點擊區可以更窄", "const _tapZoneMinW = Math.ceil((_tapBmpW * 2) / 2) * 2;", "const _tapZoneMinW = window.__gr.NARROWEST;"),
+    # 平板用手指點，點擊區裡的字查不到，所以第一次的寬度不能超過對照的左右邊距（48）
+    ("平板的點擊區", "tapZoneWidthPx: CWFM_FIRST_RUN.sideReservePx });", "tapZoneWidthPx: kind === 'tablet' ? 45 : CWFM_FIRST_RUN.sideReservePx });"),
     # 照螢幕寬算，平板會到 290%，使用者在 iPad 上看是太大
     ("平板的字級", "out.fontSize = Math.max(70,", "out.fontSize = kind === 'tablet' ? 180 : Math.max(70,"),
     # 這裡用不到的介面：沒有雲端進度、教學講的是 mod 的功能、關於寫的是 Docker

@@ -205,6 +205,10 @@ def cards(c):
     c.until("/已加入單詞本/.test(card())", 3)
     row = c.app.db.one("SELECT * FROM click ORDER BY id DESC")
     ok("改寫版也能查：記下兩種句子、難度、位置", row["level"] == "B1" and row["shown"] == w["shown"] and row["sentence"] == w["text"] and row["cfi"].startswith("epubcfi("), (row, w))
+    # 加入單詞本跟問模型是同時送的，加入會先回來
+    end = time.time() + 5
+    while time.time() < end and w["shown"] not in asks(c, "Word: ")[-1]:
+        c.rest(50)
     ok("問的是眼前那一句", w["shown"] in asks(c, "Word: ")[-1], asks(c, "Word: ")[-1])
     c.shot("5_rewritten")
     pg.keyboard.press("Escape")

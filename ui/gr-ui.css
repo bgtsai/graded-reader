@@ -56,6 +56,10 @@
 .gr-t-sec{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);font-weight:400;margin:0}
 .gr-sm{font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .gr-is-warn{color:var(--gr-warn)}.gr-is-bad{color:var(--gr-bad)}
+/* 設定的旁邊提醒「這樣設會有問題」：一段說明，下面一顆修正的按鈕 */
+.gr-alert{display:grid;gap:var(--gr-s2);justify-items:end;margin-top:var(--gr-s2);padding:var(--gr-s3);border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 3px 0 0 var(--gr-warn);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
+.gr-alert[hidden]{display:none}
+.gr-alert>:first-child{justify-self:stretch}
 
 /* 浮起來：按鈕、狀態標籤、分段選項選中格共用 */
 .gr .gr-raised{border:0;background:var(--gr-raise);box-shadow:var(--gr-raise-sh);transition:box-shadow .12s,background .12s}

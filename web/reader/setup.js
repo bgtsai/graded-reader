@@ -1,4 +1,5 @@
 // 設定面板裡我們自己的設定：改寫與翻譯、查字、對照的版面、快速鍵。放在哪一類由 panel.js 決定。改了馬上生效：數值寫進 flow.settings（大家讀同一個物件），再存進小程式。
+import { NARROWEST } from './bridge.js';
 import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
 import { prepRows } from '../prep.js';
 import { api } from './store.js';
@@ -8,6 +9,7 @@ import { type } from './type.js';
 
 const TEST = { A2: '英檢初級', B1: '英檢中級', B2: '英檢中高級', C1: '英檢高級' };
 const STATS_MS = 3000;
+const WIDE_WAIT_MS = 400, WIDE_STEP = 5; // 改完設定等書重排好再量；點擊區寬度每一格是 5
 const NUMBERS = { // 設定名稱 → [說明, 每按一下加多少, 畫面上的 1 等於多少]
   pages_first: ['先備好幾頁', 1], pages_stock: ['最多備幾頁', 1], near_levels: ['上下各備幾級', 1], near_pages: ['相鄰難度多備幾頁', 1],
   dwell_ms: ['停留幾秒才開始', 500, 1000], batch_words: ['一批約幾個字', 50], retries: ['漏句重送幾次', 1], mark_seconds: ['句子標記留幾秒', 1],
@@ -94,6 +96,42 @@ export function setupGroup(panel, flow, spec) {
   reset(compare, '對照的版面回到預設', ['compare_left', 'compare_right', 'compare_ratio', 'compare_gap', 'compare_margin', 'compare_edge', 'compare_dim']);
   boxes.colorEnd.append(panel.link('對照時把原文調淡', '版面', 'gr_layout', 'compare_dim'));
   boxes.colorEnd.lastChild.querySelector('button').addEventListener('click', () => panel.go('gr_layout', () => controls.compare_dim.node.closest('.gr-row'), 'compare'));
+
+  // ---- 左右點擊區蓋到字 ----
+  const alerts = [...panel.wide, room].map((box) => {
+    const node = el('div', 'gr-alert'), text = el('div'), fix = btn('自動修正', () => narrow());
+    node.setAttribute('role', 'status');
+    node.hidden = true;
+    node.append(text, fix);
+    box.append(node);
+    return { node, text, fix };
+  });
+  let blank = Infinity;
+  function tooWide() {
+    const s = panel.settings, zone = Math.min(s.tapZoneWidthPx, innerWidth / 2), b = flow.blanks();
+    const over = s.tapZoneEnabled && s.flow !== 'scrolled' ? Object.entries({ 單頁: b.single, 對照: b.compare }).filter(([, w]) => w !== null && w < zone) : [];
+    blank = Math.min(...over.map(([, w]) => w));
+    const small = blank < NARROWEST, touch = matchMedia('(pointer: coarse)').matches;
+    const what = `左右點擊區 ${Math.round(zone)} px，比旁邊的留白寬（${over.map(([k, w]) => `${k} ${w} px`).join('、')}），蓋到字了。`;
+    const so = touch ? '點那裡的字會翻頁，不能查字。' : '滑鼠移到字上還是能查字，字旁邊的空白會變成翻頁。';
+    for (const { node, text, fix } of alerts) {
+      node.hidden = !over.length;
+      text.textContent = what + (small ? `留白不到 ${NARROWEST} px，要先加大留白。` : so);
+      fix.hidden = small;
+    }
+  }
+  /** 縮到跟最窄的留白一樣寬。 */
+  function narrow() {
+    panel.settings.tapZoneWidthPx = Math.floor(blank / WIDE_STEP) * WIDE_STEP;
+    panel.reread();
+    panel.apply();
+    tooWide();
+  }
+  let wideTimer = 0;
+  const wideSoon = () => { clearTimeout(wideTimer); wideTimer = setTimeout(tooWide, WIDE_WAIT_MS); };
+  for (const kind of ['input', 'change', 'click']) panel.panel.addEventListener(kind, wideSoon);
+  addEventListener('resize', wideSoon);
+  panel.onOpen.push(tooWide);
 
   // ---- 查字 ----
   const look = el('div');

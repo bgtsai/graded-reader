@@ -219,6 +219,62 @@ def run(c):
     ok("換過模式再打開：停在現在的", now() == "single_en", now())
     close()
 
+    # ---- 左右點擊區蓋到字 ----
+    js("(() => { const s = __cwfm.settings; s.tapZoneEnabled = true; s.tapZoneWidthPx = 120; s.reverseTapZones = false; s.targetContentWidthPx = 640; __gr.panel.reread(); __gr.panel.apply(); })()")
+    c.rest(400)
+    panel("gr_turn")
+    alert = pg.locator(".gr-alert:visible")
+    c.rest(500)
+    b = js("F.blanks()")
+    real = js("""(() => { const f = F.ch.doc.defaultView.frameElement.getBoundingClientRect(), r = F.ch.doc.createRange(); let left = 1e9;
+      for (const p of F.ch.els) { r.selectNodeContents(p); for (const x of r.getClientRects()) if (x.width > 3 && x.left + f.left > 0 && x.right + f.left < innerWidth) left = Math.min(left, x.left + f.left); } return left })()""")
+    ok("留白量得準", abs(b["single"] - real) <= 2 and b["compare"] == js("F.settings.compare_margin"), [b, real])
+    text = alert.inner_text() if alert.count() else ""
+    ok("點擊區蓋到對照的字：跳警告，單頁沒蓋到就不提", "對照 48 px" in text and "單頁" not in text, text)
+    if SHOTS:
+        alert.scroll_into_view_if_needed()
+        pg.screenshot(path=str(SHOTS / f"panel_alert_{c.name}.png"))
+    panel("gr_layout")
+    seg("對照").click()
+    ok("調留白的地方也有警告", alert.count() == 1, alert.count())
+    panel("gr_turn")
+    if alert.count():
+        alert.get_by_role("button", name="自動修正").click()
+    c.rest(600)
+    ok("自動修正：縮到不超過留白，警告不見", js("__cwfm.settings.tapZoneWidthPx") == 45 and js("document.querySelector('.cwfm-tap-left').offsetWidth") == 45 and not alert.count() and box("tapZoneWidthPx").input_value() == "45", [js("__cwfm.settings.tapZoneWidthPx"), alert.count(), box("tapZoneWidthPx").input_value()])
+    put("tapZoneWidthPx", 300)
+    c.rest(500)
+    text = alert.inner_text() if alert.count() else ""
+    ok("自己再調寬，馬上又提醒（這次兩種都蓋到）", "單頁" in text and "對照" in text, text)
+    pg.locator('[data-setting="tapZoneEnabled"] .cwfm-switch, [data-setting="tapZoneEnabled"] input').first.click(force=True)
+    c.rest(600)
+    ok("不用點擊區時不提醒", not js("__cwfm.settings.tapZoneEnabled") and not alert.count(), [js("__cwfm.settings.tapZoneEnabled"), alert.count()])
+    panel("gr_show")
+    pg.get_by_role("button", name="在「翻頁」").click()
+    c.rest(200)
+    ok("「顯示與隱藏」也找得到左右點擊區", js("!!document.querySelector('[data-setting=tapZoneVisible]')?.offsetParent"))
+    js("(() => { const s = __cwfm.settings; s.tapZoneEnabled = true; s.tapZoneWidthPx = 45; __gr.panel.reread(); __gr.panel.apply(); })()")
+    close()
+
+    # ---- iPad 全螢幕：系統的時間和三個小圓點疊在最上面 24 px ----
+    TOPS = """(() => { const y = (s) => Math.min(...[...document.querySelectorAll(s)].filter((e) => e.offsetWidth).map((e) => e.getBoundingClientRect().top)), f = F.ch.doc.defaultView.frameElement.getBoundingClientRect();
+      let text = 1e9; const r = F.ch.doc.createRange(); for (const p of F.ch.els) { r.selectNodeContents(p); for (const x of r.getClientRects()) if (x.width > 3 && x.left + f.left > 0 && x.right + f.left < innerWidth) text = Math.min(text, x.top + f.top); }
+      return { buttons: y('.cwfm-toolbar-top button'), bar: document.querySelector('.cwfm-toolbar-top-bg').getBoundingClientRect().bottom, text, page: parseFloat(F.renderer.getAttribute('margin')) }; })()"""
+    for hides in (False, True):
+        for size in (640, 690):
+            pg.set_viewport_size({"width": 1024, "height": size})
+            js("(h) => { const s = __cwfm.settings; s.autoHideToolbar = h; s.targetContentHeightPx = 900; document.documentElement.classList.toggle('cwfm-ipad-fs', true); document.dispatchEvent(new Event('fullscreenchange')); document.documentElement.classList.add('cwfm-ipad-fs'); __gr.panel.apply(); }", hides)
+            c.rest(900)
+            t = js(TOPS)
+            ok(f"iPad 全螢幕（工具列{'會收' if hides else '一直在'}、高 {size}）：按鈕和字都讓開", t["buttons"] >= 26 and t["bar"] >= 71 and min(t["text"], t["page"]) >= (24 if hides else 80), t)
+    if SHOTS:
+        pg.mouse.move(400, 30)
+        c.rest(300)
+        pg.screenshot(path=str(SHOTS / f"panel_ipad_{c.name}.png"))
+    js("(() => { document.documentElement.classList.remove('cwfm-ipad-fs'); __cwfm.settings.autoHideToolbar = false; __gr.panel.apply(); })()")
+    pg.set_viewport_size({"width": 1100, "height": 800})
+    c.rest(600)
+
     # ---- 上傳的字型 ----
     font = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans:style=Book"], capture_output=True, text=True).stdout if os.name == "posix" else ""
     if font.endswith(".ttf"):
@@ -249,6 +305,11 @@ MUTANTS = [
     ("flow.js", "if (was !== now && of(was) !== of(now)) this.mod.restyle();", "", "對照的英文用自己那一組"),
     ("panel.js", "    this.pick(this.seen());\n    this.select('gr_text');", "    this.select('gr_text');", "換過模式再打開"),
     ("panel.js", "if (type.editing !== group) { type.edit(this.settings, group); this.reread(); }", "if (type.editing !== group) type.edit(this.settings, group);", "換成中文，畫面不跟著變"),
+    ("setup.js", "for (const kind of ['input', 'change', 'click']) panel.panel.addEventListener(kind, wideSoon);", "", "馬上又提醒"),
+    ("setup.js", "Math.floor(blank / WIDE_STEP) * WIDE_STEP", "Math.ceil(blank / WIDE_STEP) * WIDE_STEP", "自動修正"),
+    ("flow.js", "if (r.width < 20 || a < -1 || b > innerWidth + 1) continue;", "", "留白量得準"),
+    ("bridge.js", "? STATUS_PX : 0", "? 0 : 0", "iPad 全螢幕（工具列一直在"),
+    ("web/read.css", "html.cwfm-ipad-fs .cwfm-toolbar-top{padding-top:calc(8px + var(--gr-status))}", "", "iPad 全螢幕"),
     ("setup.js", "const other = () => `${panel.now[0] === 'single' ? 'compare' : 'single'}_${panel.now[1]}`;", "const other = () => 'single_en';", "單頁的中文也用這一組"),
 ]
 
