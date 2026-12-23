@@ -73,7 +73,7 @@ def rich_epub(path, repeat=6, unique=False, short=False, cap=False):
         body_from = '<p class="ind">Chapter CH. It'
         page = page.replace("<h1>Chapter %d</h1>", "<!-- %d -->").replace(body_from, '<p class="ind"><span class="drop"><b>C</b></span>hapter CH. It', 1).replace("</style>", ".drop{float:left;font-size:4.5em;line-height:.35em;margin-right:.1em}</style>")
     elif cap:
-        page = page.replace("<h1>Chapter %d</h1>", "<!-- %d -->").replace("</style>", ".ind:first-of-type{margin-top:9em}.ind:first-of-type::first-letter{float:left;font-size:4.5em;line-height:.35em}</style>")
+        page = page.replace("<h1>Chapter %d</h1>", "<!-- %d -->").replace("</style>", ".ind:first-of-type{margin-top:9em}.ind:first-of-type::first-letter{float:left;font-family:serif;font-size:4.5em;line-height:.35em}</style>")
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
         z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles>'

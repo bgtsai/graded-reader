@@ -294,7 +294,7 @@ def where(tmp):
         check("程式放在網路磁碟：退回使用者資料夾", paths.data_dir() == tmp / "local2/graded-reader", paths.data_dir())
         paths.on_network = net
         paths.usable.cache_clear()
-        (program / "data").write_text("擋住")
+        (program / "data").write_text("x")
         check("程式資料夾不能寫：退回使用者資料夾", paths.data_dir() == tmp / "local2/graded-reader", paths.data_dir())
         os.environ["GRADED_READER_DATA"] = str(tmp / "env")
         check("有指定就照指定的", paths.data_dir() == tmp / "env" and paths.program_dir() is None)

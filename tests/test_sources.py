@@ -418,6 +418,7 @@ def pages(pw, name, tmp):
         until(lambda: app.engine.ready)
         api.log.clear()
         app.use_source(one)
+        until(lambda: app.prep.status()["detail"][book]["mode"] == "off", 5)  # 狀態是背景算的，慢的電腦要等一下
         c.rest(1000)
         ok("用這台電腦時選的，換成外部 API 不算數：只做親手選的書", not api.posts() and app.prep.status()["detail"][book]["mode"] == "off", app.prep.status()["detail"])
         ok("沒有錯誤訊息", not [e for e in c.errs if "Failed to load resource" not in e], c.errs[:4])

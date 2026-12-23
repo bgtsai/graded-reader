@@ -427,7 +427,7 @@ MUTANTS = [
     ("input.js", "|| by === 'mouse') return false;", "|| e.pointerType === 'mouse') return false;", "手指點右邊"),
     ("compare.js", "top.classList.add('gr-plain');", "", "首字放大"),
     ("compare.js", "forEach(fitLetter);", "forEach(() => {});", "字頭跟第一行對齊"),
-    ("compare.js", " || !(font || HAN.test(m[2])))", ")", "首字也用同一種"),
+    ("compare.js", " || !(font || HAN.test(m[2])))", " || true)", "首字也用同一種"),
     ("compare.js", "f.className = 'read-compare';", "f.className = 'read-compare'; setInterval(() => { const a = document.querySelector('.cwfm-page-anim'); a?.style.setProperty('z-index', '50', 'important'); }, 5);", "手指翻頁也會閃箭頭"),
     ("bar.js", "const onLeft = last?.mode === 'compare' &&", "const onLeft = false && last?.mode === 'compare' &&", "難度在改寫那一頁上方"),
 ]
