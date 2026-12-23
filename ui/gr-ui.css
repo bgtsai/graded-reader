@@ -89,7 +89,7 @@
 /* 對話框：內容寬 6 格 */
 .gr-dialog{width:calc(var(--gr-col)*6 + var(--gr-s2)*5 + var(--gr-s4)*2);max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);margin:auto;padding:var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y:auto;overscroll-behavior:contain}
 .gr-dialog::backdrop{background:var(--gr-shade)}
-.gr-shade{position:fixed;inset:0;z-index:1000001;background:rgba(0,0,0,.5)}
+.gr-shade{position:fixed;inset:0;z-index:1000001;background:var(--gr-shade)}
 .gr-dialog.gr-plain{display:block;position:fixed;inset:0;height:max-content;z-index:1000002;outline:none}
 
 /* 畫面下方的短訊息 */

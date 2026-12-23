@@ -34,7 +34,7 @@ openBtn.classList.add('s-end');
 const others = btn('其他裝置', () => settings(openLan)); // 只有在電腦上才有
 others.hidden = true;
 const review = btn('複習', () => { location.href = '/review'; });
-const countReview = () => api('GET', '/api/review/count').then(({ due, new: fresh }) => { review.textContent = due + fresh ? `複習 ${due + fresh}` : '複習'; }).catch((e) => console.error('[gr]', e));
+const countReview = () => api('GET', '/api/review/count').then(({ due, new: fresh }) => { review.textContent = due + fresh ? `複習 ${due + fresh}` : '複習'; }).catch(() => {}); // 只是按鈕上的數字；換頁時會被瀏覽器切斷
 top.append(el('h1', 'gr-t-page', '書架'), openBtn, review, btn('單詞本', () => { location.href = '/words'; }), others, btn('設定', () => settings()), file);
 const find = el('input', 'gr-input s-find');
 find.type = 'search';

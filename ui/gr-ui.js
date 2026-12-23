@@ -125,7 +125,7 @@ export function dialog(title, onClose) {
 }
 /** 沒有 <dialog> 的瀏覽器（iOS 15.4 以前）：自己墊一層暗的、Esc 關閉、焦點留在裡面。 */
 function plain(d) {
-  const shade = el('div', 'gr-shade'), from = document.activeElement;
+  const shade = el('div', `gr gr-shade${d.classList.contains('gr-dark') || document.body.classList.contains('gr-dark') ? ' gr-dark' : ''}`), from = document.activeElement;
   d.setAttribute('open', '');
   d.setAttribute('role', 'dialog');
   d.setAttribute('aria-modal', 'true');
