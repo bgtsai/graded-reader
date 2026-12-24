@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 import shutil
+import socket
 import signal
 import sqlite3
 import subprocess
@@ -174,6 +175,9 @@ class Machine:
         build(self.folder, old, self.pin, self.site)
         (self.folder / "我的筆記.txt").write_text("別動我")
         self.opened, self.port = tmp / "opened", None
+        with socket.socket() as free:  # 不用平常的埠：更新後沒照原本的埠開，才看得出來
+            free.bind(("127.0.0.1", 0))
+            self.first = free.getsockname()[1]
         (tmp / "browser").write_text(f"#!/bin/sh\necho \"$1\" >> '{self.opened}'\n")
         (tmp / "browser").chmod(0o755)
         self.env = {**os.environ, "BROWSER": str(tmp / "browser"), "HOME": str(tmp / "home"), "CALIBRE_CONFIG_DIRECTORY": os.devnull}
@@ -189,7 +193,7 @@ class Machine:
         shutil.move(feed, self.web / "latest" / "update.json")
 
     def open(self):
-        self.proc = subprocess.Popen([str(self.folder / "graded-reader.exe")], env=self.env, cwd=self.tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.proc = subprocess.Popen([str(self.folder / "graded-reader.exe"), "--port", str(self.first)], env=self.env, cwd=self.tmp, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.port = until(self.door)
         return self.port
 
@@ -386,7 +390,7 @@ MUTANTS = [
     ("update.py", "OURS & {n.lower() for n in names} or ", "", "不該有的路徑不解開"),
     ("swap.py", "        _restore(kept, say)\n", "", "資料庫換回升級前的"),
     ("swap.py", "        _back(program, old, broken, out, put)\n        raise Failed(\"move\"", "        raise Failed(\"move\"", "換到一半換不掉：全部放回去，再打開舊的"),
-    ("update.py", '"--port", str(self.port), ', "", "換成新版，網址不變"),
+    ("update.py", '"--port", str(self.port), ', "", "換回舊版，講原因"),  # 換了埠，先走到的是這一條
     ("__main__.py", "again = program is not None or args.again", "again = program is not None", "換回來之後不另外開瀏覽器"),
 ]
 
