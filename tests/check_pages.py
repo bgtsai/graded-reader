@@ -56,6 +56,22 @@ LOOK = r"""() => {
     const right = ends.map((x) => Math.round(box(x).right));
     if (new Set(right).size > 1) say('右緣沒對齊', sec, right.join());
   }
+  // 5b. 控制項跟下面的說明至少隔 8（量控制項自己的下緣，不是那一列的）；說明接說明至少隔 4
+  for (const e of all.filter((x) => x.matches('.gr-sm') && css(x).display !== 'inline' && css(x).position === 'static')) {
+    let was = e.previousElementSibling;
+    while (was && !shown(was)) was = was.previousElementSibling;
+    if (!was || !e.textContent.trim() || !['block', 'flow-root'].includes(css(e.parentElement).display)) continue;
+    const row = was.matches('.gr-row,.gr-acts,.gr-pair'), least = row ? 8 : was.matches('.gr-sm') && was.textContent.trim() ? 4 : 0;
+    const low = row ? Math.max(...[...was.children].filter(shown).map((x) => box(x).bottom)) : box(was).bottom, gap = box(e).top - low;
+    if (gap < least - .5) say('說明太貼近', e, `離上面 ${gap.toFixed(1)}`);
+  }
+  for (const e of all.filter((x) => x.matches('.gr-pair'))) if (new Set([...e.children].map((x) => Math.round(box(x).top))).size > 1) say('並排的沒對齊', e);
+  // 5c. 上下兩個能按的東西至少隔 6（同一個元件裡的不算）
+  const press = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input') && !x.parentElement.closest('.gr-seg,.gr-step'));
+  for (const a of press) for (const b of press) {
+    const r = box(a), q = box(b), gap = q.top - r.bottom;
+    if (a !== b && q.left < r.right && q.right > r.left && gap > -2 && gap < 5.5) say('兩個按鈕太近', b, `離上面的「${a.textContent.trim().slice(0, 10)}」 ${gap.toFixed(1)}`);
+  }
   // 6. 超出視窗、整頁可以左右捲
   if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`整頁可以左右捲：${document.documentElement.scrollWidth} > ${innerWidth}`);
   const edge = top ? box(top) : { left: 0, right: innerWidth };
@@ -119,6 +135,7 @@ def pages(c, book):
         "設定 換位置": lambda: (go("/"), click("設定"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 用外部 API": lambda: (source(1), go("/"), click("設定"), source(0)),
         "要準備什麼": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300)),
+        "要準備什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in ("A2", "B1", "B2", "C1", "ZH")], go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
         "要準備什麼 另存": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
         "要準備什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name="改寫 A2", exact=True).click(), source(0)),
         "新增外部 API": lambda: (go("/"), click("設定"), click("新增")),
@@ -184,6 +201,8 @@ def run(c):
     # 後面三個是使用者或自己真的看過的樣子
     for name, rule, spoil in [
         ("單詞本", None, "() => {}"),
+        (f"閱讀的設定 {next(n for n in PANEL if '改寫' in n)}", "說明太貼近", "() => document.querySelectorAll('.read-set .gr-row+.gr-sm').forEach((e) => { e.style.marginTop = '0'; })"),
+        ("設定", "兩個按鈕太近", "() => document.querySelectorAll('.gr-dialog .gr-row').forEach((e) => { e.style.marginTop = '0'; e.style.marginBottom = '0'; })"),
         ("單詞本", "上緣被蓋住", "() => document.querySelectorAll('.gr-box').forEach((e) => { e.style.marginTop = '0'; })"),
         ("要準備什麼", "格子太滿", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),
         ("要準備什麼", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),

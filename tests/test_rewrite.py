@@ -139,7 +139,7 @@ def run(tmp):
     c("POST", "/api/engine/start")
     check("沒選模型", state() == "none")
     model = tmp / "模型 fake.gguf"
-    c("PUT", "/api/settings", {"model_path": str(model), "llama_path": os.environ.get("FAKE_LLAMA") or str(HERE / "fake_llama.py"), "dwell_ms": 0})
+    c("PUT", "/api/settings", {"model_path": str(model), "llama_path": os.environ.get("FAKE_LLAMA") or str(HERE / "fake_llama.py"), "dwell_ms": 0, "near_levels": 1})
     check("模型檔不在有說明", c("POST", "/api/engine/start")[1]["state"] == "error" and str(model) in app.engine.message)
     model.write_bytes(b"GGUF")
     s, d = c("POST", "/api/engine/start")

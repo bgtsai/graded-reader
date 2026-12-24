@@ -9,7 +9,7 @@ const day = (s) => { const d = new Date(s * 1000); return `${d.getFullYear()}/${
 
 /** sec＝那一段；models＝放「新下載的模型」的位置，由 sources.js 填；carrying(進度)＝模型搬到哪裡了。回傳 { event }。 */
 export function dataPlace(sec, models, canPick, run, carrying) {
-  const field = el('div', 's-field'), name = el('label', '', '書架、單詞本、改寫'), row = el('div', 'gr-row'), input = el('input', 'gr-input');
+  const field = el('div', 'gr-field'), name = el('label', '', '書架、單詞本、改寫'), row = el('div', 'gr-row'), input = el('input', 'gr-input');
   const usage = el('div', 'gr-row'), used = el('div', 'gr-sm'), box = askBox(), { say } = box;
   const old = el('div', 'gr-sm p-path'), size = el('div', 'gr-sm'), fixed = el('div', 'gr-sm p-path');
   let now = null;

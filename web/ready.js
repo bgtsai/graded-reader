@@ -1,5 +1,5 @@
 // 每本書準備了什麼：書架上封面下面那一塊，以及按下去之後決定要準備哪幾種的對話框。
-import { btn, dialog, el, seg, setOff, toggle } from '/ui/gr-ui.js';
+import { btn, dialog, el, icon, seg, setOff, toggle } from '/ui/gr-ui.js';
 import { cost, money, tokens } from './cost.js';
 import { span } from './prep.js';
 import { api } from './reader/store.js';
@@ -67,7 +67,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
   const outside = !!engine().source, source = outside && here ? (await api('GET', '/api/sources')).sources.find((s) => s.id === engine().source) : null;
   const d = dialog('要準備什麼', onClose), node = d.node, now = () => prep().detail[book.id];
   node.classList.add('s-set', 'r-set');
-  const said = el('div', 'gr-sm gr-is-bad'), what = el('div', 'gr-sm'), total = el('div', 'r-total'), paused = el('div', 'gr-alert');
+  const said = el('div', 'gr-sm gr-is-bad'), what = el('div', 'gr-sm gr-two'), total = el('div', 'r-total'), paused = el('div', 'gr-alert');
   said.setAttribute('role', 'status');
   said.hidden = true;
   let mode = now().mode, picked = new Set(mode === 'pick' ? now().kinds : outside ? [now().level] : now().kinds), draft = false;
@@ -76,6 +76,25 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
     try { onPrep(await api('PUT', `/api/books/${book.id}/prep`, { mode, kinds: mode === 'pick' ? [...picked] : [] })); draft = false; said.hidden = true; } catch (e) { said.textContent = e.message; said.hidden = false; }
     paint();
   };
+  /** 刪掉這一種做好的（做到一半的也算）；放 30 天，可以復原。刪了就不再準備這一種，不然馬上又重做；復原時把原本的選擇也放回去。 */
+  const before = {};
+  async function throwAway(kind, undo = false) {
+    const r = rows.find((x) => x.kind === kind), was = { mode: now().mode, kinds: now().kinds }, held = [r.drop, r.back].includes(document.activeElement);
+    try {
+      onPrep(await api(undo ? 'POST' : 'DELETE', `/api/books/${book.id}/made/${kind}${undo ? '/restore' : ''}`));
+      const old = undo && before[kind];
+      if (old && !outside) onPrep(await api('PUT', `/api/books/${book.id}/prep`, { mode: old.mode, kinds: old.mode === 'pick' ? old.kinds : [] }));
+      if (undo) delete before[kind]; else before[kind] = was;
+      said.hidden = true;
+      draft = false;
+      mode = now().mode;
+      modes.set(mode);
+      picked = new Set(mode === 'off' ? [] : now().kinds);
+    } catch (e) { said.textContent = e.message; said.hidden = false; }
+    paint();
+    save?.look(true);
+    if (held) (r.drop.hidden ? r.back : r.drop).focus({ preventScroll: true }); // 按的那顆藏起來了，換成同一個位置的另一顆
+  }
   // 要花錢的先算給人看，按了〔開始準備〕才算數
   const changed = () => { if (mode === 'pick' && !picked.size) { mode = 'off'; modes.set('off'); } if (outside && mode === 'pick') { draft = true; paint(); } else send(); };
   const modes = seg([...(outside ? [] : [['auto', '自動']]), ['pick', '自己選'], ['off', '不要']], mode, (v) => { mode = v; if (v === 'pick' && !picked.size) picked.add(now().level); changed(); });
@@ -84,7 +103,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
   head.append(el('div', 'r-title', book.title), modes.node);
   node.append(head, what);
 
-  const list = el('ul', 'gr-list r-list'), rows = KINDS.map((kind) => {
+  const list = el('ul', 'gr-list gr-open r-list'), rows = KINDS.map((kind) => {
     const li = el('li'), row = el('div', 'gr-item'), text = el('div'), name = el('div', '', long(kind)), bar = el('div', 'gr-bar'), full = el('span'), note = el('div', 'gr-sm');
     if (EXAM[kind]) name.append(el('span', 'gr-sm', `　${EXAM[kind]}`));
     const sw = toggle(false, (v) => {
@@ -92,12 +111,14 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
       if (v) picked.add(kind); else picked.delete(kind);
       changed();
     }, long(kind));
+    // 刪掉與復原放同一個位置，兩顆都一直在，只換要露出哪一顆
+    const drop = icon('trash', `刪掉做好的${long(kind)}`, () => throwAway(kind), 'gr-raised r-drop'), back = icon('undo', `復原刪掉的${long(kind)}`, () => throwAway(kind, true), 'gr-raised gr-good r-back');
     bar.append(full);
     text.append(name, bar, note);
-    row.append(text, sw.node);
+    row.append(text, drop, back, sw.node);
     li.append(row);
     list.append(li);
-    return { kind, li, full, note, sw };
+    return { kind, li, full, note, sw, drop, back };
   });
   const go = btn('開始準備', send, { wide: true }), foot = el('div', 'gr-row');
   foot.append(total, go);
@@ -126,14 +147,19 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
       r.sw.set(on);
       r.full.style.width = `${p}%`;
       r.li.dataset.state = p === 100 ? 'ok' : on ? 'busy' : 'idle';
-      r.note.textContent = p === 100 ? '準備好了' : `做好 ${p}%，還要${write(n) || `做 ${words.toLocaleString()} 字`}`;
+      const gone = (it.gone?.[r.kind] ?? 0) > have; // 刪掉的比現在有的多，才值得復原
+      r.back.hidden = !gone;
+      r.drop.hidden = gone;
+      setOff(r.drop, !have, '還沒有做好的可以刪');
+      if (have) r.drop.title = `刪掉做好的${long(r.kind)}`;
+      r.note.textContent = p === 100 ? '準備好了' : gone ? `已刪掉，30 天內可以復原${have ? `；新的做好 ${p}%` : ''}` : `做好 ${p}%，還要${write(n) || `做 ${words.toLocaleString()} 字`}`;
       if (!on || !words) continue;
       left++;
       sum.s += n.s ?? 0;
       sum.tokens += n.tokens ?? 0;
       sum.cost = n.cost == null || sum.cost === null ? null : sum.cost + n.cost;
     }
-    what.textContent = mode === 'auto' ? `跟著你讀的樣子：這本的難度是 ${it.level}，看得到中文的時候也做中文。換了難度就改做新的。` : mode === 'off' ? '只在你讀的時候做那幾頁。已經做好的都留著。' : outside ? '選好之後按〔開始準備〕才會送出去、開始花錢。' : '只做你打開的這幾種。已經做好的都留著。';
+    what.textContent = mode === 'auto' && it.view === 'original' ? '跟著你讀的樣子：這本用原文讀，不用改寫；看得到中文的時候做中文。' : mode === 'auto' ? `跟著你讀的樣子：這本的難度是 ${it.level}，看得到中文的時候也做中文。換了難度就改做新的。` : mode === 'off' ? '只在你讀的時候做那幾頁。已經做好的都留著。' : outside ? '選好之後按〔開始準備〕才會送出去、開始花錢。' : '只做你打開的這幾種。已經做好的都留著。';
     total.textContent = !want.size ? '' : !left ? '選的都準備好了' : `選的還要${write(sum) || '一些時間'}`;
     go.hidden = !draft || !left;
     paused.hidden = (prep().state !== 'off' && !it.hold) || !want.size || !left || draft;
@@ -146,7 +172,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose }) {
 const LOOK_MS = 5000; // 對話框開著時，多久重數一次還有幾段沒做好
 /** 另存成 EPUB：把做好的放回原本的書，存成新的一本。 */
 function saveAs(book, prep) {
-  const node = el('section', 'gr-sec'), row = el('div', 'gr-row'), pick = el('select', 'gr-input r-kind'), note = el('div', 'gr-sm r-left');
+  const node = el('section', 'gr-sec'), row = el('div', 'gr-row'), pick = el('select', 'gr-input gr-w3 r-kind'), note = el('div', 'gr-sm gr-two r-left');
   const go = btn('另存', () => {
     const a = el('a');
     a.href = `/api/books/${book.id}/newbook/${pick.value}.epub`;

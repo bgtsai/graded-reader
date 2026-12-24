@@ -25,8 +25,8 @@ ALLOW = [(m, re.compile(p)) for m, p in [
     ("GET", r"/|/read/\d+|/words|/review"),
     ("GET", r"/api/(status|settings|shelf|calibre/books|calibre/books/\d+/cover|prep|dict|words|words/removed|words/\d+|review|review/count|events|rewrite/stats)"),
     ("PUT", r"/api/settings"), ("POST", r"/api/settings/reset"),
-    ("POST", r"/api/shelf|/api/shelf/file|/api/shelf/\d+/restore"), ("DELETE", r"/api/shelf/\d+"), ("GET", r"/api/shelf/removed"),  # 清空回收桶只能在電腦上
-    ("GET", r"/api/books/\d+(/cover|/file\.epub)?"), ("POST", r"/api/books/\d+/open"), ("PUT", r"/api/books/\d+/(state|prep)"),
+    ("POST", r"/api/shelf|/api/shelf/file|/api/shelf/\d+/restore"), ("DELETE", r"/api/shelf/\d+|/api/books/\d+/made/[A-Z0-9]+"), ("GET", r"/api/shelf/removed"),  # 清空回收桶只能在電腦上
+    ("GET", r"/api/books/\d+(/cover|/file\.epub)?"), ("POST", r"/api/books/\d+/(open|made/[A-Z0-9]+/restore)"), ("PUT", r"/api/books/\d+/(state|prep)"),
     ("GET", r"/api/reader/book/\d+"), ("PUT", r"/api/reader/book/\d+/(navhist|bookmark/[\w-]{1,80})"), ("DELETE", r"/api/reader/book/\d+/bookmark/[\w-]{1,80}"),
     ("POST", r"/api/text/split|/api/rewrite/(get|redo)|/api/ask/(sense|sentence)|/api/feedback"), ("PUT", r"/api/rewrite/plan|/api/prep"),
     ("POST", r"/api/words|/api/words/state|/api/words/\d+/restore|/api/review|/api/review/undo"), ("DELETE", r"/api/words/\d+"),

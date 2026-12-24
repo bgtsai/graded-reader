@@ -53,6 +53,7 @@ class Outline:
                 self.sections.append((a, len(self.texts)))
         self.total = sum(self.words)
         self.known, self._shares = False, {}
+        self.gone = {}  # 刪掉、還能復原的：{難度: 幾個字}
 
     def forget(self):
         self._shares.clear()
@@ -66,6 +67,11 @@ class Outline:
             worth = [(k, n) for k, n in zip(self.keys, self.words) if n >= least]
             got = self._shares[kind] = (have, sum(n for k, n in worth if rewriter.has(k, kind)), sum(n for _, n in worth))
         return got[1:]
+
+    def look_bin(self, store, kinds):
+        for kind in kinds:
+            gone = store.dropped(self.keys, kind)
+            self.gone[kind] = sum(n for k, n in zip(self.keys, self.words) if k in gone)
 
     def ranges(self, at):
         """從第 at 段開始的順序：[(起, 迄)]。"""
@@ -138,9 +144,9 @@ class Prep:
     # ---- 有哪些書 ----
     def _books(self):
         rows = self.db.all(
-            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice, h.value AS hold, f.value AS first FROM book b"
+            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice, h.value AS hold, f.value AS first, v.value AS view FROM book b"
             " LEFT JOIN book_state p ON p.book_id=b.id AND p.key='position' LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level'"
-            " LEFT JOIN book_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN book_state c ON c.book_id=b.id AND c.key='prep' LEFT JOIN book_state h ON h.book_id=b.id AND h.key='prep_hold' LEFT JOIN book_state f ON f.book_id=b.id AND f.key='prep_first'"
+            " LEFT JOIN book_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN book_state c ON c.book_id=b.id AND c.key='prep' LEFT JOIN book_state h ON h.book_id=b.id AND h.key='prep_hold' LEFT JOIN book_state f ON f.book_id=b.id AND f.key='prep_first' LEFT JOIN book_state v ON v.book_id=b.id AND v.key='view'"
             " WHERE b.on_shelf=1 ORDER BY b.read_at IS NULL, b.read_at DESC, b.added_at DESC, b.id DESC")
         out = []
         for r in rows:
@@ -151,7 +157,7 @@ class Prep:
             fraction = (position or {}).get("fraction") or 0
             out.append({"id": r["id"], "title": r["title"], "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
                         "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": json.loads(r["level"]) if r["level"] else self.settings.get("level"),
-                        "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0})
+                        "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0, "view": json.loads(r["view"]) if r["view"] else ""})
         return sorted(out, key=lambda b: -b["first"])  # 沒按過的都是 0，順序不變
 
     def _wanted(self, books):
@@ -175,6 +181,24 @@ class Prep:
     def _choose(self, book_id, mode, kinds):
         self.books.set_state(book_id, {"prep": {"mode": mode, "kinds": [k for k in WORK if k in kinds], "paid": self.rewriter.source.outside}})
 
+    def drop(self, book_id, kind, back=False):
+        """刪掉這本書做好的（和做到一半的）某一種；back＝復原。刪的那一種也不再準備，不然馬上又重做。"""
+        b, keys = next((b for b in self._books() if b["id"] == book_id), None), [k for k, _ in self.sizes(book_id)]
+        if not b or kind not in WORK:
+            raise BadChoice("沒有這一種。")
+        if not back and kind in self.kinds(b):  # 先改要做什麼，正在做的那批才不會再被挑出來
+            rest = [k for k in self.kinds(b) if k != kind]
+            self._choose(book_id, "pick" if rest else "off", rest)
+            with self._lock:
+                self._list = self._books()
+        self.rewriter.drop(keys, kind, back)
+        with self._lock:
+            outlines = list(self._out.values())
+        for o in outlines:  # 別本可能有一樣的段落
+            o.look_bin(self.rewriter.store, [kind])
+            o.forget()
+        self._again()
+
     def _again(self):
         with self._lock:
             self._list = self._books()
@@ -195,7 +219,9 @@ class Prep:
                 raise BadChoice("用外部 API 要花錢，先選要準備哪幾種。")
             self._choose(book_id, "auto", [])
         elif b["done"] and self.mode(b) == "auto":  # 讀完的平常不做，使用者按了就是要
-            self._choose(book_id, "pick", self.kinds(b))
+            self._choose(book_id, "pick", self.kinds(b) or [b["level"]])
+        elif not self.kinds(b):  # 這本看原文，自動算出來是什麼都不用做，使用者按了就是要
+            self._choose(book_id, "pick", [b["level"]])
         self.books.set_state(book_id, {"prep_hold": ""})
         if not self.on:  # 全部暫停著，只有這一本要開始：其他的記下來一起停住
             for other in books:
@@ -235,7 +261,7 @@ class Prep:
             return book["choice"]["kinds"] if mode == "pick" else []
         s = self.settings.all()
         sides = (s["compare_left"], s["compare_right"])
-        no_simple = s["mode"] in ("compare", "zh") and "simple" not in sides
+        no_simple = book["view"] == "original" or book["view"] != "rewrite" and s["mode"] in ("compare", "zh") and "simple" not in sides
         return ([] if no_simple else [book["level"]]) + ([ZH] if "zh" in sides or s["mode"] == "zh" else [])
 
     def _loop(self):
@@ -272,6 +298,7 @@ class Prep:
                     self._out[b["id"]] = old
             if old and not old.known:
                 self.rewriter.know(old.keys, WORK)  # 之後新做好的 rewrite.py 自己會記
+                old.look_bin(self.rewriter.store, WORK)
                 old.known = True
             if b["first"] and not b["hold"] and old and self._count(b, old)[0] >= self._count(b, old)[1]:
                 self.books.set_state(b["id"], {"prep_first": None})
@@ -368,7 +395,7 @@ class Prep:
         with self._lock:
             known = [(b, self._out.get(b["id"])) for b in self._list]
         # 書架上每一本各種做了多少：{書號: {mode, kinds 要做的, share {難度: [做好的字數, 全部字數]}}}
-        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter) for k in WORK}} for b, o in known if o and o.known and o.total}
+        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter) for k in WORK}, "gone": {k: n for k, n in o.gone.items() if n}} for b, o in known if o and o.known and o.total}
         more = {"detail": detail, "rate": {"simple": round(self.rewriter.rate[False], 4), "zh": round(self.rewriter.rate[True], 4)}}
         if not self.on:
             return {"state": "off", "books": {}, **more}

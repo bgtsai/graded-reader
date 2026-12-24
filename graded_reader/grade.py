@@ -19,7 +19,9 @@ LEAST_WORDS = 800        # 太短的看不準，不寫
 SKIP_SHARE = 0.1         # 前面一成多半是目錄、版權頁
 COVER = 0.95             # 看懂 95% 的字大致就讀得下去
 EASY_RANK, EASY_WORDS, LONG_STEP = 2000, 10, 8
-EDGES = [(0.8, "A2"), (1.7, "B1"), (2.4, "B2")]
+EDGES = [(0.4, "A2"), (1.7, "B1"), (2.4, "B2")]
+ENDS = (-1, 3.4)         # 刻度表的兩頭：再簡單、再難都停在這裡
+NAMES = ("A2", "B1", "B2", "C1")
 REST = 2                 # 算一本花幾秒，就休息幾倍的時間
 LOOK_EVERY_S = 60
 WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
@@ -27,6 +29,16 @@ WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
 
 def level(score):
     return None if score is None else next((name for edge, name in EDGES if score < edge), "C1")
+
+
+def place(score):
+    """給畫面的刻度表：哪一級，以及落在哪一點（0～4，每一級占 1 格，整數是交界）。"""
+    if score is None:
+        return None
+    name, stops = level(score), (ENDS[0], *(e for e, _ in EDGES), ENDS[1])
+    i = NAMES.index(name)
+    part = (score - stops[i]) / (stops[i + 1] - stops[i])
+    return {"level": name, "at": round(i + min(max(part, 0), 0.99), 2)}
 
 
 def score(texts, rank):
@@ -99,7 +111,7 @@ class Grades:
         self._look.set()
 
     def of(self, key):
-        return level(self._have.get(key, ("", None))[1])
+        return place(self._have.get(key, ("", None))[1])
 
     def _loop(self):
         while not self._stop.is_set():
@@ -135,7 +147,7 @@ class Grades:
             self.db.run("INSERT INTO grade(key,stamp,ver,score) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET stamp=excluded.stamp, ver=excluded.ver, score=excluded.score", (key, stamp, VERSION, got))
             self._have[key] = (stamp, got)
             if got is not None:
-                self.hub.send("grade", **who, level=level(got))
+                self.hub.send("grade", **who, grade=place(got))
             self._stop.wait(self.rest * (time.monotonic() - begin))
             if self._look.is_set() and "book" not in who:
                 self._look.clear()

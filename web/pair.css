@@ -1,8 +1,6 @@
 html,body{margin:0;min-height:100%}
 .pair{display:flex;align-items:center;justify-content:center;min-height:100vh;box-sizing:border-box;padding:var(--gr-s4);background:var(--gr-page)}
 .pair .gr-panel{max-width:100%}
-.p-code{display:flex;gap:var(--gr-s2);margin-top:var(--gr-s4)}
-/* iOS 的輸入框字小於 16 會自己放大整頁 */
-.pair .p-code .gr-input{font-size:var(--gr-fs-page);height:44px;letter-spacing:.2em;font-variant-numeric:tabular-nums}
-.pair .p-code .gr-btn{height:44px}
-.p-said{margin-top:var(--gr-s3);min-height:var(--gr-lh-sm)}
+.p-code{display:flex;gap:var(--gr-s2);margin:var(--gr-s4) 0 var(--gr-s3)}
+.pair .p-code .gr-input{letter-spacing:.2em;font-variant-numeric:tabular-nums}
+.p-said{min-height:var(--gr-lh-sm)}

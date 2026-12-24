@@ -33,11 +33,11 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
     from.library(books, { onLibrary });
     from.folder(books, { onLibrary });
     const model = part('模型');
-    const local = el('div', 'm-local'), foot = el('div');
+    const local = el('div', 'gr-sec m-local'), foot = el('div');
     live.carry = carryModel(() => { fields.again().catch((e) => console.error('[gr]', e)); live.place?.again(); });
     const fields = from.model(local, foot, models, () => live.place?.again(), live.carry);
     models.append(live.carry.node);
-    local.append(el('div', 'gr-sm m-about', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
+    local.append(el('div', 'gr-sm', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
     // 換了來源，背景準備的說明也不一樣（外部 API 要錢，逐本選了才做）
     await modelSources(model, local, values, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
     model.append(local, foot);

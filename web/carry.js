@@ -6,7 +6,7 @@ import { gb, tell } from './sources.js';
 /** 一塊問答：一句話、進度、幾顆按鈕。paint(d, stop, over)＝照小程式說的進度畫；做完或沒做成時呼叫 over(d)。
  *  請求的回應可能比推來的還晚到，所以看 d.n，舊的不畫；按了開始先設 moving，一下子就做完的才會說。 */
 export function askBox() {
-  const node = el('div', 's-get'), asked = el('div', 'gr-sm'), bar = el('div', 'gr-bar'), full = el('span'), acts = el('div', 'gr-row p-acts');
+  const node = el('div', 'gr-inset s-get'), asked = el('div', 'gr-sm'), bar = el('div', 'gr-bar'), full = el('span'), acts = el('div', 'gr-row gr-start p-acts');
   const box = { node, asked, moving: false, n: 0 };
   asked.setAttribute('role', 'status');
   bar.append(full);

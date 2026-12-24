@@ -2,30 +2,24 @@ html,body{margin:0;height:100%}
 body{background:#1a1a1a}
 /* 上方工具列我們放的三組：模式（最左）、正中央看的是什麼、難度。各自的左緣由 bar.js 算 */
 .read-center{position:absolute;inset:var(--gr-status,0px) auto auto 0;height:48px}
-.read-center>*{position:absolute;top:0;height:48px;display:flex;align-items:center;gap:var(--gr-s2);width:max-content}
-.gr.read-center>.gr-seg{top:6px;height:36px}
+.read-center>*{position:absolute;top:0}
+.read-center>:not(.gr-seg){height:48px;display:flex;align-items:center;gap:var(--gr-s2);width:max-content}
+.gr.read-center>.gr-seg{top:6px}
 .gr .gr-pill.read-wide>span:last-child{width:auto}
-.read-pages .gr-btn{gap:var(--gr-s1)}
 .read-down{width:0;height:0;border:4px solid transparent;border-top-color:var(--gr-dim);border-bottom:0}
-.read-center [hidden]{display:none!important}
 /* 左頁、右頁放什麼：寬 2 格 */
 .read-menu{width:calc(var(--gr-col)*2 + var(--gr-s2) + var(--gr-s2)*2);padding:var(--gr-s2)}
-.read-menu>.gr-sm{padding:var(--gr-s1) var(--gr-s2) var(--gr-s2)}
 .gr .read-item,.gr.read-menu .read-item{display:flex;align-items:center;justify-content:space-between;width:100%;height:36px;padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
 .gr.read-menu .read-item[aria-checked="true"]{background:var(--gr-track)}
 @media (hover:hover){.gr.read-menu .read-item:hover{background:var(--gr-track)}}
 .read-pop,.read-notice{box-sizing:border-box}
 .read-pop{position:fixed;z-index:1000001}
-.read-pop[hidden]{display:none}
-.read-pop .gr-btn[hidden],.read-pop .gr-row[hidden],.read-pop .gr-sm[hidden]{display:none}
 .read-card{overflow-y:auto;overscroll-behavior:contain}
 /* 一整句原文：比查字卡片寬，最寬到那一欄的寬度（card.js 給） */
 .read-source{box-sizing:border-box;width:max-content;min-width:min(calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2),100%)}
 /* 對照：蓋在書上面，在閱讀器的翻頁區與工具列（999990 起）下面 */
 .read-compare{position:fixed;z-index:1000;display:block;border:0;color-scheme:normal}
 .read-compare[hidden]{display:none}
-.read-pop .gr-acts[hidden],.read-pop .gr-sec[hidden]{display:none}
-.read-pop .gr-sec .gr-row+.gr-row{margin-top:var(--gr-s2)}
 .read-notice{position:fixed;z-index:999997;top:calc(56px + var(--gr-status,0px));left:50%;transform:translateX(-50%);max-width:calc(100vw - 32px);padding:var(--gr-s2) var(--gr-s4);border-radius:var(--gr-r);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);pointer-events:none;transition:opacity .2s}
 .read-notice[data-off]{opacity:0;visibility:hidden}
 .read-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;--gr-fg:#8a8a86}
@@ -45,16 +39,10 @@ html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 /* 從單詞本過來時的「預覽模式」：閱讀器放在上緣，會蓋住按鈕或剛跳到的那一行 */
 .cwfm-preview-bar{top:auto!important;bottom:56px}
 /* 設定面板裡我們自己的部分（panel.js、setup.js）。閱讀器的面板寬度固定是 4 格，跟這裡一樣 */
-.read-set .gr-row{margin-top:var(--gr-s2)}
-.read-set>div:first-child>.gr-row:first-child{margin-top:0}
-.read-set .gr-seg{margin-top:var(--gr-s1)}
-.read-set .gr-row>.gr-seg{margin-top:0}
-.read-set .read-stats{margin-top:var(--gr-s2);min-height:var(--gr-lh-sm)}
-.read-set .gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px)}
-.read-set>.gr-row:first-child{margin-top:0}
+.read-set .read-stats{min-height:var(--gr-lh-sm)}
 .cwfm-settings-panel .read-set [hidden],.cwfm-settings-panel .cwfm-group [hidden],.cwfm-sec-nav>[hidden]{display:none!important}
 .cwfm-settings-panel .read-set .gr-step>input{border:0;background:none;box-shadow:none}
-.cwfm-group-body>*+.read-set:not(:empty),.cwfm-group-body>.read-set:not(:empty)+*,.cwfm-group-body>.read-set+div>.cwfm-field:first-child,.read-convert,.cwfm-group-body>.read-part{margin-top:var(--gr-s4)}
+.cwfm-group-body>*+.read-set:not(:empty),.cwfm-group-body>.read-set:not(:empty)+*,.cwfm-group-body>.read-set+div>.cwfm-field:first-child,.read-convert{margin-top:var(--gr-s4)}
 .read-hint{margin-top:var(--gr-s1)}
 .read-ends{margin-top:var(--gr-s2)}
 /* 單頁／對照、英文／中文：捲動時留在最上面 */
@@ -66,7 +54,6 @@ html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 .gr.read-search .gr-input{width:100%;border:0;-webkit-appearance:none;appearance:none}
 .gr.read-search .read-hit{display:block;width:100%;margin-top:var(--gr-s1);padding:var(--gr-s2) var(--gr-s3);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
 .read-hit>span{display:block}
-.read-results>.gr-sm{padding:var(--gr-s2) var(--gr-s3)}
 @media (hover:hover){.gr.read-search .read-hit:hover{background:var(--gr-track)}}
 @keyframes read-found{0%,60%{outline-color:var(--gr-accent,#0069b5)}100%{outline-color:transparent}}
-.read-found{outline:2px solid transparent;outline-offset:6px;border-radius:4px;animation:read-found 1.8s}
+.read-found{outline:2px solid transparent;outline-offset:6px;border-radius:var(--gr-s1);animation:read-found 1.8s}

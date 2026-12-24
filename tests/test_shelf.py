@@ -85,7 +85,7 @@ def shelf(c):
     c.shot("1_all")
     js("scrollTo(0, document.body.scrollHeight)")
     ok("捲到底再畫", until(f"document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > {n}"))
-    pg.set_viewport_size({"width": 2560, "height": 2400})
+    pg.set_viewport_size({"width": 2560, "height": 3000})
     pg.reload()
     ok("螢幕很大、一批畫不滿：自己接著畫", until(f"document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > {n}"), len(rest()))
     pg.set_viewport_size({"width": 1100, "height": 800})
@@ -95,7 +95,7 @@ def shelf(c):
     find = pg.get_by_label("搜尋書名、作者、系列")
     find.fill("zazie")
     ok("英文以外的先藏起來、有說明", rest() == [] and "全部語言" in js("document.querySelectorAll('.s-part')[1].innerText"))
-    ok("語言名稱是中文", "法文" in js("[...document.querySelector('.s-lang').options].map((o) => o.text).join()"))
+    ok("語言名稱是中文", "法文" in js("[...document.querySelector('.gr-w3').options].map((o) => o.text).join()"))
     pg.get_by_label("語言").select_option(label="法文")
     ok("選語言", rest() == ["Zazie"], rest())
     pg.get_by_label("語言").select_option("")
@@ -109,7 +109,7 @@ def shelf(c):
     c.rest(200)
     ok("排序與語言記住了", saved("shelf_sort") == "author" and saved("shelf_lang") == "")
     pg.reload()
-    ok("重新整理後照舊", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0") and rest()[0] == "Jane Eyre" and js("document.querySelector('.s-lang').value") == "")
+    ok("重新整理後照舊", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0") and rest()[0] == "Jane Eyre" and js("document.querySelector('.gr-w3').value") == "")
 
     # ---- 上架、下架 ----
     class Pick:
@@ -144,7 +144,7 @@ def shelf(c):
     ok("一個動作就移到回收桶", until("/已移到回收桶/.test(" + toast + ")") and mine() == [] and not js("!!document.querySelector('dialog')"))
     ok("用滑鼠按：焦點不搬", js("document.activeElement?.textContent") != "回收桶")
     name("復原").click()
-    ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and "A2　讀到 42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
+    ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and js("document.querySelector('.s-enter select').value") == "A2" and "讀到 42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
     ok("進度條", js("document.querySelector('.gr-bar span').style.width") == "42%")
     out("Jane Eyre").b.focus()
     pg.keyboard.press("Enter")
@@ -336,7 +336,7 @@ def places(c):
     name("取消").click()
     ok("取消：回到現在的位置", box.input_value() == str(home) and not name("取消").is_visible())
     app.pick = lambda kind, start: str(to) if kind == "data" else ""
-    pg.locator(".s-field", has=pg.locator("#s-data")).get_by_role("button", name="選擇", exact=True).click()
+    pg.locator(".gr-field", has=pg.locator("#s-data")).get_by_role("button", name="選擇", exact=True).click()
     ok("先說會放在哪裡、要複製多少", until(f"{text}.includes({json.dumps(str(to / place.SUB))}) && /要複製 .*剩 /.test({text})"), js(text))
     js(f"{sec}.scrollIntoView()")
     c.shot("6_place_ask")

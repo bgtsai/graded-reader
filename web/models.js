@@ -15,7 +15,7 @@ const host = (url) => { try { return new URL(url).host; } catch { return url; } 
 /** sec＝設定裡「模型」那一段。local＝只有用這台電腦的模型時才顯示的東西。values＝設定值。onSwitch()＝換了來源。 */
 export async function modelSources(sec, local, values, onSwitch) {
   let got = await api('GET', '/api/sources');
-  const box = el('div'), list = el('ul', 'gr-list m-list'), said = el('div', 'gr-sm'), more = el('div', 'gr-row'), out = el('div', 'm-out');
+  const box = el('div'), list = el('ul', 'gr-list gr-open m-list'), said = el('div', 'gr-sm'), more = el('div', 'gr-row'), out = el('div', 'gr-sec m-out');
   said.setAttribute('role', 'status');
   said.hidden = true;
   more.append(el('div', 'gr-sm', '外部 API 不用顯示卡，但要自己申請金鑰、照用量付錢給那一家。'), btn('新增', () => edit(null)));
@@ -29,7 +29,7 @@ export async function modelSources(sec, local, values, onSwitch) {
     text.append(el('div', '', name), el('div', 'gr-sm', note));
     row.append(text);
     if (change) { const b = btn('編輯', change); b.setAttribute('aria-label', `編輯 ${name}`); row.append(b); }
-    if (id === got.now) { const now = el('span', 'm-now gr-sm', '使用中'); row.append(now); li.setAttribute('aria-current', 'true'); } else {
+    if (id === got.now) { const now = el('span', 'm-now gr-sm gr-is-on', '使用中'); row.append(now); li.setAttribute('aria-current', 'true'); } else {
       const b = btn('使用', () => use(id));
       b.setAttribute('aria-label', `使用 ${name}`);
       row.append(b);
@@ -65,7 +65,7 @@ export async function modelSources(sec, local, values, onSwitch) {
     const d = dialog(s ? '編輯外部 API' : '新增外部 API', () => {}), box = d.node, input = {};
     box.classList.add('s-set', 'm-edit');
     const field = (key, label, value, more = {}) => {
-      const f = el('div', 's-field'), name = el('label', '', label), i = input[key] = el('input', 'gr-input');
+      const f = el('div', 'gr-field'), name = el('label', '', label), i = input[key] = el('input', 'gr-input');
       Object.assign(i, { id: `m-${key}`, value: value ?? '', spellcheck: false, autocomplete: 'off', ...more });
       name.htmlFor = i.id;
       f.append(name, i);
@@ -73,7 +73,7 @@ export async function modelSources(sec, local, values, onSwitch) {
       return f;
     };
     if (!s) {
-      const f = el('div', 's-field'), name = el('label', '', '哪一家'), pick = el('select', 'gr-input');
+      const f = el('div', 'gr-field'), name = el('label', '', '哪一家'), pick = el('select', 'gr-input');
       pick.id = 'm-known';
       name.htmlFor = pick.id;
       pick.append(Object.assign(el('option', '', '自己填網址'), { value: '' }), ...Object.keys(KNOWN).map((k) => Object.assign(el('option', '', k), { value: k })));
@@ -109,9 +109,9 @@ export async function modelSources(sec, local, values, onSwitch) {
     price.append(el('h3', 'gr-t-sec', '價格'), el('div', 'gr-sm', '每 100 萬個 token 多少錢，抄那一家的價目表。可以不填，只是看不到花了多少。'));
     box.append(price);
     const num = (key, label) => { const f = field(key, label, s?.[key] ?? '', { inputMode: 'decimal' }); f.classList.add('m-half'); input[key].addEventListener('input', guess); return f; };
-    const both = el('div', 'm-pair'), last = el('div', 'm-pair');
+    const both = el('div', 'gr-pair'), last = el('div', 'gr-pair');
     both.append(num('price_in', '輸入'), num('price_out', '輸出'));
-    const cur = el('div', 's-field m-half'), sel = el('select', 'gr-input'), label = el('label', '', '幣別');
+    const cur = el('div', 'gr-field'), sel = el('select', 'gr-input'), label = el('label', '', '幣別');
     sel.id = 'm-currency';
     label.htmlFor = sel.id;
     for (const c of got.currencies) sel.append(Object.assign(el('option', '', `${CURRENCY[c]}（${c}）`), { value: c }));
@@ -120,7 +120,7 @@ export async function modelSources(sec, local, values, onSwitch) {
     cur.append(label, sel);
     last.append(cur, num('cap', '一個月最多花'));
     input.cap.placeholder = '不限';
-    const about = el('div', 'gr-sm m-about');
+    const about = el('div', 'gr-sm');
     price.append(both, last, about);
     const value = (key) => { const t = input[key].value.trim().replace(/,/g, ''); return t === '' ? null : Number(t); };
     function guess() { const p = { rates: s?.rates, price_in: value('price_in'), price_out: value('price_out'), currency: sel.value }; about.textContent = [p.price_in, p.price_out].some(Number.isNaN) ? '價格要是數字。' : bookText(p, values.level); }

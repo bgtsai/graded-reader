@@ -1,10 +1,8 @@
 html,body{margin:0;min-height:100%}
 .setup{min-height:100vh;box-sizing:border-box;background:var(--gr-page)}
-.setup [hidden]{display:none!important}
 #app{width:calc(var(--gr-col)*8 + var(--gr-s2)*7 + var(--gr-s6)*2);max-width:100%;margin:0 auto;padding:var(--gr-s6)}
 .u-box{margin-top:var(--gr-s4);padding:var(--gr-s6)}
 .u-box>p{margin:var(--gr-s2) 0 0}
-.u-box>.gr-acts{margin-top:var(--gr-s6)}
 .u-text{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}
 .u-from{margin:var(--gr-s4) 0;padding:0 var(--gr-s4)}
 .u-from .u-text{margin-top:var(--gr-s1)}

@@ -1,59 +1,39 @@
 html,body{margin:0;min-height:100%}
 .shelf{min-height:100vh;box-sizing:border-box;background:var(--gr-page)}
-.shelf [hidden]{display:none!important}
 #app{max-width:1280px;margin:0 auto;padding:var(--gr-s4) var(--gr-s6) calc(var(--gr-s6)*3)}
 .s-head{position:sticky;top:0;z-index:2;padding:var(--gr-s2) 0 var(--gr-s3);background:var(--gr-page)}
 .s-line{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2)}
 .s-line+.s-line{margin-top:var(--gr-s3);min-height:36px}
-.s-line .s-end{margin-left:auto}
-.shelf .s-find{flex:0 1 397px}
-.shelf .s-lang{flex:0 1 235px;cursor:pointer}
-.shelf .s-lang option{color:initial;background:initial}
-.shelf.gr-dark .s-lang option{color:var(--gr-fg);background:var(--gr-bg)}
 .s-part{margin-top:var(--gr-s4)}
 .s-part+.s-part{margin-top:var(--gr-s6);padding-top:calc(var(--gr-s6) - 1px);border-top:1px solid var(--gr-line)}
-.s-part>.gr-row{justify-content:flex-start;margin-bottom:var(--gr-s3)}
-.s-part>.gr-row>.s-end{margin-left:auto}
 /* 一格＝一本書寬，左右兩緣都對齊；一列放不滿時照樣靠左 */
-.s-grid{display:grid;grid-template-columns:repeat(auto-fill,calc(var(--gr-col)*2 + var(--gr-s2)));justify-content:space-between;gap:var(--gr-s6) var(--gr-s4)}
+.s-grid{margin-top:var(--gr-s3);display:grid;grid-template-columns:repeat(auto-fill,calc(var(--gr-col)*2 + var(--gr-s2)));justify-content:space-between;gap:var(--gr-s6) var(--gr-s4)}
 .s-note{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2) var(--gr-s4)}
 .s-note p{margin:0}
 .s-drop{position:fixed;inset:var(--gr-s4);z-index:4;display:flex;align-items:center;justify-content:center;border:2px dashed var(--gr-accent);border-radius:var(--gr-r-panel);background:var(--gr-bg);pointer-events:none}
 /* 控制全部的準備：左邊一句話，右邊三顆按鈕；手機放不下時按鈕自己一列 */
 .s-prep{flex-wrap:wrap}
 .s-prep>:first-child{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.s-part>.gr-row.s-prep{margin-top:calc(var(--gr-s2)*-1)}
 @media (max-width:480px){.s-prep>:first-child{flex-basis:100%}}
+/* 用哪個難度打開：左邊選單，右邊讀到哪裡；沒有選單的書也一樣高 */
+.s-enter{display:flex;align-items:center;gap:var(--gr-s2);min-height:var(--gr-h);margin-top:var(--gr-s2)}
+.shelf .s-enter>select{flex:0 0 86px}
+.shelf .s-usual{flex:0 0 96px}
+/* 原文的難度：左邊兩個字，右邊刻度表；還沒算好、不是英文的也留一樣的高度，下面的東西才不會跳 */
+.s-grade{display:flex;align-items:flex-end;gap:var(--gr-s2);height:30px;margin-top:var(--gr-s1)}
+.s-grade>.gr-scale{flex:1 1 0}
 /* 設定對話框 */
-.s-set .gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px)}
-.s-set .gr-row+.gr-row,.s-set .gr-sec>.gr-sm+.gr-row{margin-top:var(--gr-s2)}
 .s-set .gr-row>div:first-child{flex:1 1 0}
 /* 其他裝置：左邊 QR 兩格多，右邊說明 */
 .l-join{display:flex;flex-wrap:wrap;gap:var(--gr-s4)}
 .l-qr{flex:0 0 auto;width:194px;height:194px;border-radius:var(--gr-r);overflow:hidden;background:#fff}
 .l-qr svg{display:block;width:100%;height:100%}
 .l-text{flex:1 1 200px;min-width:0}
-.l-gap{margin-top:var(--gr-s3)}
 .l-url{overflow-wrap:anywhere;user-select:all}
 .l-code{letter-spacing:.2em;font-variant-numeric:tabular-nums}
 /* 要準備什麼（ready.js） */
 .r-title{overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.r-set>.gr-row:first-child+.gr-row{margin-top:var(--gr-s3)}
-.r-set>.gr-row+.gr-sm{margin-top:var(--gr-s2);min-height:calc(var(--gr-lh-sm)*2)}
-.r-list{margin:var(--gr-s3) 0 0;overflow:visible}
-.gr .r-list .gr-item{gap:var(--gr-s4);padding:var(--gr-s2) 0}
-.gr .r-list .gr-bar{margin:var(--gr-s1) 0}
-@media (hover:hover){.r-list .gr-item:hover{background:none}}
-.r-set>.gr-list+.gr-row{margin-top:var(--gr-s3);min-height:var(--gr-h)}
-.r-set [hidden]{display:none}
 /* 回收桶 */
-.s-bin{margin-top:var(--gr-s3)}
-.shelf .s-kept{margin:var(--gr-s3) 0 0}
 .s-gone{display:flex;align-items:center;gap:var(--gr-s3);padding:var(--gr-s2) var(--gr-s4)}
 .s-gone>img{flex:0 0 auto;width:36px;height:52px;object-fit:cover;border-radius:var(--gr-s1)}
 .s-gone>div{flex:1 1 0;min-width:0}
-.shelf .r-kind{flex:0 1 235px;cursor:pointer}
-.shelf .r-kind option{color:initial;background:initial}
-.shelf.gr-dark .r-kind option{color:var(--gr-fg);background:var(--gr-bg)}
-.r-set .gr-sec>h3+.gr-row{margin-top:var(--gr-s2)}
-.r-left{margin-top:var(--gr-s2);min-height:calc(var(--gr-lh-sm)*2)}

@@ -28,6 +28,17 @@ const pick = (x) => (Array.isArray(x) ? x[0] : x);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const words = (s) => s.match(/[A-Za-z]+/g)?.length ?? 0;
 
+/** 這本書記著要看原文或改寫，跟這台裝置平常看的不一樣時，只改這一次打開的樣子，不存回設定。 */
+export function enter(settings, view) {
+  if (!view) return;
+  const want = view === 'original' ? 'original' : 'simple', other = want === 'simple' ? 'original' : 'simple', sides = ['compare_left', 'compare_right'];
+  if (settings.mode === 'compare') {
+    if (sides.some((k) => settings[k] === want)) { if (want === 'original') for (const k of sides) if (settings[k] === 'simple') settings.mode = 'original'; return; }
+    const k = sides.find((x) => settings[x] === other);
+    if (k) settings[k] = want;
+  } else settings.mode = want === 'simple' ? 'rewrite' : 'original';
+}
+
 export class Flow {
   constructor(mod, { bookId, title, settings, level, onState }) {
     Object.assign(this, { mod, bookId, title, settings, level, onState });
@@ -494,7 +505,6 @@ export class Flow {
 
   async settle() {
     const { level, ch } = this;
-    api('PUT', '/api/settings', { level }).catch((e) => console.error('[gr] 難度沒有存到', e));
     api('PUT', `/api/books/${this.bookId}/state`, { level }).catch((e) => console.error('[gr] 難度沒有存到', e));
     if (!ch?.paras) return;
     const key = ch.paras[this.pages[0][0]]?.key;
@@ -516,11 +526,17 @@ export class Flow {
     else if (is('redo_on_back')) this.update();
   }
 
+  /** 這本是看改寫還是看原文，記在書上：書架用它決定下次怎麼打開（enter()）。只看中文時兩種都不是。 */
+  keepView() {
+    const s = this.settings, seen = this.want === 'compare' ? [s.compare_left, s.compare_right] : [this.want === 'rewrite' ? 'simple' : this.want];
+    api('PUT', `/api/books/${this.bookId}/state`, { view: seen.includes('simple') ? 'rewrite' : seen.includes('original') ? 'original' : null }).catch((e) => console.error('[gr] 沒有存到', e));
+  }
   setMode(mode) {
     if (mode === this.want) return;
     this.want = this.settings.mode = mode;
     if (mode !== 'compare') this.other = this.settings.single = mode;
     api('PUT', '/api/settings', { mode, single: this.other }).catch((e) => console.error('[gr] 沒有存到', e));
+    this.keepView();
     this.fit();
   }
   toggleCompare() {
@@ -701,6 +717,7 @@ export class Flow {
     const now = { compare_left: a, compare_right: b }, was = this.kinds.join();
     Object.assign(this.settings, now);
     api('PUT', '/api/settings', now).catch((e) => console.error('[gr] 沒有存到', e));
+    this.keepView();
     this.onMove?.();
     if (this.cmp.on) this.take(); // 使用者自己要換的，已經好的就直接放上去
     this.cmp.again();

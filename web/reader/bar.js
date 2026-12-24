@@ -102,7 +102,7 @@ export class Bar {
     this.menuFor = which;
     const { node, name } = this.page[which], single = which === 'one', now = this.last[which], other = single ? '' : this.last[which === 'left' ? 'right' : 'left'], title = single ? '看哪一種' : `${name}放什麼`;
     this.menu.setAttribute('aria-label', title);
-    this.menu.replaceChildren(el('div', 'gr-sm', title), ...SIDES.map(([v, text]) => {
+    this.menu.replaceChildren(el('div', 'gr-sm gr-pad', title), ...SIDES.map(([v, text]) => {
       const b = el('button', 'read-item');
       b.type = 'button';
       b.setAttribute('role', 'menuitemradio');
@@ -163,7 +163,7 @@ export class Bar {
   /** 閱讀器做好工具列時呼叫。 */
   toolbar(bar, spacer) {
     const icon = (svg, name, go) => {
-      const b = el('button');
+      const b = el('button', 'read-tool');
       b.type = 'button';
       b.innerHTML = svg;
       b.title = name;

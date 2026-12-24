@@ -65,7 +65,7 @@ def setup(c):
     place = pg.get_by_label("放在哪個資料夾")
     place.fill("models")
     place.press("Enter")
-    ok("不是完整路徑：講原因、不能下載", until(f"/完整的路徑/.test({text})") and js("document.querySelector('.s-get > .gr-row:not(.s-field) .gr-btn').getAttribute('aria-disabled')") == "true", js(text))
+    ok("不是完整路徑：講原因、不能下載", until(f"/完整的路徑/.test({text})") and js("document.querySelector('.s-get > .gr-row:not(.gr-field) .gr-btn').getAttribute('aria-disabled')") == "true", js(text))
     place.fill(str(c.tmp / "dl"))
     place.press("Enter")
     ok("換資料夾", until(f"/要下載/.test({text})") and get("download_path") == str(c.tmp / "dl"))

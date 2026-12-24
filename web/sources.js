@@ -28,7 +28,7 @@ export class Sources {
 
   /** 一個路徑：輸入框＋〔選擇〕〔儲存〕。saved(說明那一行)＝存好之後要做的事；ask(新的, 存, 恢復)＝存之前先問。 */
   path(sec, kind, label, saved, ask = null) {
-    const { values } = this, key = `${kind}_path`, field = el('div', 's-field'), name = el('label', '', label), row = el('div', 'gr-row'), input = el('input', 'gr-input'), said = el('div', 'gr-sm');
+    const { values } = this, key = `${kind}_path`, field = el('div', 'gr-field'), name = el('label', '', label), row = el('div', 'gr-row'), input = el('input', 'gr-input'), said = el('div', 'gr-sm');
     input.id = `s-${kind}`;
     input.spellcheck = false;
     input.value = values[key];
@@ -133,7 +133,7 @@ export class Sources {
     const fields = [this.path(sec, 'model', '模型檔（.gguf）', start), this.path(sec, 'llama', 'llama.cpp 資料夾', start)];
 
     // ---- 下載 ----
-    const box = el('div', 's-get'), row = el('div', 'gr-row'), text = el('div', 'gr-sm'), bar = el('div', 'gr-bar'), full = el('span');
+    const box = el('div', 'gr-inset s-get'), row = el('div', 'gr-row'), text = el('div', 'gr-sm'), bar = el('div', 'gr-bar'), full = el('span');
     let now = { state: 'idle' }, room = null;
     const act = btn('下載', async () => {
       try { paint(await api('POST', `/api/download/${BUSY.includes(now.state) ? 'stop' : 'start'}`, {})); } catch (e) { tell(text, e.message, true); }

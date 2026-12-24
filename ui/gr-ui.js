@@ -14,6 +14,17 @@ export function btn(text, onClick, { wide = false } = {}) {
   return b;
 }
 // 停用用 aria-disabled 不用 disabled：停用的按鈕仍要收得到滑鼠，才能顯示原因
+/** 刻度表：names 每一段的名字，at＝落在哪一點（0～段數，整數是交界）。快到交界時說明會寫靠近哪一段。 */
+export function scale(names, at, what, note = '') {
+  const i = Math.min(names.length - 1, Math.floor(at)), part = at - i, near = part < .2 ? names[i - 1] : part > .8 ? names[i + 1] : '';
+  const node = el('div', 'gr-scale'), tip = el('i'), says = `${what}約 ${names[i]}${near ? `，很靠近 ${near}` : ''}`;
+  node.setAttribute('role', 'img');
+  node.setAttribute('aria-label', says);
+  node.title = note ? `${says}。${note}` : says;
+  tip.style.left = `${100 * at / names.length}%`;
+  node.append(tip, ...names.map((n, k) => { const e = el('span', '', n); if (k === i) e.dataset.on = ''; return e; }));
+  return node;
+}
 export function setOff(b, on, why = '') {
   b.setAttribute('aria-disabled', String(!!on));
   b.title = on ? why : '';
@@ -54,7 +65,7 @@ export function toggle(value, onChange, label) {
   return { node: b, set };
 }
 
-const ICON = { minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5' };
+const ICON = { minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9' };
 export function icon(name, label, onClick, cls = 'gr-raised') {
   const b = el('button', `gr-icon ${cls}`);
   b.type = 'button';

@@ -77,7 +77,7 @@ export function setupGroup(panel, flow, spec) {
   controls.prep = { set: () => prep.set(settings) };
   const how = part(simple, '送給模型');
   for (const k of ['batch_words', 'retries']) number(how, k);
-  how.append(outside('換模型、外部 API、費用、提示詞'));
+  how.append(outside('換模型、API、費用、提示詞'));
   reset(simple, '難度以外，這一類回到預設', ['redo_on_back', 'pages_first', 'pages_stock', 'near_levels', 'near_pages', 'dwell_ms', 'prep', 'batch_words', 'retries']);
 
   // ---- 對照的版面 ----
@@ -243,7 +243,7 @@ export function setupGroup(panel, flow, spec) {
 
 /** 小程式本身的設定在書架上：開新分頁，書留在這裡。 */
 function outside(text) {
-  const r = el('div', 'gr-row'), a = el('a', 'gr-link', '在書架的〔設定〕');
+  const r = el('div', 'gr-row'), a = el('a', 'gr-link', '到書架設定');
   a.href = '/#set';
   a.target = '_blank';
   r.append(el('span', '', text), a);

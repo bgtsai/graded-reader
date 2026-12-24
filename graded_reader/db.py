@@ -7,6 +7,8 @@ import sqlite3
 import threading
 import time
 
+from . import quotes
+
 BACKUPS_KEPT = 5
 
 MIGRATIONS = [
@@ -141,6 +143,15 @@ MIGRATIONS = [
     """
     CREATE TABLE grade(key TEXT PRIMARY KEY, stamp TEXT NOT NULL, ver INTEGER NOT NULL, score REAL);  -- score 空的＝看不出來
     """,
+    # 10：使用者刪掉的改寫與翻譯，放 30 天，可以復原
+    """
+    CREATE TABLE rewrite_bin(
+      key TEXT NOT NULL, level TEXT NOT NULL, model TEXT NOT NULL, prompt TEXT NOT NULL,
+      out TEXT NOT NULL, at REAL NOT NULL, gone_at REAL NOT NULL,
+      PRIMARY KEY(key, level, model, prompt));
+    """,
+    # 11：做好的改寫拿掉多加的引號（之後新做的存檔前就會拿掉）
+    quotes.repair,
 ]
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用
@@ -200,7 +211,14 @@ class Database:
         for i in range(now, target):
             # user_version 跟結構在同一個交易裡：中途斷電不會停在改一半的狀態
             try:
-                self._con.executescript(f"BEGIN;{self.migrations[i]};PRAGMA user_version={i + 1};COMMIT;")
+                step = self.migrations[i]
+                if callable(step):  # 要看內容才知道怎麼改的
+                    self._con.execute("BEGIN")
+                    step(self._con)
+                    self._con.execute(f"PRAGMA user_version={i + 1}")  # executescript 會先替前面的 COMMIT，不能用
+                    self._con.execute("COMMIT")
+                else:
+                    self._con.executescript(f"BEGIN;{step};PRAGMA user_version={i + 1};COMMIT;")
             except BaseException:
                 if self._con.in_transaction:
                     self._con.execute("ROLLBACK")

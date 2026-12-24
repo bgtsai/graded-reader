@@ -8,7 +8,7 @@ import threading
 import time
 import traceback
 
-from . import checks, prompts, segment
+from . import checks, prompts, quotes, segment
 from .db import dumps
 from .llm import Cancelled, Down, Hung, ModelError, Numbered
 from .settings import LEVELS, WORK, ZH
@@ -17,6 +17,7 @@ ONE_REQUEST_WORDS = 800   # 一次最多送這麼多字（8192 token 裝得下�
 PARTIAL_MAX = 400
 FAILS_MAX = 2             # 同一段連續失敗這麼多次就先跳過，等使用者按〔重試〕
 GONE_S = 15               # 頁面關掉這麼久就不再替它預先改寫；重新整理不算
+KEEP_S = 30 * 86400       # 使用者刪掉的放這麼久，之後才真的刪
 DEFAULT_RATE = 19 / 350   # 每個原文字要幾秒，還沒有紀錄時用（實測 350 字 19 秒）
 
 
@@ -38,6 +39,7 @@ class BadPlan(ValueError):
 class Store:
     def __init__(self, db, said):
         self.db, self.prompts = db, said
+        db.run("DELETE FROM rewrite_bin WHERE gone_at<?", (time.time() - KEEP_S,))
 
     def have(self, keys, level):
         """哪些段落算做好了。使用者改了提示詞、按了〔重做〕的，只算新的提示詞做的。"""
@@ -61,6 +63,21 @@ class Store:
             if r["key"] not in best or rank >= best[r["key"]][0]:
                 best[r["key"]] = (rank, r)
         return {k: {"out": json.loads(r["out"]), "model": r["model"], "prompt": r["prompt"], "current": rank[0]} for k, (rank, r) in best.items()}
+
+    # ---- 使用者刪掉的：放 30 天，可以復原 ----
+    def drop(self, keys, level):
+        with self.db.tx():
+            self._in("INSERT OR REPLACE INTO rewrite_bin SELECT key,level,model,prompt,out,at,{now} FROM rewrite WHERE level=? AND key IN ({{}})".format(now=time.time()), keys, level)
+            self._in("DELETE FROM rewrite WHERE level=? AND key IN ({})", keys, level)
+
+    def undrop(self, keys, level):
+        """刪掉之後又做好的留新的。"""
+        with self.db.tx():
+            self._in("INSERT OR IGNORE INTO rewrite SELECT key,level,model,prompt,out,at FROM rewrite_bin WHERE level=? AND key IN ({})", keys, level)
+            self._in("DELETE FROM rewrite_bin WHERE level=? AND key IN ({})", keys, level)
+
+    def dropped(self, keys, level):
+        return {r["key"] for r in self._in("SELECT DISTINCT key FROM rewrite_bin WHERE level=? AND key IN ({})", keys, level)}
 
     def _in(self, sql, keys, level):
         keys = list(dict.fromkeys(keys))
@@ -261,6 +278,25 @@ class Rewriter:
             self._edited.clear()
             if self.prep:
                 self.prep.recount()
+
+    def drop(self, keys, level, back=False):
+        """使用者刪掉（back＝復原）這些段落的這一種。寫到一半的也丟掉；全程拿著鎖，正在做的那批不會又存回來。"""
+        gone = set(keys)
+        with self._cv:
+            if back:
+                self.store.undrop(keys, level)
+            else:
+                self.store.drop(keys, level)
+                r = self._running
+                if r and r["level"] == level and gone & {u[0] for u in r["units"]}:
+                    r["dropped"] = True  # 還在路上的字不要再收
+                    self._interrupt("刪掉了")
+            for x in (self._partial, self._fails):
+                for k in [k for k in x if k[1] == level and k[0] in gone]:
+                    del x[k]
+            self._forced -= {(k, level) for k in gone}
+            self._have[level] = self._have.get(level, set()) - gone | self.store.have(keys, level)
+            self._cv.notify_all()
 
     def forgive(self):
         """使用者重新啟動模型：之前跳過的都再試一次。"""
@@ -601,7 +637,7 @@ class Rewriter:
             watcher.set()
         seconds = time.monotonic() - begin
         with self._cv:
-            if status == "ok":
+            if status == "ok" and not job.get("dropped"):
                 self._fill(job)
                 self.rate[level == ZH] = self.rate[level == ZH] * 0.7 + seconds / max(1, job["words"]) * 0.3
             elif status == "failed":
@@ -652,6 +688,8 @@ class Rewriter:
             if not found or fresh:
                 return
             with self._cv:
+                if self._running.get("dropped"):
+                    return
                 for n, text in found.items():
                     key, j, _ = units[n - 1]
                     self._partial.setdefault((key, level), {})[j] = text
@@ -671,6 +709,8 @@ class Rewriter:
     def _better(self, level, units, got):
         """重送的結果：每段各自比，漏得比較少才整段換掉。"""
         with self._cv:
+            if self._running.get("dropped"):
+                return
             for key in dict.fromkeys(u[0] for u in units):
                 mine = {u[1]: got[n] for n, u in enumerate(units, 1) if u[0] == key and n in got}
                 asked = {u[1] for u in units if u[0] == key}
@@ -688,7 +728,7 @@ class Rewriter:
         sents = next(p["sents"] for p in plan.paras if p["key"] == key)
         if len(part) < len(sents) and not gaps:
             return
-        out = [part.get(j) for j in range(len(sents))]
+        out = [quotes.fix(level, s, part.get(j)) for j, s in enumerate(sents)]
         self.store.save(key, level, self.engine.model, version, out)
         if level == ZH and self.on_chinese:
             self.on_chinese(sents, out, self.engine.model, version)

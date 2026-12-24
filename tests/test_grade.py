@@ -31,7 +31,8 @@ def units():
     names = "Then Raskolnikov met Porfiry and Svidrigailov there. "
     check("人名地名不算難字", abs(grade.score([(EASY + names) * 40], d.rank) - grade.score([(EASY + "Then he met him and his friend there. ") * 40], d.rank)) < 0.15, (grade.score([(EASY + names) * 40], d.rank), grade.score([EASY * 40], d.rank)))
     check("太短的不寫", rate(EASY) is None)
-    check("四級的界線", [grade.level(x) for x in (0, 0.8, 1.69, 1.7, 2.39, 2.4, None)] == ["A2", "B1", "B1", "B2", "B2", "C1", None])
+    check("四級的界線", [grade.level(x) for x in (0.39, 0.4, 0.737, 1.69, 1.7, 2.39, 2.4, None)] == ["A2", "B1", "B1", "B1", "B2", "B2", "C1", None])
+    check("刻度表的落點：每一級 1 格、交界是整數、不會標進隔壁那一級", [grade.place(x) and grade.place(x)["at"] for x in (-9, 0.4, 1.05, 1.6999, 1.7, 2.4, 9, None)] == [0, 1, 1.5, 1.99, 2, 3, 3.99, None], [grade.place(x) for x in (-9, 0.4, 1.05, 1.6999, 1.7, 2.4, 9)])
     if "--texts" in sys.argv:
         for f in sorted(pathlib.Path(sys.argv[sys.argv.index("--texts") + 1]).glob("*.txt")):
             s = grade.score([" ".join(p.split()) for p in f.read_text(encoding="utf-8", errors="replace").split("\n\n")], d.rank)
@@ -49,15 +50,19 @@ def steps(c):
     fx.epub(lib / "quiet.epub", title="French too", lang="", chapters=[fx.FRENCH * 10])
     app.settings.update({"folder_path": str(lib), "shelf_lang": ""})
     mine = c.add(fx.epub(c.tmp / "own.epub", title="Own", chapters=[EASY * 40]))
-    grade_of = "(sel) => document.querySelector(sel)?.querySelector('.s-grade')?.textContent"
+    grade_of = "(sel) => document.querySelector(sel)?.querySelector('.gr-scale')?.getAttribute('aria-label')"
     app.grades.rest = 0
     pg.goto(c.base + "/")
-    says = lambda title, want: c.until(f"[...document.querySelectorAll('.gr-book')].some((e) => e.querySelector('.gr-name').textContent === {json.dumps(title)} && e.querySelector('.s-grade').textContent === {json.dumps(want)})", 10)
+    says = lambda title, want: c.until(f"[...document.querySelectorAll('.gr-book')].some((e) => e.querySelector('.gr-name').textContent === {json.dumps(title)} && (e.querySelector('.gr-scale')?.getAttribute('aria-label') ?? '').startsWith({json.dumps(want)}) && !!e.querySelector('.gr-scale') === {json.dumps(bool(want))})", 10)
     ok("書架上的書：算好自己出現", says("Own", "原文約 A2"), js(grade_of, f"[data-book='{mine}']"))
     ok("全部書籍也標", says("Easy", "原文約 A2") and says("Hard", "原文約 C1"))
     c.rest(300)
-    ok("不是英文的不標（標了語言、沒標語言都看得出來）", says("French", "　") and says("French too", "　"))
-    ok("寫明是估計", "估計" in js("document.querySelector('.s-grade[title]').title"))
+    ok("不是英文的不標（標了語言、沒標語言都看得出來）", says("French", "") and says("French too", ""))
+    ok("寫明是估計", "估計" in js("document.querySelector('.gr-scale').title"))
+    look = js("""() => [...document.querySelectorAll('.gr-book')].filter((e) => e.querySelector('.gr-scale')).map((e) => { const s = e.querySelector('.gr-scale'), t = s.querySelector('i').getBoundingClientRect(), on = s.querySelector('[data-on]').getBoundingClientRect(), all = s.getBoundingClientRect(), x = t.left + t.width / 2;
+      return { in: x >= on.left - 1.5 && x <= on.right + 1.5, names: [...s.querySelectorAll('span')].map((n) => n.textContent).join(), fits: t.left >= all.left - 6 && t.right <= all.right + 6 && t.bottom <= on.top + 1 }; })""")
+    ok("三角形的尖角落在亮的那一段上方", look and all(x["in"] and x["fits"] and x["names"] == "A2,B1,B2,C1" for x in look), look)
+    ok("沒有刻度表的書一樣高", js("new Set([...document.querySelectorAll('.s-grade')].map((e) => e.offsetHeight)).size") == 1)
     c.shot("1_grade")
     looked, real = [], grade.sample
     grade.sample = lambda path, english=None: looked.append(pathlib.Path(path).name) or real(path, english)

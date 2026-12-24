@@ -392,8 +392,10 @@ def book_state(app, req, book_id):
     d = req.json_object()
     for k in ("prep", "prep_hold", "prep_first"):
         d.pop(k, None)  # 要不要準備走下面那個網址，外部 API 要錢，不能從別的地方改
+    if d.get("level") not in (None, *LEVELS) or d.get("view") not in (None, "original", "rewrite"):
+        raise HttpError(400, "沒有這個難度。")
     app.books.set_state(int(book_id), d)
-    if "level" in d:
+    if "level" in d or "view" in d:
         app.prep.changed()
     if d.get("position"):
         app.hub.send("place", book_id=int(book_id), position=d["position"])
@@ -412,6 +414,18 @@ def book_prep(app, req, book_id):
     if req.device and app.engine.outside and d.get("mode") != "off":
         raise HttpError(403, "現在用外部 API，要花錢的事只能在電腦上決定。", "forbidden")
     app.prep.choose(int(book_id), d.get("mode"), d.get("kinds", []))
+    return app.prep.tell()
+
+
+@route("DELETE", r"/api/books/(\d+)/made/([A-Z0-9]+)")
+def made_drop(app, req, book_id, kind):
+    app.prep.drop(int(book_id), kind)
+    return app.prep.tell()
+
+
+@route("POST", r"/api/books/(\d+)/made/([A-Z0-9]+)/restore")
+def made_restore(app, req, book_id, kind):
+    app.prep.drop(int(book_id), kind, back=True)
     return app.prep.tell()
 
 

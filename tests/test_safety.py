@@ -163,7 +163,7 @@ def engine_test(tmp):
     model = tmp / "m.gguf"
     with open(model, "wb") as f:
         f.truncate(6653 << 20)  # 跟真的模型一樣大，不佔磁碟
-    app.settings.update({"prep": False, "model_path": str(model), "llama_path": LLAMA, "dwell_ms": 0})
+    app.settings.update({"prep": False, "model_path": str(model), "llama_path": LLAMA, "dwell_ms": 0, "near_levels": 1})
 
     # ---- 載入前 ----
     card.free = 7493  # 使用者當機那時剩的

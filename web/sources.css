@@ -1,43 +1,12 @@
 /* 書庫與模型的欄位（sources.js），第一次使用與〔設定〕共用 */
-.s-field,.s-field+.gr-row,.s-engine{margin-top:var(--gr-s2)}
-.s-field>label{display:block}
-.s-field>.gr-row{margin-top:var(--gr-s1)}
 .s-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.s-get{margin-top:var(--gr-s3);padding:var(--gr-s3);border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
-.s-get>.gr-row{margin-top:var(--gr-s2)}
-.s-get .gr-row>div:first-child,.s-engine>div:first-child{flex:1 1 0}
-.s-get [hidden],.s-get[hidden]{display:none}
 /* 資料放在哪裡（place.js） */
-.gr .p-acts{justify-content:flex-start;margin-top:var(--gr-s3)}
-.gr .p-acts>div:first-child{flex:none}
 .p-path{overflow-wrap:anywhere}
-.s-field+.gr-sm,.s-get+.gr-sm,.gr-sm+.gr-sm.p-path{margin-top:var(--gr-s2)}
-.gr-sec>div:not([class])+.gr-sm{margin-top:var(--gr-s1)}
-.gr-sec>div:not([class])>.s-field{margin-top:var(--gr-s3)}
 /* 提示詞（prompts.js） */
-.q-edit>.gr-sm,.q-edit .s-field>.gr-sm{margin-top:var(--gr-s1)}
-.q-edit .gr-fixed,.q-edit .gr-area,.q-edit .s-field>select,.q-edit .s-field>.gr-input{margin-top:var(--gr-s1)}
-.q-edit .s-field>select,.q-edit .s-field>input{width:calc(var(--gr-col)*3 + var(--gr-s2)*2)}
-.q-edit .gr-row,.q-edit .gr-versus{margin-top:var(--gr-s3)}
-.q-edit .gr-versus[hidden]{display:none}
-.q-edit>.gr-row:first-child{margin-top:0}
-.q-edit>.gr-acts,.q-edit .m-told{margin-top:var(--gr-s3)!important}
+.q-edit .gr-field>select,.q-edit .gr-field>input{width:calc(var(--gr-col)*3 + var(--gr-s2)*2)}
 /* 模型來源（models.js） */
-.m-list{margin:var(--gr-s2) 0;overflow:visible}
-.m-about{margin-top:var(--gr-s2)}
-.gr .m-list .gr-item{gap:var(--gr-s2);padding:var(--gr-s2) 0}
-.gr .m-list .gr-item>.gr-btn{margin-right:0}
-@media (hover:hover){.m-list .gr-item:hover{background:none}}
 .m-name>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.m-now{flex:0 0 var(--gr-col);text-align:center;color:var(--gr-accent)}
-.m-out,.m-local{margin-top:var(--gr-s3);padding-top:calc(var(--gr-s3) - 1px);border-top:1px solid var(--gr-line)}
-.m-out[hidden],.m-local[hidden]{display:none}
-.m-out>*+*{margin-top:var(--gr-s2)}
+.m-now{flex:0 0 var(--gr-col);text-align:center}
 .m-num{text-align:right}
-.m-edit>.gr-sm{margin-top:var(--gr-s1)}
-.m-edit>.gr-row+.gr-sm{margin-top:var(--gr-s2)}
-.m-edit .s-field>.gr-input{width:100%;margin-top:var(--gr-s1)}
-.m-pair{display:flex;gap:var(--gr-s2)}
-.m-half{flex:1 1 0;min-width:0}
-.m-told{margin-top:var(--gr-s4)!important;overflow-wrap:anywhere}
-.m-edit>.gr-acts{margin-top:var(--gr-s3)}
+.m-edit .gr-field>.gr-input{width:100%}
+.m-told{overflow-wrap:anywhere}

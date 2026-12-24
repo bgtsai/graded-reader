@@ -22,7 +22,7 @@ const head = el('header'), top = el('div', 'v-line'), tools = el('div', 'v-line'
 left.setAttribute('role', 'status');
 const back = btn('上一題', undo);
 back.classList.add('v-end');
-top.append(btn('書架', () => { location.href = '/'; }), btn('單詞本', () => { location.href = '/words'; }), el('h1', 'gr-t-page v-title', '複習'), left, back);
+top.append(btn('書架', () => { location.href = '/'; }), btn('單詞本', () => { location.href = '/words'; }), el('h1', 'gr-t-page gr-side', '複習'), left, back);
 const ways = seg([['read', '認字'], ['type', '拼字']], way, (v) => { way = v; api('PUT', '/api/settings', { review_way: v }).catch(sorry); if (now) { open = false; draw(); } });
 ways.node.setAttribute('aria-label', '練習方式');
 const fresh = el('div', 'v-new');

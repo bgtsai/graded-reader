@@ -275,7 +275,7 @@ export class Panel {
       b.append(el('span', '', x.name), el('span', 'gr-sm', NAMES[x.key] + (x.view ? `・${MODE[x.view]}` : '')));
       b.addEventListener('click', () => { if (x.lang) this.pick([this.now[0], x.lang]); this.go(x.key, () => x.node, x.view); });
       return b;
-    }), ...(got.length ? [] : [el('div', 'gr-sm', '找不到，換個說法試試。')]));
+    }), ...(got.length ? [] : [el('div', 'gr-sm gr-pad', '找不到，換個說法試試。')]));
   }
 }
 const wrapOf = (from, name) => Object.values(from).map((b) => b.querySelector(`[data-setting="${name}"]`)).find(Boolean);

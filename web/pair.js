@@ -19,13 +19,15 @@ async function send(body) {
   said.classList.add('gr-is-bad');
 }
 
-const form = el('form', 'p-code'), field = el('input', 'gr-input');
+const form = el('form', 'p-code'), field = el('input', 'gr-input gr-big');
 field.type = 'text';
 field.inputMode = 'numeric';
 field.maxLength = 7;
 field.autocomplete = 'one-time-code';
 field.setAttribute('aria-label', '配對碼');
-form.append(field, btn('配對', () => form.requestSubmit ? form.requestSubmit() : submit()));
+const go = btn('配對', () => form.requestSubmit ? form.requestSubmit() : submit());
+go.classList.add('gr-big');
+form.append(field, go);
 const submit = () => { const code = field.value.replace(/\D/g, ''); if (code.length === 6) send({ code }); else { said.textContent = '配對碼是 6 個數字'; said.classList.add('gr-is-bad'); field.focus(); } };
 form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
 app.append(el('h1', 'gr-t-page', '跟電腦配對'), el('p', '', '電腦的書架按〔其他裝置〕，輸入上面的 6 位數配對碼。'), form, said);

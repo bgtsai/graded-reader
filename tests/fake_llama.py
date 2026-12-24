@@ -115,6 +115,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 if k and dropped.get((k, chinese or level[1]), 0) < c["drop"][k]:
                     dropped[(k, chinese or level[1])] = dropped.get((k, chinese or level[1]), 0) + 1
                     continue
+                if c.get("wrap"):  # 跟真的模型一樣：說話的中間也每一句都包起來
+                    out(f"[{num}] " + (f"「第{num}句。」" if chinese else f'"{s.strip("“”")}"') + "\n")
+                    continue
                 if chinese:  # 故意混進簡體字；長短跟著原文，最後留一個英文名字
                     out(f"[{num}] {mark}这是第{num}句，{'中文字' * (len(s.split()) // 2)}{s.split()[0]}。\n")
                     continue

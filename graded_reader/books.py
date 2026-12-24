@@ -50,9 +50,9 @@ class Books:
 
     # ---- 清單 ----
     def shelf(self):
-        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position'"
-                           " LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
-        return [{**self._public(r), "level": json.loads(r["level"]) if r["level"] else None, "grade": self.grade(f"b{r['id']}")} for r in rows]
+        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position'"
+                           " LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN book_state v ON v.book_id=b.id AND v.key='view' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
+        return [{**self._public(r), "level": json.loads(r["level"]) if r["level"] else None, "view": json.loads(r["view"]) if r["view"] else None, "grade": self.grade(f"b{r['id']}")} for r in rows]
 
     def _public(self, r):
         out = {k: r[k] for k in ("id", "source", "calibre_id", "title", "author", "added_at", "read_at")}

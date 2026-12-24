@@ -32,7 +32,7 @@ SPEC = {
     "single": _enum("rewrite", ["rewrite", "zh", "original"]),  # 從對照回到單頁時看哪一種
     "pages_first": _int(2, 1, 10),          # 目前頁之後先備好幾頁
     "pages_stock": _int(6, 1, 30),          # 備到幾頁就停
-    "near_levels": _int(1, 0, 3),           # 上下各幾級也預先改寫
+    "near_levels": _int(0, 0, 3),           # 上下各幾級也預先改寫
     "near_pages": _int(1, 0, 5),
     "dwell_ms": _int(1000, 0, 10000),       # 停留多久才送
     "batch_words": _int(350, 100, 800),

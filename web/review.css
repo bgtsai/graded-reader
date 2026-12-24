@@ -1,28 +1,24 @@
 html,body{margin:0;min-height:100%}
 .review{min-height:100vh;box-sizing:border-box;background:var(--gr-page)}
-.review [hidden]{display:none!important}
 #app{max-width:640px;margin:0 auto;padding:var(--gr-s4) var(--gr-s4) calc(var(--gr-s6)*3)}
 .v-line{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2)}
 .v-line+.v-line{margin-top:var(--gr-s3)}
 .v-line .v-end{margin-left:auto}
-.v-title{margin:0 var(--gr-s2)}
 .v-new{display:flex;align-items:center;gap:var(--gr-s2);margin-left:auto}
 /* 卡片高度固定下限：看答案前後，下面的按鈕不跳 */
 .v-card{margin-top:var(--gr-s4);padding:var(--gr-s6);min-height:324px;overflow-wrap:anywhere}
 .v-word{display:flex;align-items:center;gap:var(--gr-s3);min-height:var(--gr-h)}
 .v-en{margin-top:var(--gr-s4);font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}
-.v-en mark{background:var(--gr-word);color:inherit;border-radius:4px}
 .v-hole{display:inline-block;width:var(--gr-col);height:1em;border-bottom:2px solid var(--gr-accent);vertical-align:-2px}
-.v-zh{margin-top:var(--gr-s1)}
-.v-from{margin-top:var(--gr-s2)}
+.v-zh{margin:var(--gr-s1) 0 var(--gr-s2)}
 .v-back{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px);border-top:1px solid var(--gr-line)}
 .v-type{display:flex;gap:var(--gr-s2);margin-top:var(--gr-s4)}
 .v-ok{color:var(--gr-ok)}
 .v-acts{display:flex;justify-content:center;gap:var(--gr-s4);margin-top:var(--gr-s4);min-height:50px}
 .v-grade{display:flex;flex-direction:column;align-items:center;gap:var(--gr-s1)}
 .review .v-grade>[data-main]{box-shadow:0 0 0 2px var(--gr-accent)}
-.v-more{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--gr-s2);margin-top:var(--gr-s4)}
-.v-keys{margin-top:var(--gr-s4);text-align:center}
+.v-more{display:flex;flex-wrap:wrap;justify-content:center;gap:var(--gr-s2);margin:var(--gr-s4) 0}
+.v-keys{text-align:center}
 .v-done{text-align:center}
 .v-done p{margin:0 0 var(--gr-s2)}
 @media (hover:none){.v-keys{display:none}}

@@ -21,7 +21,7 @@ let from = null, last = null, pages = [];
 live((e) => { if (e.type === 'hello') last = e; from?.event(e); }, (text) => toast.say(text));
 
 function page(n, title, note, ...body) {
-  const box = el('section', 'gr-box u-box'), acts = el('div', 'gr-acts');
+  const box = el('section', 'gr-box u-box'), acts = el('div', 'gr-acts gr-far');
   box.append(el('h2', 'gr-t-sec', title), el('p', 'gr-sm', note), ...body, acts);
   acts.append(n < 2 ? btn('下一步', () => show(n + 1)) : btn('開始使用', finish));
   if (n) acts.append(btn('上一步', () => show(n - 1)));

@@ -17,7 +17,7 @@ export async function openPrompts() {
   let kind = 'B1', busy = false;
   box.classList.add('s-set', 'gr-wide', 'q-edit');
   const field = (label, node, id) => {
-    const f = el('div', 's-field'), name = el('label', '', label);
+    const f = el('div', 'gr-field'), name = el('label', '', label);
     name.htmlFor = node.id = id;
     f.append(name, node);
     return f;

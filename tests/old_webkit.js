@@ -59,7 +59,7 @@ const cut = () => {
     const add = await p.waitForSelector('.gr-book[data-row] .gr-pick-add').catch(() => null);
     if (add) { await add.scrollIntoViewIfNeeded(); await add.tap(); }
     check('加號：加到書架、變成打勾', !!add && await until(() => document.querySelectorAll('.gr-book[data-book]').length === 3 && document.querySelector('.gr-book[data-row] .gr-pick-in')), await mine());
-    check('原文大概哪一級：每本都有', await until(() => { const a = [...document.querySelectorAll('.gr-book .s-grade')]; return a.length >= 4 && a.every((x) => /原文約/.test(x.textContent)); }), await p.evaluate(() => [...document.querySelectorAll('.gr-book .s-grade')].map((x) => x.textContent)));
+    check('原文大概哪一級：每本都有', await until(() => { const a = [...document.querySelectorAll('.gr-book .s-grade')]; return a.length >= 4 && a.every((x) => /原文約/.test(x.querySelector('.gr-scale')?.getAttribute('aria-label'))); }), await p.evaluate(() => [...document.querySelectorAll('.gr-book .s-grade')].map((x) => x.innerHTML)));
     await shot('1_all');
     await p.evaluate(() => scrollTo(0, 0));
     await p.tap(`.gr-book[data-book="${cap}"] .gr-pick-out`);

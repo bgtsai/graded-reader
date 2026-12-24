@@ -34,18 +34,18 @@ const total = el('span', 'gr-sm');
 const review = btn('複習', () => { location.href = '/review'; }), choose = btn('選取', () => pick(picked ? null : new Set()));
 const undoer = btn('復原', () => undo()), bin = btn('回收桶', () => openBin());
 undoer.classList.add('w-end');
-top.append(btn('書架', () => { location.href = '/'; }), el('h1', 'gr-t-page w-title', '單詞本'), total, undoer, bin, review, choose);
+top.append(btn('書架', () => { location.href = '/'; }), el('h1', 'gr-t-page gr-side', '單詞本'), total, undoer, bin, review, choose);
 if (from) {
   const back = btn('回到書裡', () => { location.href = `/read/${from}`; });
   top.append(back);
 }
-const find = el('input', 'gr-input w-find');
+const find = el('input', 'gr-input gr-w3');
 find.type = 'search';
 find.placeholder = '搜尋單字或中文';
 find.setAttribute('aria-label', '搜尋單字或中文');
-const books = el('select', 'gr-input w-books');
+const books = el('select', 'gr-input gr-w2');
 books.setAttribute('aria-label', '依書篩選');
-const kind = el('select', 'gr-input w-books');
+const kind = el('select', 'gr-input gr-w2');
 kind.setAttribute('aria-label', '依進度篩選');
 kind.append(...Object.entries(STATES).map(([v, [t]]) => new Option(t, v)));
 kind.addEventListener('change', () => draw());

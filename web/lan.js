@@ -44,8 +44,8 @@ export async function openLan(onClose) {
       qr.innerHTML = got.qr[pick]; // 小程式自己畫的 SVG
       qr.setAttribute('role', 'img');
       qr.setAttribute('aria-label', 'QR code');
-      text.append(el('div', '', '用平板或手機的相機掃這個 QR code。'), el('div', 'gr-sm l-gap', '不能掃的話，在它的瀏覽器打開'), el('div', 'gr-t-sec l-url', info.urls[pick]),
-        el('div', 'gr-sm l-gap', '再輸入配對碼'), el('div', 'gr-t-page l-code', got.code));
+      text.append(el('div', '', '用平板或手機的相機掃這個 QR code。'), el('div', 'gr-sm', '不能掃的話，在它的瀏覽器打開'), el('div', 'gr-t-sec l-url', info.urls[pick]),
+        el('div', 'gr-sm', '再輸入配對碼'), el('div', 'gr-t-page l-code', got.code));
       join.append(qr, text);
       parts.push(join);
       if (info.urls.length > 1) {
@@ -53,8 +53,8 @@ export async function openLan(onClose) {
         more.append(el('div', 'gr-sm', `這台電腦有 ${info.urls.length} 個網址，連不上就換一個試。`), btn('換網址', () => { pick += 1; draw(); }));
         parts.push(more);
       }
-      parts.push(el('div', 'gr-sm l-gap', '第一次打開時，Windows 會問要不要允許，選〔允許〕（私人網路）。連不上多半是這一步按了取消，或兩邊不在同一個 Wi-Fi。'),
-        el('div', 'gr-sm l-gap', '傳送的內容沒有加密，只在自己家的 Wi-Fi 用。開著的時候，小程式不會自動結束。'));
+      parts.push(el('div', 'gr-sm', '第一次打開時，Windows 會問要不要允許，選〔允許〕（私人網路）。連不上多半是這一步按了取消，或兩邊不在同一個 Wi-Fi。'),
+        el('div', 'gr-sm', '傳送的內容沒有加密，只在自己家的 Wi-Fi 用。開著的時候，小程式不會自動結束。'));
     } else if (info.on) parts.push(el('div', 'gr-sm gr-is-bad', '這台電腦沒有連上網路。連上之後重新打開這裡。'));
     if (info.devices.length) {
       const sec = el('div', 'gr-sec');

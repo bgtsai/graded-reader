@@ -1,5 +1,5 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、開啟檔案。
-import { btn, dialog, el, icon, seg, setOff, toaster } from '/ui/gr-ui.js';
+import { btn, dialog, el, icon, scale, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
@@ -16,9 +16,10 @@ const SORTS = {
   title: (a, b) => by.compare(a.title_sort, b.title_sort),
   author: (a, b) => by.compare(a.author_sort, b.author_sort) || by.compare(a.title_sort, b.title_sort),
 };
+const LEVELS = ['A2', 'B1', 'B2', 'C1'];
 const LOCKED = '這本書有加密（DRM），打不開。';
 const app = document.getElementById('app');
-let shelf = [], all = null, shown = [], drawn = 0, problem = null, reading = null, sort = 'added', lang = 'eng', engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
+let shelf = [], all = null, shown = [], drawn = 0, problem = null, reading = null, sort = 'added', lang = 'eng', level = 'B1', engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
 
 followScheme(document.body);
 const names = new Intl.DisplayNames(['zh-Hant'], { type: 'language', fallback: 'none' });
@@ -32,26 +33,26 @@ file.accept = '.epub,application/epub+zip';
 file.multiple = true;
 file.hidden = true;
 const openBtn = btn('開啟檔案', () => file.click());
-openBtn.classList.add('s-end');
+openBtn.classList.add('gr-end');
 const others = btn('其他裝置', () => settings(openLan)); // 只有在電腦上才有
 others.hidden = true;
 const review = btn('複習', () => { location.href = '/review'; });
 const countReview = () => api('GET', '/api/review/count').then(({ due, new: fresh }) => { review.textContent = due + fresh ? `複習 ${due + fresh}` : '複習'; }).catch(() => {}); // 只是按鈕上的數字；換頁時會被瀏覽器切斷
 top.append(el('h1', 'gr-t-page', '書架'), openBtn, review, btn('單詞本', () => { location.href = '/words'; }), others, btn('設定', () => settings()), file);
-const find = el('input', 'gr-input s-find');
+const find = el('input', 'gr-input gr-w5');
 find.type = 'search';
 find.placeholder = '搜尋書名、作者、系列';
 find.setAttribute('aria-label', '搜尋書名、作者、系列');
-const langs = el('select', 'gr-input s-lang');
+const langs = el('select', 'gr-input gr-w3');
 langs.setAttribute('aria-label', '語言');
 const order = seg([['added', '最近'], ['title', '書名'], ['author', '作者']], sort, (v) => { sort = v; keep({ shelf_sort: v }); drawAll(); });
 order.node.setAttribute('aria-label', '排序');
-order.node.classList.add('s-end');
+order.node.classList.add('gr-end');
 tools.append(find, langs, order.node);
 head.append(top, tools);
 
 function part(title) {
-  const sec = el('section', 's-part'), row = el('div', 'gr-row'), count = el('span', 'gr-sm'), note = el('div', 's-note'), grid = el('div', 's-grid');
+  const sec = el('section', 's-part'), row = el('div', 'gr-row gr-start'), count = el('span', 'gr-sm'), note = el('div', 's-note'), grid = el('div', 's-grid');
   row.append(el('h2', 'gr-t-sec', title), count);
   sec.append(row, note, grid);
   return { sec, count, note, grid };
@@ -73,20 +74,20 @@ async function busy(node, fn) {
   try { await fn(); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); } finally { delete node.dataset.busy; }
 }
 /** 原文大概是哪一級。還沒算好也先占一行，算好了才不會往下跳。 */
-function gradeLine(level) {
-  const e = el('div', 'gr-sm gr-line1 s-grade', level ? `原文約 ${level}` : '　');
-  if (level) e.title = '估計值：看用字多難、句子多長，沒有真的讀過';
+function gradeLine(grade) {
+  const e = el('div', 's-grade');
+  if (grade) e.append(el('span', 'gr-sm', '原文'), scale(LEVELS, grade.at, '原文', '這是估計：看用字多難、句子多長，沒有真的讀過'));
   return e;
 }
 const told = new Map();
-function graded({ book, row, level }) {
-  told.set(book ? `b${book}` : row, level); // 清單可能還在路上，拿到的是算好以前的
-  document.querySelector(book ? `[data-book="${book}"] .s-grade` : `[data-row="${row}"] .s-grade`)?.replaceWith(gradeLine(level));
+function graded({ book, row, grade }) {
+  told.set(book ? `b${book}` : row, grade); // 清單可能還在路上，拿到的是算好以前的
+  document.querySelector(book ? `[data-book="${book}"] .s-grade` : `[data-row="${row}"] .s-grade`)?.replaceWith(gradeLine(grade));
 }
 /** onPick(用鍵盤按的嗎)：看 click 的 detail，不用 :focus-visible，iOS 15.4 以前的 Safari 不認得，matches() 會丟例外。
     pick：封面右上角。add 加到書架／in 已經在書架上，只是記號／out 移到回收桶。 */
 const PICKS = { add: ['plus', (t) => `加入書架 ${t}`, '加入書架'], in: ['check', (t) => `${t} 已經在書架上`, '已經在書架上'], out: ['trash', (t) => `從書架移除 ${t}`, '從書架移除'] };
-function tile({ book, title, author, note = '', series = '', cover, percent, pick: kind, ready, row, grade }, onOpen, onPick) {
+function tile({ book, title, author, series = '', cover, percent, pick: kind, ready, row, grade, enter }, onOpen, onPick) {
   const node = el('div', 'gr-book');
   if (book) node.dataset.book = book;
   if (row) node.dataset.row = row;
@@ -112,7 +113,7 @@ function tile({ book, title, author, note = '', series = '', cover, percent, pic
     bar.append(full);
     node.append(bar);
   }
-  node.append(el('div', 'gr-sm gr-line1', note || author || '　'), gradeLine(told.get(book ? `b${book}` : row) ?? grade));
+  node.append(enter ?? el('div', 'gr-sm gr-line1', author || '　'), gradeLine(told.get(book ? `b${book}` : row) ?? grade));
   if (ready) node.append(ready);
   return node;
 }
@@ -125,8 +126,26 @@ const about = (b) => {
   const { kind, english } = b.info;
   if (kind === 'drm') return '有加密，打不開';
   const done = b.position ? `讀到 ${Math.round((b.position.fraction ?? 0) * 100)}%` : '還沒讀';
-  return [kind === 'picture' ? '圖片書' : english === false ? '不是英文' : b.level, done].filter(Boolean).join('　');
+  return [kind === 'picture' ? '圖片書' : english === false && '不是英文', done].filter(Boolean).join('　');
 };
+/** 用哪個難度打開。選了只影響這一本；沒選過的跟著〔我的書架〕旁邊的預設。 */
+function entering(b) {
+  const line = el('div', 's-enter'), pick = el('select', 'gr-input gr-small');
+  if (b.info.kind === 'text' && b.info.english !== false) {
+    pick.append(new Option(`預設 ${level}`, ''), ...LEVELS.map((l) => new Option(l, l)), new Option('原文', 'original'));
+    pick.value = b.view === 'original' ? 'original' : b.level ?? '';
+    pick.setAttribute('aria-label', `用哪個難度打開 ${b.title}`);
+    pick.title = '用哪個難度打開，只影響這一本';
+    pick.addEventListener('change', () => {
+      const v = pick.value, was = { level: b.level, view: b.view }, now = v === 'original' ? { view: 'original' } : { level: v || null, view: v ? 'rewrite' : null };
+      Object.assign(b, now); // 先記著，還沒存好就重畫也不會變回去
+      api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); drawShelf(); toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); });
+    });
+    line.append(pick);
+  }
+  line.append(el('div', 'gr-sm gr-line1', about(b)));
+  return line;
+}
 
 /** 封面下面那一塊：準備了哪幾種、各做了多少。 */
 const blocks = new Map();
@@ -143,14 +162,18 @@ const choose = (b) => settings((o) => openReady(b, { ...o, prep: () => prep, her
 const whole = prepAll(took, (text) => toast.say(text));
 mine.note.before(whole.node);
 const bin = btn('回收桶', () => openBin());
-bin.classList.add('s-end');
-mine.count.after(bin);
+const usual = el('select', 'gr-input gr-end s-usual');
+usual.append(...LEVELS.map((l) => new Option(`預設 ${l}`, l)));
+usual.setAttribute('aria-label', '預設用哪個難度打開');
+usual.title = '沒有單獨選過的書，用這個難度打開';
+usual.addEventListener('change', () => { level = usual.value; keep({ level }); drawShelf(); });
+mine.count.after(usual, bin);
 const readies = () => { whole.show(prep, blocks.size > 0); for (const [id, box] of blocks) box.show(readyOf(prep, id)); };
 
 function drawShelf() {
   blocks.clear();
   const list = shelf.filter((b) => matches(b.title, b.author));
-  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, note: about(b), ready: ready(b) }, () => openBook(b), (keys) => remove(b, keys))));
+  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, enter: entering(b), ready: ready(b) }, () => openBook(b), (keys) => remove(b, keys))));
   whole.show(prep, blocks.size > 0);
   mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
   mine.note.replaceChildren();
@@ -343,7 +366,8 @@ async function settings(open = openProgram) {
     const { values, here: local } = await api('GET', '/api/settings');
     here = local;
     others.hidden = !here;
-    ({ shelf_sort: sort, shelf_lang: lang } = values);
+    ({ shelf_sort: sort, shelf_lang: lang, level } = values);
+    usual.value = level;
     order.set(sort);
     await loadShelf();
     countReview();

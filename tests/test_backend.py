@@ -428,7 +428,7 @@ MUTANTS = [
     ("server.py", ' and not self.path.startswith("/api/")', "", "別的網頁連進 API 擋掉"),
     ("server.py", "if full.startswith(root + os.sep) and os.path.isfile(full):", "if os.path.isfile(full):", "出不了資料夾 /ui/../README.md"),
     ("server.py", 'if not self.body_read and (', "if False and (", "錯誤回應後不留殘餘內容"),
-    ("db.py", 'self._con.executescript(f"BEGIN;{self.migrations[i]};PRAGMA user_version={i + 1};COMMIT;")', 'self._con.executescript(f"{self.migrations[i]};PRAGMA user_version={i + 1};")', "升級失敗整段退回"),
+    ("db.py", 'self._con.executescript(f"BEGIN;{step};PRAGMA user_version={i + 1};COMMIT;")', 'self._con.executescript(f"{step};PRAGMA user_version={i + 1};")', "升級失敗整段退回"),
     ("folder.py", "ON CONFLICT(path) DO UPDATE SET book_id=excluded.book_id", "ON CONFLICT(path) DO NOTHING", "從資料夾加入"),
     ("folder.py", 'if r and r["stamp"] == stamp:', "if False:", "只重看改過的"),
     ("folder.py", "skip = {os.path.normcase(os.path.abspath(p)) for p in self.skip()}", "skip = set()", "不列自己抄來的"),

@@ -49,16 +49,19 @@
 }
 .gr{color:var(--gr-fg);font-family:"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif;font-size:var(--gr-fs);line-height:var(--gr-lh)}
 .gr *,.gr *::before,.gr *::after{box-sizing:border-box}
+/* 藏起來就是藏起來，元件自己寫的 display 蓋不過 */
+.gr [hidden],.gr[hidden]{display:none!important}
 .gr button,.gr input,.gr select,.gr textarea{font:inherit;color:inherit;margin:0}
 .gr :focus-visible{outline:2px solid var(--gr-accent);outline-offset:2px}
 /* 層次只用大小與顏色，不用字重：很多字型沒有粗體，差別看不出來 */
 .gr-t-page{font-size:var(--gr-fs-page);line-height:var(--gr-lh-page);font-weight:400;margin:0}
 .gr-t-sec{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);font-weight:400;margin:0}
 .gr-sm{font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
+.gr mark{background:var(--gr-word);color:inherit;border-radius:var(--gr-s1)}
+.gr-is-on{color:var(--gr-accent)}
 .gr-is-warn{color:var(--gr-warn)}.gr-is-bad{color:var(--gr-bad)}
 /* 設定的旁邊提醒「這樣設會有問題」：一段說明，下面一顆修正的按鈕 */
 .gr-alert{display:grid;gap:var(--gr-s2);justify-items:end;margin-top:var(--gr-s2);padding:var(--gr-s3);border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 3px 0 0 var(--gr-warn);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
-.gr-alert[hidden]{display:none}
 .gr-alert>:first-child{justify-self:stretch}
 
 /* 浮起來：按鈕、狀態標籤、分段選項選中格共用 */
@@ -66,11 +69,15 @@
 @media (hover:hover){.gr .gr-raised:hover{background:var(--gr-raise-hov);box-shadow:var(--gr-raise-sh-hov)}}
 .gr .gr-raised:active{box-shadow:var(--gr-raise-sh-press)}
 
-.gr .gr-btn{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--gr-col);height:var(--gr-h);padding:0;border-radius:var(--gr-r);white-space:nowrap;cursor:pointer}
+.gr .gr-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--gr-s1);flex:0 0 auto;width:var(--gr-col);height:var(--gr-h);padding:0;border-radius:var(--gr-r);white-space:nowrap;cursor:pointer}
 .gr .gr-btn2{width:calc(var(--gr-col)*2 + var(--gr-s2))}
 .gr .gr-btn[aria-disabled="true"]{opacity:.45;cursor:default;box-shadow:inset 0 0 0 1px var(--gr-line);background:none}
 .gr .gr-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--gr-h);height:var(--gr-h);padding:0;border-radius:var(--gr-r);cursor:pointer}
 .gr .gr-input{flex:1 1 0;min-width:0;height:var(--gr-h);padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
+/* 系統自己畫的下拉清單：淺色用系統的，深色要指定，不然白底白字 */
+.gr select.gr-input{cursor:pointer}
+.gr .gr-input option{color:initial;background:initial}
+.gr.gr-dark .gr-input option,.gr-dark .gr-input option{color:var(--gr-fg);background:var(--gr-bg)}
 .gr .gr-input::placeholder{color:var(--gr-dim);opacity:1}
 /* 好幾行的輸入框；gr-fixed＝同樣的框，只能看 */
 .gr .gr-area,.gr-fixed{display:block;width:100%;padding:var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line);white-space:pre-wrap;overflow-wrap:anywhere}
@@ -112,7 +119,6 @@
 
 /* 畫面下方的短訊息 */
 .gr-toast{position:fixed;z-index:3;left:50%;bottom:var(--gr-s6);transform:translateX(-50%);display:flex;align-items:center;gap:var(--gr-s4);width:max-content;max-width:calc(100vw - 32px);padding:var(--gr-s3) var(--gr-s4);border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
-.gr-toast[hidden]{display:none}
 
 /* 浮在頁面上的框。上方要留間隔：上面若是固定住的頁首，緊貼著會蓋掉上緣的框線與陰影 */
 .gr-box{margin:var(--gr-s3) 0 0;border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
@@ -125,7 +131,12 @@
 .gr .gr-item>.gr-icon,.gr .gr-item>.gr-btn{position:relative;margin-right:var(--gr-s4)}
 .gr .gr-item>.gr-icon::after{content:"";position:absolute;inset:-8px} /* 點得到的範圍 44 */
 .gr .gr-item>.gr-icon{color:var(--gr-dim)}
-@media (hover:hover){.gr-item:hover{background:var(--gr-track)}.gr .gr-item>.gr-icon:hover{color:var(--gr-bad)}}
+@media (hover:hover){.gr-item:hover{background:var(--gr-track)}.gr .gr-item>.gr-icon:hover{color:var(--gr-bad)}.gr .gr-item>.gr-icon.gr-good:hover{color:var(--gr-accent)}}
+/* 每一列是設定、不是一個項目的清單：左右貼齊，滑過去不變色，列尾的東西彼此隔 8 */
+.gr-list.gr-open{margin-bottom:0;overflow:visible}
+.gr .gr-open>li>.gr-item{gap:var(--gr-s2);padding:var(--gr-s2) 0;background:none}
+.gr .gr-open .gr-item>:is(.gr-icon,.gr-btn){margin-right:0}
+.gr .gr-open .gr-bar{margin:var(--gr-s1) 0}
 
 /* 熟練程度：五個圓點＋字。寬度固定，字變了不跳 */
 .gr-level{display:inline-flex;align-items:center;gap:4px;width:118px;white-space:nowrap}
@@ -138,8 +149,49 @@
 .gr-panel{width:calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2);padding:var(--gr-s4);border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
 .gr-row{display:flex;align-items:center;justify-content:space-between;gap:var(--gr-s2);min-height:var(--gr-h)}
 .gr-row>:first-child{min-width:0}
-.gr-sec{margin-top:var(--gr-s3);padding-top:calc(var(--gr-s3) - 1px);border-top:1px solid var(--gr-line)}
+
+/* 一段一段：設定與對話框隔 16，浮在書上的小面板與卡片隔 12 */
+.gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px);border-top:1px solid var(--gr-line)}
+:is(.gr-card,.gr-panel) .gr-sec{margin-top:var(--gr-s3);padding-top:calc(var(--gr-s3) - 1px)}
+/* 上下排的間距全部在這裡，頁面不准自己寫（tests/check_design.py 會擋）。:where 讓它輸給元件自己的樣式。
+   說明接說明 4；控制項與說明之間 8；下一個欄位、清單上下 12；下一個小標題 16。橫著排的容器裡不算。沒有名稱的 div 是頁面拿來分組的，當成一列 */
+:where(.gr-row,.gr-field,.gr-sm,.gr-t-sec,.gr-alert,.gr-inset,.gr-area,.gr-fixed,.gr-seg,.gr-acts,.gr-pair,div:not([class]))+:where(.gr-row,.gr-field,.gr-sm,.gr-inset,.gr-area,.gr-fixed,.gr-seg),
+:where(.gr-input)+:where(.gr-row,.gr-sm),:where(.gr-sec,.gr-box)>:where(*)+:where(div:not([class])){margin-top:var(--gr-s2)}
+:where(.gr-sm)+:where(.gr-sm){margin-top:var(--gr-s1)}
+/* 中間夾著藏起來的說明也一樣隔 8 */
+:where(.gr-row,.gr-field,.gr-inset)+:where([hidden])+:where(.gr-sm),:where(.gr-row,.gr-field,.gr-inset)+:where([hidden])+:where([hidden])+:where(.gr-sm){margin-top:var(--gr-s2)}
+:where(*)+:where(.gr-field,.gr-pair){margin-top:var(--gr-s3)} /* 下一個欄位的名稱，離上一格要比離自己的遠 */
+:where(*)+:where(.gr-t-sec){margin-top:var(--gr-s4)} /* 同一塊裡的下一個小標題 */
+:where(*)+:where(.gr-list:not(.gr-box)),:where(.gr-list:not(.gr-box))+:where(*),:where(*)+:where(.gr-versus){margin-top:var(--gr-s3)}
+:where(.gr-row,.gr-acts,.gr-item,.gr-toast,.gr-versus,.gr-choice,.gr-tips,.gr-pair)>:where(*){margin-top:0}
+/* 欄位：名稱在上，輸入框、說明在下面隔 4 */
+.gr-field>label{display:block}
+.gr-field>label+*{margin-top:var(--gr-s1)}
+/* 兩個欄位並排，各占一半 */
+.gr-pair{display:flex;gap:var(--gr-s2)}
+.gr-pair>.gr-field{flex:1 1 0;min-width:0}
+/* 框起來的一塊（下載進度…） */
+.gr-inset{padding:var(--gr-s3);border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
+/* 固定寬度的欄位：幾格 */
+.gr .gr-w2{flex:0 1 calc(var(--gr-col)*2 + var(--gr-s2))}
+.gr .gr-w3{flex:0 1 calc(var(--gr-col)*3 + var(--gr-s2)*2)}
+.gr .gr-w5{flex:0 1 calc(var(--gr-col)*5 + var(--gr-s2)*4)}
+/* 跟按鈕排在同一列的頁標題，兩側多留一點 */
+.gr-t-page.gr-side{margin:0 var(--gr-s2)}
+/* 這一列裡要推到最右邊的那一個 */
+.gr .gr-end{margin-left:auto}
+/* 小一號的選單，放在封面下面這種窄的地方 */
+.gr .gr-input.gr-small{padding-right:0;font-size:var(--gr-fs-sm)}
+/* 整頁只有一格要填的（配對碼）：高 44。iOS 的輸入框字小於 16 會自己放大整頁 */
+.gr .gr-big{height:44px}.gr .gr-input.gr-big{font-size:var(--gr-fs-page)}
+/* 選單、清單裡的說明：左右跟選項的字對齊 */
+.gr-sm.gr-pad{padding:var(--gr-s1) var(--gr-s2) var(--gr-s2)}
+/* 靠左排的一列；預設是兩端對齊 */
+.gr-row.gr-start{justify-content:flex-start}
+/* 說明的行數會變：先留兩行，下面的東西才不會跳 */
+.gr-sm.gr-two{min-height:calc(var(--gr-lh-sm)*2)}
 .gr-acts{display:flex;gap:var(--gr-s2);margin-top:var(--gr-s3)}
+.gr-acts.gr-far{margin-top:var(--gr-s6)} /* 一整頁一步的，離內容遠一點 */
 
 /* 進度光圈：四周一圈，不擋點擊。要在閱讀器工具列（999999）上面：從上緣中間開始亮，被蓋住就看不到前三成 */
 .gr-ring{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1000000;opacity:0;transition:opacity .2s}
@@ -166,7 +218,6 @@
 /* 右上角的叉叉：內容往下捲時留在原地 */
 .gr-card>.gr-icon:first-child{float:right;position:sticky;top:0;z-index:1;margin:calc(var(--gr-s2)*-1) calc(var(--gr-s2)*-1) 0 var(--gr-s2)}
 .gr-card .gr-ctx[data-wait]{color:var(--gr-dim)}
-.gr-card [hidden]{display:none}
 .gr-card .gr-sm,.gr-card .gr-ctx,.gr-card .gr-def li{overflow-wrap:anywhere}
 .gr-card .gr-acts>span{align-self:center}
 .gr-card .gr-def{margin:0;padding:0;list-style:none;color:var(--gr-fg)}
@@ -185,6 +236,11 @@
 .gr-book .gr-cover{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:224px;padding:var(--gr-s3);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:var(--gr-raise-sh);overflow:hidden;cursor:pointer;text-align:center}
 .gr-book .gr-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .gr-book .gr-name{margin-top:var(--gr-s2);height:calc(var(--gr-lh)*2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+/* 刻度表：每一段一樣寬，下面是名字，三角形的尖角指著落在哪一點 */
+.gr-scale{position:relative;display:flex;gap:2px;padding-top:8px}
+.gr-scale>span{flex:1 1 0;min-width:0;border-top:4px solid var(--gr-off);text-align:center;font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
+.gr-scale>span[data-on]{border-top-color:var(--gr-accent);color:var(--gr-fg)}
+.gr-scale>i{position:absolute;top:0;width:10px;height:7px;margin-left:-5px;background:var(--gr-fg);clip-path:polygon(0 0,100% 0,50% 100%)}
 .gr-bar{height:4px;margin-top:var(--gr-s2);border-radius:2px;background:var(--gr-line);overflow:hidden}
 .gr-bar>span{display:block;height:100%;background:var(--gr-accent)}
 /* 一本書準備了什麼：封面下面的一塊。上面是狀態與一顆按鈕，下面每種一列（名稱、進度、數字），那一塊可以按 */
@@ -194,7 +250,6 @@
 .gr-ready-row .gr-bar{display:block;margin:0}
 .gr-ready-n{text-align:right;font-variant-numeric:tabular-nums}
 .gr-ready-foot{margin-top:var(--gr-s2);padding-top:calc(var(--gr-s2) - 1px);border-top:1px solid var(--gr-line)} /* 只有排隊的書有，放最下面，上面幾列才對得齊 */
-.gr-ready-foot[hidden]{display:none}
 [data-state="ok"]>.gr-ready-n{color:var(--gr-ok)}
 [data-state="ok"] .gr-bar>span{background:var(--gr-ok)}
 [data-state="none"].gr-ready-row{color:var(--gr-dim);opacity:.6}

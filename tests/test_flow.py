@@ -209,7 +209,7 @@ def flow(c):
     c.rest(700)
     ok("停手才送，中間那級不送", "B2" not in calls and "C1" in calls, calls)
     ok("寫著先顯示 B1", "先顯示 B1" in js("S().text"), js("S()"))
-    ok("難度存起來", c.app.settings.get("level") == "C1" and c.app.books.state(book).get("level") == "C1")
+    ok("難度存在這本書上，不動預設的", c.app.settings.get("level") == "B1" and c.app.books.state(book).get("level") == "C1")
     c.ctl(delay=0.005)
     ok("C1 好了", c.until("S().green", 25), js("S()"))
     first = js("F.sentenceAtStart()")
