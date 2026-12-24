@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
 from graded_reader import db as dbm, quotes, segment  # noqa: E402
+from graded_reader.packs import EN, ZH_HANT  # noqa: E402
 from test_flow import ENGINES, SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
 from test_prep import fx_until  # noqa: E402
@@ -56,15 +57,15 @@ CHINESE = [
 def units():
     for level, rows in (("B1", CASES), ("ZH", CHINESE)):
         for label, source, out, want in rows:
-            got = quotes.fix(level, source, out)
+            got = quotes.fix(level, source, out, EN, ZH_HANT)
             check(label, got == want, got)
-            check(f"{label}：再做一次不會再變", quotes.fix(level, source, got) == got, quotes.fix(level, source, got))
+            check(f"{label}：再做一次不會再變", quotes.fix(level, source, got, EN, ZH_HANT) == got, quotes.fix(level, source, got, EN, ZH_HANT))
     # 以前做好的：升級時整理，升級前先備份
     with tempfile.TemporaryDirectory() as t:
         path = pathlib.Path(t) / "graded-reader.db"
         old = dbm.Database(path, dbm.MIGRATIONS[:9])
         text = "‘One came. Two came. Three came.’"
-        key, sents = segment.key_of(text), segment.sentences(text)
+        key, sents = segment.key_of(text), segment.sentences(text, EN)
         out = {"B1": ['"One."', '"Two."', '"Three."'], "ZH": ["「一。」", "「二。」", None]}
         for level, rows in out.items():
             old.run("INSERT INTO rewrite VALUES(?,?,?,?,?,?)", (key, level, "m", "p", dbm.dumps(rows), 5))
@@ -236,13 +237,13 @@ def entering(c):
 
 # (檔案, 原文, 改壞, 應該抓到的檢查)；第一條沒有改壞
 MUTANTS = [
-    ("quotes.py", "import re\n", "import re  # 對照\n", None),
+    ("quotes.py", "import json\n", "import json  # 對照\n", None),
     ("quotes.py", "if before.isalnum() and not opened:", "if False:", "開頭的引號要留"),
-    ("quotes.py", "if not JOIN.search(source):", "if False:", "各包一次"),
-    ("quotes.py", "return tidy_zh(source, out) if level == \"ZH\" else tidy(source, out)", "return tidy(source, out)", "中文：說話的中間"),
+    ("quotes.py", "if not quotes.join.search(source):", "if False:", "各包一次"),
+    ("quotes.py", "return tidy_other(source, out, book.quotes, native.quotes) if level == native.tag else tidy(source, out, book.quotes)", "return tidy(source, out, book.quotes)", "中文：說話的中間"),
     ("quotes.py", "whole = first and close == len(out) - 1", "whole = first and last", "兩段話不當成一對"),
     ("db.py", "    quotes.repair,\n", "    'SELECT 1',\n", "以前做好的也整理"),
-    ("rewrite.py", "quotes.fix(level, s, part.get(j))", "part.get(j)", "新做的存檔前就整理好"),
+    ("rewrite.py", "quotes.fix(level, s, part.get(j), EN, ZH_HANT)", "part.get(j)", "新做的存檔前就整理好"),
     ("prep.py", "if not back and kind in self.kinds(b):", "if False:", "不會馬上又重做"),
     # r["dropped"] 防的是「刪掉的那一刻剛好有一句正在收」，時間太短造不出來，沒有反證
     ("rewrite.py", "INSERT OR IGNORE INTO rewrite", "INSERT OR REPLACE INTO rewrite", "留新的"),

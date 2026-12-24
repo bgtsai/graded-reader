@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 import fixtures as fx  # noqa: E402
 from graded_reader import grade  # noqa: E402
 from graded_reader.dictionary import Dictionary  # noqa: E402
+from graded_reader.packs import EN  # noqa: E402
 from graded_reader.paths import dict_path  # noqa: E402
 from test_flow import ENGINES, SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
@@ -24,19 +25,19 @@ HARD = ("Notwithstanding the indefatigable perseverance of the harpooneers, whos
 
 def units():
     d = Dictionary(dict_path())
-    rate = lambda t: grade.level(grade.score([t], d.rank))
-    check("簡單的短句是 A2", rate(EASY * 40) == "A2", grade.score([EASY * 40], d.rank))
-    check("又長又難是 C1", rate(HARD * 40) == "C1", grade.score([HARD * 40], d.rank))
-    check("公版小說的段落是 B2 以上", rate(" ".join(fx.ENGLISH) * 6) in ("B2", "C1"), grade.score([" ".join(fx.ENGLISH) * 6], d.rank))
+    rate = lambda t: grade.level(grade.score([t], d.rank, EN), EN)
+    check("簡單的短句是 A2", rate(EASY * 40) == "A2", grade.score([EASY * 40], d.rank, EN))
+    check("又長又難是 C1", rate(HARD * 40) == "C1", grade.score([HARD * 40], d.rank, EN))
+    check("公版小說的段落是 B2 以上", rate(" ".join(fx.ENGLISH) * 6) in ("B2", "C1"), grade.score([" ".join(fx.ENGLISH) * 6], d.rank, EN))
     names = "Then Raskolnikov met Porfiry and Svidrigailov there. "
-    check("人名地名不算難字", abs(grade.score([(EASY + names) * 40], d.rank) - grade.score([(EASY + "Then he met him and his friend there. ") * 40], d.rank)) < 0.15, (grade.score([(EASY + names) * 40], d.rank), grade.score([EASY * 40], d.rank)))
+    check("人名地名不算難字", abs(grade.score([(EASY + names) * 40], d.rank, EN) - grade.score([(EASY + "Then he met him and his friend there. ") * 40], d.rank, EN)) < 0.15, (grade.score([(EASY + names) * 40], d.rank, EN), grade.score([EASY * 40], d.rank, EN)))
     check("太短的不寫", rate(EASY) is None)
-    check("四級的界線", [grade.level(x) for x in (0.39, 0.4, 0.737, 1.69, 1.7, 2.39, 2.4, None)] == ["A2", "B1", "B1", "B1", "B2", "B2", "C1", None])
-    check("刻度表的落點：每一級 1 格、交界是整數、不會標進隔壁那一級", [grade.place(x) and grade.place(x)["at"] for x in (-9, 0.4, 1.05, 1.6999, 1.7, 2.4, 9, None)] == [0, 1, 1.5, 1.99, 2, 3, 3.99, None], [grade.place(x) for x in (-9, 0.4, 1.05, 1.6999, 1.7, 2.4, 9)])
+    check("四級的界線", [grade.level(x, EN) for x in (0.39, 0.4, 0.737, 1.69, 1.7, 2.39, 2.4, None)] == ["A2", "B1", "B1", "B1", "B2", "B2", "C1", None])
+    check("刻度表的落點：每一級 1 格、交界是整數、不會標進隔壁那一級", [grade.place(x, EN) and grade.place(x, EN)["at"] for x in (-9, 0.4, 1.05, 1.6999, 1.7, 2.4, 9, None)] == [0, 1, 1.5, 1.99, 2, 3, 3.99, None], [grade.place(x, EN) for x in (-9, 0.4, 1.05, 1.6999, 1.7, 2.4, 9)])
     if "--texts" in sys.argv:
         for f in sorted(pathlib.Path(sys.argv[sys.argv.index("--texts") + 1]).glob("*.txt")):
-            s = grade.score([" ".join(p.split()) for p in f.read_text(encoding="utf-8", errors="replace").split("\n\n")], d.rank)
-            print(f"     {f.stem}  {s}  {grade.level(s)}")
+            s = grade.score([" ".join(p.split()) for p in f.read_text(encoding="utf-8", errors="replace").split("\n\n")], d.rank, EN)
+            print(f"     {f.stem}  {s}  {grade.level(s, EN)}")
     d.close()
 
 

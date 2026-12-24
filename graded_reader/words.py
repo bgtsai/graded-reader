@@ -8,7 +8,7 @@ import time
 
 from . import prompts, segment
 from .db import dumps
-from .dictionary import LEVEL_RANK
+from .packs import EN
 from .review import STEPS
 from .settings import ZH
 
@@ -17,7 +17,7 @@ ANSWER = {prompts.SENSE: "sense", prompts.SENTENCE: "zh"}  # 提示詞的種類 
 WORD_MAX = 80
 TEXT_MAX = 2000
 IDLE_FAILS = 2
-EASY_RANK = LEVEL_RANK["B1"]  # 常見字：排名在這之前，可能早就會
+EASY_RANK = EN.known  # 常見字：排名在這之前，可能早就會
 
 
 class BadWord(ValueError):

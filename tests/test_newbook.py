@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
 from graded_reader import export, newbook as nb, paras, segment  # noqa: E402
+from graded_reader.packs import EN  # noqa: E402
 from test_flow import ENGINES, SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
 
@@ -83,8 +84,8 @@ def whole_book(src, label):
         return {k: said[k] for k in keys if k in said}
     for sec in paras.of_book(src):
         for t in sec:
-            n = len(segment.split(t))
-            if segment.words(t) >= 3 and n and "\ufffd" not in t and "\0" not in t:  # 圖片直接當成一頁的書
+            n = len(segment.split(t, EN))
+            if segment.words(t, EN) >= 3 and n and "\ufffd" not in t and "\0" not in t:  # 圖片直接當成一頁的書
                 said[segment.key_of(t)] = [f"New words {i} & more." for i in range(n)]
     nb.write(src, dst, "B1", get)
     old, new = paras.of_book(src), paras.of_book(dst)
@@ -109,7 +110,7 @@ def steps(c):
     src = fx.rich_epub(c.tmp / "a.epub", unique=True, short=True)
     book = c.add(src)
     app.prep.changed()
-    keys = [segment.key_of(t) for sec in paras.of_book(src) for t in sec if segment.words(t) >= segment.MIN_WORDS]
+    keys = [segment.key_of(t) for sec in paras.of_book(src) for t in sec if segment.words(t, EN) >= segment.MIN_WORDS]
     lone = [k for k in keys if keys.count(k) == 1][-2:]  # 最後兩段當成還沒做好；內文重複的段落共用一份，不能拿來數
     keys = [k for k in dict.fromkeys(keys) if k not in lone] + lone
     texts = {segment.key_of(t): t for sec in paras.of_book(src) for t in sec}
@@ -124,9 +125,9 @@ def steps(c):
     model, version = app.engine.model, app.prompts.version
     app.rewriter.store.save("x", "B1", model, version("B1"), ["x"])
     for k in keys[:-2]:
-        app.rewriter.store.save(k, "B1", model, version("B1"), [f"Simple {i}." for i in range(len(segment.split(texts[k])))])
+        app.rewriter.store.save(k, "B1", model, version("B1"), [f"Simple {i}." for i in range(len(segment.split(texts[k], EN)))])
     for k in keys:
-        app.rewriter.store.save(k, "ZH", model, version("ZH"), [f"中文{i}。" for i in range(len(segment.split(texts[k])))])
+        app.rewriter.store.save(k, "ZH", model, version("ZH"), [f"中文{i}。" for i in range(len(segment.split(texts[k], EN)))])
     opened()
     ok("寫還有幾段沒做好", c.until("/段裡有 2 段還沒做好，那幾段放原文/.test(document.querySelector('.r-left').textContent)") and "（B1）" in said(), said())
     ok("只列做過的，先選這本的難度", js("[...document.querySelector('.r-kind').options].map((o) => o.text).join()") == "改寫 B1,中文,原文＋中文" and js("document.querySelector('.r-kind').value") == "B1")

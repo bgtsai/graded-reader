@@ -7,7 +7,6 @@ import unicodedata
 from .calibre import ro_uri
 
 FORMAT = 2
-LEVEL_RANK = {"A2": 2000, "B1": 3500, "B2": 5000}  # C1 不檢查
 
 KIND = {"p": "過去式", "d": "過去分詞", "i": "現在分詞", "3": "第三人稱單數", "r": "比較級", "t": "最高級", "s": "複數"}
 SHORT = {"can't": "can", "cannot": "can", "won't": "will", "shan't": "shall", "ain't": "be", "'tis": "it", "'twas": "it", "'twill": "it",

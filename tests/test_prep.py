@@ -14,6 +14,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
 from graded_reader import paras, segment  # noqa: E402
+from graded_reader.packs import EN  # noqa: E402
 from test_flow import ENGINES, SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
 
@@ -109,7 +110,7 @@ def steps(c):
     kinds = [r["level"] for r in rows if r["book_id"] == a]
     ok("改寫和中文輪流", set(kinds) == {"B1", "ZH"} and max(len(list(g)) for _, g in __import__("itertools").groupby(kinds)) <= 4, kinds)
     ok("沒有重做同一段", len(at) == len(set(at)) and all(r["status"] == "ok" for r in rows), [r["status"] for r in rows if r["status"] != "ok"])
-    ok("每一段都有了", all(app.rewriter.has(k, "ZH") for k, t in zip(keys, texts) if segment.words(t)) and all(app.rewriter.has(k, "B1") for k, t in zip(keys, texts) if segment.words(t) >= segment.MIN_WORDS))
+    ok("每一段都有了", all(app.rewriter.has(k, "ZH") for k, t in zip(keys, texts) if segment.words(t, EN)) and all(app.rewriter.has(k, "B1") for k, t in zip(keys, texts) if segment.words(t, EN) >= segment.MIN_WORDS))
     ok("做完就不擋自動結束", until(lambda: not app.prep.busy(), 3))
 
     # ---- 開書：整本都直接是改寫 ----

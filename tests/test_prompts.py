@@ -42,7 +42,7 @@ def run(tmp):
         app.hub.join("t")
         s, d = c("GET", "/api/prompts")
         base = d["prompts"]["B1"]["text"]
-        check("七種都看得到，鎖住的分開", s == 200 and list(d["prompts"]) == prompts.KINDS and "[1], [2]" in d["prompts"]["B1"]["locked"] and "Output format" not in base, d)
+        check("七種都看得到，鎖住的分開", s == 200 and list(d["prompts"]) == ["A2", "B1", "B2", "C1", "ZH", "SENSE", "SENTENCE"] and "[1], [2]" in d["prompts"]["B1"]["locked"] and "Output format" not in base, d)
         check("沒讀過書：有現成的可以試", len(d["sample"]["text"]) > 20 and d["sample"]["word"] and d["sample"]["sentence"], d["sample"])
         go()
         check("先用原本的做好", until(lambda: ready() and len(rows()) == 4), app.rewriter.progress())

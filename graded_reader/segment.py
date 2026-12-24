@@ -2,33 +2,58 @@
 import hashlib
 import re
 
-# 後面接大寫也不算句尾
-ABBR = set("mr mrs ms messrs mdme mme mlle dr prof rev hon st sr jr esq capt col gen lieut lt maj sgt cpl adm gov pres rt mt ft no nos vol vols ch pp p fig"
-           " vs viz etc eg ie cf al jan feb mar apr jun jul aug sept sep oct nov dec mons".split())
-# 這些後面接大寫時多半真的是句尾，只有接數字或小寫才不算
-SOFT = {"no", "nos", "etc", "p", "pp", "ch", "vol", "vols", "al", "mar", "fig"}
-CLOSE = "\"'”’)\\]»"
-OPEN = "\"'“‘(\\[«—"
-END = re.compile(rf"(?:\.(?:\s?\.){{2,}}|[.!?…]+)[{CLOSE}]*(?=\s+)")
-SAID = re.compile(r"(?:(?:[A-Z][\w'’.-]*\s+){1,3}|I\s+)(?:\w+ly\s+)?(?:said|says|asked|cried|replied|answered|exclaimed|returned|continued|whispered|shouted|added|"
-                  r"murmured|muttered|repeated|remarked|observed|called|screamed|sighed|laughed|inquired|enquired|demanded|began|went on)\b")
+
+class Rules:
+    """一種語言怎麼切句。清單來自語言包，正規表示式由這裡組，包裡的字一律當成普通的字。"""
+    def __init__(self, d, quotes):
+        one = lambda chars: "[" + "".join(map(re.escape, chars)) + "]"
+        end, close = d["end"], d["close"]
+        self.space, self.open, self.close = d.get("space", True), d["open"], d["close"]
+        self.abbr = set(d.get("abbr", []))         # 後面接大寫也不算句尾
+        self.soft = set(d.get("soft", []))         # 這些後面接大寫時多半真的是句尾，只有接數字或小寫才不算
+        self.alone = set(d.get("alone", []))       # 單獨一個大寫字母，但不是人名縮寫
+        dots = r"\.(?:\s?\.){2,}|" if "." in end else ""
+        self.end = re.compile(rf"(?:{dots}{one(end)}+){one(close)}*" + (r"(?=\s+)" if self.space else ""))
+        said = d.get("said", {})
+        self.said = self.shout = None
+        if said.get("verbs") and quotes.closers and (said.get("names") or said.get("pronouns")):
+            who = ([r"(?:[A-Z][\w'’.-]*\s+){1,3}"] if said.get("names") else []) + [re.escape(w) + r"\s+" for w in said.get("pronouns", [])]
+            how = rf"(?:\w+{re.escape(said['adverb'])}\s+)?" if said.get("adverb") else ""
+            self.said = re.compile(rf"(?:{'|'.join(who)}){how}(?:{'|'.join(map(re.escape, said['verbs']))})\b")
+            self.shout = re.compile(one([c for c in end if c != "."] or end) + one(quotes.closers) + "+$")
 
 
-def split(text):
+class Quotes:
+    """引號的樣式：成對的，與開頭收尾長一樣的（straight，照順序對到第幾對）。"""
+    def __init__(self, d):
+        self.pairs = {}
+        for i, (a, b) in enumerate(d.get("pairs", [])):
+            self.pairs[a], self.pairs[b] = (i, 1), (i, -1)
+        self.straight = {c: i for i, c in enumerate(d.get("straight", []))}
+        self.openers = {c for c, (_, way) in self.pairs.items() if way > 0} | set(self.straight)
+        self.closers = sorted({c for c, (_, way) in self.pairs.items() if way < 0} | set(self.straight))
+        self.all = set(self.pairs) | set(self.straight)
+        first = lambda way: "".join(map(re.escape, sorted(c for c, (i, w) in self.pairs.items() if i == 0 and w == way) + [c for c, i in self.straight.items() if i == 0]))
+        self.join = re.compile(rf"[{first(-1)}]\s+[{first(1)}]") if self.pairs or self.straight else None   # 一句拆成兩句，各包一次
+        cut = "|".join(map(re.escape, d.get("elided", [])))   # ’tis 這種是省略，不是引號
+        self.cut = re.compile(rf"’(?=(?:{cut}|\d)\b)|'(?=(?:{cut}|\d\ds?)\b)", re.I) if cut else None
+
+
+def split(text, book):
     """回傳 [(起, 迄)]，Python 的位置，前後空白不算在句子裡。"""
-    out = []
+    out, rules = [], book.cut
     start = 0
-    for m in END.finditer(text):
-        if _is_end(text, start, m):
+    for m in rules.end.finditer(text):
+        if not rules.space or _is_end(text, start, m, rules):
             _push(out, text, start, m.end())
             start = m.end()
     _push(out, text, start, len(text))
     return out
 
 
-def _is_end(text, start, m):
+def _is_end(text, start, m, rules):
     rest = text[m.end():].lstrip()
-    head = rest.lstrip("\"'“‘([«—_")
+    head = rest.lstrip(rules.open)
     if not head or not (head[0].isupper() or head[0].isdigit()):
         return False  # “Is it?” said he.
     mark = m[0]
@@ -36,15 +61,15 @@ def _is_end(text, start, m):
         word = re.search(r"([^\W\d_]+(?:\.[^\W\d_])*)$", text[start:m.start()])
         if word:
             w = word[1].lower().replace(".", "")
-            closed = mark.rstrip("\"'”’)]»") != mark
-            if w in ABBR and not closed:
-                if w not in SOFT or head[0].isdigit():
+            closed = mark.rstrip(rules.close) != mark
+            if w in rules.abbr and not closed:
+                if w not in rules.soft or head[0].isdigit():
                     return False
             # 人名縮寫 J. K.；單獨的 I 是「我」，不是縮寫
-            if len(word[1].split(".")[-1]) == 1 and word[1] != "I" and word[1].isupper():
+            if len(word[1].split(".")[-1]) == 1 and word[1] not in rules.alone and word[1].isupper():
                 return False
     # “Stop!” Mr. Bennet cried. 是同一句
-    if re.search(r"[!?…][”\"’']+$", mark) and SAID.match(rest):
+    if rules.said and rules.shout.search(mark) and rules.said.match(rest):
         return False
     return True
 
@@ -70,14 +95,19 @@ def key_of(text):
     return hashlib.sha256(normal(text).encode()).hexdigest()[:32]
 
 
-def words(text):
-    return len(re.findall(r"[A-Za-z]+(?:['’][A-Za-z]+)*", text))
+WORD = {"ascii": re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*"), "any": re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*"), "char": re.compile(r"[^\W\d_]")}
+PER_WORD = 2             # 沒有空格的語言：兩個字算一個字，一批多大、要幾秒的設定意思才不變
+
+
+def words(text, book):
+    n = len(WORD[book.letters].findall(text))
+    return -(-n // PER_WORD) if book.letters == "char" else n
 
 
 MIN_WORDS = 3
 
 
-def analyse(text):
+def analyse(text, book):
     """給頁面的結果。"""
     # 位置換算：代理對（表情符號、罕用字）在 JavaScript 算兩格
     shift, table = 0, []
@@ -89,9 +119,9 @@ def analyse(text):
 
     def u16(i):
         return i + (table[i] if table else 0)
-    n = words(text)
-    return {"key": key_of(text), "words": n, "rewrite": n >= MIN_WORDS, "sentences": [[u16(a), u16(b)] for a, b in split(text)]}
+    n = words(text, book)
+    return {"key": key_of(text), "words": n, "rewrite": n >= MIN_WORDS, "sentences": [[u16(a), u16(b)] for a, b in split(text, book)]}
 
 
-def sentences(text):
-    return [normal(text[a:b]) for a, b in split(text)]
+def sentences(text, book):
+    return [normal(text[a:b]) for a, b in split(text, book)]

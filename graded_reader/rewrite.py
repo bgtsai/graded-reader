@@ -11,6 +11,7 @@ import traceback
 from . import checks, prompts, quotes, segment
 from .db import dumps
 from .llm import Cancelled, Down, Hung, ModelError, Numbered
+from .packs import EN, ZH_HANT
 from .settings import LEVELS, WORK, ZH
 
 ONE_REQUEST_WORDS = 800   # 一次最多送這麼多字（8192 token 裝得下，超長的段落分幾次）
@@ -122,9 +123,9 @@ class Plan:
         for p in paras:
             if not isinstance(p, dict) or not isinstance(p.get("text"), str) or len(p["text"]) > 100_000:
                 bad("段落不對")
-            sents = segment.sentences(p["text"])
+            sents = segment.sentences(p["text"], EN)
             self.paras.append({"key": segment.key_of(p["text"]), "text": segment.normal(p["text"]), "sents": sents,
-                               "words": segment.words(p["text"]), "chapter": str(p.get("chapter", ""))[:300]})
+                               "words": segment.words(p["text"], EN), "chapter": str(p.get("chapter", ""))[:300]})
         for page in pages:
             if not isinstance(page, list) or not all(isinstance(i, int) and 0 <= i < len(paras) for i in page):
                 bad("pages 裡的段落編號不對")
@@ -374,7 +375,7 @@ class Rewriter:
                         continue
                     have = self._partial.get((p["key"], lv), {})
                     done += len(have)
-                    left[lv] += sum(segment.words(s) for j, s in enumerate(p["sents"]) if j not in have)
+                    left[lv] += sum(segment.words(s, EN) for j, s in enumerate(p["sents"]) if j not in have)
             ahead = 0
             for page in plan.pages[1:]:
                 if not all(self._done(plan.paras[i]["key"], lv) or not plan.worth(i, lv) for i in page for lv in plan.show):
@@ -501,11 +502,11 @@ class Rewriter:
                     continue
                 have = self._partial.get((p["key"], level), {})
                 rest = [(p["key"], n, t) for n, t in enumerate(p["sents"]) if n not in have]
-                size = sum(segment.words(t) for _, _, t in rest)
+                size = sum(segment.words(t, EN) for _, _, t in rest)
                 if units and words + size > s["batch_words"]:
                     break
                 for u in rest:
-                    w = segment.words(u[2])
+                    w = segment.words(u[2], EN)
                     if units and words + w > ONE_REQUEST_WORDS:
                         break
                     units.append(u)
@@ -595,10 +596,10 @@ class Rewriter:
         plan, (key, n, _) = job["plan"], job["units"][0]
         i = next(x for x, p in enumerate(plan.paras) if p["key"] == key)
         text = " ".join(plan.paras[i]["sents"][:n])
-        while i > 0 and segment.words(text) < prompts.CONTEXT_WORDS:
+        while i > 0 and segment.words(text, EN) < prompts.CONTEXT_WORDS:
             i -= 1
             text = plan.paras[i]["text"] + " " + text
-        if i == 0 and segment.words(text) < prompts.CONTEXT_WORDS:
+        if i == 0 and segment.words(text, EN) < prompts.CONTEXT_WORDS:
             text = plan.before + " " + text
         return prompts.tail(text)
 
@@ -673,7 +674,7 @@ class Rewriter:
         """送一次。寫完的句子邊收邊放進 partial；fresh＝重送，比原本完整才換掉。"""
         sents = [re.sub(r"\s*\[\d+\]", "", u[2]) for u in units]  # 原文的註腳號碼會跟句子編號混在一起
         parser = Numbered(len(units))
-        job, count = self._running, sum(segment.words(s) for s in sents)
+        job, count = self._running, sum(segment.words(s, EN) for s in sents)
         what = f"{'翻中文' if level == ZH else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景準備' if job['stage'] == 'book' else '閱讀中'}"
         call = self._begin(what, prompts.messages(level, sents, context, job["system"]), 300 + 4 * count, {"kind": level, "book_id": job["plan"].book_id, "words": count})
         record = {"units": [[u[0], u[1]] for u in units]}
@@ -728,7 +729,7 @@ class Rewriter:
         sents = next(p["sents"] for p in plan.paras if p["key"] == key)
         if len(part) < len(sents) and not gaps:
             return
-        out = [quotes.fix(level, s, part.get(j)) for j, s in enumerate(sents)]
+        out = [quotes.fix(level, s, part.get(j), EN, ZH_HANT) for j, s in enumerate(sents)]
         self.store.save(key, level, self.engine.model, version, out)
         if level == ZH and self.on_chinese:
             self.on_chinese(sents, out, self.engine.model, version)

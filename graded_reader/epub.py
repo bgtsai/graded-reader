@@ -6,6 +6,8 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
 
+from .packs import EN
+
 SAMPLE_CHARS = 60_000       # 判斷語言只抽這麼多字
 PICTURE_WORDS_PER_PAGE = 40  # 平均每個內文檔少於這麼多字、又幾乎檔檔有圖，當成圖片書
 FONT_OBFUSCATION = ("http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC")
@@ -123,7 +125,7 @@ class Epub:
         if lang and lang not in ("und", "zxx", "mul"):
             english = lang == "en" or lang == "eng" or lang.startswith("en-")
         else:
-            english = looks_english(" ".join(sample))
+            english = looks_like(" ".join(sample), EN)
         return {"kind": "picture" if picture else "text", "lang": lang, "english": english, "words": words}
 
     def cover(self):
@@ -150,15 +152,12 @@ class Epub:
         return None
 
 
-COMMON = set("the of and to a in that he was it his is with as i for had you not be her on at by which have or from this him but all she they were my are me one their so an said them we who would been will no when there if more out up into do any your what has man could other than our some very time upon about may its only now".split())
-
-
-def looks_english(text):
-    """沒標語言時用：拉丁字母夠多，而且英文常用字佔的比例夠高（擋掉法文、德文）。"""
+def looks_like(text, book):
+    """沒標語言時用：是這種文字，而且常用字佔的比例夠高（英文的這一關擋掉法文、德文）。"""
     letters = [c for c in text if c.isalpha()]
     if len(letters) < 200:
         return False
     if sum(c.isascii() for c in letters) / len(letters) < 0.9:
         return False
     words = re.findall(r"[a-z']+", text.lower())
-    return sum(w in COMMON for w in words) / max(1, len(words)) > 0.25
+    return sum(w in book.common for w in words) / max(1, len(words)) > book.share

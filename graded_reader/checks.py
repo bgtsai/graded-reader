@@ -1,13 +1,13 @@
 """改寫結果的檢查。只記錄，不自動重送（漏句除外，那個在 rewrite.py 處理）。"""
 import re
 
-from .dictionary import LEVEL_RANK
+from .packs import EN
 from .settings import ZH
 
 WORD = re.compile(r"[A-Za-z]+(?:['’-][A-Za-z]+)*")
 HAN = re.compile(r"[\u3400-\u9fff]")
 LIST_MAX = 20
-TITLES = {"Mr", "Mrs", "Ms", "Dr", "St", "Miss", "Sir", "Lady", "Lord", "Prof", "Rev", "Capt", "Col"}
+TITLES = EN.titles
 
 
 def names(sentences):
@@ -50,7 +50,7 @@ def inspect(level, source, output, dictionary):
         "lost_names": sorted(n for n in people if n not in text)[:LIST_MAX],
         "lost_numbers": sorted(n for n in set(re.findall(r"\d+", before)) if n not in text)[:LIST_MAX],
     }
-    limit = LEVEL_RANK.get(level)
+    limit = EN.ranks.get(level)
     if limit and dictionary:
         parts = {p for n in people for p in re.split("[-'’]", n)}
         hard, counted, seen = {}, 0, {}

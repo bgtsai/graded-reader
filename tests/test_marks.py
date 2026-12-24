@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
 from graded_reader import paras, segment  # noqa: E402
+from graded_reader.packs import EN  # noqa: E402
 from test_flow import ENGINES, SHOTS, Case  # noqa: E402
 from test_newbook import one  # noqa: E402
 from test_position import BAD, check  # noqa: E402
@@ -53,7 +54,7 @@ def units(c):
 
     def ours(body, out, lang=None, css=""):
         text = paras.paragraphs(f"<html><body>{body}</body></html>".encode())[0]
-        return c.js(show, [body, [list(x) for x in segment.split(text)], out, lang, css])
+        return c.js(show, [body, [list(x) for x in segment.split(text, EN)], out, lang, css])
     for label, body, out in SAME:
         want = c.js("(html) => { const d = document.createElement('div'); d.innerHTML = html; document.body.append(d); const x = look(d); d.remove(); return x; }", one(body, [out]))
         got, back = ours(body, out)

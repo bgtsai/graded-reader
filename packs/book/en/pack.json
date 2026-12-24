@@ -1,0 +1,72 @@
+{
+  "format": 1,
+  "kind": "book",
+  "code": "en",
+  "name": "English",
+  "self": "English",
+  "say": "en-US",
+  "levels": [
+    {
+      "id": "A2",
+      "rules": "Use only very common words (about the 2,000 most common English words). Average sentence length 8-10 words; split any sentence longer than about 18 words. Use mostly simple sentences; avoid relative clauses and passive voice.",
+      "rank": 2000
+    },
+    {
+      "id": "B1",
+      "rules": "Use common words (about the 3,500 most common English words). Average sentence length 12-14 words; split any sentence longer than about 25 words. At most one level of subordinate clause per sentence.",
+      "rank": 3500
+    },
+    {
+      "id": "B2",
+      "rules": "Use everyday vocabulary (about the 5,000 most common English words), like a typical modern novel. Average sentence length 15-18 words; split any sentence longer than about 35 words.",
+      "rank": 5000
+    },
+    {
+      "id": "C1",
+      "rules": "Use the full vocabulary of a modern literary novel (about the 10,000 most common English words), but replace archaic, dialect or very rare words. Average sentence length 18-22 words; split any sentence longer than about 45 words. Keep figurative language and irony."
+    }
+  ],
+  "level": "B1",
+  "rewrite": "You rewrite passages of English fiction into easier English for learners at CEFR level {LEVEL}.\nKeep every event, character, detail, the order of events, cause and effect, and the tone. Do not summarize. Do not add or remove story content. Keep names of people and places unchanged. Replace old-fashioned words and phrasing with natural modern English. Keep dialogue inside quotation marks.\nKeep every concrete detail: numbers, objects, vehicles, animals, colors, places, times and who does what. You may say a detail in simpler words, but never drop it.\nLevel rules: {RULES}",
+  "split": {
+    "end": ".!?…",
+    "space": true,
+    "open": "\"'“‘([«—_",
+    "close": "\"'”’)]»",
+    "abbr": ["adm", "al", "apr", "aug", "capt", "cf", "ch", "col", "cpl", "dec", "dr", "eg", "esq", "etc", "feb", "fig", "ft", "gen", "gov", "hon", "ie", "jan", "jr", "jul", "jun", "lieut", "lt", "maj", "mar", "mdme", "messrs", "mlle", "mme", "mons", "mr", "mrs", "ms", "mt", "no", "nos", "nov", "oct", "p", "pp", "pres", "prof", "rev", "rt", "sep", "sept", "sgt", "sr", "st", "viz", "vol", "vols", "vs"],
+    "soft": ["al", "ch", "etc", "fig", "mar", "no", "nos", "p", "pp", "vol", "vols"],
+    "alone": ["I"],
+    "said": {
+      "verbs": ["said", "says", "asked", "cried", "replied", "answered", "exclaimed", "returned", "continued", "whispered", "shouted", "added", "murmured", "muttered", "repeated", "remarked", "observed", "called", "screamed", "sighed", "laughed", "inquired", "enquired", "demanded", "began", "went on"],
+      "names": true,
+      "pronouns": ["I"],
+      "adverb": "ly"
+    }
+  },
+  "words": {
+    "letters": "ascii",
+    "known": 3500,
+    "titles": ["Capt", "Col", "Dr", "Lady", "Lord", "Miss", "Mr", "Mrs", "Ms", "Prof", "Rev", "Sir", "St"]
+  },
+  "quotes": {
+    "pairs": [
+      ["“", "”"],
+      ["‘", "’"]
+    ],
+    "straight": ["\"", "'"],
+    "elided": ["tis", "twas", "em", "cause", "til", "bout", "n"]
+  },
+  "detect": {
+    "letters": "ascii",
+    "common": ["a", "about", "all", "an", "and", "any", "are", "as", "at", "be", "been", "but", "by", "could", "do", "for", "from", "had", "has", "have", "he", "her", "him", "his", "i", "if", "in", "into", "is", "it", "its", "man", "may", "me", "more", "my", "no", "not", "now", "of", "on", "one", "only", "or", "other", "our", "out", "said", "she", "so", "some", "than", "that", "the", "their", "them", "there", "they", "this", "time", "to", "up", "upon", "very", "was", "we", "were", "what", "when", "which", "who", "will", "with", "would", "you", "your"],
+    "share": 0.25
+  },
+  "grade": {
+    "easy_rank": 2000,
+    "easy_words": 10,
+    "long_step": 8,
+    "edges": [0.4, 1.7, 2.4],
+    "ends": [-1, 3.4]
+  },
+  "dictionary": "en"
+}

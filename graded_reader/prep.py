@@ -10,6 +10,7 @@ import traceback
 
 from . import paras, prompts, segment
 from .books import NotFound
+from .packs import EN
 from .rewrite import Plan
 from .settings import WORK, ZH
 
@@ -31,7 +32,7 @@ class BookPlan(Plan):
     def __init__(self, book, items, chunk, kind, level):  # noqa: super 的檢查是給頁面用的
         self.client, self.level, self.show, self.before, self.at = "", level, [kind], "", 0.0
         self.book_id, self.title = book["id"], book["title"]
-        self.paras = [{"key": k, "text": segment.normal(t), "sents": segment.sentences(t), "words": n, "chapter": ""} for k, n, t in items]
+        self.paras = [{"key": k, "text": segment.normal(t), "sents": segment.sentences(t, EN), "words": n, "chapter": ""} for k, n, t in items]
         self.pages, self.kind = [chunk], kind
 
     def order(self, s):
@@ -48,7 +49,7 @@ class Outline:
             for t in sec:
                 self.texts.append(t)
                 self.keys.append(segment.key_of(t))
-                self.words.append(segment.words(t))
+                self.words.append(segment.words(t, EN))
             if len(self.texts) > a:
                 self.sections.append((a, len(self.texts)))
         self.total = sum(self.words)

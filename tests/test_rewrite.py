@@ -72,10 +72,11 @@ def units():
     from graded_reader import checks, segment
     from graded_reader.dictionary import Dictionary
     from graded_reader.llm import Numbered
+    from graded_reader.packs import EN
     from graded_reader.paths import dict_path
 
     def cut(t):
-        return segment.sentences(t)
+        return segment.sentences(t, EN)
     texts = json.loads((ROOT / "model-test/test_texts.json").read_text(encoding="utf-8"))["passages"]
     for p in texts:
         by = {}
@@ -87,10 +88,10 @@ def units():
         ("It was I. He left at 5 p.m. She came . . . Then nothing... And so on.", 5), ("He said no. Then he left.", 2), ("The U.S. Army came. The 3.5 miles.", 2),
         ("“But it is,” returned she; “for Mrs. Long has been here.”", 1), ("Wait! . . .", 1), ("", 0), ("   ", 0)]:
         check(f"切句 {t[:24]}", len(cut(t)) == want, cut(t))
-    a = segment.analyse("😀 Hi there.\n  Bye now all.")
+    a = segment.analyse("😀 Hi there.\n  Bye now all.", EN)
     check("位置照 JavaScript 算", a["sentences"] == [[0, 12], [15, 27]], a)
     check("換行空白不影響段落身分", segment.key_of("a  b\n c") == segment.key_of("a b c") != segment.key_of("a b d"))
-    check("太短不改寫", not segment.analyse("* * *")["rewrite"] and not segment.analyse("Chapter One")["rewrite"])
+    check("太短不改寫", not segment.analyse("* * *", EN)["rewrite"] and not segment.analyse("Chapter One", EN)["rewrite"])
 
     raw = "Sure!\n[1] One. Two.\n[2]Three [3] Four\n[9] extra\n[4]\n[5] Fi"
     for size in (1, 3, 100):

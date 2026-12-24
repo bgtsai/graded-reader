@@ -2,10 +2,11 @@
 import json
 
 from .db import dumps
+from .packs import PAIR
 
-LEVELS = ["A2", "B1", "B2", "C1"]
-ZH = "ZH"              # 中文對照：跟難度走同一套排程與存檔，但不是使用者選的難度
-WORK = [*LEVELS, ZH]
+LEVELS = PAIR.levels
+ZH = PAIR.tag         # 中文對照：跟難度走同一套排程與存檔，但不是使用者選的難度
+WORK = PAIR.work
 SIDES = ["simple", "original", "zh"]
 
 
@@ -27,7 +28,7 @@ def _text(default=""):
 
 SPEC = {
     # 閱讀頁
-    "level": _enum("B1", LEVELS),
+    "level": _enum(PAIR.book.level, LEVELS),
     "mode": _enum("rewrite", ["rewrite", "zh", "original", "compare"]),  # 前三種是單頁
     "single": _enum("rewrite", ["rewrite", "zh", "original"]),  # 從對照回到單頁時看哪一種
     "pages_first": _int(2, 1, 10),          # 目前頁之後先備好幾頁

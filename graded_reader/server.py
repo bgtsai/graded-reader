@@ -31,6 +31,7 @@ from .grade import Grades
 from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
+from .packs import EN
 from .paths import DB, dict_path, resource_dir
 from .place import SETTINGS, Place, PlaceError
 from .prep import BadChoice, Prep
@@ -691,7 +692,7 @@ def sample(app):
         parts = {}
         for key, _, s in json.loads(r["source"]):
             parts.setdefault(key, []).append(s)
-        fit = [t for t in map(" ".join, parts.values()) if 20 <= segment.words(t) <= TRY_WORDS]
+        fit = [t for t in map(" ".join, parts.values()) if 20 <= segment.words(t, EN) <= TRY_WORDS]
         if fit:
             text = fit[0]
             break
@@ -737,12 +738,12 @@ def prompts_try(app, req):
     if not isinstance(passage, str) or not isinstance(word, str) or not passage.strip():
         raise HttpError(400, "還沒填要試的那一段。")
     passage, word = segment.normal(passage), segment.normal(word)
-    count = segment.words(passage)
+    count = segment.words(passage, EN)
     if count > TRY_WORDS or len(passage) > TEXT_MAX:
         raise HttpError(400, f"太長了，最多 {TRY_WORDS} 個字，現在 {count} 個。")
     if kind == SENSE and (not word or len(word) > WORD_MAX):
         raise HttpError(400, "還沒填要查的字，或太長了。")
-    sents, begin = segment.sentences(passage) if kind in WORK else [passage], time.monotonic()
+    sents, begin = segment.sentences(passage, EN) if kind in WORK else [passage], time.monotonic()
     ask = (prompts.sense(system, word, passage) if kind == SENSE else prompts.translate(system, passage) if kind == SENTENCE
            else prompts.messages(kind, sents, system=system))
     raw = app.rewriter.ask(ask, 300 + 4 * count, TRY_S, slot="try")
@@ -812,7 +813,7 @@ def split(app, req):
     texts = req.json_object().get("texts")
     if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
         raise HttpError(400, "texts 要是文字的清單")
-    return {"paras": [segment.analyse(t) for t in texts]}
+    return {"paras": [segment.analyse(t, EN) for t in texts]}
 
 
 def keys_level(d):

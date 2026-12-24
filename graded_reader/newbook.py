@@ -9,6 +9,7 @@ import zipfile
 
 from . import paras, segment
 from .epub import BadEpub, Epub
+from .packs import EN
 from .settings import ZH
 
 BOTH = "BOTH"  # 原文後面接中文
@@ -122,7 +123,7 @@ def _dress(new, marks):
 
 def render(e, text, out, cut, kind, extra=True):
     """一段的新內容；句子對不上回傳 None，那一段就留著原文。extra＝註腳、圖片、錨點也放進來。"""
-    spans = segment.split(text)
+    spans = segment.split(text, EN)
     if len(out) != len(spans) or not any(out):
         return None
     chinese = kind != "" and kind in (ZH, BOTH)
