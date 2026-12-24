@@ -75,7 +75,7 @@ def pages(c):
         for i in a.infolist():
             b.writestr(i, a.read(i.filename).replace(b"</head>", b"<style>html,body{writing-mode:vertical-rl;-epub-writing-mode:vertical-rl}</style></head>"))
     tall = c.add(c.tmp / "tall.epub")
-    en = c.add(fx.epub(c.tmp / "en.epub", lang="en"))
+    en = c.add(fx.epub(c.tmp / "en.epub", lang="en", chapters=["He went to the river, acknowledged the king, and was happy.</p><p>" + fx.ENGLISH[0], *fx.ENGLISH[1:]]))
     app.start_engine()
 
     def click(word, skip=0):
@@ -144,6 +144,22 @@ def pages(c):
             got = js("[F.pack.code, F.pack.levels, F.pack.tag, F.pack.same, S().kind]")
             ok(f"{code} × {native}", got == [code, levels, tag, code == native, "ok"], got)
 
+    # 母語是英文：詞典只有中文解釋，卡片不能剩一個按了只看到字本身的〔更多〕
+    app.settings.update({"mode": "original"})
+    c.open(en)
+    seen = {}
+    for word in ("went", "acknowledged", "happy"):
+        c.until("window.__gr?.card && F.pages[0].length", 10)
+        c.rest(300)
+        c.pg.mouse.click(*js(PLACE, [word, 0]))
+        c.until("document.querySelector('.read-card:not([hidden]) .gr-head')", 8)
+        c.rest(500)
+        seen[word] = js("[document.querySelector('.read-card').innerText, document.querySelectorAll('.read-card .gr-link').length, [...document.querySelectorAll('.read-card .gr-def')].filter((e) => !e.innerText.trim()).length]")
+        c.pg.keyboard.press("Escape")
+        c.rest(400)
+    c.shot("4_en_card")
+    ok("母語是英文：沒有空的詞典解釋", all(g[1:] == [0, 0] for g in seen.values()), seen)
+
 
 # (檔案, 原文, 改壞, 應該抓到的檢查)；第一條沒有改壞
 MUTANTS = [
@@ -157,6 +173,7 @@ MUTANTS = [
     ("web/reader/tongue.js", "cutter = spaced ||", "cutter = true ||", "整個詞"),
     ("web/reader/tongue.js", "gap = gapOf(pack.code);", "gap = ' ';", "句子之間沒有空格"),
     ("web/reader/marks.js", "&& !SPACELESS.test(c)", "", "斜體對回去"),
+    ("web/reader/card.js", "else if (i && x.zh.length)", "else if (i)", "沒有空的詞典解釋"),
     ("web/reader/paras.js", " || isReading(c)", "", "切出一樣的段落"),
 ]
 

@@ -228,7 +228,7 @@ def pages(pw, name, tmp):
         if "以前做好的" in js(text):
             button("留著").click()
         again = pg.get_by_role("button", name="重做舊的", exact=True)
-        ok("沒有舊的就不出現", not again.is_visible())
+        ok("沒有舊的就不出現", until(lambda: not again.is_visible(), 3))
         c.app.db.run("UPDATE rewrite SET prompt='old' || rowid WHERE level='B1'")  # 程式更新、原本的提示詞換了新版的樣子
         pg.keyboard.press("Escape")
         until_("document.querySelectorAll('dialog').length === 1")

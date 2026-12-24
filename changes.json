@@ -1,1 +1,18 @@
-{}
+{
+ "1.0.0": {
+  "zh-Hant": [
+   "第一個正式版。",
+   "把英文小說改寫成 A2、B1、B2、C1，可以跟原文或中文左右對照；也收法文、日文的書（還在試用）。",
+   "點單字、句子查意思，自動記進單詞本，可以複習。",
+   "人名表：同一個人名整本翻成一樣；改了譯名，已經翻好的一起換。",
+   "〔設定〕的「關於」可以檢查更新，按了才會連線。"
+  ],
+  "en": [
+   "First release.",
+   "Rewrites English novels at A2, B1, B2 or C1, side by side with the original or a Chinese translation. French and Japanese books also work (still being tried out).",
+   "Click a word or a sentence to look it up; words go into a word list you can review.",
+   "Name list: a name is translated the same way through the whole book, and changing it also changes what is already translated.",
+   "“Settings”, “About” can check for updates. It only connects when you press the button."
+  ]
+ }
+}

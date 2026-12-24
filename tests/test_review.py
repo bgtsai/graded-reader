@@ -145,6 +145,20 @@ def page(c):
     ok("第一張：點最多次的字，先不給答案", c.until("document.querySelector('.v-word')?.innerText.includes('walk')", 5) and "走" not in js("document.querySelector('.v-card').innerText"), text())
     ok("句子裡標出那個字", js("[...document.querySelectorAll('.v-en mark')].map((e) => e.textContent).join()") == "walked")
     c.shot("2_front")
+    ok("用滑鼠的電腦：有寫空白鍵", js("getComputedStyle(document.querySelector('.v-keys')).display") != "none")
+    if c.name != "firefox":  # Playwright 的 Firefox 不能裝成手機
+        ctx = c.br.new_context(viewport={"width": 390, "height": 844}, locale="zh-TW", has_touch=True, is_mobile=True)
+        c.spoil(ctx)
+        t = ctx.new_page()
+        t.goto(c.base + "/review")
+        t.wait_for_selector(".v-word")
+        got = t.evaluate("[matchMedia('(hover:none)').matches, document.body.innerText]")
+        ok("觸控：看不到空白鍵、Enter 這些按鍵", got[0] and "空白鍵" not in got[1] and "Enter" not in got[1], got)
+        t.locator(".v-acts button").first.tap()
+        t.wait_for_selector(".v-back")
+        got = t.evaluate("document.body.innerText")
+        ok("觸控：看答案之後也沒有", "空白鍵" not in got and "Enter" not in got, got)
+        ctx.close()
     pg.keyboard.press("Space")
     ok("空白鍵看答案，寫下次隔多久", c.until("/走/.test(document.querySelector('.v-back')?.innerText ?? '') && /10 分鐘[^]*1 天[^]*2 天/.test(document.querySelector('.v-acts').innerText)", 3), text())
     top = js("document.querySelector('.v-acts').getBoundingClientRect().top")
@@ -347,6 +361,7 @@ def row_acts(c):
 MUTANTS = [
     ("web/review.js", "const MORE_NEW = 10;", "const MORE_NEW = 10; // 沒有改壞", None),
     ("web/review.js", "if (g === 0 && got.card) later.push(got.card);", "", "忘了的留在這一輪"),
+    ("web/review.css", "@media (hover:none){.v-keys{display:none}}", "", "觸控"),
     ("web/review.js", "later[0]?.due <= Date.now() / 1000", "false", "十分鐘到了"),
     ("web/review.js", "return h; }, hide);", "return h; }, false);", "看不到那個字"),
     ("web/review.js", "!right() ? 0 : hinted ? 1 : 2", "2", "預設忘了"),

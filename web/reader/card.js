@@ -234,7 +234,7 @@ export class Card {
       ipa.textContent = same.ipa && !same.form ? `[${same.ipa}]` : '';
       for (const [i, x] of found.entries.entries()) {
         if (x.form) lines.push([tr`${x.word} 的${x.form}${x.ipa && !ipa.textContent ? ` [${x.ipa}]` : ''}`, 'gr-sm', i]);
-        else if (i) lines.push([x.word, 'gr-sm', i]);
+        else if (i && x.zh.length) lines.push([x.word, 'gr-sm', i]); // 母語不是中文時沒有解釋，只剩字本身就不列
         for (const z of x.zh) lines.push([dictText(z), '', i]);
       }
     } else if (parts) {

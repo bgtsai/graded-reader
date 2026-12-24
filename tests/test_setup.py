@@ -74,7 +74,7 @@ def setup(c):
     place.fill(str(c.tmp / "dl"))
     place.press("Enter")
     ok("換資料夾", until(f"/要下載/.test({text})") and get("download_path") == str(c.tmp / "dl"))
-    Files.slow = 0.05
+    Files.slow = 0.15  # 太快的話，電腦忙的時候還沒按〔停止〕就下載完了
     name("下載").click()
     ok("下載中：進度", until("parseFloat(document.querySelector('.s-get .gr-bar span').style.width) > 5") and name("停止").is_visible(), js(text))
     ok("模型狀態也寫下載中", until("/模型下載中，\\d+%/.test(document.querySelector('.s-engine').innerText)"), js("document.querySelector('.s-engine').innerText"))

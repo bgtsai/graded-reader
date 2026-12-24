@@ -102,7 +102,9 @@ class H(http.server.BaseHTTPRequestHandler):
             if not sents:
                 time.sleep(c.get("ask_s", 0.05))
                 system = body["messages"][0]["content"]
-                if "Give the meaning" in system:  # 查字：故意混進簡體字
+                if "Give the meaning" in system and "meaning" in c:
+                    out("\n".join(c["meaning"]))
+                elif "Give the meaning" in system:  # 查字：故意混進簡體字
                     out(mark + "这个的意思" + user.rsplit("Word: ", 1)[1])
                     if "simpler version" in system:
                         out("\n" + c.get("simple", "-"))
@@ -116,6 +118,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 k = next((x for x in c.get("drop", {}) if x in s), None)
                 if k and dropped.get((k, chinese or level[1]), 0) < c["drop"][k]:
                     dropped[(k, chinese or level[1])] = dropped.get((k, chinese or level[1]), 0) + 1
+                    continue
+                if s in c.get("script", {}):  # README 的截圖：事先寫好的 [改寫, 中文]
+                    out(f"[{num}] {c['script'][s][chinese]}\n")
                     continue
                 if c.get("wrap"):  # 跟真的模型一樣：說話的中間也每一句都包起來
                     out(f"[{num}] " + (f"「第{num}句。」" if chinese else f'"{s.strip("“”")}"') + "\n")

@@ -443,7 +443,7 @@ def arrow(c):
         c.js("([z, m]) => { __cwfm.settings.tapZoneWidthPx = z; __gr.panel.apply(); F.tune({ compare_margin: m }); }", [zone, margin])
         c.rest(700)
         see(f"對照，點擊區 {zone}、留白 {margin}", {"left": margin, "right": margin})
-    # 視窗寬是單數、縮放 125%、150%：左右還是一樣遠，差不到一個像素
+    # 視窗寬是單數、縮放 125%、150%：左右還是一樣遠，差不到一個像素。重心要一樣；邊緣那一排半透明的像素左右深淺會差一點（Firefox），算進不算進差一個像素
     for scale in (1.25, 1.5):
         ctx = c.br.new_context(viewport={"width": 1101, "height": 801}, device_scale_factor=scale, locale="zh-TW")
         c.spoil(ctx)
@@ -454,7 +454,7 @@ def arrow(c):
                 c.js("(m) => F.tune({ compare_margin: m })", margin)
                 c.rest(700)
                 got = c.js(ink)
-                c.ok(f"縮放 {scale}、留白 {margin}：左右對稱", all(got) and abs(got[0]["edge"] - got[1]["edge"]) < .05 and got[0]["wide"] == got[1]["wide"] and abs(got[0]["heart"] - got[1]["heart"]) < .05, got)
+                c.ok(f"縮放 {scale}、留白 {margin}：左右對稱", all(got) and abs(got[0]["heart"] - got[1]["heart"]) < .05 and all(abs(got[0][k] - got[1][k]) < 1 / scale + .01 for k in ("edge", "wide")), got)
         finally:
             c.pg = first
             ctx.close()

@@ -26,6 +26,8 @@ with tempfile.TemporaryDirectory() as t:
     path = fx.rich_epub(t / "cap.epub", unique=True, cap=True)
     with open(path, "rb") as f:
         cap = app.books.add_file(f, os.path.getsize(path), "cap.epub")["id"]
+    for n in (book, cap):  # 測試的書很簡單，沒選過的話會直接看原文
+        app.books.set_state(n, {"view": "rewrite"})
     (t / "lib").mkdir()  # 全部書籍：一般的資料夾
     fx.rich_epub(t / "lib" / "other.epub", unique=True)
     app.settings.update({"folder_path": str(t / "lib"), "shelf_lang": ""})
