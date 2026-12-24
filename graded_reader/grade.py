@@ -94,7 +94,7 @@ class Grades:
         self.db, self.books, self.dict, self.hub = db, books, dictionary, hub
         self._ranks, self._stop, self._look = {}, threading.Event(), threading.Event()
         self._have = {r["key"]: (r["stamp"], r["score"]) for r in db.all("SELECT * FROM grade WHERE ver=?", (VERSION,))}
-        self.rest = REST
+        self.rest, self.told = REST, lambda: None  # told＝書架上有一本算好了，背景準備要重看
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
     def start(self):
@@ -148,6 +148,8 @@ class Grades:
             self._have[key] = (stamp, got)
             if got is not None:
                 self.hub.send("grade", **who, grade=place(got, EN))
+                if "book" in who:
+                    self.told()
             self._stop.wait(self.rest * (time.monotonic() - begin))
             if self._look.is_set() and "book" not in who:
                 self._look.clear()

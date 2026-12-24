@@ -53,7 +53,12 @@ class Books:
     def shelf(self):
         rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view, g.value AS lang FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position'"
                            " LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN book_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
-        return [{**self._public(r), "level": self.level_of(r), "view": json.loads(r["view"]) if r["view"] else None, "grade": self.grade(f"b{r['id']}")} for r in rows]
+        return [{**self._public(r), "level": self.level_of(r), "view": json.loads(r["view"]) if r["view"] else None, "grade": self.grade_of(r)} for r in rows]
+
+    def grade_of(self, r):
+        """原文大概是哪一級。只有英文書有；剛改成別的語言的，以前算的不算數。"""
+        code = self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
+        return self.grade(f"b{r['id']}") if code == "en" else None
 
     def level_of(self, r):
         """這本選過的級數；換了語言以後沒有那一級，就當成沒選過。"""

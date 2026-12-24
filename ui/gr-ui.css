@@ -276,12 +276,17 @@
 /* 一本書準備了什麼：封面下面的一塊。上面是狀態與一顆按鈕，下面每種一列（名稱、進度、數字），那一塊可以按 */
 .gr .gr-ready-rows{display:block;width:calc(100% + var(--gr-s2)*2);margin:var(--gr-s1) calc(var(--gr-s2)*-1) calc(var(--gr-s2)*-1);padding:var(--gr-s1) var(--gr-s2) var(--gr-s2);border:0;text-align:left;cursor:pointer}
 .gr-ready-row{display:grid;grid-template-columns:var(--gr-name) 1fr 32px;align-items:center;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
-.gr-ready-row .gr-bar{display:block;margin:0}
+.gr-ready-row .gr-bar{display:block;flex:1 1 0;margin:0}
+.gr-ready-mid{display:flex;align-items:center;gap:var(--gr-s2);min-width:0}
+/* 原文本來就是這一級：整列圈起來，左右讓出去 4，裡面的字還是跟別列對齊 */
+.gr-ready-row[data-own]{margin:0 -4px;padding:0 4px;border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim)}
+/* 圈起來的短標籤，接在名稱後面 */
+.gr-own{display:inline-block;margin-left:var(--gr-s2);padding:0 var(--gr-s2);border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 .gr-ready-n{text-align:right;font-variant-numeric:tabular-nums}
 .gr-ready-foot{margin-top:var(--gr-s2);padding-top:calc(var(--gr-s2) - 1px);border-top:1px solid var(--gr-line)} /* 只有排隊的書有，放最下面，上面幾列才對得齊 */
 [data-state="ok"]>.gr-ready-n{color:var(--gr-ok)}
 [data-state="ok"] .gr-bar>span{background:var(--gr-ok)}
-[data-state="none"].gr-ready-row{color:var(--gr-dim);opacity:.6}
+[data-state="none"].gr-ready-row:not([data-own]){color:var(--gr-dim);opacity:.6}
 [data-state="idle"] .gr-bar>span{background:var(--gr-idle)}
 
 .gr-tips{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s3) var(--gr-s2);margin:var(--gr-s4) 0 0}

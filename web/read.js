@@ -7,6 +7,7 @@ import { Panel } from './reader/panel.js';
 import { setupGroup } from './reader/setup.js';
 import { Card } from './reader/card.js';
 import { MIN_WIDTH } from './reader/compare.js';
+import { opensPlain } from './plain.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
 import { Together } from './reader/together.js';
@@ -45,13 +46,17 @@ async function main() {
     const panel = new Panel();
     panel.same = !!book.pack?.same;
     if (panel.same) untranslated(settings.values);
-    enter(settings.values, book.state.view);
+    const { values } = settings, level = book.pack?.levels.includes(book.state.level) ? book.state.level : book.pack?.level;
+    const rewritten = values.mode === 'rewrite' || (values.mode === 'compare' && [values.compare_left, values.compare_right].includes('simple'));
+    const plain = rewritten && opensPlain({ pack: book.pack, grade: book.grade, level, view: book.state.view, choice: book.state.prep });
+    enter(values, plain ? 'original' : book.state.view);
+    let hint = plain ? tr`原文大約是 ${book.grade.level}，不用改寫，直接看原文` : '';
     // 第一次排版就用對的那一組，不用等改寫接上再重排
     if (settings.values.mode === 'compare' && innerWidth >= MIN_WIDTH) type.view = 'compare';
     install((...a) => bar.toolbar(...a), panel);
     let card = null;
     attached.then((mod) => {
-      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, info: book.info, level: book.pack?.levels.includes(book.state.level) ? book.state.level : book.pack?.level, onState: (s) => { bar.show(s); card?.setEngine(s.engineState); } });
+      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, info: book.info, level, plain, onState: (s) => { bar.show(s); if (hint) { bar.say(hint); hint = ''; } card?.setEngine(s.engineState); } });
       card = new Card(flow, mod.view);
       bar.setCard(card);
       bar.flow = flow;

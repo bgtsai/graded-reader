@@ -63,12 +63,20 @@ export function dataPlace(sec, models, canPick, run, carrying) {
     box.paint(d, stop, () => { say(d.message, d.state === 'error', btn(tr`知道了`, close)); show(); });
     mark();
   };
+  const left = () => tell(old, now.before && tr`之前的那一份還在 ${now.before}，沒有動過。不需要了可以自己刪：books、covers、backups、graded-reader.db。`);
+  // 去檔案總管刪掉再回來：馬上重看，不然這句會一直留到下次打開〔設定〕。正在輸入的路徑不動
+  const returned = async () => {
+    if (!old.isConnected) { removeEventListener('focus', returned); return; }
+    if (old.hidden) return;
+    try { now.before = (await api('GET', '/api/place')).before; left(); } catch { /* 連不上時照舊，下次回來再看 */ }
+  };
+  addEventListener('focus', returned);
   const show = async () => {
     try { now = await api('GET', '/api/place'); } catch (e) { say(e.message, true); return; }
     input.value = now.data;
     tell(used, tr`用了 ${gb(now.used)}，磁碟剩 ${gb(now.free)}`);
     back.hidden = now.default;
-    tell(old, now.before && tr`之前的那一份還在 ${now.before}，沒有動過。不需要了可以自己刪：books、covers、backups、graded-reader.db。`);
+    left();
     tell(size, tr`那裡有 ${gb(now.models.used)}，磁碟剩 ${gb(now.models.free)}。換位置時會問要不要把正在用的模型一起搬。`);
     tell(fixed, tr`設定和紀錄檔在 ${now.home}，固定跟著程式。${now.beside ? '' : tr`程式資料夾不能寫入，所以資料改放在這裡。`}`);
     paint(now.move);

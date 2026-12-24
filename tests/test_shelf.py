@@ -156,7 +156,7 @@ def shelf(c):
     ok("加密的書：說打不開、不離開", until("/加密/.test(" + toast + ")") and pg.url.rstrip("/") == c.base)
     find.fill("")
 
-    # ---- 開啟檔案、拖進來 ----
+    # ---- 加入書籍、拖進來 ----
     fx.epub(c.tmp / "own.epub", title="My Own File")
     fx.epub(c.tmp / "own2.epub", title="Second File")
     (c.tmp / "bad.epub").write_bytes(b"nothing")
@@ -349,6 +349,11 @@ def places(c):
     ok("搬好了：換成新的位置", until(f"/搬好了/.test({text})") and app.place.data == to / place.SUB and until(f"document.querySelector('#s-data').value === {json.dumps(str(to / place.SUB))}"), js(text))
     place.copy_file = copy
     ok("寫出之前的在哪裡", until(f"{text}.includes({json.dumps(f'之前的那一份還在 {home}')})"), js(text))
+    kept = place.DB
+    (home / kept).rename(home / "gone.db")
+    js("dispatchEvent(new Event('focus'))")
+    ok("刪掉之後回到視窗：那一句不見，不用重開〔設定〕", until(f"!{text}.includes('之前的那一份還在')") and name("知道了").is_visible(), js(text))
+    (home / "gone.db").rename(home / kept)
     name("知道了").click()
     name("改回預設").click()
     ok("那裡已經有一份：說清楚兩種選擇", until(f"/已經有一份書架：\\d+ 本書/.test({text})") and name("用那一份").is_visible() and name("搬過去").is_visible(), js(text))
@@ -568,6 +573,7 @@ MUTANTS = [
     ("web/place.js", "if (e.type === 'moving' && now) paint(e);", "", "搬好了：換成新的位置"),
     ("web/place.js", "back.hidden = now.default;", "back.hidden = false;", "沒改過不能按更換"),
     ("web/place.js", "tell(old, now.before &&", "tell(old, '' &&", "寫出之前的在哪裡"),
+    ("web/place.js", "  addEventListener('focus', returned);", "", "刪掉之後回到視窗"),
     (SETUP, "e.preventDefault(); // 選空白", "// 選空白", "選空白鍵"),
     (SETUP, "if (own || theirs) {", "if (own) {", "閱讀器在用的鍵不能選"),
     (SETUP, "    flow.tune(changes);\n", "", "按 ＋ 馬上算數"),

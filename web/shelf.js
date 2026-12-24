@@ -1,4 +1,4 @@
-// 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、開啟檔案。
+// 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、加入書籍。
 import { btn, dialog, el, icon, scale, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { authors, locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
@@ -6,6 +6,7 @@ import { live } from './live.js';
 import { openLan } from './lan.js';
 import { openProgram } from './program.js';
 import { prepAll } from './prep.js';
+import { enough, forced, opensPlain } from './plain.js';
 import { langName, langSelect, openReady, readyBox, readyOf } from './ready.js';
 import { followScheme } from './theme.js';
 
@@ -31,7 +32,7 @@ file.type = 'file';
 file.accept = '.epub,application/epub+zip';
 file.multiple = true;
 file.hidden = true;
-const openBtn = btn(tr`開啟檔案`, () => file.click());
+const openBtn = btn(tr`加入書籍`, () => file.click());
 openBtn.classList.add('gr-end');
 const others = btn(tr`其他裝置`, () => settings(openLan)); // 只有在電腦上才有
 others.hidden = true;
@@ -80,10 +81,11 @@ function fact(cls, ...cells) {
 }
 /** 原文大概是哪一級。 */
 const gradeLine = (grade) => fact('s-grade gr-band', ...(grade ? [tr`原文`, scale(packOf('en').levels, grade.at, tr`原文`, tr`這是估計：看用字多難、句子多長，沒有真的讀過`)] : []));
-const told = new Map();
+const told = new Map(), gradeOf = (b) => told.get(`b${b.id}`) ?? b.grade;
 function graded({ book, row, grade }) {
   told.set(book ? `b${book}` : row, grade); // 清單可能還在路上，拿到的是算好以前的
   document.querySelector(book ? `[data-book="${book}"] .s-grade` : `[data-row="${row}"] .s-grade`)?.replaceWith(gradeLine(grade));
+  for (const show of [entries.get(book), blocks.get(book)?.show]) show?.();
 }
 /** onPick(用鍵盤按的嗎)：看 click 的 detail，不用 :focus-visible，iOS 15.4 以前的 Safari 不認得，matches() 會丟例外。
     pick：封面右上角。add 加到書架／in 已經在書架上，只是記號／out 移到回收桶。 */
@@ -131,20 +133,31 @@ function reached(b) {
   much.append(bar, el('span', '', b.position ? `${Math.round(at)}%` : '—'));
   return fact('s-read', tr`讀到`, much);
 }
-/** 用哪個難度打開。選了只影響這一本；沒選過的跟著〔我的書架〕旁邊的預設。 */
+/** 用哪個難度打開。選了只影響這一本；沒選過的跟著〔我的書架〕旁邊的預設，原文已經夠簡單的就是原文（plain.js）。 */
+const entries = new Map(); // 書號 → 重新寫對：分級剛算好、改了要準備什麼
 function entering(b) {
   if (b.info.kind === 'drm') return fact('s-enter', tr`有加密，打不開`);
   if (b.info.kind === 'picture') return fact('s-enter', tr`圖片書`);
   const pick = el('select', 'gr-input gr-small');
   if (b.pack) {
-    const { levels, code } = b.pack, { level } = packOf(code) ?? b.pack;
-    pick.append(new Option(tr`預設 ${level}`, ''), ...levels.map((l) => new Option(l, l)), new Option(tr`原文`, 'original'));
-    pick.value = b.view === 'original' ? 'original' : b.level ?? '';
+    const { levels, code } = b.pack, { level } = packOf(code) ?? b.pack, usual = new Option('', '');
+    pick.append(usual, ...levels.map((l) => new Option(l, l)), new Option(tr`原文`, 'original'));
+    const show = () => {
+      const grade = gradeOf(b), choice = prep.detail?.[b.id], of = (lv, view) => opensPlain({ pack: b.pack, grade, level: lv, view, choice });
+      const text = of(level) ? tr`預設 原文` : tr`預設 ${level}`;
+      if (usual.text !== text) usual.text = text;
+      // 選單寫的就是打開會看到的
+      const now = b.view === 'original' || (b.level && of(b.level, b.view)) ? 'original' : b.level ?? (b.view && enough(b.pack, grade, level) && !forced(choice, level) ? level : '');
+      if (pick.value !== now) pick.value = now;
+    };
+    entries.set(b.id, show);
+    show();
     pick.setAttribute('aria-label', tr`用哪個難度打開 ${b.title}`);
     pick.title = tr`用哪個難度打開，只影響這一本`;
     pick.addEventListener('change', () => {
       const v = pick.value, was = { level: b.level, view: b.view }, now = v === 'original' ? { view: 'original' } : { level: v || null, view: v ? 'rewrite' : null };
       Object.assign(b, now); // 先記著，還沒存好就重畫也不會變回去
+      show();
       api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); drawShelf(); toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); });
     });
     return fact('s-enter', tr`打開`, pick);
@@ -191,17 +204,18 @@ function drawUsual() {
   }));
 }
 mine.count.after(usuals, bin);
-const readies = () => { whole.show(prep, blocks.size > 0); for (const box of blocks.values()) box.show(); };
+const readies = () => { whole.show(prep, blocks.size > 0); for (const box of blocks.values()) box.show(); for (const show of entries.values()) show(); };
 
 function drawShelf() {
   blocks.clear();
+  entries.clear();
   drawUsual();
   const list = shelf.filter((b) => matches(b.title, b.author));
   mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, mine: [reached(b), entering(b)], ready: ready(b) }, () => openBook(b), (keys) => remove(b, keys))));
   whole.show(prep, blocks.size > 0);
   mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
   mine.note.replaceChildren();
-  if (!shelf.length) mine.note.append(el('p', 'gr-sm', tr`還沒有書。點下面任何一本就能開始讀，也可以按〔開啟檔案〕，或把 EPUB 拖進這個視窗。`));
+  if (!shelf.length) mine.note.append(el('p', 'gr-sm', tr`還沒有書。點下面任何一本就能開始讀，也可以按〔加入書籍〕，或把 EPUB 拖進這個視窗。`));
   mine.sec.hidden = !list.length && !!shelf.length;
   nothing();
 }
@@ -323,7 +337,7 @@ async function openBin() {
   box.open();
 }
 
-// ---- 開啟檔案、拖進來 ----
+// ---- 加入書籍、拖進來 ----
 async function addFiles(files) {
   const list = [...files].filter((f) => /\.epub$/i.test(f.name));
   if (!list.length) { toast.say(tr`只能開 EPUB 檔。`); return; }

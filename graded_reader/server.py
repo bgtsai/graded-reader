@@ -109,7 +109,8 @@ class App:
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
         self.prep.start()
         self.grades = Grades(self.db, self.books, self.dict, self.hub)
-        self.books.grade = self.grades.of
+        self.books.grade, self.grades.told = self.grades.of, self.prep.changed
+        self.prep.changed()
         self.grades.start()
         self.lan = Lan(self, lambda port: Server(("0.0.0.0", port), type("LanHandler", (Handler,), {"app": self, "lan": True})))
 
@@ -402,7 +403,7 @@ def book(app, req, book_id):
 
 @route("POST", r"/api/books/(\d+)/open")
 def book_open(app, req, book_id):
-    out = {**app.books.open(int(book_id)), "state": app.books.state(int(book_id))}
+    out = {**app.books.open(int(book_id)), "state": app.books.state(int(book_id)), "grade": app.books.grade_of(app.books.get(int(book_id)))}
     app.prep.changed()
     return out
 

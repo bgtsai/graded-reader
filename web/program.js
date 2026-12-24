@@ -89,7 +89,7 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
   const { min, max } = spec.idle_quit_min;
   row(tr`頁面全關幾分鐘後結束`, stepper({ min, max, step: 5 }, values.idle_quit_min, (v) => put({ idle_quit_min: v }, said), tr`頁面全關幾分鐘後結束`).node);
   said.hidden = true;
-  run.append(said, el('div', 'gr-sm', tr`0＝不自動結束，要自己從右下角的小圖示按〔結束〕。背景準備還沒做完、或讓其他裝置連著時不會結束。`));
+  run.append(said, el('div', 'gr-sm', tr`不管設幾分鐘，這些時候都不會結束：背景準備還在做、正在下載或搬資料、開著〔其他裝置〕。做完或關掉之後才開始計時。`), el('div', 'gr-sm', tr`設成 0 就不會自動結束，要自己從右下角的小圖示按〔結束〕。`));
 
   // ---- 匯出 ----
   const out = part(tr`改寫紀錄`), exp = el('div', 'gr-row');

@@ -157,12 +157,18 @@ class Prep:
             if info.get("kind") != "text" or not code:
                 continue
             pair = self.books.packs.pair(code)
-            position = json.loads(r["position"]) if r["position"] else None
+            position, grade = json.loads(r["position"]) if r["position"] else None, self.books.grade_of(r)
             fraction = (position or {}).get("fraction") or 0
             out.append({"id": r["id"], "title": r["title"], "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
-                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": self.books.level_of(r) or self.books.packs.level(pair.book), "pair": pair,
+                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": self.books.level_of(r) or self.books.packs.level(pair.book), "pair": pair, "grade": grade["level"] if grade else "",
                         "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0, "view": json.loads(r["view"]) if r["view"] else ""})
         return sorted(out, key=lambda b: -b["first"])  # 沒按過的都是 0，順序不變
+
+    @staticmethod
+    def plain(book):
+        """原文已經是想看的難度、或更簡單：不用改寫。使用者要的話，自己選那一級就照做。頁面那邊是 web/plain.js。"""
+        levels = book["pair"].levels
+        return book["grade"] in levels and levels.index(book["grade"]) <= levels.index(book["level"])
 
     def _wanted(self, books):
         """照順序，要做的書。"""
@@ -219,13 +225,20 @@ class Prep:
         if not on:
             self.books.set_state(book_id, {"prep_hold": SELF})
             return self._again()
+        enough = tr("原文大約是 {0}，不用改寫。要改寫就按下面那一塊，把那一級打開。", b["grade"])
         if self.mode(b) == "off":
             if self.rewriter.source.outside:
                 raise BadChoice(tr("用外部 API 要花錢，先選要準備哪幾種。"))
             self._choose(book_id, "auto", [])
         elif b["done"] and self.mode(b) == "auto":  # 讀完的平常不做，使用者按了就是要
-            self._choose(book_id, "pick", self.kinds(b) or [b["level"]])
-        elif not self.kinds(b):  # 這本看原文，自動算出來是什麼都不用做，使用者按了就是要
+            kinds = self.kinds(b) or ([] if self.plain(b) else [b["level"]])
+            if not kinds:
+                raise BadChoice(enough)
+            self._choose(book_id, "pick", kinds)
+        elif not self.kinds(b):
+            if self.plain(b):
+                raise BadChoice(enough)
+            # 這本看原文，自動算出來是什麼都不用做，使用者按了就是要
             self._choose(book_id, "pick", [b["level"]])
         self.books.set_state(book_id, {"prep_hold": ""})
         if not self.on:  # 全部暫停著，只有這一本要開始：其他的記下來一起停住
@@ -266,7 +279,7 @@ class Prep:
             return [k for k in book["choice"]["kinds"] if k in book["pair"].work] if mode == "pick" else []
         s = self.settings.all()
         sides = (s["compare_left"], s["compare_right"])
-        no_simple = book["view"] == "original" or book["view"] != "rewrite" and s["mode"] in ("compare", "zh") and "simple" not in sides
+        no_simple = self.plain(book) or book["view"] == "original" or book["view"] != "rewrite" and s["mode"] in ("compare", "zh") and "simple" not in sides
         return ([] if no_simple else [book["level"]]) + ([book["pair"].tag] if not book["pair"].same and ("zh" in sides or s["mode"] == "zh") else [])
 
     def _loop(self):
@@ -400,7 +413,7 @@ class Prep:
         with self._lock:
             known = [(b, self._out.get(b["id"])) for b in self._list]
         # 書架上每一本各種做了多少：{書號: {mode, kinds 要做的, share {難度: [做好的字數, 全部字數]}}}
-        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter) for k in o.pair.work}, "gone": {k: n for k, n in o.gone.items() if n}} for b, o in known if o and o.known and o.total}
+        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "grade": b["grade"], "plain": self.plain(b), "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter) for k in o.pair.work}, "gone": {k: n for k, n in o.gone.items() if n}} for b, o in known if o and o.known and o.total}
         more = {"detail": detail, "rate": {"simple": round(self.rewriter.rate[False], 4), "zh": round(self.rewriter.rate[True], 4)}}
         if not self.on:
             return {"state": "off", "books": {}, **more}

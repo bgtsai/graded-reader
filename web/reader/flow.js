@@ -50,9 +50,9 @@ export function untranslated(settings) {
 }
 
 export class Flow {
-  constructor(mod, { bookId, title, settings, pack, info, level, onState }) {
+  constructor(mod, { bookId, title, settings, pack, info, level, plain, onState }) {
     this.pack = pack ?? NO_PACK; // 這本書的語言：有哪幾級、翻譯存成什麼代碼（packs.py 的 public）
-    Object.assign(this, { mod, bookId, title, settings, info, level: level ?? this.pack.level, onState });
+    Object.assign(this, { mod, bookId, title, settings, info, level: level ?? this.pack.level, plain, onState });
     useTongue(this.pack);
     this.view = mod.view;
     this.renderer = mod.view.renderer;
@@ -79,7 +79,9 @@ export class Flow {
 
   get narrow() { return innerWidth < MIN_WIDTH; }
   /** 現在真的能用哪一種。 */
-  fitting() { return this.want === 'compare' && (this.narrow || this.blocked) ? this.other : this.want; }
+  fitting() { return this.want === 'compare' && (this.narrow || this.blocked) ? this.alone : this.want; }
+  /** 離開對照時單頁看什麼。原文夠簡單的書（plain）不會自己跑去改寫。 */
+  get alone() { return this.plain && this.other === 'rewrite' ? 'original' : this.other; }
 
   /** 畫面上有哪幾種要等模型做的：simple 改寫、zh 中文。 */
   get kinds() {
@@ -541,16 +543,17 @@ export class Flow {
     const s = this.settings, seen = this.want === 'compare' ? [s.compare_left, s.compare_right] : [this.want === 'rewrite' ? 'simple' : this.want];
     api('PUT', `/api/books/${this.bookId}/state`, { view: seen.includes('simple') ? 'rewrite' : seen.includes('original') ? 'original' : null }).catch((e) => console.error('[gr] 沒有存到', e));
   }
-  setMode(mode) {
-    if (mode === this.want) return;
-    this.want = this.settings.mode = mode;
+  /** show＝這本書實際要看的，跟這台裝置平常的模式（mode，會存起來）不同時才給。 */
+  setMode(mode, show = mode) {
+    if (show === this.want) return;
+    this.want = this.settings.mode = show;
     if (mode !== 'compare') this.other = this.settings.single = mode;
     api('PUT', '/api/settings', { mode, single: this.other }).catch((e) => console.error('[gr] 沒有存到', e));
     this.keepView();
     this.fit();
   }
   toggleCompare() {
-    if (this.want === 'compare') this.setMode(this.other);
+    if (this.want === 'compare') this.setMode(this.other, this.alone);
     else if (!this.narrow && !this.blocked) this.setMode('compare');
   }
 
