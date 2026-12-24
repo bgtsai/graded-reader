@@ -10,7 +10,8 @@ import traceback
 from . import __version__, desktop, place
 from .paths import data_dir, program_dir, resource_dir, user_dir
 from .server import App, make_server, serve_in_background
-from .text import tr
+from .packs import early
+from .text import tr, use
 
 LOG_MAX = 1 << 20
 WINDOWS = os.name == "nt"
@@ -167,6 +168,7 @@ def start():
     try:
         if frozen:
             keep_log(data_dir() / "logs")
+        use(early(data_dir()))  # 小程式還沒建好就可能要說話（已經開著、搬家）
         if WINDOWS:
             from .tray import sharp
             sharp()

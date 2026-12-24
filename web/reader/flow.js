@@ -1,7 +1,7 @@
 // 改寫的流程：目前頁的狀態、什麼時候換成改寫、告訴小程式接下來要改哪些。
 // 原則：已經在看的頁不會自己換掉。翻頁、跳轉、使用者自己換難度時，準備好的直接就是改寫；
 // 正在看的頁等使用者點一下才換。
-import { native, tr } from '/ui/text.js';
+import { locale, native, tr } from '/ui/text.js';
 import { live } from '../live.js';
 import { change, coverWith, place } from './bridge.js';
 import { Chapters } from './chapters.js';
@@ -24,6 +24,7 @@ const BEFORE_CHARS = 3000;
 const SENTENCE_BEFORE_CHARS = 600;
 const ENOUGH_LETTERS = 300;
 
+const NATIVE = locale === 'zh-Hant' ? 'zh-Hant-TW' : locale; // 譯文的字型與斷行照這個
 const pick = (x) => (Array.isArray(x) ? x[0] : x);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const words = (s) => s.match(/\p{L}+/gu)?.reduce((n, w) => n + (/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/.test(w) ? Math.ceil(w.length / 2) : 1), 0) ?? 0; // 沒有空格的文字：兩個字算一個，跟 segment.py 一樣
@@ -37,6 +38,13 @@ export function enter(settings, view) {
     const k = sides.find((x) => settings[x] === other);
     if (k) settings[k] = want;
   } else settings.mode = want === 'simple' ? 'rewrite' : 'original';
+}
+
+/** 書就是母語寫的：沒有翻譯，設定裡選過翻譯的這一次換成別的，不存回設定。 */
+export function untranslated(settings) {
+  if (settings.mode === 'zh') settings.mode = 'rewrite';
+  if (settings.single === 'zh') settings.single = 'rewrite';
+  for (const [k, other] of [['compare_left', 'compare_right'], ['compare_right', 'compare_left']]) if (settings[k] === 'zh') settings[k] = settings[other] === 'simple' ? 'original' : 'simple';
 }
 
 export class Flow {
@@ -214,7 +222,7 @@ export class Flow {
       const { key, sentences } = this.ch.paras[i], got = this.chapters.get(key, this.pack.tag);
       this.zh.set(p, got);
       this.zhStale.delete(p);
-      out.push({ p, sentences, out: got, lang: 'zh-Hant-TW' });
+      out.push({ p, sentences, out: got, lang: NATIVE });
     });
     if (kinds.includes('simple')) this.ch.els.forEach((p, i) => {
       if (!this.wanted(i) || this.fine(i) || !this.ready(i) || !which(i)) return;
@@ -354,7 +362,7 @@ export class Flow {
     if (this.error) return S('bad', this.error, { gaps, original });
     const e = this.engine;
     if (e.state !== 'ready') {
-      const text = e.eta_s ? tr`${e.message}，約 ${this.about(e.eta_s)}` : e.message.replace(/。$/, '');
+      const text = e.eta_s ? tr`${e.message}，約 ${this.about(e.eta_s)}` : e.message.replace(/[。.]$/, '');
       return S(e.state === 'error' ? 'bad' : 'idle', text, { gaps, original, engine: true });
     }
     const p = this.told && this.progress?.level === this.level ? this.progress : null;

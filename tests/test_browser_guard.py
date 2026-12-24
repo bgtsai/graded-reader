@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as t, sync_playwright() as pw:
         pg.goto(me + "/ui/preview.html")
         pg.wait_for_selector(".gr-ring[data-state=busy]", state="attached", timeout=8000)
         check(f"{name} 元件頁載得進來（js 型別對）", not errs, errs)
-        got = pg.evaluate("async()=>[(await fetch('/api/settings')).status,(await fetch('/api/settings',{method:'PUT',body:'{\"level\":\"A2\"}'})).status,(await (await fetch('/api/dict?w=misfortunes')).json()).entries[0].word]")
+        got = pg.evaluate("async()=>[(await fetch('/api/settings')).status,(await fetch('/api/settings',{method:'PUT',body:'{\"mark_seconds\":5}'})).status,(await (await fetch('/api/dict?w=misfortunes')).json()).entries[0].word]")
         check(f"{name} 自己的頁面能用", got == [200, 200, "misfortune"], got)
         for host in ("127.0.0.1", "localhost"):
             app.settings.update({"levels": {"en": "B2"}})

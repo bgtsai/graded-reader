@@ -1,6 +1,8 @@
 // 字的排版：單頁／對照 × 英文／中文，四組各記各的（字型、大小、字距、行距、對齊、斷字、連字）。
 // 存在閱讀器設定的 grType，跟著設定檔走。閱讀器自己的 settings.fontSize 這些只是「設定面板正在改的那一組」的工作區：
 // 它的滑桿、字型標籤都讀寫那裡，要套用或存檔時才抄回 grType（sync），所以控制項不用重寫。
+import { locale } from '/ui/text.js';
+
 export const KEYS = ['fontFamily', 'fontSize', 'letterSpacing', 'lineSpacing', 'justify', 'hyphenate', 'disableLigatures'];
 /** 內建的字型（build/make_fonts.py）。畫面用到才去拿，瀏覽器會自己存著：中文一個檔 5 MB 上下，英文四個檔一共不到 0.5 MB。
     斜體、粗體有自己的檔：沒有的話瀏覽器會把正的字硬拉斜。 */
@@ -13,7 +15,8 @@ const MAPLE = [['Regular', 400], ['Bold', 700]].flatMap(([k, w]) => [
   { file: `JetBrainsMapleMono-${k === 'Bold' ? 'BoldItalic' : 'Italic'}-Latin.woff2`, look: `font-weight:${w};font-style:italic;${WEST}` }]);
 export const BUILTIN = [{ name: '霞鶩文楷', files: [{ file: 'LXGWWenKaiTC-Regular.woff2', look: '' }] }, four('TeX Gyre Schola', 'TeXGyreSchola'), four('Source Serif 4', 'SourceSerif4'), { name: 'JetBrains Maple Mono', files: MAPLE }];
 // 沒有自己選過字型時用的。grType.font 記做到第幾次，每一種只幫他換一次：n＝第幾次開始有預設，was＝第 n 次給的、後來換掉的那一種
-const FIRST = { zh: { font: '霞鶩文楷', n: 1 }, en: { font: 'Source Serif 4', n: 2, was: 'TeX Gyre Schola' } };
+const HAN = /^(zh|ja|ko)/.test(locale); // 譯文是中日韓文才用疏一點的排法與中文字型
+const FIRST = { zh: { font: HAN ? '霞鶩文楷' : 'Source Serif 4', n: 1 }, en: { font: 'Source Serif 4', n: 2, was: 'TeX Gyre Schola' } };
 const LAST = 3;
 export const GROUPS = ['single_en', 'single_zh', 'compare_en', 'compare_zh'];
 const CHINESE = { letterSpacing: 0.2, lineSpacing: 1.8, hyphenate: false }; // 中文要疏一點才好讀，英文加字距反而會散開
@@ -45,7 +48,7 @@ export class Type {
     grType.font = LAST;
   }
   /** 閱讀器照這台裝置算出來的預設（英文）→ 四組預設。 */
-  fresh(base) { base.grType = Object.fromEntries(GROUPS.map((g) => [g, { ...pick(base), ...(g.endsWith('zh') ? CHINESE : {}) }])); this.#first(base.grType); }
+  fresh(base) { base.grType = Object.fromEntries(GROUPS.map((g) => [g, { ...pick(base), ...(HAN && g.endsWith('zh') ? CHINESE : {}) }])); this.#first(base.grType); }
 
   sync(settings) {
     const { grType } = settings;

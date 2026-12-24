@@ -1,7 +1,7 @@
 // 設定面板裡我們自己的設定：改寫與翻譯、查字、對照的版面、快速鍵。放在哪一類由 panel.js 決定。改了馬上生效：數值寫進 flow.settings（大家讀同一個物件），再存進小程式。
 import { NARROWEST } from './bridge.js';
 import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
-import { native, tr } from '/ui/text.js';
+import { joined, native, tr } from '/ui/text.js';
 import { prepRows } from '../prep.js';
 import { api } from './store.js';
 import { showTips } from '../tips.js';
@@ -84,6 +84,7 @@ export function setupGroup(panel, flow, spec) {
   for (const [key, side, name] of [['compare_left', 'left', tr`左邊`], ['compare_right', 'right', tr`右邊`]]) {
     controls[key] = seg([['simple', tr`改寫`], ['zh', native], ['original', tr`原文`]], settings[key], (v) => { flow.setSide(side, v); show(); });
     controls[key].node.setAttribute('aria-label', tr`${name}放什麼`);
+    if (flow.pack.same) setOff(controls[key].button('zh'), true, tr`這本書就是母語寫的，沒有翻譯`);
     row(sides, name, controls[key].node);
   }
   row(sides, tr`左右對調`, btn(tr`對調`, () => { flow.flip(); show(); }));
@@ -109,14 +110,14 @@ export function setupGroup(panel, flow, spec) {
   let blank = Infinity;
   function tooWide() {
     const s = panel.settings, zone = Math.min(s.tapZoneWidthPx, innerWidth / 2), b = flow.blanks();
-    const over = s.tapZoneEnabled && s.flow !== 'scrolled' ? Object.entries({ 單頁: b.single, 對照: b.compare }).filter(([, w]) => w !== null && w < zone) : [];
+    const over = s.tapZoneEnabled && s.flow !== 'scrolled' ? [[tr`單頁`, b.single], [tr`對照`, b.compare]].filter(([, w]) => w !== null && w < zone) : [];
     blank = Math.min(...over.map(([, w]) => w));
     const small = blank < NARROWEST, touch = matchMedia('(pointer: coarse)').matches;
     const what = tr`左右點擊區 ${Math.round(zone)} px，比旁邊的留白寬（${over.map(([k, w]) => `${k} ${w} px`).join(tr`、`)}），蓋到字了。`;
     const so = touch ? tr`點那裡的字會翻頁，不能查字。` : tr`滑鼠移到字上還是能查字，字旁邊的空白會變成翻頁。`;
     for (const { node, text, fix } of alerts) {
       node.hidden = !over.length;
-      text.textContent = what + (small ? tr`留白不到 ${NARROWEST} px，要先加大留白。` : so);
+      text.textContent = joined(what, small ? tr`留白不到 ${NARROWEST} px，要先加大留白。` : so);
       fix.hidden = small;
     }
   }

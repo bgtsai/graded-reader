@@ -32,6 +32,7 @@ ALLOW = [
     ("web/reader/flow.js", "下一章", "段落的代號，不顯示"),
     ("web/reader/panel.js", "設定面板找不到", "寫程式的人才看得到"),
     ("web/reader/type.js", "霞鶩文楷", "字型的名字"),
+    ("ui/text.js", "、", "作者之間的分隔"),
     ("ui/text.js", "中文", "母語是繁體中文時的短名稱"),
     ("graded_reader/__main__.py", "不開瀏覽器", "--help 的說明"),
     ("graded_reader/calibre.py", "、", "作者之間的分隔"),
@@ -138,15 +139,43 @@ def pretend(key):
     return ms.HAN.sub("x", key)
 
 
+LETTERS = "vorto longa sed klara kaj facila teksto por provi la larĝon de ĉiu butono ".replace(" ", "")
+
+
+def longer(key):
+    """比中文寬四成的假翻譯：一個中文字換成約 2.7 個字母，有空格可以換行。看版面放不放得下（check_pages.py --lang long）。"""
+    def words(m):
+        n, out, at = round(len(m[0]) * 2.7) + 1, [], (at0 + sum(map(ord, m[0]))) % len(LETTERS)
+        while n > 0:
+            size = min(n, 4 + (at + len(out) * 3) % 6)
+            size = n if n - size < 2 else size
+            out.append((LETTERS * 2)[at:at + size])
+            at, n = (at + size) % len(LETTERS), n - size
+        return " ".join(out)
+    at0 = sum(map(ord, key))
+    return ms.HAN.sub(". ", re.sub(r"[\u3400-\u9fff]+", words, key))
+
+
+def pretend_pack(folder, how=longer):
+    """假的母語包。"""
+    d = json.loads((ROOT / "packs/native/zh-Hant/pack.json").read_text(encoding="utf-8"))
+    d.update(code="eo", name="Testish", self="Testiŝ", short="Testio", levels={}, wide=True)
+    d.pop("tag")
+    folder.mkdir(parents=True)
+    (folder / "pack.json").write_text(json.dumps(d), encoding="utf-8")
+    out, used = {}, set()
+    for k in ms.keys(ms.scan()):
+        out[k] = how(k)
+        while how is longer and out[k] in used:  # 測試照名稱找按鈕，兩句剛好一樣就按錯
+            out[k] += "n"
+        used.add(out[k])
+    (folder / "ui.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+
+
 def opened(found, tmp):
     from graded_reader import server as srv, text
-    d = json.loads((ROOT / "packs/native/zh-Hant/pack.json").read_text(encoding="utf-8"))
-    d.update(code="eo", name="Testish", self="Testiŝ", short="Tst")
-    d.pop("tag")
-    p = tmp / "data/packs/native/eo"
-    p.mkdir(parents=True)
-    (p / "pack.json").write_text(json.dumps(d), encoding="utf-8")
-    (p / "ui.json").write_text(json.dumps({k: pretend(k) for k in ms.keys(found)}, ensure_ascii=False), encoding="utf-8")
+    from graded_reader.packs import early
+    pretend_pack(tmp / "data/packs/native/eo", pretend)
     app = srv.App(tmp / "data")
     server = srv.make_server(app, 0)
     srv.serve_in_background(server)
@@ -169,9 +198,10 @@ def opened(found, tmp):
             page = re.sub(r"<!--.*?-->", "", get(path), flags=re.S)
             shown = re.findall(r">([^<>]*)<", re.sub(r"<(script|style)\b.*?</\1>", "", page, flags=re.S))
             check("頁面檔裡的字沒有換", not [t for t in shown if ms.HAN.search(t)], (path, [t for t in shown if ms.HAN.search(t)][:3]))
-            check("頁面的語言、對照表", '<html lang="eo">' in page and 0 < page.find("/text.js") < page.find("/web/boot.js"), (path, page[:200]))
+            check("頁面的語言、對照表", '<html lang="eo" data-wide>' in page and 0 < page.find("/text.js") < page.find("/web/boot.js"), (path, page[:200]))
         given = json.loads(get("/text.js").split("=", 1)[1].rstrip().rstrip(";"))
-        check("對照表", given["lang"] == "eo" and given["native"] == "Tst" and len(given["words"]) == len(ms.keys(found)), (given["lang"], len(given["words"])))
+        check("對照表", given["lang"] == "eo" and given["native"] == "Testio" and len(given["words"]) == len(ms.keys(found)), (given["lang"], len(given["words"])))
+        check("小程式還沒建好就讀得到母語", early(tmp / "data") == app.packs.words and early(tmp / "沒有") == {}, len(early(tmp / "data")))
         wrong = json.loads(get("/api/books/999/state"))
         check("錯誤訊息沒有換", wrong.get("message") and not ms.HAN.search(wrong["message"]), wrong)
     finally:
@@ -180,8 +210,19 @@ def opened(found, tmp):
         app.close()
 
 
+def english(found):
+    """自帶的英文：一句都不能漏，也不能留著已經沒有的。"""
+    have = json.loads((ROOT / "packs/native/en/ui.json").read_text(encoding="utf-8"))
+    missing, more = ms.compare(ms.keys(found), have)
+    check("英文漏了句子（build/make_strings.py --missing en）", not missing, missing[:5])
+    check("英文有用不到的句子", not more, more[:5])
+    left = [k for k, v in have.items() if ms.HAN.search(v.replace("\u3000", ""))]
+    check("英文裡還有中文", not left, left[:5])
+
+
 def run(root=ROOT):
     found = code(root)
+    english(found)
     both(root)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         opened(found, pathlib.Path(t))
@@ -200,6 +241,7 @@ MUTANTS = [
     ("graded_reader/server.py", "html.escape(tr(m[1]))", "html.escape(m[1])", "頁面檔裡的字沒有換"),
     ("graded_reader/server.py", """'<script src="/text.js"></script>\\n<script '""", "'<script '", "頁面的語言、對照表"),
     ("graded_reader/server.py", '"native": native.short, "words"', '"native": native.own, "words"', "對照表"),
+    ("packs/native/en/ui.json", ' "回收桶":', ' "回收筒":', "英文漏了句子"),
     ("web/index.html", "</main>", "</main><p>忘了</p>", None),
 ]
 

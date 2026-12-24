@@ -49,6 +49,7 @@ html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 .read-head{position:sticky;top:calc(var(--gr-s4)*-1);z-index:2;margin:0 calc(var(--gr-s6)*-2) 0 calc(var(--gr-s4)*-1);padding:var(--gr-s2) calc(var(--gr-s6)*2) var(--gr-s2) var(--gr-s4);background:var(--gr-bg);box-shadow:0 1px 0 var(--gr-line)}
 .read-set.read-head>.read-here{min-height:calc(var(--gr-lh-sm)*2)}
 .read-convert{padding-bottom:var(--gr-s3);border-bottom:1px solid var(--gr-line)}
+[data-wide] .read-which{flex-wrap:wrap}
 /* 找設定 */
 .read-search{margin-bottom:var(--gr-s3)}
 .gr.read-search .gr-input{width:100%;border:0;-webkit-appearance:none;appearance:none}

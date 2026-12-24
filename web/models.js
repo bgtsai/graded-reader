@@ -1,6 +1,6 @@
 // 模型來源：這台電腦的一組、每個外部 API 各一組。清單、新增與編輯、現在用外部 API 時的說明。
 import { btn, dialog, el, setOff, toggle } from '/ui/gr-ui.js';
-import { tr } from '/ui/text.js';
+import { joined, tr } from '/ui/text.js';
 import { bookText, money, tokens } from './cost.js';
 import { api } from './reader/store.js';
 import { tell } from './sources.js';
@@ -55,7 +55,7 @@ export async function modelSources(sec, local, values, onSwitch) {
       el('div', 'gr-sm', tr`正在讀的那幾頁、查的字和句子會送到 ${host(s.url)}。`),
       row(tr`這個月用了`, used(month)), row(tr`全部用了`, used(all)),
       ...(s.cap === null ? [] : [row(tr`一個月的上限`, money(s.cap, s.currency))]),
-      el('div', 'gr-sm', bookText(s, values.levels.en ?? 'B1') + (all.guessed ? tr`中途停掉的對方沒有回報用量，那幾次是估的。` : '') + (s.price_in === null ? '' : tr`實際收多少以那一家的帳單為準。`)),
+      el('div', 'gr-sm', joined(bookText(s, values.levels.en ?? 'B1'), all.guessed && tr`中途停掉的對方沒有回報用量，那幾次是估的。`, s.price_in !== null && tr`實際收多少以那一家的帳單為準。`)),
       row(tr`上下各一級也先改寫`, toggle(values.api_near, (v) => save({ api_near: v }), tr`上下各一級也先改寫`).node),
       el('div', 'gr-sm', tr`關著的時候只做你選的那一級，換難度要等一下。打開大約是三倍的錢。`),
     );

@@ -1,7 +1,7 @@
 // 閱讀頁的設定面板：分類、單頁／對照與英文／中文的切換、搜尋。
 // 閱讀器先照它原本的分組做好全部控制項，arrange() 把它們搬進這裡的分類；我們自己的設定由 setup.js 填進同一批分類。
 // 分類照「使用者想改什麼」分，不照程式分。怎麼決定的、每個想法該去哪一類，寫在 docs/設定分類.md，tests/test_panel.py 照那份檢查。
-import { btn, el, seg } from '/ui/gr-ui.js';
+import { btn, el, seg, setOff } from '/ui/gr-ui.js';
 import { native, tr } from '/ui/text.js';
 import { type } from './type.js';
 
@@ -11,6 +11,7 @@ const NAMES = {
   gr_simple: tr`改寫與翻譯`, gr_words: tr`查字`,
   gr_profile: tr`設定檔`, gr_more: tr`其他`,
 };
+const NO_ZH = tr`這本書就是母語寫的，沒有翻譯`;
 export const LINES = ['gr_color', 'gr_keys', 'gr_words'];
 const MODE = { single: tr`單頁`, compare: tr`對照` }, LANG = { en: tr`英文`, zh: native };
 /** 閱讀器原本的名稱把說明也塞在裡面、又偏術語：改成短的名稱，說明放在下面。 */
@@ -134,6 +135,7 @@ export class Panel {
     const make = (options, label, on) => { const s = seg(Object.entries(options), Object.keys(options)[0], on); s.node.setAttribute('aria-label', label); return s; };
     this.modes = [make(MODE, tr`單頁還是對照`, mode), make(MODE, tr`單頁還是對照`, mode)];
     this.langs = make(LANG, tr`內容的語言`, lang);
+    if (this.same) setOff(this.langs.button('zh'), true, NO_ZH);
     this.notes = [top, sheet].map((box, k) => {
       const row = el('div', 'gr-row read-which'), note = el('div', 'gr-row read-here'), said = el('div', 'gr-sm');
       const go = btn(tr`切過去`, () => this.goThere());

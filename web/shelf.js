@@ -1,6 +1,6 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、開啟檔案。
 import { btn, dialog, el, icon, scale, seg, setOff, toaster } from '/ui/gr-ui.js';
-import { locale, tr } from '/ui/text.js';
+import { authors, locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
@@ -95,7 +95,7 @@ function tile({ book, title, author, series = '', cover, mine, pick: kind, ready
   const face = el('button', 'gr-cover', title);
   face.type = 'button';
   face.setAttribute('aria-label', tr`閱讀 ${title}`);
-  face.title = [title, author, series].filter(Boolean).join('\n');
+  face.title = [title, authors(author), series].filter(Boolean).join('\n');
   face.addEventListener('click', () => busy(node, onOpen));
   if (cover) {
     const img = el('img');
@@ -108,8 +108,8 @@ function tile({ book, title, author, series = '', cover, mine, pick: kind, ready
   const [picture, label, hint] = PICKS[kind], pick = icon(picture, label(title), (e) => busy(node, () => onPick(e.detail === 0)), `gr-pick gr-pick-${kind}`);
   if (kind === 'in') setOff(pick, true, hint); else pick.title = hint;
   node.append(face, pick, el('div', 'gr-name', title));
-  if (!mine) node.append(el('div', 'gr-sm gr-line1', author || '　'));
-  const facts = el('div', 'gr-facts');
+  if (!mine) node.append(el('div', 'gr-sm gr-line1', authors(author) || '　'));
+  const facts = el('div', mine ? 'gr-facts gr-tile' : 'gr-facts');
   facts.append(gradeLine(told.get(book ? `b${book}` : row) ?? grade), ...(mine ?? [])); // 由上到下：這本書本身、讀到哪裡、怎麼讀（下面接著準備了什麼）
   if (mine) facts.dataset.rows = '3';
   node.append(facts);
@@ -309,7 +309,7 @@ async function openBin() {
       img.alt = '';
       img.addEventListener('error', () => { img.style.visibility = 'hidden'; }); // 沒有封面：位置留著，書名才對得齊
       img.src = `/api/books/${b.id}/cover`;
-      text.append(el('div', 'gr-line1', b.title), el('div', 'gr-sm gr-line1', [b.author, tr`剩 ${days} 天`].filter(Boolean).join('　')));
+      text.append(el('div', 'gr-line1', b.title), el('div', 'gr-sm gr-line1', [authors(b.author), tr`剩 ${days} 天`].filter(Boolean).join('　')));
       what.append(img, text);
       const again = btn(tr`還原`, () => act('POST', `/api/shelf/${b.id}/restore`));
       again.setAttribute('aria-label', tr`還原 ${b.title}`);

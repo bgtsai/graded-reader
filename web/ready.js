@@ -27,7 +27,7 @@ export function readyOf(prep, id, pack) {
 
 /** 書架上那一塊。上面是現在的狀態與〔開始〕〔暫停〕，下面整塊按下去決定要準備哪幾種，排隊的最下面多一顆〔先做〕。onRun(要開始嗎)、onFirst()。 */
 export function readyBox(title, pack, onOpen, onRun, onFirst) {
-  const node = el('div', 'gr-ready'), head = el('div', 'gr-row'), said = el('span', 'gr-sm'), list = el('button', 'gr-ready-rows');
+  const node = el('div', 'gr-ready gr-tile'), head = el('div', 'gr-row'), said = el('span', 'gr-sm'), list = el('button', 'gr-ready-rows gr-tile-press');
   let act = '';
   const go = btn(tr`開始`, () => onRun(act === 'run'));
   list.type = 'button';
@@ -219,7 +219,7 @@ function saveAs(book, prep) {
     if (!now && Date.now() - last < LOOK_MS) return;
     last = Date.now();
     try { ({ kinds } = await api('GET', `/api/books/${book.id}/newbook`)); } catch (e) { note.textContent = e.message; return; }
-    const list = KINDS.filter(made).flatMap((k) => (translated(k) ? [[k, native], ['BOTH', tr`原文＋${native}`]] : [[k, tr`改寫 ${k}`]])), was = own || pick.value ? pick.value : prep().detail[book.id].level;
+    const list = KINDS.filter(made).flatMap((k) => (translated(k) ? [[k, native], ['BOTH', tr`原文＋${native}`]] : [[k, tr`改寫 ${k}`]])), was = own || pick.value ? pick.value : prep().detail[book.id]?.level ?? pack.level;
     if ([...pick.options].map((o) => o.value).join() !== (list.map(([v]) => v).join() || '')) {
       pick.replaceChildren(...(list.length ? list.map(([v, t]) => new Option(t, v)) : [new Option(tr`還沒有`, '')]));
       pick.value = list.some(([v]) => v === was) ? was : list[0]?.[0] ?? '';

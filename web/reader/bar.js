@@ -10,6 +10,7 @@ const WORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
   + '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-1.5A2 2 0 0 1 6 17h14"/><path d="m9 13 3-7 3 7"/><path d="M10 11h4"/></svg>';
 const FLIP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg>';
 const SIDES = [['simple', tr`改寫`], ['zh', native], ['original', tr`原文`]];
+const NO_ZH = tr`這本書就是母語寫的，沒有翻譯`;
 const MODE = { simple: 'rewrite', zh: 'zh', original: 'original' }; // 單頁時選的內容 → 模式
 const nameOf = (what) => SIDES.find(([v]) => v === what)?.[1] ?? '';
 const NOTICE_MS = 6000;
@@ -106,8 +107,9 @@ export class Bar {
       b.type = 'button';
       b.setAttribute('role', 'menuitemradio');
       b.setAttribute('aria-checked', String(v === now));
+      if (v === 'zh' && this.last.pack.same) setOff(b, true, NO_ZH);
       b.append(el('span', '', text), el('span', 'gr-sm', v === now ? tr`現在` : v === other ? tr`兩邊對調` : ''));
-      b.addEventListener('click', () => { this.closePops(); if (v === now) return; if (single) this.flow.setMode(MODE[v]); else this.flow.setSide(which, v); });
+      b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') === 'true') return; this.closePops(); if (v === now) return; if (single) this.flow.setMode(MODE[v]); else this.flow.setSide(which, v); });
       return b;
     }));
     this.menu.hidden = false;
@@ -260,6 +262,7 @@ export class Bar {
     s.one = Object.keys(MODE).find((k) => MODE[k] === s.mode);
     const was = this.last, moved = was?.mode !== s.mode || was.left !== s.left || was.right !== s.right || was.blocked !== s.blocked;
     this.last = s;
+    for (const g of [this.oneSeg, this.sideSegs.left, this.sideSegs.right]) setOff(g.button('zh'), s.pack.same, NO_ZH);
     const { levels, notes } = s.pack, i = levels.indexOf(s.level);
     const simple = s.kinds.includes('simple') || !s.kinds.length;
     this.pill.set(s.kind, simple ? s.level : tr`翻譯`);

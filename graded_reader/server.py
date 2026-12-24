@@ -496,7 +496,7 @@ def in_native(app, page):
     if not app.packs.words:
         return page
     page = re.sub(r">([^<>]*[\u4e00-\u9fff][^<>]*)<", lambda m: f">{html.escape(tr(m[1]))}<", page)
-    page = page.replace('<html lang="zh-Hant">', f'<html lang="{app.packs.native.code}">', 1)
+    page = page.replace('<html lang="zh-Hant">', f'<html lang="{app.packs.native.code}"{" data-wide" if app.packs.native.wide else ""}>', 1)
     return page.replace("<script ", '<script src="/text.js"></script>\n<script ', 1)
 
 

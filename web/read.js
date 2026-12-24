@@ -2,7 +2,7 @@ import { btn, el } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { Bar } from './reader/bar.js';
 import { attached, install } from './reader/bridge.js';
-import { enter, Flow } from './reader/flow.js';
+import { enter, Flow, untranslated } from './reader/flow.js';
 import { Panel } from './reader/panel.js';
 import { setupGroup } from './reader/setup.js';
 import { Card } from './reader/card.js';
@@ -43,6 +43,8 @@ async function main() {
     });
     const bar = new Bar();
     const panel = new Panel();
+    panel.same = !!book.pack?.same;
+    if (panel.same) untranslated(settings.values);
     enter(settings.values, book.state.view);
     // 第一次排版就用對的那一組，不用等改寫接上再重排
     if (settings.values.mode === 'compare' && innerWidth >= MIN_WIDTH) type.view = 'compare';

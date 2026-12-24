@@ -1,7 +1,7 @@
 // 對照模式：左右兩頁、同一批句子、每段開頭對齊、不切斷句子。
 // 閱讀器只會把一份內容排成多欄，所以另外用一個蓋在書上的框自己排頁；下面那本書保持原文，負責章節、樣式與位置（CFI）。
 // 位置一律是 { b 第幾塊, n 第幾句 }；一塊＝一段、一個標題、一張圖或一個表格。
-import { tr } from '/ui/text.js';
+import { locale, tr } from '/ui/text.js';
 import { top as clear } from './bridge.js';
 import { BLOCK, offsetIn, paraText, pointAt } from './paras.js';
 import { fill, runsOf } from './marks.js';
@@ -380,7 +380,7 @@ export class Compare {
         this.waits.push(w);
       } else {
         const mine = [], text = out && paraText(el), chinese = out && side === 'zh', box = chinese ? doc.createElement('gr-p') : body, runs = out && runsOf(el);
-        if (chinese) { body.lang = 'zh-Hant-TW'; body.classList.add('gr-zh'); body.append(box); } // 字型與斷行照中文，排版照中文那一組
+        if (chinese) { body.lang = locale === 'zh-Hant' ? 'zh-Hant-TW' : locale; body.classList.add('gr-zh'); body.append(box); } // 字型與斷行照中文，排版照中文那一組
         for (let n = from; n < sentences.length; n++) {
           const s = doc.createElement('gr-s');
           if (out) {

@@ -7,7 +7,7 @@ html,body{margin:0;min-height:100%}
 .s-part{margin-top:var(--gr-s4)}
 .s-part+.s-part{margin-top:var(--gr-s6);padding-top:calc(var(--gr-s6) - 1px);border-top:1px solid var(--gr-line)}
 /* 一格＝一本書寬，左右兩緣都對齊；一列放不滿時照樣靠左 */
-.s-grid{margin-top:var(--gr-s3);display:grid;grid-template-columns:repeat(auto-fill,calc(var(--gr-col)*2 + var(--gr-s2)));justify-content:space-between;gap:var(--gr-s6) var(--gr-s4)}
+.s-grid{margin-top:var(--gr-s3);display:grid;grid-template-columns:repeat(auto-fill,var(--gr-book));justify-content:space-between;gap:var(--gr-s6) var(--gr-s4)}
 .s-note{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2) var(--gr-s4)}
 .s-note p{margin:0}
 .s-drop{position:fixed;inset:var(--gr-s4);z-index:4;display:flex;align-items:center;justify-content:center;border:2px dashed var(--gr-accent);border-radius:var(--gr-r-panel);background:var(--gr-bg);pointer-events:none}
@@ -17,6 +17,7 @@ html,body{margin:0;min-height:100%}
 @media (max-width:480px){.s-prep>:first-child{flex-basis:100%}}
 .shelf .s-usuals{flex-wrap:nowrap}
 .shelf .s-usual{flex:0 0 96px}
+[data-wide] .shelf .s-usual{flex-basis:128px}
 /* 設定對話框 */
 .s-set .gr-row>div:first-child{flex:1 1 0}
 /* 其他裝置：左邊 QR 兩格多，右邊說明 */

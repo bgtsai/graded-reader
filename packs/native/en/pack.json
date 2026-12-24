@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "kind": "native",
+  "code": "en",
+  "name": "English",
+  "self": "English",
+  "wide": true,
+  "translate": "You translate passages of {BOOK} fiction into natural, fluent English, like a published novel.\nTranslate the full meaning, tone and every detail. Do not summarize, explain or add anything. Keep names of people and places as they are in {BOOK}. Put dialogue inside “ ”.",
+  "sense": "You help an English-speaking reader who is reading {BOOK} fiction. Always answer in English. You are given a sentence and a word or phrase from it. Give the meaning that the word has in this sentence, as short as a dictionary entry (at most 8 words).",
+  "sentence": "You help an English-speaking reader who is reading {BOOK} fiction. Always answer in English. Translate the given sentence into natural English. Keep names of people and places as they are in {BOOK}.",
+  "sense_only": "Output only the meaning: no pronunciation, no explanation, no quotation marks.",
+  "sentence_only": "Output only the translation.",
+  "script": "latin",
+  "quotes": {
+    "pairs": [
+      ["“", "”"]
+    ],
+    "straight": ["\""]
+  },
+  "languages": {
+    "en": "English"
+  }
+}

@@ -19,6 +19,8 @@ APP = [
     ("設定", '= "__INITIAL_SETTINGS__";', "= window.__cwfmBoot.settings;"),
     ("位置", '= "__INITIAL_POSITION__";', "= window.__cwfmBoot.position;"),
     ("書籤", '= "__INITIAL_BOOKDATA__";', "= null;"),
+    ("介面語言跟著母語", "((navigator.language || '').toLowerCase()", "((document.documentElement.lang || navigator.language || '').toLowerCase()"),
+    ("英文介面的冒號", "t('group_new_book') + '：' + labelText", "t('group_new_book') + (CWFM_LOCALE === 'zh' ? '：' : ': ') + labelText"),
     ("診斷紀錄關掉", "const CWFM_DEBUG = true;", "const CWFM_DEBUG = false;"),
     ("書檔網址", "const bookUrl = '/show/' + BOOK_ID + '/epub/file.epub';", "const bookUrl = '/api/books/' + BOOK_ID + '/file.epub';"),
     # 書檔就在這台電腦，不必在瀏覽器再存一份
@@ -51,7 +53,7 @@ APP = [
     ("不要雲端開關 尾", "cloudFirstCheckbox.closest('.cwfm-field').appendChild(hint);\n        }", "cloudFirstCheckbox.closest('.cwfm-field').appendChild(hint);\n        } }"),
     ("不要教學分組", "{\n            beginGroup('group_tutorial');", "if (false) {\n            beginGroup('group_tutorial');"),
     ("不自動開始教學", "if (!noTut && ", "if (false && "),
-    ("關於：版本", "row(t('about_version'), ", "row('閱讀器版本', "),
+    ("關於：版本", "row(t('about_version'), ", "row(CWFM_LOCALE === 'zh' ? '閱讀器版本' : 'Reader version', "),
     ("關於：安裝方式", "row(t('about_install'), isDocker ? 'Docker' : t('about_tm_script'));", ""),
     ("關於：說明頁", "'https://github.com/bgtsai/calibre-web-foliate-docker'", "'https://github.com/bgtsai/graded-reader'"),
     # 字的排版分四組（web/reader/type.js）：設定檔存 grType，套用與存檔之前先把面板正在改的那一組抄回去

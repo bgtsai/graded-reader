@@ -1,5 +1,5 @@
 // 外部 API 要花多少：估一本書、把 token 與錢寫成一句話。
-import { tr } from '/ui/text.js';
+import { locale, tr } from '/ui/text.js';
 
 const BOOK_WORDS = 100000;
 /** 每個原文字大約用幾個 token：[輸入, 輸出]。用字元數推的；真的做過夠多字之後，改用那一家實際的比例（source.rates）。 */
@@ -7,7 +7,9 @@ const GUESS = { simple: [2.6, 1.6], ZH: [2.3, 2.0] };
 const SIGN = { USD: 'US$', TWD: 'NT$', CNY: 'CN¥', EUR: '€', JPY: 'JP¥' };
 
 export const money = (n, currency) => `${SIGN[currency]}${n >= 100 ? Math.round(n).toLocaleString() : n >= 1 || !n ? n.toFixed(2) : n.toPrecision(2)}`;
-export const tokens = (n) => (n >= 1e8 ? tr`${(n / 1e8).toFixed(1)} 億` : n >= 1e5 ? tr`${Math.round(n / 1e4).toLocaleString()} 萬` : n >= 1e4 ? tr`${(n / 1e4).toFixed(1)} 萬` : n.toLocaleString());
+const EAST = /^(zh|ja|ko)/.test(locale); // 用萬、億數的語言；其他的用 K、M
+const short = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3).toLocaleString()}K` : n.toLocaleString());
+export const tokens = (n) => (!EAST ? short(n) : n >= 1e8 ? tr`${(n / 1e8).toFixed(1)} 億` : n >= 1e5 ? tr`${Math.round(n / 1e4).toLocaleString()} 萬` : n >= 1e4 ? tr`${(n / 1e4).toFixed(1)} 萬` : n.toLocaleString());
 
 /** 這一級（A2…C1、ZH）每個字用幾個 token；known＝是實際量到的。 */
 export function rate(source, kind) {

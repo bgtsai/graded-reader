@@ -8,10 +8,10 @@
  --gr-s1:4px;--gr-s2:8px;--gr-s3:12px;--gr-s4:16px;--gr-s6:24px;
  --gr-fs-page:20px;--gr-lh-page:28px;--gr-fs-sec:16px;--gr-lh-sec:24px;
  --gr-fs:14px;--gr-lh:20px;--gr-fs-sm:13px;--gr-lh-sm:18px;
- --gr-h:28px;--gr-r:8px;--gr-r-box:12px;--gr-r-panel:14px;--gr-col:73px;
+ --gr-h:28px;--gr-name:28px;--gr-book:calc(var(--gr-col)*2 + var(--gr-s2));--gr-r:8px;--gr-r-box:12px;--gr-r-panel:14px;--gr-col:73px;
  --gr-bg:var(--cwfm-detail-bg,#ffffff);--gr-page:var(--cwfm-nav-bg,#f2f2f2);
  --gr-fg:var(--cwfm-text,#242424);--gr-dim:var(--cwfm-text-secondary,#6b6b6b);
- --gr-line:rgba(0,0,0,.12);--gr-track:rgba(0,0,0,.05);--gr-off:#c7c7c7;--gr-accent:#0069b5;
+ --gr-line:rgba(0,0,0,.12);--gr-track:rgba(0,0,0,.05);--gr-tile:rgba(0,0,0,.035);--gr-tile-hov:rgba(0,0,0,.07);--gr-off:#c7c7c7;--gr-accent:#0069b5;
  --gr-raise:var(--cwfm-raise,#ffffff);--gr-raise-hov:var(--cwfm-raise-hover,#ffffff);
  --gr-raise-sh:var(--cwfm-raise-sh,0 0 0 1px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.14));
  --gr-raise-sh-hov:var(--cwfm-raise-sh-hover,0 0 0 1px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.18));
@@ -23,7 +23,7 @@
 .gr.gr-dark,.gr-dress.gr-dark{
  --gr-bg:var(--cwfm-detail-bg,#171717);--gr-page:var(--cwfm-nav-bg,#0a0a0a);
  --gr-fg:var(--cwfm-text,#e8e8e8);--gr-dim:var(--cwfm-text-secondary,#898989);
- --gr-line:rgba(255,255,255,.12);--gr-track:rgba(0,0,0,.35);--gr-off:#5a5a5a;--gr-accent:#4db8ff;
+ --gr-line:rgba(255,255,255,.12);--gr-track:rgba(0,0,0,.35);--gr-tile:rgba(255,255,255,.055);--gr-tile-hov:rgba(255,255,255,.10);--gr-off:#5a5a5a;--gr-accent:#4db8ff;
  --gr-raise:var(--cwfm-raise,rgba(255,255,255,.14));--gr-raise-hov:var(--cwfm-raise-hover,rgba(255,255,255,.20));
  --gr-raise-sh:var(--cwfm-raise-sh,inset 0 1px 0 rgba(255,255,255,.10),0 1px 2px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.35));
  --gr-raise-sh-hov:var(--cwfm-raise-sh-hover,inset 0 1px 0 rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.5));
@@ -109,6 +109,18 @@
 .gr .gr-step{display:inline-flex;align-items:center;flex:0 0 auto;width:calc(var(--gr-col)*2 + var(--gr-s2));padding:4px;border-radius:var(--gr-r-box);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .gr .gr-step>input{flex:1 1 0;min-width:0;height:var(--gr-h);padding:0;border:0;background:none;text-align:center;font-variant-numeric:tabular-nums}
 .gr .gr-step>.gr-icon[aria-disabled="true"]{opacity:.45;cursor:default;box-shadow:none;background:none}
+
+/* 字比中文長的母語（語言包的 wide，寫在 <html data-wide>）：至少照原本的寬度，字放不下就變寬，一列放不下就換行。同一組選項一樣寬 */
+[data-wide] .gr .gr-btn{width:auto;min-width:var(--gr-col);max-width:100%;padding:0 var(--gr-s2)}
+[data-wide] .gr .gr-btn2{min-width:calc(var(--gr-col)*2 + var(--gr-s2))}
+[data-wide] .gr .gr-seg,[data-wide] .gr .gr-seg.gr-seg-s{display:inline-grid;width:max-content;grid-auto-flow:column;grid-auto-columns:1fr;gap:var(--gr-s1)}
+[data-wide] .gr .gr-seg>button{width:auto;min-width:calc(var(--gr-col) - 8px);padding:0 var(--gr-s3)}
+[data-wide] .gr .gr-seg.gr-seg-s>button{width:auto;min-width:48px}
+[data-wide] .gr .gr-seg>button::after{inset:-4px -2px}
+[data-wide] .gr-acts,[data-wide] .gr-row.gr-start{flex-wrap:wrap}
+[data-wide] .gr-level{width:132px}
+[data-wide] .gr{--gr-name:52px}
+@media (min-width:481px){[data-wide] .gr{--gr-book:calc(var(--gr-col)*2 + var(--gr-s2)*4)}[data-wide] .gr-book .gr-cover{height:256px}} /* 名稱那一欄變寬，書也跟著寬一點 */
 
 /* 對話框：內容寬 6 格 */
 .gr-dialog{width:calc(var(--gr-col)*6 + var(--gr-s2)*5 + var(--gr-s4)*2);max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);margin:auto;padding:var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y:auto;overscroll-behavior:contain}
@@ -223,7 +235,7 @@
 .gr-card .gr-def{margin:0;padding:0;list-style:none;color:var(--gr-fg)}
 
 /* 選書頁的一本書：封面格寬 2 格 */
-.gr-book{position:relative;width:calc(var(--gr-col)*2 + var(--gr-s2))}
+.gr-book{position:relative;width:var(--gr-book)}
 .gr .gr-book .gr-pick{position:absolute;top:var(--gr-s2);right:var(--gr-s2);background:var(--gr-pick);border:0;box-shadow:var(--gr-knob-sh)}
 .gr .gr-book .gr-pick[aria-disabled="true"]{color:var(--gr-accent);cursor:default}
 /* 封面上能按的按鈕：滑鼠移到封面、或鍵盤移到這一格才出現；手指沒有「移上去」，一直都在 */
@@ -243,9 +255,15 @@
 .gr-scale>i{position:absolute;top:0;width:10px;height:7px;margin-left:-5px;background:var(--gr-fg);clip-path:polygon(0 0,100% 0,50% 100%)}
 .gr-bar{height:4px;margin-top:var(--gr-s2);border-radius:2px;background:var(--gr-line);overflow:hidden}
 .gr-bar>span{display:block;height:100%;background:var(--gr-accent)}
+/* 一塊：同一個東西（一本書）下面，每種功能各自一塊淺底，塊跟塊、塊跟上面的字隔 8，內距 8，所以各塊裡的字與控制項左右都在同一條線上。
+   能整塊按的部分加 gr-tile-press：底色深一階、左右貼齊那一塊的邊，滑過去再深一階；不能按的不加，看底色就分得出來 */
+.gr-tile{margin-top:var(--gr-s2);padding:var(--gr-s2);border-radius:var(--gr-r);background:var(--gr-tile);overflow:hidden}
+.gr .gr-tile-press{background:var(--gr-tile);transition:background .12s}
+.gr .gr-tile-press:focus-visible{outline-offset:-2px}
+@media (hover:hover){.gr .gr-tile-press:hover{background:var(--gr-tile-hov)}}
 /* 名稱對內容，一列一件事：左邊名稱同一欄（最長的那個多寬就多寬，換語言也對得齊），右邊的內容左右都切齊。高度固定，還沒有內容的列也留著。
    名稱對著內容的正中央；內容是刻度表的那一列加 gr-band，對著色帶（色帶在 8～12，字的行高 18，往下 1） */
-.gr-facts{display:grid;grid-template:30px/minmax(28px,max-content) minmax(0,1fr);gap:var(--gr-s1) var(--gr-s2);align-items:center;margin-top:var(--gr-s1);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
+.gr-facts{display:grid;grid-template:30px/minmax(var(--gr-name),max-content) minmax(0,1fr);gap:var(--gr-s1) var(--gr-s2);align-items:center;margin-top:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .gr-facts[data-rows="3"]{grid-template-rows:30px var(--gr-lh-sm) var(--gr-h)}
 .gr-fact{display:contents}
 .gr-fact:nth-child(1)>*{grid-row:1}.gr-fact:nth-child(2)>*{grid-row:2}.gr-fact:nth-child(3)>*{grid-row:3}
@@ -256,9 +274,8 @@
 .gr-much>.gr-bar{flex:1 1 0;margin:0}
 .gr-much>:last-child{flex:0 0 32px;text-align:right}
 /* 一本書準備了什麼：封面下面的一塊。上面是狀態與一顆按鈕，下面每種一列（名稱、進度、數字），那一塊可以按 */
-.gr-ready{margin-top:var(--gr-s2);padding:var(--gr-s2);border-radius:var(--gr-r);background:var(--gr-track)}
-.gr .gr-ready-rows{display:block;width:calc(100% + var(--gr-s2)*2);margin:var(--gr-s1) calc(var(--gr-s2)*-1) calc(var(--gr-s2)*-1);padding:var(--gr-s1) var(--gr-s2) var(--gr-s2);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
-.gr-ready-row{display:grid;grid-template-columns:28px 1fr 32px;align-items:center;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
+.gr .gr-ready-rows{display:block;width:calc(100% + var(--gr-s2)*2);margin:var(--gr-s1) calc(var(--gr-s2)*-1) calc(var(--gr-s2)*-1);padding:var(--gr-s1) var(--gr-s2) var(--gr-s2);border:0;text-align:left;cursor:pointer}
+.gr-ready-row{display:grid;grid-template-columns:var(--gr-name) 1fr 32px;align-items:center;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 .gr-ready-row .gr-bar{display:block;margin:0}
 .gr-ready-n{text-align:right;font-variant-numeric:tabular-nums}
 .gr-ready-foot{margin-top:var(--gr-s2);padding-top:calc(var(--gr-s2) - 1px);border-top:1px solid var(--gr-line)} /* 只有排隊的書有，放最下面，上面幾列才對得齊 */
@@ -266,7 +283,6 @@
 [data-state="ok"] .gr-bar>span{background:var(--gr-ok)}
 [data-state="none"].gr-ready-row{color:var(--gr-dim);opacity:.6}
 [data-state="idle"] .gr-bar>span{background:var(--gr-idle)}
-@media (hover:hover){.gr .gr-ready-rows:hover{box-shadow:inset 0 0 0 1px var(--gr-line)}}
 
 .gr-tips{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s3) var(--gr-s2);margin:var(--gr-s4) 0 0}
 .gr-tips>dt{line-height:var(--gr-lh)}.gr-tips>dd{margin:0}

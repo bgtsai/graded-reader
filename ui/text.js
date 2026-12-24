@@ -7,6 +7,12 @@ export const locale = given.lang ?? 'zh-Hant';
 /** 母語的短名稱：按鈕、清單上「中文」這一格寫的字。 */
 export const native = given.native ?? '中文';
 
+/** 書庫給的作者用「、」隔開，換成這個語言的寫法。 */
+export const authors = (s) => (/^(zh|ja)/.test(locale) || !s ? s : s.replaceAll('、', ' & '));
+
+/** 幾句接在一起：中文、日文直接接，其他語言中間空一格。空的跳過。 */
+export const joined = (...parts) => parts.filter(Boolean).join(/^(zh|ja)/.test(locale) ? '' : ' ');
+
 const keys = new WeakMap(); // 同一行程式每次拿到的是同一個 parts，鑰匙只組一次
 /** 「{0}」放第幾個值，可以換位置；「{0|字|字們}」看那個值是不是 1 選一個，不印數字。 */
 const fill = (text, args) => text.replace(/\{(\d+)(?:\|([^{}|]*)\|([^{}|]*))?\}/g, (_, i, one, many) => (one === undefined ? args[i] : String(args[i]) === '1' ? one : many));

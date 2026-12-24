@@ -174,6 +174,24 @@ def shelf(c, en, eo):
     ok("那種語言沒有的級數不收", bad.status == 400)
 
 
+def english(c, en, eo):
+    """母語換成英文：英文書沒有翻譯，別種語言的書照樣翻。"""
+    app, js, ok = c.app, c.js, c.ok
+    app.settings.update({"native": "en", "mode": "zh", "single": "zh", "compare_left": "simple", "compare_right": "zh"})
+    c.open(en)
+    c.until("window.__gr.flow.ch?.paras")
+    got = js("(() => { const f = window.__gr.flow; return [f.want, f.settings.compare_right, f.pack.same, [...document.querySelectorAll('button[aria-disabled=true]')].some((b) => b.textContent === 'English')]; })()")
+    ok("書就是母語寫的：不看翻譯，換成改寫，那一格停用", got == ["rewrite", "original", True, True], got)
+    ok("原本的設定不動", app.settings.get("mode") == "zh" and app.settings.get("compare_right") == "zh", app.settings.get("mode"))
+    ok("畫面上沒有中文", not js("[...document.querySelectorAll('.gr,.cwfm-toolbar-top')].some((e) => /[\u4e00-\u9fff]/.test(e.textContent))"))
+    c.open(eo)
+    c.until("window.__gr.flow.zh && document.querySelector('.read-center')")
+    got = js("(() => { const f = window.__gr.flow; return [f.want, f.pack.tag, f.pack.same]; })()")
+    ok("別種語言的書照樣翻成母語", got == ["zh", "T-en", False] and "natural, fluent English" in app.prompts.text("T-en", app.books.pair(eo)), got)
+    ok("母語寫的書不做翻譯", app.books.pair(en).work == app.books.pair(en).levels)
+    app.settings.update({"native": "zh-Hant", "mode": "rewrite", "single": "rewrite", "compare_right": "original"})
+
+
 # (檔案, 原文, 改壞, 應該抓到的檢查)；第一條沒有改壞
 MUTANTS = [
     ("graded_reader/segment.py", "import hashlib\n", "import hashlib  # 對照\n", None),
@@ -186,6 +204,7 @@ MUTANTS = [
     ("graded_reader/packs.py", "                        wrong[f\"{kind}/{f.parent.name}\"] = str(e)", "                        raise", "中斷"),
     ("graded_reader/words.py", 'if not self.dict or pair.book.dictionary != "en":', "if not self.dict:", "不拿英文詞典"),
     ("web/ready.js", "(kinds[k] ? kinds[k][1] - kinds[k][0] : 0)", "(kinds[k][1] - kinds[k][0])", "照樣打得開"),
+    ("web/read.js", "if (panel.same) untranslated(settings.values);", "", "書就是母語寫的"),
     ("web/reader/chapters.js", "{ keys: rest, level, book_id: this.bookId }", "{ keys: rest, level }", "測試中斷"),
 ]
 
@@ -228,6 +247,7 @@ if __name__ == "__main__":
                     try:
                         books = two(c)
                         shelf(c, *books)
+                        english(c, *books)
                     except Exception as e:  # noqa: BLE001 — 前面找到的問題要印得出來
                         c.ok("測試中斷", False, f"{type(e).__name__}: {str(e)[:500]}")
                     c.ok("沒有錯誤", not [e for e in c.errs if "calibre/books" not in e], c.errs[:3])

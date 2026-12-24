@@ -3,6 +3,7 @@
 import functools
 import json
 import re
+import sqlite3
 
 from . import paths, segment
 
@@ -136,10 +137,12 @@ class Book:
 class Native:
     """母語。"""
     def __init__(self, d):
-        _known(d, ("format", "kind", "code", "name", "self", "short", "tag", "translate", "sense", "sentence", "sense_only", "sentence_only", "script", "quotes", "post", "languages", "levels", "tested", "by"))
+        _known(d, ("format", "kind", "code", "name", "self", "short", "wide", "tag", "translate", "sense", "sentence", "sense_only", "sentence_only", "script", "quotes", "post", "languages", "levels", "tested", "by"))
         self.code, self.name, self.own = _code(d), _text(d, "name", 40), _text(d, "self", 40)
         self.words = {}                                       # 介面文字（ui.json），load() 讀的
         self.short = _text(d, "short", 12) if "short" in d else self.own   # 按鈕、清單上寫的
+        self.wide = d.get("wide", False)                     # 字比中文長：按鈕、選項照字變寬（gr-ui.css 的 data-wide）
+        _need(isinstance(self.wide, bool), "wide", "要是 true 或 false")
         self.tag = d.get("tag") or f"T-{self.code}"          # 存檔時的種類。繁中一直是 ZH，改了就找不到以前做好的
         _need(self.tag == "ZH" if self.code == "zh-Hant" else self.tag == f"T-{self.code}", "tag", "不用寫，程式自己會取")
         self.prompts = {"translate": _text(d, "translate", must=("{BOOK}",)), "sense": _text(d, "sense"), "sentence": _text(d, "sentence")}
@@ -305,6 +308,23 @@ def words(raw):
         _need("{" not in rest and "}" not in rest or "{" in SLOT.sub("", key), where, "大括號只能用在 {0} 或 {0|單數|複數}")
         _need(TAGS.findall(to) == TAGS.findall(key), where, '< > & " ` 要跟原句一樣；引號請用 “ ”')
     return d
+
+
+def early(home):
+    """小程式建好之前要用的介面文字：直接看設定檔裡的母語。讀不到就是繁體中文，正式的錯誤由後面講。"""
+    from .place import SETTINGS
+    path = home / SETTINGS
+    if not path.exists():
+        return {}
+    try:
+        con = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=2)
+        try:
+            row = con.execute("SELECT value FROM setting WHERE key='native'").fetchone()
+        finally:
+            con.close()
+        return Packs({"native": json.loads(row[0])}, home / "packs").words if row else {}
+    except (sqlite3.Error, ValueError, OSError):
+        return {}
 
 
 @functools.cache

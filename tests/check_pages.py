@@ -1,6 +1,7 @@
 """介面自檢：把每一個真的頁面打開，深淺兩套，用程式量有沒有被蓋住、格子太滿、對不齊、字被切掉。
 元件展示頁（check_ui.py）看不出這些：元件本身沒錯，放進頁面才出錯。使用者看出來的每一種問題都加成一條規則。
-python3 tests/check_pages.py [--shots 資料夾] [--mutants]。--mutants 把以前真的發生過的樣子放回去，每一條規則都要抓得到。"""
+python3 tests/check_pages.py [--shots 資料夾] [--mutants] [--lang en|long]。--lang 換一種母語，只看淺色：en＝英文；long＝假的語言，每句比中文長、沒有空白以外的斷點，畫面上還有中文就是漏了。
+--mutants 把以前真的發生過的樣子放回去，每一條規則都要抓得到。"""
 import pathlib
 import sys
 import tempfile
@@ -11,8 +12,19 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
 from graded_reader import db as dbm  # noqa: E402
+from graded_reader import text  # noqa: E402
+from graded_reader.text import tr  # noqa: E402
+from check_strings import pretend_pack  # noqa: E402
 from test_flow import SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
+
+LANG = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else ""
+WIDE = """() => { const out = [], han = /[\u3400-\u9fff\uff01-\uff5e\u3001-\u3011]/, top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1) ?? document;
+  for (const e of top.querySelectorAll('*')) {
+    if (e.closest('script,style,[data-user]') || !e.checkVisibility?.()) continue;
+    for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|霞鶩文楷|臺灣繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
+  }
+  return [...new Set(out)]; }"""
 
 LOOK = r"""() => {
   const out = [], css = (e) => getComputedStyle(e), box = (e) => e.getBoundingClientRect();
@@ -39,7 +51,7 @@ LOOK = r"""() => {
   for (const g of all.filter((x) => x.matches('.gr-seg'))) {
     const parts = [...g.children].filter(shown);
     for (const b of parts) { const free = (box(b).width - width(b)) / 2; if (free < 10) say('格子太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
-    const n = parts.map((b) => b.textContent.trim().length);
+    const wide = document.documentElement.hasAttribute('data-wide'), n = parts.map((b) => (wide ? Math.round(box(b).width) : b.textContent.trim().length));
     if (Math.max(...n) - Math.min(...n) > 1) say('同一組字數差太多', g, n.join());
   }
   // 3. 按鈕：字的兩側至少留 6
@@ -81,11 +93,21 @@ LOOK = r"""() => {
     const rows = [...e.children].filter((x) => x.children.length === 2), at = (f) => new Set(rows.map((x) => Math.round(f(x)))).size > 1;
     if (at((x) => box(x.children[0]).left) || at((x) => box(x.children[1]).left) || at((x) => box(x.children[1]).right)) say('名稱與內容沒對齊', e);
   }
+  // 5b4. 封面下面一塊一塊的（gr-tile）：裡面的東西左右各一條線；塊跟上面的字要分得開
+  for (const b of all.filter((x) => x.matches('.gr-book'))) {
+    const tiles = [...b.querySelectorAll('.gr-tile')].filter(shown);
+    if (tiles.length < 2) continue;
+    const rows = tiles.flatMap((t) => [...t.querySelectorAll('.gr-fact,.gr-row,.gr-ready-row')].filter((r) => r.children.length > 1 && [...r.children].every(shown)));
+    const off = (f) => new Set(rows.map((r) => Math.round(f(r)))).size > 1;
+    if (off((r) => box(r.children[0]).left) || off((r) => box([...r.children].at(-1)).right)) say('上下兩塊沒對齊', b);
+    const gap = box(tiles[0]).top - box(b.querySelector('.gr-name')).bottom;
+    if (gap < 7.5) say('離上面的字太近', tiles[0], gap.toFixed(1));
+  }
   // 5c. 上下兩個能按的東西至少隔 6（同一個元件裡的不算）
   const press = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input') && !x.parentElement.closest('.gr-seg,.gr-step'));
   for (const a of press) for (const b of press) {
     const r = box(a), q = box(b), gap = q.top - r.bottom;
-    if (a !== b && q.left < r.right && q.right > r.left && gap > -2 && gap < 5.5) say('兩個按鈕太近', b, `離上面的「${a.textContent.trim().slice(0, 10)}」 ${gap.toFixed(1)}`);
+    if (a !== b && a.closest('.s-head,.w-head') === b.closest('.s-head,.w-head') && q.left < r.right && q.right > r.left && gap > -2 && gap < 5.5) say('兩個按鈕太近', b, `離上面的「${a.textContent.trim().slice(0, 10)}」 ${gap.toFixed(1)}`);
   }
   // 6. 超出視窗、整頁可以左右捲
   if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`整頁可以左右捲：${document.documentElement.scrollWidth} > ${innerWidth}`);
@@ -107,6 +129,7 @@ LOOK = r"""() => {
   return [...new Set(out)];
 }"""
 
+GEMINI = "Gemini, the cheap one" if LANG else "Gemini 便宜的那一個"
 SIZES = {"電腦": (1280, 860), "平板": (1080, 715), "手機": (390, 780)}
 
 
@@ -134,7 +157,7 @@ def pages(c, book):
         if group:
             c.pg.mouse.move(400, 3)
             c.rest(300)
-            c.pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
+            c.pg.locator(".cwfm-toolbar-top button:is(%s)" % ",".join(f'[{k}="{v}"]' for k in ("title", "aria-label") for v in ("設定", "Settings"))).click()
             c.rest(300)
             if c.pg.locator(".cwfm-sec-back").is_visible():  # 手機一次只看一邊
                 c.pg.locator(".cwfm-sec-back").click()
@@ -143,22 +166,22 @@ def pages(c, book):
     return {
         "書架": lambda: go("/"),
         "書架 滑鼠在封面上": lambda: (go("/"), c.pg.locator(".gr-book").first.hover(), c.rest(200)),
-        "書架 回收桶": lambda: (go("/"), click("回收桶"), c.rest(300)),
-        "設定": lambda: (source(0), go("/"), click("設定")),
-        "設定 資料放在哪裡": lambda: (go("/"), click("設定"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
-        "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / "沒有這個")}), go("/"), click("設定"), c.rest(800), c.app.settings.update({"folder_path": ""})),
-        "設定 換位置": lambda: (go("/"), click("設定"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
-        "設定 用外部 API": lambda: (source(1), go("/"), click("設定"), source(0)),
+        "書架 回收桶": lambda: (go("/"), click(tr("回收桶")), c.rest(300)),
+        "設定": lambda: (source(0), go("/"), click(tr("設定"))),
+        "設定 資料放在哪裡": lambda: (go("/"), click(tr("設定")), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
+        "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), go("/"), click(tr("設定")), c.rest(800), c.app.settings.update({"folder_path": ""})),
+        "設定 換位置": lambda: (go("/"), click(tr("設定")), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
+        "設定 用外部 API": lambda: (source(1), go("/"), click(tr("設定")), source(0)),
         "要準備什麼": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300)),
-        "要準備什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in ("A2", "B1", "B2", "C1", "ZH")], go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
+        "要準備什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
         "要準備什麼 另存": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
-        "要準備什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name="改寫 A2", exact=True).click(), source(0)),
-        "新增外部 API": lambda: (go("/"), click("設定"), click("新增")),
-        "編輯外部 API": lambda: (go("/"), click("設定"), click("編輯 Gemini 便宜的那一個"), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
-        "提示詞": lambda: (go("/"), click("設定"), click("編輯提示詞")),
-        "提示詞 試過": lambda: (go("/"), click("設定"), click("編輯提示詞"), c.pg.locator("#q-text").fill("Rewrite it for CEFR level B1.\n用短句。"), click("試改"), c.pg.locator(".gr-versus").wait_for(), c.rest(600), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)")),
-        "提示詞 用外部 API": lambda: (source(1), go("/"), click("設定"), click("編輯提示詞"), c.pg.locator("#q-kind").select_option("SENSE"), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)"), source(0)),
-        "其他裝置": lambda: (go("/"), click("其他裝置")),
+        "要準備什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
+        "新增外部 API": lambda: (go("/"), click(tr("設定")), click(tr("新增"))),
+        "編輯外部 API": lambda: (go("/"), click(tr("設定")), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
+        "提示詞": lambda: (go("/"), click(tr("設定")), click(tr("編輯提示詞"))),
+        "提示詞 試過": lambda: (go("/"), click(tr("設定")), click(tr("編輯提示詞")), c.pg.locator("#q-text").fill("Rewrite it for CEFR level B1.\n用短句。"), click(tr("試改"), True), c.pg.locator(".gr-versus").wait_for(), c.rest(600), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)")),
+        "提示詞 用外部 API": lambda: (source(1), go("/"), click(tr("設定")), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("SENSE"), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)"), source(0)),
+        "其他裝置": lambda: (go("/"), click(tr("其他裝置"))),
         "單詞本": lambda: go("/words"),
         "複習": lambda: go("/review"),
         "第一次使用": lambda: go("/setup"),
@@ -168,6 +191,12 @@ def pages(c, book):
 
 
 def fill(c):
+    if LANG:
+        if LANG == "long":
+            pretend_pack(c.tmp / "data/packs/native/eo")
+            c.app.packs.look()
+        c.app.settings.update({"native": "eo" if LANG == "long" else LANG})
+        text.use(c.app.packs.words)
     fx.library(c.tmp / "lib")
     c.app.settings.update({"library_path": str(c.tmp / "lib"), "prep": True})
     path = fx.rich_epub(c.tmp / "a.epub", unique=True)
@@ -176,7 +205,7 @@ def fill(c):
     book = c.add(path)
     c.app.books.remove(c.add(fx.epub(c.tmp / "gone.epub", title="A rather long title for a book that was removed from the shelf")))
     # 不會真的連出去：沒有人在讀，也沒有按〔試一次〕
-    one = c.app.sources.save({"name": "Gemini 便宜的那一個", "url": "https://api.example.com/v1", "model": "gemini-3.1-flash-lite-preview-long-name", "key": "sk-x", "price_in": 0.1, "price_out": 0.4, "cap": 5})
+    one = c.app.sources.save({"name": GEMINI, "url": "https://api.example.com/v1", "model": "gemini-3.1-flash-lite-preview-long-name", "key": "sk-x", "price_in": 0.1, "price_out": 0.4, "cap": 5})
     for at, cost in ((time.time(), 0.0123), (time.time() - 60 * 86400, 1.5)):
         c.app.db.run("INSERT INTO usage(at,source_id,model,kind,book_id,words,tok_in,tok_out,exact,cost) VALUES(?,?,'m','B1',1,9000,23456,14567,1,?)", (at, one, cost))
     for k, w in enumerate(["river", "slowly", "acknowledged", "neighbourhood", "walked", "impatiently"]):
@@ -192,7 +221,7 @@ def look(c, name, dark, size, spoil=""):
     c.rest(150)
     if SHOTS and not spoil:
         c.pg.screenshot(path=str(SHOTS / f"{name}_{size}_{'深' if dark else '淺'}.png"))
-    return c.js(LOOK)
+    return c.js(LOOK) + (c.js(WIDE) if LANG and not spoil else [])
 
 
 def run(c):
@@ -201,7 +230,7 @@ def run(c):
     for size, (w, h) in SIZES.items():
         c.pg.set_viewport_size({"width": w, "height": h})
         for name, go in opens.items():
-            for dark in (False, True):
+            for dark in (False,) if LANG else (False, True):
                 label = f"{name}（{size}、{'深' if dark else '淺'}）"
                 c.pg.emulate_media(color_scheme="dark" if dark else "light")
                 try:
@@ -226,6 +255,8 @@ def run(c):
         ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-much>span').forEach((e) => { e.style.marginTop = '8px'; })"),
         ("書架", "上下沒對齊", "() => document.querySelectorAll('.s-grade>:first-child').forEach((e) => { e.style.alignSelf = 'flex-end'; })"),
         ("書架", "名稱與內容沒對齊", "() => document.querySelectorAll('.s-enter select').forEach((e) => { e.style.width = '86px'; })"),
+        ("書架", "上下兩塊沒對齊", "() => document.querySelectorAll('.gr-facts').forEach((e) => { e.style.paddingLeft = '0'; })"),
+        ("書架", "離上面的字太近", "() => document.querySelectorAll('.gr-facts').forEach((e) => { e.style.marginTop = '4px'; })"),
         ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
         ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
