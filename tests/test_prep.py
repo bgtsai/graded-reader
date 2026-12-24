@@ -297,6 +297,7 @@ def steps(c):
     app.prep.choose(a, "auto", [])
     c.ctl(delay=0.004)
     pg.get_by_role("button", name="設定", exact=True).click()
+    c.tab("model")
     ok("〔設定〕裡也有", c.until("/正在準備《|都準備好了|沒有要準備的書/.test(document.querySelector('dialog').innerText)", 5), js("document.querySelector('dialog').innerText")[:400])
     js("[...document.querySelectorAll('dialog h3')].find((e) => e.textContent === '背景準備').scrollIntoView()")
     c.rest(200)

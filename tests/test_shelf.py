@@ -59,6 +59,7 @@ def shelf(c):
     # ---- 程式設定 ----
     name("設定").click()
     pg.wait_for_selector("dialog[open]")
+    c.tab("library")
     ok("自動找到書庫", until(f"document.querySelector('dialog').innerText.includes({json.dumps(str(lib))})"))
     ok("打開時不捲動後面", js("getComputedStyle(document.documentElement).overflowY") == "hidden")
     js("document.body.classList.add('gr-dark')")
@@ -240,6 +241,7 @@ def shelf(c):
     pg.reload()
     until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0")
     name("設定").click()
+    c.tab("library")
     box = pg.get_by_label("一般放 EPUB 的資料夾（沒有 Calibre 就選這個）", exact=True)
     box.fill(str(plain))
     box.press("Enter")
@@ -265,6 +267,7 @@ def shelf(c):
     pg.reload()
     until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0")
     name("設定").click()
+    c.tab("model")
     name("啟動模型").click()
     ok("啟動模型，狀態自己更新", until("/模型準備好了/.test(document.querySelector('dialog').innerText)", 10) and name("暫停模型").is_visible())
     c.shot("2_settings")
@@ -275,6 +278,7 @@ def shelf(c):
     name("暫停模型").click()
     ok("暫停模型", until("/模型已暫停/.test(document.querySelector('dialog').innerText)"), [c.app.engine.state, js("document.querySelector('.s-engine')?.innerText"), js("window.clicks"), asked])
     if c.name != "webkit":  # 無頭 WebKit 不觸發下載事件
+        c.tab("data")
         with pg.expect_download() as d:
             name("匯出").click()
         ok("匯出紀錄", d.value.suggested_filename.endswith(".zip"), d.value.suggested_filename)
@@ -282,6 +286,7 @@ def shelf(c):
     c.app.pick, c.app.can_pick = (lambda kind, start: picked.append((kind, start)) or str(other)), True
     pg.keyboard.press("Escape")
     name("設定").click()
+    c.tab("library")
     pg.get_by_role("button", name="選擇", exact=True).first.click()
     ok("〔選擇〕選好就存", until(f"document.querySelector('#s-library').value === {json.dumps(str(other))}") and saved("library_path") == str(other) and picked == [("library", str(lib))], picked)
     pg.keyboard.press("Escape")
@@ -321,6 +326,7 @@ def places(c):
     until("document.querySelectorAll('.gr-book').length > 0")
     name_of = lambda t: pg.get_by_role("button", name=t, exact=True)
     name_of("設定").click()
+    c.tab("data")
     sec = "[...document.querySelectorAll('dialog .gr-sec')].find((s) => s.querySelector('h3')?.textContent === '資料放在哪裡')"
     text = f"({sec}?.innerText ?? '')"
     ok("資料在哪裡、用了多少、剩多少", until(f"/用了 [\\d.]+ MB，磁碟剩 [\\d.]+ GB/.test({text})") and pg.locator("#s-data").input_value() == str(app.place.data), js(text))
@@ -371,6 +377,7 @@ def places(c):
     pg.reload()
     until("document.querySelectorAll('.gr-book').length > 0")
     name_of("設定").click()
+    c.tab("data")
     until(f"/會問要不要把正在用的模型/.test({text})")
     box.fill(str(new))
     box.press("Enter")

@@ -148,6 +148,14 @@ def pages(c, book):
         (b.last if last else b.first).click()
         c.rest(400)
 
+    def sets(key=None):
+        """書架的〔設定〕，直接換到某一類；None＝剛打開的樣子（手機是分類清單）。"""
+        go("/")
+        click(tr("設定"))
+        if key:
+            c.tab(key)
+            c.rest(300)
+
     def source(k):
         ids = [r["id"] for r in c.app.sources.rows()]
         c.app.use_source(ids[0] if k else 0)
@@ -168,21 +176,26 @@ def pages(c, book):
         "書架": lambda: go("/"),
         "書架 滑鼠在封面上": lambda: (go("/"), c.pg.locator(".gr-book").first.hover(), c.rest(200)),
         "書架 回收桶": lambda: (go("/"), click(tr("回收桶")), c.rest(300)),
-        "設定": lambda: (source(0), go("/"), click(tr("設定"))),
-        "設定 看語言包": lambda: (go("/"), click(tr("設定")), c.pg.locator("#s-pack-file").set_input_files(str(PACKS)), c.pg.get_by_role("button", name=tr("安裝"), exact=True).wait_for(), c.rest(300)),
-        "設定 資料放在哪裡": lambda: (go("/"), click(tr("設定")), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
-        "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), go("/"), click(tr("設定")), c.rest(800), c.app.settings.update({"folder_path": ""})),
-        "設定 換位置": lambda: (go("/"), click(tr("設定")), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
-        "設定 用外部 API": lambda: (source(1), go("/"), click(tr("設定")), source(0)),
+        "設定": lambda: (source(0), sets("model")),
+        "設定 分類": lambda: sets(),
+        "設定 語言": lambda: sets("language"),
+        "設定 一般": lambda: sets("general"),
+        "設定 書庫": lambda: sets("library"),
+        "設定 關於": lambda: sets("about"),
+        "設定 看語言包": lambda: (sets("language"), c.pg.locator("#s-pack-file").set_input_files(str(PACKS)), c.pg.get_by_role("button", name=tr("安裝"), exact=True).wait_for(), c.rest(300)),
+        "設定 資料放在哪裡": lambda: (sets("data"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
+        "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), sets("library"), c.rest(800), c.app.settings.update({"folder_path": ""})),
+        "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
+        "設定 用外部 API": lambda: (source(1), sets("model"), source(0)),
         "要準備什麼": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300)),
         "要準備什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
         "要準備什麼 另存": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
         "要準備什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
-        "新增外部 API": lambda: (go("/"), click(tr("設定")), click(tr("新增"))),
-        "編輯外部 API": lambda: (go("/"), click(tr("設定")), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
-        "提示詞": lambda: (go("/"), click(tr("設定")), click(tr("編輯提示詞"))),
-        "提示詞 試過": lambda: (go("/"), click(tr("設定")), click(tr("編輯提示詞")), c.pg.locator("#q-text").fill("Rewrite it for CEFR level B1.\n用短句。"), click(tr("試改"), True), c.pg.locator(".gr-versus").wait_for(), c.rest(600), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)")),
-        "提示詞 用外部 API": lambda: (source(1), go("/"), click(tr("設定")), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("SENSE"), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)"), source(0)),
+        "新增外部 API": lambda: (sets("model"), click(tr("新增"))),
+        "編輯外部 API": lambda: (sets("model"), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
+        "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),
+        "提示詞 試過": lambda: (sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-text").fill("Rewrite it for CEFR level B1.\n用短句。"), click(tr("試改"), True), c.pg.locator(".gr-versus").wait_for(), c.rest(600), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)")),
+        "提示詞 用外部 API": lambda: (source(1), sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("SENSE"), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)"), source(0)),
         "其他裝置": lambda: (go("/"), click(tr("其他裝置"))),
         "單詞本": lambda: go("/words"),
         "複習": lambda: go("/review"),

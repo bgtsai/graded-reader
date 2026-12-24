@@ -187,6 +187,7 @@ def pages(pw, name, tmp):
             return until(lambda: js(code), s)
         pg.goto(c.base + "/")
         pg.get_by_role("button", name="設定", exact=True).click()
+        c.tab("model")
         pg.get_by_role("button", name="編輯提示詞").click()
         until_("document.querySelector('#q-text')")
         off = lambda t: button(t).get_attribute("aria-disabled") == "true"

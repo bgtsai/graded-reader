@@ -76,6 +76,10 @@ class Case:
     def js(self, code, arg=None):
         return self.pg.evaluate(code, arg)
 
+    def tab(self, key):
+        """書架的〔設定〕換到哪一類：language、general、library、model、data、about。"""
+        self.pg.locator(f".gr-sides-item[data-at={key}]").click()
+
     def rest(self, ms=300):
         self.pg.wait_for_timeout(ms)
 

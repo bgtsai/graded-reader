@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>graded-reader 更新用的金鑰</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline'">
+<!-- 全部在這個瀏覽器裡算，上面那行 CSP 讓這一頁連不出去。私鑰不寫進任何檔案、不留在瀏覽器裡。 -->
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f2;--box:#fff;--fg:#242424;--dim:#6b6b6b;--line:rgba(0,0,0,.12);--raise:#fff;--sh:0 0 0 1px rgba(0,0,0,.12),0 1px 3px rgba(0,0,0,.14);--ok:#187a41;--bad:#c8372d;--accent:#0069b5}
+@media(prefers-color-scheme:dark){:root{--bg:#0a0a0a;--box:#171717;--fg:#e8e8e8;--dim:#989898;--line:rgba(255,255,255,.12);--raise:#363636;--sh:inset 0 1px 0 rgba(255,255,255,.1),0 1px 2px rgba(0,0,0,.45);--ok:#4cd07d;--bad:#ff8078;--accent:#4db8ff}}
+*{box-sizing:border-box}
+body{margin:0;padding:32px 16px;background:var(--bg);color:var(--fg);font:16px/26px "Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif}
+main{max-width:640px;margin:auto}
+h1{font-size:24px;line-height:32px;font-weight:400;margin:0 0 4px}
+p{margin:0}.dim{color:var(--dim);font-size:14px;line-height:22px}
+ol{list-style:none;margin:24px 0 0;padding:0;display:grid;gap:12px}
+li{background:var(--box);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;grid-template-columns:1fr 128px;gap:4px 16px;align-items:center}
+li>.dim{grid-column:1}li>button{grid-column:2;grid-row:1/span 2}
+li:first-child>button{grid-row:1}
+button{font:inherit;color:inherit;height:36px;border:0;border-radius:8px;background:var(--raise);box-shadow:var(--sh);cursor:pointer}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code{font:14px/22px Consolas,monospace;overflow-wrap:anywhere}
+#said{min-height:26px;margin-top:16px;color:var(--ok)}#said.bad{color:var(--bad)}
+</style>
+<main>
+<h1>graded-reader 更新用的金鑰</h1>
+<p class="dim">只要做一次。金鑰在這個瀏覽器裡產生，不會傳出去。做完之前不要關掉或重新整理這一頁。</p>
+<ol>
+<li><span>1　產生金鑰</span><button id="make">產生</button></li>
+<li><span>2　Secret 的名稱</span><span class="dim"><code>RELEASE_SIGNING_KEY</code>，貼到 GitHub 的 Name</span><button id="name">複製名稱</button></li>
+<li><span>3　私鑰</span><span class="dim">貼到 GitHub 的 Secret。不要貼到對話或別的地方</span><button id="private" disabled>複製私鑰</button></li>
+<li><span>4　指紋</span><span class="dim">這個可以公開，貼回對話給 Claude<br><code id="print"></code></span><button id="public" disabled>複製指紋</button></li>
+</ol>
+<p id="said" role="status"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const say = (text, bad) => { $('said').textContent = text; $('said').className = bad ? 'bad' : ''; };
+const NAME = 'RELEASE_SIGNING_KEY', ALGO = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 3072, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
+let pem = '', print = '';
+async function copy(text, what) {
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select();
+    const ok = document.execCommand('copy'); t.remove();
+    if (!ok) return say(`瀏覽器不讓這一頁複製${what}，換一個瀏覽器打開再試。`, true);
+  }
+  say(`${what}複製好了。`);
+}
+$('make').onclick = async () => {
+  $('make').disabled = true; say('產生中，要幾秒…');
+  try {
+    const pair = await crypto.subtle.generateKey(ALGO, true, ['sign', 'verify']);
+    const raw = new Uint8Array(await crypto.subtle.exportKey('pkcs8', pair.privateKey)), open = await crypto.subtle.exportKey('spki', pair.publicKey);
+    pem = `-----BEGIN PRIVATE KEY-----\n${btoa(String.fromCharCode(...raw)).match(/.{1,64}/g).join('\n')}\n-----END PRIVATE KEY-----\n`;
+    print = [...new Uint8Array(await crypto.subtle.digest('SHA-256', open))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    $('print').textContent = print; $('private').disabled = $('public').disabled = false; $('make').textContent = '已產生';
+    say('產生好了，接著做第 2 步。');
+  } catch (e) { $('make').disabled = false; say(`產生不出來：${e.message}`, true); }
+};
+$('name').onclick = () => copy(NAME, '名稱');
+$('private').onclick = () => copy(pem, '私鑰');
+$('public').onclick = () => copy(`指紋 ${print}`, '指紋');
+</script>
+</html>

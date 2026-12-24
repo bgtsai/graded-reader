@@ -34,10 +34,9 @@ jobs:
           get ecdict skywind3000/ECDICT "$ECDICT_REF"
           get cmudict cmusphinx/cmudict "$CMUDICT_REF"
           get mod bgtsai/calibre-web-foliate-mod "$(sed -n 's/^MOD_REF = "\([0-9a-f]*\)".*/\1/p' build/make_reader.py)"
-      - run: pip install -q opencc fonttools brotli
+      - run: pip install -q opencc
       - run: python build/make_dict.py ../src/ecdict ../src/cmudict
       - run: python build/make_reader.py ../src/mod
-      - run: python build/make_fonts.py
       - name: 舊 iPad 用的一份
         run: |
           npm install --silent --prefix ../esbuild "esbuild@$ESBUILD"
@@ -48,7 +47,6 @@ jobs:
           path: |
             build/out/dict.db
             web/vendor/reader.js
-            web/fonts
             web-old
           retention-days: 1
           if-no-files-found: error
@@ -116,7 +114,7 @@ jobs:
           $env:FAKE_LLAMA = "$pwd\fake\llama-server"
           $bad = @()
           foreach ($t in "packs", "backend", "place", "rewrite", "desktop", "safety") { "== $t"; python -u "tests/test_$t.py"; if ($LASTEXITCODE) { $bad += $t } }
-          foreach ($t in "prompts", "sources", "flow", "panel", "shelf", "words", "compare", "zh", "prep", "newbook", "marks", "grade", "made", "review", "lan", "langs", "tongues", "getpack") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
+          foreach ($t in "prompts", "sources", "flow", "panel", "shelf", "words", "compare", "zh", "prep", "newbook", "marks", "grade", "made", "review", "lan", "langs", "tongues", "getpack", "menu") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
           if ($bad) { "沒過：$bad"; exit 1 }
           exit 0
 

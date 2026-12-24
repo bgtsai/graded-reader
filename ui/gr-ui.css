@@ -76,8 +76,17 @@
 .gr .gr-input{flex:1 1 0;min-width:0;height:var(--gr-h);padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 /* 系統自己畫的下拉清單：淺色用系統的，深色要指定，不然白底白字 */
 .gr select.gr-input{cursor:pointer}
-.gr .gr-input option{color:initial;background:initial}
-.gr.gr-dark .gr-input option,.gr-dark .gr-input option{color:var(--gr-fg);background:var(--gr-bg)}
+/* 右邊的三角形用底圖畫：select 不能加 ::after。閱讀器面板裡的也用這一個 */
+.gr select.gr-input,.gr-dress.gr-dress select{appearance:none;-webkit-appearance:none;padding-right:22px;text-overflow:ellipsis;background-image:linear-gradient(45deg,transparent 50%,var(--gr-dim) 50%),linear-gradient(135deg,var(--gr-dim) 50%,transparent 50%);background-size:5px 5px;background-position:calc(100% - 13px) 50%,calc(100% - 8px) 50%;background-repeat:no-repeat}
+/* 展開的清單（gr-ui.js 的 openMenu）：跟面板同一種框 */
+.gr-menu{position:fixed;z-index:1000003;max-width:calc(100vw - 16px);padding:var(--gr-s1);border-radius:var(--gr-r-box);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y:auto;overscroll-behavior:contain;outline:none;user-select:none;-webkit-user-select:none}
+.gr.gr-menu:focus-visible{outline:none}
+.gr-menu-item{position:relative;display:flex;align-items:center;min-height:32px;padding:var(--gr-s1) var(--gr-s4) var(--gr-s1) 28px;border-radius:var(--gr-r);cursor:pointer}
+.gr-menu-item.gr-at{background:var(--gr-tile-hov)}
+.gr-menu-item[aria-disabled=true]{color:var(--gr-off);cursor:default}
+.gr-menu-item[aria-selected=true]::before{content:"";position:absolute;left:11px;top:50%;width:5px;height:10px;margin-top:-7px;border:solid var(--gr-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.gr-menu-name{padding:var(--gr-s2) var(--gr-s2) var(--gr-s1);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
+@media (pointer:coarse){.gr-menu-item{min-height:44px;font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}}
 .gr .gr-input::placeholder{color:var(--gr-dim);opacity:1}
 /* 好幾行的輸入框；gr-fixed＝同樣的框，只能看 */
 .gr .gr-area,.gr-fixed{display:block;width:100%;padding:var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line);white-space:pre-wrap;overflow-wrap:anywhere}
@@ -125,6 +134,29 @@
 /* 對話框：內容寬 6 格 */
 .gr-dialog{width:calc(var(--gr-col)*6 + var(--gr-s2)*5 + var(--gr-s4)*2);max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);margin:auto;padding:var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y:auto;overscroll-behavior:contain}
 .gr-dialog.gr-wide{width:calc(var(--gr-col)*9 + var(--gr-s2)*8 + var(--gr-s4)*2)} /* 要並排比較的：9 格 */
+/* 分類多的對話框（gr-ui.js 的 sides）：左 2 格分類、右 6 格內容，高度固定，換分類時框不會跳 */
+.gr-dialog.gr-sided{width:calc(var(--gr-col)*8 + var(--gr-s2)*6 + var(--gr-s6) + var(--gr-s4)*2);height:calc(100vh - 32px);max-height:640px;overflow:hidden}
+.gr-dialog.gr-sided[open]{display:flex;flex-direction:column}
+.gr-sides{flex:1 1 0;min-height:0;display:flex;gap:var(--gr-s6);margin:var(--gr-s3) calc(var(--gr-s4)*-1) calc(var(--gr-s4)*-1) 0}
+.gr-sides-nav{flex:0 0 calc(var(--gr-col)*2 + var(--gr-s2));display:flex;flex-direction:column;gap:var(--gr-s1);overflow-y:auto}
+.gr .gr-sides-item{display:flex;align-items:center;justify-content:space-between;min-height:36px;padding:0 var(--gr-s3);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
+.gr .gr-sides-item:hover{background:var(--gr-tile)}
+.gr-sides-room{flex:1 1 0;min-width:0;margin-left:calc(var(--gr-s1)*-1);padding:var(--gr-s1) var(--gr-s4) var(--gr-s4) var(--gr-s1);overflow-y:auto;overscroll-behavior:contain}
+.gr .gr-sides-pane>.gr-sec:first-child{margin-top:0;padding-top:0;border-top:0}
+.gr .gr-sides-back{display:none;align-items:center;gap:var(--gr-s2);min-height:36px;margin:0 0 var(--gr-s2);padding:0 var(--gr-s3) 0 0;border:0;background:none;color:var(--gr-accent);cursor:pointer}
+.gr-chev{flex:0 0 auto;width:7px;height:7px;margin:0 3px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);opacity:.6}
+.gr-sides-back>.gr-chev{transform:rotate(-135deg);opacity:1}
+@media (min-width:720px){.gr-sides-item>.gr-chev{display:none}.gr .gr-sides-item[aria-current=true]{background:var(--gr-tile-hov)}}
+@media (max-width:719px){
+ .gr-dialog.gr-sided{height:fit-content;max-height:calc(100vh - 32px)}
+ .gr-dialog.gr-sided[data-in]{height:calc(100vh - 32px)}
+ .gr-sides{gap:0}
+ .gr-sided:not([data-in])>.gr-sides{flex:0 1 auto}
+ .gr-sides-nav{flex:1 1 auto;padding-right:var(--gr-s4);padding-bottom:var(--gr-s4)}
+ .gr .gr-sides-item{flex:0 0 auto;min-height:44px;background:var(--gr-tile)}
+ .gr-sided:not([data-in]) .gr-sides-room,.gr-sided[data-in] .gr-sides-nav{display:none}
+ .gr .gr-sides-back{display:inline-flex}
+}
 .gr-dialog::backdrop{background:var(--gr-shade)}
 .gr-shade{position:fixed;inset:0;z-index:1000001;background:var(--gr-shade)}
 .gr-dialog.gr-plain{display:block;position:fixed;inset:0;height:max-content;z-index:1000002;outline:none}
@@ -193,7 +225,7 @@
 /* 這一列裡要推到最右邊的那一個 */
 .gr .gr-end{margin-left:auto}
 /* 小一號的選單，放在封面下面這種窄的地方 */
-.gr .gr-input.gr-small{padding-right:0;font-size:var(--gr-fs-sm)}
+.gr .gr-input.gr-small{padding-right:18px;font-size:var(--gr-fs-sm)}
 /* 整頁只有一格要填的（配對碼）：高 44。iOS 的輸入框字小於 16 會自己放大整頁 */
 .gr .gr-big{height:44px}.gr .gr-input.gr-big{font-size:var(--gr-fs-page)}
 /* 選單、清單裡的說明：左右跟選項的字對齊 */
@@ -321,7 +353,7 @@
 .cwfm-panel.gr-dress .cwfm-stepper{height:36px;width:calc(var(--gr-col)*2 - 16px);box-sizing:border-box;padding:4px;border:0;border-radius:var(--gr-r-box);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line);overflow:visible}
 .cwfm-panel.gr-dress .cwfm-stepper-btn,.cwfm-panel.gr-dress .cwfm-stepper-btn:first-child,.cwfm-panel.gr-dress .cwfm-stepper-btn:last-child{width:28px;height:28px;border-radius:var(--gr-r);color:var(--gr-fg);background:var(--gr-raise);box-shadow:var(--gr-raise-sh)}
 .cwfm-panel.gr-dress .cwfm-stepper .cwfm-value-input{flex:1 1 0;width:0!important;min-width:0;font-size:var(--gr-fs)!important;font-variant-numeric:tabular-nums}
-.cwfm-panel.gr-dress select{height:36px;padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r-box);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.cwfm-panel.gr-dress select{height:36px;padding:0 22px 0 var(--gr-s2);border:0;border-radius:var(--gr-r-box);background-color:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .cwfm-panel.gr-dress .cwfm-color-input-group{border:0;border-radius:var(--gr-r-box);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .cwfm-panel.gr-dress .cwfm-color-mode-tabs{gap:var(--gr-s1);padding:4px;background:var(--gr-track)}
 .cwfm-panel.gr-dress .cwfm-color-mode-tab{height:28px;padding:0;border:0;border-radius:var(--gr-r);line-height:28px;font-size:var(--gr-fs-sm)}

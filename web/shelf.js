@@ -251,7 +251,7 @@ function drawAll({ stay = false } = {}) {
 }
 function trouble() {
   const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? (others.hidden ? tr`在電腦上` : '') + tr`選好 Calibre 書庫，或一個放 EPUB 的資料夾，裡面的書就會列在這裡。` : problem.message);
-  return [text, ...(others.hidden ? [] : [btn(tr`設定書庫`, () => settings())]), ...(problem.code === 'library_none' ? [] : [btn(tr`再試一次`, () => loadAll())])];
+  return [text, ...(others.hidden ? [] : [btn(tr`設定書庫`, () => settings(openProgram, 'library'))]), ...(problem.code === 'library_none' ? [] : [btn(tr`再試一次`, () => loadAll())])];
 }
 function nothing() {
   const none = !!find.value.trim() && !!all?.length && !shown.length;
@@ -391,11 +391,11 @@ async function loadAll() {
   drawAll({ stay: true });
 }
 let opening = false, here = true;
-async function settings(open = openProgram) {
+async function settings(open = openProgram, at) {
   if (opening || document.querySelector('dialog[open]')) return;
   opening = true;
   const onClose = () => { program = null; };
-  try { program = open === openLan ? await openLan(onClose) : await open({ onLibrary: loadAll, engine: () => engine, prep: () => prep, onClose }); } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); }
+  try { program = open === openLan ? await openLan(onClose) : await open({ at, onLibrary: loadAll, engine: () => engine, prep: () => prep, onClose }); } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); }
   opening = false;
 }
 
@@ -416,7 +416,8 @@ async function settings(open = openProgram) {
     return;
   }
   loadAll();
-  if (location.hash === '#set') { history.replaceState(null, '', '/'); settings(); } // 從閱讀頁的設定過來
+  const to = /^#set(?:=(\w+))?$/.exec(location.hash); // 從閱讀頁的設定過來：#set=model 直接打開那一類
+  if (to) { history.replaceState(null, '', '/'); settings(openProgram, to[1]); }
 })();
 const again = () => { countReview(); loadShelf().catch((e) => console.error('[gr]', e)); };
 addEventListener('pageshow', (e) => { if (e.persisted) { again(); loadAll(); } }); // 從書裡按上一頁回來

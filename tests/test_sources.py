@@ -351,6 +351,7 @@ def pages(pw, name, tmp):
         until(lambda: c.app.engine.ready)
         pg.goto(c.base + "/")
         pg.get_by_role("button", name="設定", exact=True).click()
+        c.tab("model")
         until_("document.querySelector('.m-list')")
         ok("一開始只有這台電腦，使用中", js("document.querySelectorAll('.m-list li').length") == 1 and "使用中" in js("document.querySelector('.m-list').innerText") and js("document.querySelector('.m-local').offsetHeight > 0 && document.querySelector('.m-out').hidden"))
         button("新增").click()

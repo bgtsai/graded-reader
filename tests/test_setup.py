@@ -112,6 +112,7 @@ def program(c):
     pg, js, ok, until = c.pg, c.js, c.ok, c.until
     get = c.app.settings.get
     pg.get_by_role("button", name="設定", exact=True).click()
+    c.tab("general")
     pg.wait_for_selector("dialog[open]")
     pg.get_by_role("switch", name="模型準備好時通知").click()
     pg.get_by_role("button", name="頁面全關幾分鐘後結束：增加", exact=True).click()
@@ -120,6 +121,7 @@ def program(c):
     js("document.querySelector('dialog').scrollTo(0, 400)")
     c.shot("7_program")
     c.app.settings.update({"notify_ready": True})
+    c.tab("about")
     pg.get_by_role("button", name="操作說明", exact=True).click()
     ok("設定裡可以再看操作說明", until("document.querySelector('dialog[open] h2')?.textContent === '操作說明'"))
     pg.keyboard.press("Escape")

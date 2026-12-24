@@ -1142,5 +1142,13 @@
  "數字格子（大括號裡的）要跟原句一樣": "the number slots (in curly brackets) must be the same as in the original",
  "大括號只能用在數字格子": "curly brackets are only for number slots",
  "角括號、直的雙引號、反引號、& 要跟原句一樣；引號請用 “ ”": "angle brackets, straight double quotes, backticks and & must be the same as in the original; use “ ” for quotes",
- "url 要是文字": "url must be text"
+ "url 要是文字": "url must be text",
+ "一般": "General",
+ "書庫": "Library",
+ "資料": "Data",
+ "跟著書": "Auto",
+ "淺色": "Light",
+ "深色": "Dark",
+ "書架的顏色": "Shelf color",
+ "書架、單詞本、複習用的顏色。「跟著書」是跟上次讀書時一樣。書頁的顏色在閱讀時的〔設定〕改。": "For the shelf, word list and review. Auto matches the last book you read. Page colors are in Settings while reading."
 }

@@ -170,6 +170,48 @@ function plain(d) {
   document.addEventListener('focusin', stay);
   d.focus();
 }
+/** 分類多的對話框：寬的時候左邊分類、右邊內容；窄的時候先列分類，點進去看內容。names：[[代碼, 名稱]]。
+    pane(代碼) 是那一類的內容；全部都留在頁面上，只藏起來，所以看不見的那幾類照樣可以更新。 */
+export function sides(box, names, at) {
+  const d = box.node, body = el('div', 'gr-sides'), nav = el('nav', 'gr-sides-nav'), room = el('div', 'gr-sides-room'), panes = {}, buttons = {}, slim = matchMedia(NARROW);
+  const back = el('button', 'gr-sides-back'), title = d.querySelector('h2'), all = title.textContent;
+  nav.setAttribute('aria-label', all);
+  back.type = 'button';
+  back.append(el('i', 'gr-chev'), el('span', '', all));
+  for (const [key, name] of names) {
+    const b = buttons[key] = el('button', 'gr-sides-item');
+    b.type = 'button';
+    b.dataset.at = key;
+    b.append(el('span', '', name), el('i', 'gr-chev'));
+    b.addEventListener('click', () => go(key));
+    nav.append(b);
+    panes[key] = el('div', 'gr-sides-pane');
+    room.append(panes[key]);
+  }
+  room.prepend(back);
+  body.append(nav, room);
+  d.append(body);
+  d.classList.add('gr-sided');
+  /** 窄的時候進到哪一類，標題就寫那一類。 */
+  function name() {
+    const k = d.hasAttribute('data-in') && slim.matches && Object.keys(panes).find((x) => !panes[x].hidden);
+    title.textContent = k ? buttons[k].textContent : all;
+  }
+  slim.addEventListener?.('change', name);
+  /** inside＝窄的時候要不要直接進到內容。 */
+  function go(key, inside = true) {
+    for (const k in panes) { panes[k].hidden = k !== key; buttons[k].setAttribute('aria-current', String(k === key)); }
+    d.toggleAttribute('data-in', inside);
+    name();
+    room.scrollTop = 0;
+    if (inside && slim.matches) back.focus({ preventScroll: true });
+  }
+  back.addEventListener('click', () => { const k = Object.keys(panes).find((x) => !panes[x].hidden); d.removeAttribute('data-in'); name(); buttons[k].focus(); });
+  go(panes[at] ? at : names[0][0], !!panes[at]);
+  return { pane: (key) => panes[key], go };
+}
+const NARROW = '(max-width:719px)'; // 跟 gr-ui.css 的 .gr-sided 同一個寬度
+
 /** 畫面下方的短訊息，可以帶一顆按鈕。 */
 export function toaster() {
   const node = el('div', 'gr-toast');
@@ -183,6 +225,140 @@ export function toaster() {
     if (ms) timer = setTimeout(() => { node.hidden = true; }, ms);
   } };
 }
+
+// 下拉選單：頁面照樣放 <select>（標籤、鍵盤、讀值都是它），只有展開的清單換成自己畫的——瀏覽器畫的那一塊改不了外框與顏色。
+// 掛一次就對所有 .gr、.gr-dress 裡的有效，閱讀器自己的選單也是。清單放在最上層（對話框裡就放進那個對話框）。
+const TAP_PX = 10, JUMP_MS = 700, EDGE = 8;
+let menu = null;
+const picks = (t) => { const s = t instanceof Element ? t.closest('select') : null; return s && !s.disabled && !s.multiple && s.closest('.gr,.gr-dress') ? s : null; };
+function openMenu(from) {
+  closeMenu();
+  const box = el('div', 'gr gr-menu'), home = from.closest('dialog[open]') ?? document.body, items = [];
+  box.setAttribute('role', 'listbox');
+  box.setAttribute('aria-label', from.getAttribute('aria-label') || from.labels?.[0]?.textContent || '');
+  box.classList.toggle('gr-dark', !!from.closest('.gr-dark'));
+  box.tabIndex = -1;
+  const add = (o) => {
+    if (o.hidden) return;
+    const e = el('div', 'gr-menu-item', o.label);
+    e.id = `gr-menu-${items.length}`;
+    e.setAttribute('role', 'option');
+    e.setAttribute('aria-selected', String(o.selected));
+    if (o.disabled || o.parentElement.disabled) e.setAttribute('aria-disabled', 'true');
+    if (o.title) e.title = o.title;
+    items.push({ o, e });
+    box.append(e);
+  };
+  for (const c of from.children) if (c.tagName === 'OPTGROUP') { box.append(el('div', 'gr-menu-name', c.label)); [...c.children].forEach(add); } else add(c);
+  const m = menu = { from, box, items, at: -1, typed: '', when: 0 };
+  home.append(box);
+  // 至少跟按鈕一樣寬；往下放，下面放不下而上面比較空就往上；太多就在裡面捲
+  const r = from.getBoundingClientRect(), w = document.documentElement.clientWidth, h = innerHeight, below = h - r.bottom - 4 - EDGE, above = r.top - 4 - EDGE;
+  box.style.minWidth = `${r.width}px`;
+  const size = box.getBoundingClientRect(), up = size.height > below && above > below;
+  box.style.maxHeight = `${Math.max(80, up ? above : below)}px`;
+  box.style.left = `${Math.max(EDGE, Math.min(r.left, w - EDGE - size.width))}px`;
+  box.style.top = `${up ? Math.max(EDGE, r.top - 4 - size.height) : r.bottom + 4}px`;
+  from.setAttribute('aria-expanded', 'true');
+  box.focus({ preventScroll: true });
+  walk(m, Math.max(0, items.findIndex((x) => x.o.selected)));
+}
+function closeMenu(back = true) {
+  const m = menu;
+  if (!m) return;
+  menu = null;
+  m.box.remove();
+  m.from.removeAttribute('aria-expanded');
+  if (back && m.from.isConnected) m.from.focus({ preventScroll: true });
+}
+const dead = (x) => x.e.getAttribute('aria-disabled') === 'true';
+function walk(m, i) {
+  if (!m.items[i]) return;
+  m.items[m.at]?.e.classList.remove('gr-at');
+  m.at = i;
+  const { e } = m.items[i], b = m.box;
+  e.classList.add('gr-at');
+  b.setAttribute('aria-activedescendant', e.id);
+  if (e.offsetTop < b.scrollTop) b.scrollTop = i ? e.offsetTop : 0;
+  else if (e.offsetTop + e.offsetHeight > b.scrollTop + b.clientHeight) b.scrollTop = e.offsetTop + e.offsetHeight - b.clientHeight + 4;
+}
+/** 往 d 的方向找下一個能選的。 */
+const step = (m, i, d) => { for (let k = i + d; m.items[k]; k += d) if (!dead(m.items[k])) return walk(m, k); };
+function take(m, i) {
+  const x = m.items[i];
+  if (!x || dead(x)) return;
+  const { from } = m, was = from.selectedIndex;
+  closeMenu();
+  if (!from.isConnected || x.o.index === was) return;
+  from.selectedIndex = x.o.index;
+  from.dispatchEvent(new Event('input', { bubbles: true }));
+  from.dispatchEvent(new Event('change', { bubbles: true }));
+}
+function menuKey(e) {
+  const m = menu, k = e.key;
+  if (k === 'Tab') return closeMenu(); // 焦點先回到選單，再照原本的順序往下一個
+  if (e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (k === 'Escape' || e.altKey && k === 'ArrowUp') closeMenu();
+  else if (k === 'Enter' || k === ' ' && !(m.typed && e.timeStamp - m.when < JUMP_MS)) take(m, m.at);
+  else if (k === 'ArrowDown') step(m, m.at, 1);
+  else if (k === 'ArrowUp') step(m, m.at, -1);
+  else if (k === 'Home') step(m, -1, 1);
+  else if (k === 'End') step(m, m.items.length, -1);
+  else if (k.length === 1) {
+    m.typed = (e.timeStamp - m.when < JUMP_MS ? m.typed : '') + k.toLowerCase();
+    m.when = e.timeStamp;
+    const n = m.items.length, one = m.typed.length === 1 ? 1 : 0; // 同一個字母一直按：往下一個
+    for (let j = one; j < n + one; j++) { const i = (m.at + j) % n; if (!dead(m.items[i]) && m.items[i].o.label.trim().toLowerCase().startsWith(m.typed)) return walk(m, i); }
+  }
+}
+// 清單上的事件不讓別人聽到（閱讀器看到面板外的點擊會把面板關掉）；清單開著時點外面只關清單
+let finger = null, eaten = false;
+const on = (type, fn) => addEventListener(type, fn, { capture: true, passive: false });
+const mine = (e) => menu && e.target instanceof Node && menu.box.contains(e.target);
+const row = (e) => menu.items.findIndex((x) => x.e.contains(e.target));
+const eat = (e) => { e.preventDefault(); e.stopImmediatePropagation(); };
+on('pointerdown', (e) => {
+  eaten = false;
+  if (!menu) return;
+  if (mine(e)) return e.stopImmediatePropagation();
+  eaten = true;
+  e.stopImmediatePropagation();
+});
+on('mousedown', (e) => {
+  if (mine(e)) return eat(e);
+  if (eaten) { eat(e); return closeMenu(); }
+  const s = e.button ? null : picks(e.target);
+  if (s) { e.preventDefault(); openMenu(s); }
+});
+on('pointerup', (e) => { if (mine(e) || eaten) e.stopImmediatePropagation(); });
+on('mouseup', (e) => { if (mine(e) || eaten) e.stopImmediatePropagation(); });
+on('click', (e) => {
+  if (mine(e)) { eat(e); return take(menu, row(e)); }
+  if (eaten) { eaten = false; eat(e); closeMenu(); }
+});
+on('pointermove', (e) => { if (mine(e) && e.pointerType === 'mouse') { const i = row(e); if (i >= 0 && i !== menu.at && !dead(menu.items[i])) walk(menu, i); } });
+// 手指：iOS 在點完之後才開系統的選單，攔住 touchend 就不會開；滑動的不算
+on('touchstart', (e) => { const t = e.touches[0]; finger = e.touches.length === 1 && !eaten && picks(e.target) ? { x: t.clientX, y: t.clientY } : null; if (mine(e) || eaten) e.stopImmediatePropagation(); });
+on('touchmove', (e) => { const t = e.touches[0]; if (finger && Math.hypot(t.clientX - finger.x, t.clientY - finger.y) > TAP_PX) finger = null; if (mine(e)) e.stopImmediatePropagation(); });
+on('touchend', (e) => {
+  if (mine(e)) return e.stopImmediatePropagation();
+  if (eaten) { eat(e); eaten = false; return closeMenu(); }
+  const s = finger && picks(e.target);
+  finger = null;
+  if (s) { e.preventDefault(); openMenu(s); }
+});
+on('keydown', (e) => {
+  if (menu) return menuKey(e);
+  const s = picks(e.target);
+  if (s && !e.ctrlKey && !e.metaKey && (['Enter', ' ', 'ArrowDown', 'ArrowUp', 'F4'].includes(e.key))) { eat(e); openMenu(s); }
+});
+on('keyup', (e) => { if (menu || picks(e.target) && e.key === ' ') eat(e); });
+on('cancel', (e) => { if (menu) { eat(e); closeMenu(); } });
+on('scroll', (e) => { if (menu && !mine(e)) closeMenu(false); });
+addEventListener('resize', () => closeMenu(false));
+addEventListener('blur', (e) => { if (e.target === window) closeMenu(false); });
 
 // 進度光圈：從上方正中間順時針。路徑照視窗大小重畫，線寬 4 整條在畫面內（中心離邊 2px）。
 const NS = 'http://www.w3.org/2000/svg';
