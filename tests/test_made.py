@@ -192,7 +192,7 @@ def entering(c):
     one = lambda i: pg.locator(f"[data-book='{i}'] .s-enter select")
     one(a).wait_for()
     state = lambda i=a: app.books.state(i)
-    ok("沒選過的寫預設", one(a).evaluate("(e) => e.selectedOptions[0].textContent") == "預設 B1" and not pg.locator(f"[data-book='{dutch}'] .s-enter select").count())
+    ok("沒選過的寫預設", one(a).evaluate("(e) => e.selectedOptions[0].textContent") == "預設 B1" and not pg.locator(f"[data-book='{dutch}'] .s-enter option[value=original]").count())
     one(a).select_option("A2")
     ok("只改這一本", until(lambda: state().get("level") == "A2", 3) and "level" not in state(b) and app.settings.get("levels").get("en", "B1") == "B1", state())
     pg.locator(".s-usual").select_option("C1")

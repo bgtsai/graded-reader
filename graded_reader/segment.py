@@ -12,8 +12,11 @@ class Rules:
         self.abbr = set(d.get("abbr", []))         # 後面接大寫也不算句尾
         self.soft = set(d.get("soft", []))         # 這些後面接大寫時多半真的是句尾，只有接數字或小寫才不算
         self.alone = set(d.get("alone", []))       # 單獨一個大寫字母，但不是人名縮寫
+        self.glue = tuple(d.get("glue", []))      # 收尾的引號後面接這些，還是同一句：「行こう。」と言った。
+        gap = r"\s?" if d.get("gap") else ""      # 法文的 « Oui ! » 引號裡面有空格
+        self.gap = bool(gap)
         dots = r"\.(?:\s?\.){2,}|" if "." in end else ""
-        self.end = re.compile(rf"(?:{dots}{one(end)}+){one(close)}*" + (r"(?=\s+)" if self.space else ""))
+        self.end = re.compile(rf"(?:{dots}{one(end)}+)(?:{gap}{one(close)})*" + (r"(?=\s+)" if self.space else ""))
         said = d.get("said", {})
         self.said = self.shout = None
         if said.get("verbs") and quotes.closers and (said.get("names") or said.get("pronouns")):
@@ -44,7 +47,7 @@ def split(text, book):
     out, rules = [], book.cut
     start = 0
     for m in rules.end.finditer(text):
-        if not rules.space or _is_end(text, start, m, rules):
+        if _is_end(text, start, m, rules) if rules.space else not (rules.glue and m[0][-1] in rules.close and text.startswith(rules.glue, m.end())):
             _push(out, text, start, m.end())
             start = m.end()
     _push(out, text, start, len(text))
@@ -53,7 +56,7 @@ def split(text, book):
 
 def _is_end(text, start, m, rules):
     rest = text[m.end():].lstrip()
-    head = rest.lstrip(rules.open)
+    head = rest.lstrip(rules.open + " \u00a0\u202f" if rules.gap else rules.open)
     if not head or not (head[0].isupper() or head[0].isdigit()):
         return False  # “Is it?” said he.
     mark = m[0]
@@ -61,7 +64,7 @@ def _is_end(text, start, m, rules):
         word = re.search(r"([^\W\d_]+(?:\.[^\W\d_])*)$", text[start:m.start()])
         if word:
             w = word[1].lower().replace(".", "")
-            closed = mark.rstrip(rules.close) != mark
+            closed = mark[-1] in rules.close
             if w in rules.abbr and not closed:
                 if w not in rules.soft or head[0].isdigit():
                     return False

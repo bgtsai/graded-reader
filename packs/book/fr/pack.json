@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "kind": "book",
+  "code": "fr",
+  "name": "French",
+  "self": "Français",
+  "say": "fr-FR",
+  "levels": [
+    {
+      "id": "A2",
+      "rules": "Use only very common words (about the 2,000 most common French words). Use the présent, passé composé, imparfait and futur proche; never the passé simple or the subjonctif imparfait. If a source sentence has 15 words or fewer, keep it as one sentence. Split only longer sentences, into as few sentences as possible, each about 8-12 words and never more than about 18 words. Join ideas with et, mais, alors, parce que, quand. Never write a string of very short sentences. Avoid relative clauses and the passive voice. If the author only hints at something, keep it a hint."
+    },
+    {
+      "id": "B1",
+      "rules": "Use common words (about the 3,500 most common French words). Tell the story in the passé composé and imparfait, not the passé simple. If a source sentence has 25 words or fewer, keep it as one sentence. Split only longer sentences, into as few sentences as possible, so that no sentence has more than about 25 words. Aim for an average of 12-14 words. Join ideas with simple connecting words (et, mais, donc, parce que, quand, pendant que, qui, que) instead of writing a string of short sentences. At most one level of subordinate clause per sentence. If the author only hints at something, keep it a hint."
+    },
+    {
+      "id": "B2",
+      "rules": "Use everyday vocabulary (about the 5,000 most common French words), like a typical modern novel. The passé simple is allowed for common verbs. Average sentence length 15-18 words; split any sentence longer than about 35 words."
+    },
+    {
+      "id": "C1",
+      "rules": "Use the full vocabulary of a modern literary novel (about the 10,000 most common French words), but replace archaic, dialect or very rare words. Keep the tenses of the original, except the subjonctif imparfait. Average sentence length 18-22 words; split any sentence longer than about 45 words. Keep figurative language and irony."
+    }
+  ],
+  "level": "B1",
+  "rewrite": "You rewrite passages of French fiction into easier French for learners at CEFR level {LEVEL}. Always write in French.\nKeep every event, character, detail, the order of events, cause and effect, and the tone. Do not summarize. Do not add or remove story content. Keep names of people and places unchanged. Replace old-fashioned words and phrasing with natural modern French. Keep dialogue marked the way the original marks it: with « » or with a dash.\nKeep every concrete detail: numbers, objects, vehicles, animals, colors, places, times and who does what. You may say a detail in simpler words, but never drop it.\nLevel rules: {RULES}",
+  "split": {
+    "end": ".!?…",
+    "space": true,
+    "gap": true,
+    "open": "\"'“‘([«—–-_",
+    "close": "\"'”’)]»",
+    "abbr": ["adj", "apr", "art", "av", "bd", "cap", "cf", "chap", "cie", "col", "dr", "env", "etc", "ex", "fig", "gal", "janv", "juil", "lt", "m", "me", "mgr", "mm", "mme", "mmes", "mlle", "mlles", "mr", "no", "nos", "p", "pp", "prof", "sgt", "st", "ste", "sept", "t", "tél", "vol", "vs"],
+    "soft": ["art", "av", "cap", "chap", "etc", "ex", "fig", "no", "nos", "p", "pp", "t", "vol"],
+    "alone": ["À", "Ô", "Y"]
+  },
+  "words": {
+    "letters": "any",
+    "titles": ["Dr", "M", "Madame", "Mademoiselle", "Me", "Mgr", "Mlle", "Mme", "Monsieur"],
+    "elide": ["c", "d", "j", "l", "lorsqu", "m", "n", "puisqu", "qu", "s", "t"]
+  },
+  "quotes": {
+    "pairs": [
+      ["«", "»"],
+      ["“", "”"]
+    ],
+    "straight": ["\""]
+  },
+  "detect": {
+    "letters": "latin",
+    "common": ["a", "à", "ai", "au", "aux", "avait", "avec", "bien", "ce", "ces", "cette", "comme", "d", "dans", "de", "des", "deux", "dit", "du", "elle", "en", "est", "et", "était", "fait", "il", "ils", "j", "je", "l", "la", "le", "les", "leur", "lui", "m", "ma", "mais", "me", "même", "moi", "mon", "n", "ne", "nous", "on", "ont", "ou", "où", "par", "pas", "plus", "pour", "qu", "que", "qui", "s", "sa", "sans", "se", "ses", "si", "son", "sont", "sur", "tout", "tu", "un", "une", "vous", "y"],
+    "share": 0.3
+  }
+}

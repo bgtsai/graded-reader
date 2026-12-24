@@ -3,6 +3,7 @@
 // 改寫後的段落：<p><gr-p><gr-s>第 1 句</gr-s> <gr-s>第 2 句</gr-s></gr-p><gr-o>原本的內容</gr-o></p>
 // 段落本身不動，所以縮排、清單符號、首字放大都還在。gr-o 藏起來；算 CFI 時跳過 gr-p、看穿 gr-o，
 // 位置就跟沒動過的書一樣，書籤、進度、目錄永遠指著原文。
+import { between, gapOf } from './tongue.js';
 import { fill, runsOf } from './marks.js';
 import { isNote, offsetIn, paraText, pointAt } from './paras.js';
 
@@ -29,8 +30,8 @@ export function cfiFilter(n) {
   if (n.localName === 'gr-o') return NodeFilter.FILTER_SKIP;
   return null;
 }
-/** 給找字用：跳過藏起來的原文。 */
-export const shownText = (n) => (n.parentElement?.closest('gr-o') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+/** 給找字用：跳過藏起來的原文、漢字上面的注音。 */
+export const shownText = (n) => (n.parentElement?.closest('gr-o,rt,rp') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
 
 const info = new WeakMap(); // 段落 → { sentences: [[起, 迄]…], spans: [gr-s…] }
 
@@ -47,7 +48,8 @@ export function show(p, sentences, out, lang) {
     const s = doc.createElement('gr-s');
     fill(s, out[i] ?? text.slice(a, b).replace(/\s+/g, ' '), lang && out[i] != null ? null : runs, text, [a, b]); // 中文不用斜體
     if (out[i] == null) s.className = 'gr-gap';
-    if (i && !(lang && out[i] != null && out[i - 1] != null)) box.append(' '); // 中文句子之間沒有空格
+    const gap = i && (lang && out[i] != null && out[i - 1] != null ? gapOf(lang) : between()); // 中文、日文句子之間沒有空格
+    if (gap) box.append(gap);
     box.append(s);
     spans.push(s);
   });

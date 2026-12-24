@@ -2,11 +2,12 @@
 // 同一句裡還有同一個字、而且數得出是第幾個才套；字被換掉就不套，不猜。改一邊就看另一邊，tests/test_marks.py 會比。
 // 認的是瀏覽器算出來的樣子，不是標籤名稱：很多書的斜體是 <span class="c3">。只管字的樣子，大小、浮動（首字放大）不碰。
 import { isNote, isOurs } from './paras.js';
+import { SPACELESS } from './tongue.js';
 
 const EDGE = /^["'“”‘’«».,;:!?…—–\-()[\]\s]+|["'“”‘’«».,;:!?…—–\-()[\]\s]+$/g;
 const MOST = 0.8; // 同一種樣子包住這麼多，就當成整段都是
 const strip = (s) => s.replace(EDGE, ''), size = (s) => s.replace(/\s+/g, '').length;
-const LETTER = /[\p{L}\p{N}_]/u;
+const LETTER = /[\p{L}\p{N}_]/u, joins = (c) => !!c && LETTER.test(c) && !SPACELESS.test(c); // 日文、中文沒有空格，旁邊還有字也算完整
 
 /** 跟外面那一層不一樣的地方。 */
 function lookOf(el, view) {
@@ -24,7 +25,7 @@ export function runsOf(p) {
   const walk = (n) => {
     for (const c of n.childNodes) {
       if (c.nodeType === 3 || c.nodeType === 4) { at += c.data.length; all += c.data; continue; }
-      if (c.nodeType !== 1 || isOurs(c) || /^(script|style)$/i.test(c.localName) || isNote(c)) continue;
+      if (c.nodeType !== 1 || isOurs(c) || /^(script|style|rt|rp)$/i.test(c.localName) || isNote(c)) continue;
       if (c.localName.toLowerCase() === 'br') { at += 1; all += '\n'; continue; }
       const from = at, look = c.localName !== 'gr-o' && !c.closest('svg,math') && c.textContent.trim() && lookOf(c, view), run = look && [from, from, look];
       if (run) runs.push(run);
@@ -49,7 +50,7 @@ function found(text, part) {
   const out = [], word = new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+'), 'giu');
   for (let m = word.exec(text); m; m = word.exec(text)) {
     const a = m.index, b = a + m[0].length;
-    if (LETTER.test(text[a - 1] ?? '') || LETTER.test(text[b] ?? '')) word.lastIndex = a + 1; else out.push([a, b]);
+    if (joins(text[a - 1]) || joins(text[b])) word.lastIndex = a + 1; else out.push([a, b]);
   }
   return out;
 }

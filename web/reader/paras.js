@@ -13,13 +13,16 @@ export function isNote(el) {
   return el.localName === 'a' ? !!el.closest('sup,sub') || !/^\s*[a-z]\s*$/i.test(el.textContent) : !!el.querySelector('a[href]');
 }
 
+/** 漢字上面的注音：不算進段落的文字，不然模型看到的是「漢字かんじ」。 */
+export const isReading = (el) => /^(rt|rp)$/i.test(el.localName);
+
 /** 段落的文字節點與換行，照順序：[節點, 算進段落的文字]。改寫好的段落給的是藏起來的原文。 */
 function* pieces(p) {
   const walk = function* (n, note) {
     for (const c of n.childNodes) {
       if (c.nodeType === 3 || c.nodeType === 4) yield [c, note ? '' : c.data];
       else if (c.nodeType === 1 && !isOurs(c) && !/^(script|style)$/i.test(c.localName)) {
-        if (c.localName.toLowerCase() === 'br') yield [c, '\n']; else yield* walk(c, note || isNote(c));
+        if (c.localName.toLowerCase() === 'br') yield [c, '\n']; else yield* walk(c, note || isNote(c) || isReading(c));
       }
     }
   };

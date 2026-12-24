@@ -5,6 +5,7 @@ import { madeText } from './marks.js';
 import { spansOf } from './position.js';
 import { speaker, voice } from '../say.js';
 import { api } from './store.js';
+import { countWords, readable } from './tongue.js';
 import { caretAt, findWord, looseSentence, wordAt } from './words.js';
 
 const DOUBLE_MS = 300;     // 等這麼久確定不是點兩下，才加入單詞本、才問模型
@@ -16,7 +17,6 @@ const AWAY_MS = 200;       // 滑鼠離開卡片這麼久才關，手滑出去�
 const PHRASE_WORDS = 8;    // 選到這麼多字以內當成片語，再長就翻譯
 const NOT_READY = tr`模型還沒好`;
 
-const count = (s) => s.match(/\S+/g)?.length ?? 0;
 
 export class Card {
   constructor(flow, view) {
@@ -130,9 +130,10 @@ export class Card {
 
   selection(sel) {
     const range = sel.getRangeAt(0).cloneRange(), text = sel.toString().replace(/\s+/g, ' ').trim();
-    if (!/[a-zà-ÿ]/i.test(text)) return;
+    if (!readable(text)) return;
     const start = range.startContainer.nodeType === 3 ? range.startContainer : null;
     const where = start ? this.where(start, range.startOffset) : { text, shown: text, before: '', level: '', cfi: '', range };
+    if (where?.zh) return; // 選到的是譯文
     this.show(range, { ...where, range }, tr`選到的範圍`);
     this.fill(text, where, false);
   }
@@ -141,7 +142,7 @@ export class Card {
     const at = caretAt(e);
     if (!at || this.chinese(e)) return;
     const where = this.where(at.node, at.offset);
-    if (!where?.text || !/[a-zà-ÿ]/i.test(where.text)) return;
+    if (!where?.text || !readable(where.text)) return;
     const source = this.sourceOf(where.hit);
     if (source) { this.original(where.hit, source); return; }
     const mine = this.show(where.range, where, tr`整句`);
@@ -179,7 +180,7 @@ export class Card {
 
   // ---- 單字卡的內容 ----
   async fill(word, where, auto, named = false) {
-    const mine = this.now, { node, flow } = this, phrase = count(word) <= PHRASE_WORDS;
+    const mine = this.now, { node, flow } = this, phrase = countWords(word) <= PHRASE_WORDS;
     const head = el('div', 'gr-row'), name = el('div', 'gr-head', word), ipa = el('span', 'gr-sm');
     head.append(name);
     const sound = phrase && speaker(word, this.flow.pack.say);

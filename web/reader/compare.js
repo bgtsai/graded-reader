@@ -2,6 +2,7 @@
 // 閱讀器只會把一份內容排成多欄，所以另外用一個蓋在書上的框自己排頁；下面那本書保持原文，負責章節、樣式與位置（CFI）。
 // 位置一律是 { b 第幾塊, n 第幾句 }；一塊＝一段、一個標題、一張圖或一個表格。
 import { locale, tr } from '/ui/text.js';
+import { between, gapOf } from './tongue.js';
 import { top as clear } from './bridge.js';
 import { BLOCK, offsetIn, paraText, pointAt } from './paras.js';
 import { fill, runsOf } from './marks.js';
@@ -36,7 +37,7 @@ gr-big{display:block;text-indent:0;white-space:nowrap}
 gr-wait{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-indent:0;opacity:.55}
 gr-cell img,gr-cell svg{max-width:100%!important;max-height:var(--gr-tall)!important;object-fit:contain}`;
 
-const words = (s) => s.match(/[A-Za-z]+/g)?.length ?? 0;
+const words = (s) => (s.match(/[A-Za-z]+/g)?.length ?? 0) + Math.ceil((s.match(/[\u0e00-\u0eff\u3040-\u30ff\u3400-\u9fff]/g)?.length ?? 0) / 2);
 const before = (a, b) => a.b < b.b || (a.b === b.b && a.n < b.n);
 const isEl = (n) => n.nodeType === 1;
 const imagesIn = (e) => (e.matches('img') ? [e] : [...e.querySelectorAll('img')]);
@@ -393,7 +394,7 @@ export class Compare {
           this.who.set(s, { i, n, side, b: this.blocks.indexOf(block) });
         }
         if (out) { keepExtras(el, sentences, mine); for (const s of mine) if (s) clean(s, [...s.querySelectorAll('img')].map((x) => imagesIn(el).find((o) => o.src === x.src))); }
-        for (const s of mine) if (s) box.append(s, ...(chinese && !s.className.includes('gr-gap') ? [] : [' ']));
+        for (const s of mine) if (s) box.append(s, (chinese && !s.className.includes('gr-gap') ? gapOf(locale) : between()) || '');
       }
     }
     const top = body.nodeType === 11 ? body.firstElementChild : body;

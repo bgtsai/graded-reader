@@ -451,8 +451,8 @@ def scrolling(c):
 
 
 def languages(c):
-    for lang, label in (("fr", "標了法文"), ("", "沒標語言、內容是法文")):
-        book = c.add(fx.epub(c.tmp / f"f{lang}.epub", title=f"F{lang}", lang=lang, chapters=[fx.FRENCH] * 2, cover=False))
+    for lang, label in (("nl", "標了荷蘭文"), ("", "沒標語言、內容是荷蘭文")):
+        book = c.add(fx.epub(c.tmp / f"f{lang}.epub", title=f"F{lang}", lang=lang, chapters=["De oude man liep langzaam naar de rivier en keek naar het water. Hij wist niet waarom het kind naar hem lachte. " * 6] * 2, cover=False))
         c.open(book)
         c.rest()
         s = c.js("S()")

@@ -1,8 +1,7 @@
 // 書裡點到的是哪個字、哪一句。畫面上可能是原文也可能是改寫，兩種都要能拿。
 import { shownText } from './position.js';
+import { readable, wordsIn } from './tongue.js';
 
-// 連字號連著的算一個字；撇號在字中間（don't、o'clock），或是 'tis 這種開頭省略的（前面是字母時，那個撇號已經被前一個字吃掉，不用另外排除）
-const WORD = /['’](?:tis|twas|twill|em|cause)(?![\p{L}\p{M}])|[\p{L}\p{M}\d]+(?:['’‐‑\u00ad-][\p{L}\p{M}\d]+)*/giu;
 const BLOCK = 'gr-s,p,li,dd,dt,blockquote,div,section,article,h1,h2,h3,h4,h5,h6,td,th,figcaption,caption,pre,body';
 const HIT_PX = 3;
 const LOOSE_SENTENCE_MAX = 400;
@@ -42,13 +41,13 @@ export function wordAt(e) {
   const { text, nodes } = textOf(block), here = nodes.find(([n]) => n === at.node);
   if (!here) return null;
   const pos = here[1] + at.offset;
-  for (const m of text.matchAll(WORD)) {
-    if (m.index > pos) break;
-    if (m.index + m[0].length < pos || !/[a-zà-ÿ]/i.test(m[0])) continue;
-    const range = rangeOf(nodes, m.index, m.index + m[0].length);
+  for (const [from, word] of wordsIn(text)) {
+    if (from > pos) break;
+    if (from + word.length < pos || !readable(word)) continue;
+    const range = rangeOf(nodes, from, from + word.length);
     // 點在行尾的空白，瀏覽器會給最近的字，要確定真的點在字上
     if ([...range.getClientRects()].some((r) => e.clientX >= r.left - HIT_PX && e.clientX <= r.right + HIT_PX && e.clientY >= r.top - HIT_PX && e.clientY <= r.bottom + HIT_PX)) {
-      return { word: m[0].replace(/\u00ad/g, ''), range, named: looksNamed(m[0], text.slice(0, m.index)) };
+      return { word: word.replace(/\u00ad/g, ''), range, named: looksNamed(word, text.slice(0, from)) };
     }
   }
   return null;
@@ -57,13 +56,13 @@ export function wordAt(e) {
 /** 一句裡所有同樣的字（不管大小寫）。 */
 export function findWord(el, word) {
   const { text, nodes } = textOf(el), want = word.toLowerCase();
-  return [...text.matchAll(WORD)].filter((m) => m[0].replace(/\u00ad/g, '').toLowerCase() === want).map((m) => rangeOf(nodes, m.index, m.index + m[0].length));
+  return wordsIn(text).filter(([, w]) => w.replace(/\u00ad/g, '').toLowerCase() === want).map(([from, w]) => rangeOf(nodes, from, from + w.length));
 }
 
 /** 標題、表格這些沒有切句的地方：取點到的那一句。 */
 export function looseSentence(node, offset) {
   const block = node.parentElement.closest(BLOCK), { text, nodes } = textOf(block), pos = (nodes.find(([n]) => n === node)?.[1] ?? 0) + offset;
-  const ends = [...text.matchAll(/[.!?…]["'”’)]*\s+/g)].map((m) => m.index + m[0].length);
+  const ends = [...text.matchAll(/[.!?…]["'”’)]*\s+|[。！？][」』）”’]*/g)].map((m) => m.index + m[0].length);
   let a = ends.findLast((x) => x <= pos) ?? 0, b = ends.find((x) => x > pos) ?? text.length;
   while (a < b && /\s/.test(text[a])) a++;
   while (b > a && /\s/.test(text[b - 1])) b--;

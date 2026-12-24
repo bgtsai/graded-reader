@@ -43,7 +43,7 @@ class Piece:
                 self.n += len(k)
             elif k.name == "br":
                 self.n += 1
-            elif k.name in ("script", "style"):
+            elif k.name in ("script", "style", *paras.READING):
                 continue
             elif paras._is_note(k):
                 self.pins.append((self.n, self.cut(k.at, k.stop)))
@@ -57,7 +57,7 @@ class Piece:
                     self.ids.append((self.n, at))
                 tag = _plain(self.cut(k.at, k.inner))
                 run = [self.n, 0, tag, re.match(r"<([^\s/>]+)", tag)[1]]
-                if k.name in STYLED or k.href or k.attrs.get("class") or k.attrs.get("style"):
+                if k.name in STYLED or k.href or k.name not in ("ruby", "rb") and (k.attrs.get("class") or k.attrs.get("style")):
                     self.runs.append(run)
                 self._walk(k)
                 run[1] = self.n
@@ -72,7 +72,7 @@ def _found(text, part, loose):
     return [m.span() for m in re.finditer(rf"(?<!{edge}){word}(?!{edge})", text, re.I)]
 
 
-def _marks(piece, text, a, b, new, first, chinese):
+def _marks(piece, text, a, b, new, first, chinese, spaced=True):
     """原文第 a～b 個字的這一句，標籤要套在新句子的哪裡。閱讀頁的 web/reader/marks.js 是同一套，改一邊就改另一邊。"""
     out = []
     src = text[a:b]
@@ -90,7 +90,7 @@ def _marks(piece, text, a, b, new, first, chinese):
                 out.append((0 if part[0] in EDGE else m.start(), m.start() + len(part.strip(EDGE)), tag, name))
             continue
         part = " ".join(part.strip(EDGE).split())
-        old, now = _found(src, part, False), _found(new, part, chinese)
+        old, now = _found(src, part, not spaced), _found(new, part, chinese or not spaced)
         nth = next((i for i, (s, e) in enumerate(old) if s <= x - a + len(text[x:y]) and e > x - a), None)
         if nth is not None and len(old) == len(now):
             out.append((*now[nth], tag, name))
@@ -126,7 +126,8 @@ def render(e, text, out, cut, kind, pair, extra=True):
     if len(out) != len(spans) or not any(out):
         return None
     other = kind in (pair.tag, BOTH)       # 放的是譯文
-    tight = other and pair.native.script in TIGHT
+    spaced = pair.book.letters != "char"
+    tight = pair.native.script in TIGHT if other else not spaced
     piece = Piece(e, cut)
     if piece.drawn:  # 算式裡的字模型也抄了一份，換掉會重複，留著原文
         return None
@@ -152,10 +153,10 @@ def render(e, text, out, cut, kind, pair, extra=True):
     parts, last = [lead], None
     for n, (a, b) in enumerate(spans):
         new = out[n] if out[n] else segment.normal(text[a:b])
-        if n and not (tight and out[n] and last):  # 中文句子之間沒有空格
+        if n and not (tight and (out[n] and last or not spaced)):  # 中文、日文句子之間沒有空格
             parts.append(" ")
         last = out[n]
-        parts.append(spots[n] + _dress(new, _marks(piece, text, a, b, new, n == 0, tight and bool(out[n]))) + tail[n])
+        parts.append(spots[n] + _dress(new, _marks(piece, text, a, b, new, n == 0, other and tight and bool(out[n]), spaced)) + tail[n])
     body = "".join(t for t, _ in base) + "".join(parts) + "".join(f"</{n}>" for _, n in reversed(base))
     return f'<span lang="{pair.native.code}" xml:lang="{pair.native.code}">{body}</span>' if other else body
 

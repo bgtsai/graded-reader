@@ -96,18 +96,20 @@ class Book:
         rewrite = _text(d, "rewrite", must=("{LEVEL}", "{RULES}"))
         self.prompts = {lv: rewrite.replace("{LEVEL}", lv).replace("{RULES}", self.rules[lv]) for lv in self.levels}
 
-        s = _part(d, "split", ("end", "space", "open", "close", "abbr", "soft", "alone", "said"))
+        s = _part(d, "split", ("end", "space", "gap", "open", "close", "abbr", "soft", "alone", "glue", "said"))
         for key in ("end", "open", "close"):
             _text(s, key, 40, where="split 的 ")
-        _need(isinstance(s.get("space", True), bool), "split 的 space", "要是 true 或 false")
-        for key in ("abbr", "soft", "alone"):
+        for key in ("space", "gap"):
+            _need(isinstance(s.get(key, True), bool), f"split 的 {key}", "要是 true 或 false")
+        for key in ("abbr", "soft", "alone", "glue"):
             _list(s, key, "split 的 ")
         said = _part(s, "said", ("verbs", "names", "pronouns", "adverb"))
         _list(said, "verbs", "said 的 ", 200)
         _list(said, "pronouns", "said 的 ", 40)
         _need(isinstance(said.get("names", False), bool), "said 的 names", "要是 true 或 false")
         _need(isinstance(said.get("adverb", ""), str) and len(said.get("adverb", "")) <= 12, "said 的 adverb", "要是文字")
-        w = _part(d, "words", ("letters", "known", "titles"))
+        w = _part(d, "words", ("letters", "known", "titles", "elide"))
+        self.elide = _list(w, "elide", "words 的 ", 60, 12)  # 黏在字前面的（法文 l’homme 的 l），查字時去掉
         _need(w.get("letters") in LETTERS, "words 的 letters", f"只能是 {'、'.join(LETTERS)}")
         self.letters, self.titles = w["letters"], set(_list(w, "titles", "words 的 ", 200))
         self.known = _number(w, "known", 0, 100_000, "words 的 ", 0)   # 排名在這之前的，單詞本當成可能早就會的
@@ -246,7 +248,7 @@ class Packs:
             return None
         pair = self.pair(code)
         return {"code": pair.book.code, "levels": pair.levels, "level": self.level(pair.book), "tag": pair.tag, "same": pair.same, "say": pair.book.say,
-                "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char"}
+                "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char", "elide": pair.book.elide}
 
 
 # 三個字母的代碼（Calibre 用的）→ 兩個字母的

@@ -13,6 +13,7 @@ NEVER = set("table pre code figure figcaption nav h1 h2 h3 h4 h5 h6 caption head
 VOID = set("area base br col embed hr img input link meta source track wbr".split())
 CLOSES_P = BLOCK | {"form", "address", "main", "fieldset"}
 POEM_BREAKS = 2
+READING = ("rt", "rp")   # 漢字上面的注音，不算進段落的文字
 NOTE_MARK = re.compile(r"\s*[\[(]?(?:\d{1,4}|[*†‡§¶]{1,3}|[a-z])[\])]?\s*", re.I | re.A)
 LETTER = re.compile(r"\s*[a-z]\s*", re.I | re.A)
 
@@ -169,7 +170,7 @@ def text_of(e, note=False):
         elif k.name == "br":
             out.append("\n")
         elif k.name not in ("script", "style"):
-            out.append(text_of(k, note or _is_note(k)))
+            out.append(text_of(k, note or k.name in READING or _is_note(k)))
     return "".join(out)
 
 

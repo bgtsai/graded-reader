@@ -24,6 +24,8 @@ const BEFORE_CHARS = 3000;
 const SENTENCE_BEFORE_CHARS = 600;
 const ENOUGH_LETTERS = 300;
 
+import { use as useTongue } from './tongue.js';
+
 const NATIVE = locale === 'zh-Hant' ? 'zh-Hant-TW' : locale; // 譯文的字型與斷行照這個
 const pick = (x) => (Array.isArray(x) ? x[0] : x);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
@@ -51,6 +53,7 @@ export class Flow {
   constructor(mod, { bookId, title, settings, pack, info, level, onState }) {
     this.pack = pack ?? NO_PACK; // 這本書的語言：有哪幾級、翻譯存成什麼代碼（packs.py 的 public）
     Object.assign(this, { mod, bookId, title, settings, info, level: level ?? this.pack.level, onState });
+    useTongue(this.pack);
     this.view = mod.view;
     this.renderer = mod.view.renderer;
     this.want = settings.mode; // 使用者選的；視窗太窄時對照放不下，mode 會先退回單頁
