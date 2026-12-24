@@ -52,6 +52,7 @@ SPEC = {
     "compare_source": _bool(True),          # 左右都不是原文時，點句子在中文那一頁帶出原文
     "review_new": _int(20, 0, 500),         # 複習：一天最多幾個新字
     "review_way": _enum("read", ["read", "type"]),  # 認字／拼字
+    "hover_sentence": _bool(True),          # 滑鼠移到的句子標起來
     "auto_add": _bool(True),                # 點單字自動加入單詞本
     # 程式
     "shelf_sort": _enum("added", ["added", "title", "author"]),

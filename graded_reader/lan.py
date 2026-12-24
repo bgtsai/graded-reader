@@ -35,7 +35,7 @@ ALLOW = [(m, re.compile(p)) for m, p in [
 OPEN = re.compile(r"/pair|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f]{24}\.png")  # 還沒配對也能拿：配對頁、本來就公開的程式檔，以及網址猜不到的主畫面圖示
 
 # 每台裝置各自記的設定；其他的共用
-OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "mode", "single", "tips_seen", "shelf_sort", "shelf_lang", "review_way"}
+OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "mode", "single", "tips_seen", "shelf_sort", "shelf_lang", "review_way", "hover_sentence"}
 OWN_FRESH = {"reader", "tips_seen"}  # 第一次用時不沿用電腦的：電腦大螢幕的排版放到平板、手機上不合適
 SHARED = {"level", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "mark_seconds",
           "redo_on_back", "review_new", "auto_add"}

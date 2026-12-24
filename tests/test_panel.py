@@ -54,8 +54,8 @@ def run(c):
     c.rest(500)
 
     got = js(TYPE)
-    old_zh, old_en = {**OLD, "fontFamily": "霞鶩文楷"}, {**OLD, "fontFamily": "TeX Gyre Schola"}
-    ok("舊設定搬到四組，沒選過字型的換成內建的", got == {"single_en": old_en, "single_zh": old_zh, "compare_en": old_en, "compare_zh": old_zh, "font": 2}, got)
+    old_zh, old_en = {**OLD, "fontFamily": "霞鶩文楷"}, {**OLD, "fontFamily": "Source Serif 4"}
+    ok("舊設定搬到四組，沒選過字型的換成內建的", got == {"single_en": old_en, "single_zh": old_zh, "compare_en": old_en, "compare_zh": old_zh, "font": 3}, got)
     ok("其他舊設定照舊", js("[__cwfm.settings.targetContentWidthPx, __cwfm.settings.customBackgroundColor]") == [640, "#fafafa"])
     was = js(LOOK, "single")["en"]
     ok("看起來跟更新前一樣", abs(was[0] - 20.8) < 0.1 and abs(was[1] - 20.8 * 1.7) <= 1.5, was)
@@ -264,7 +264,7 @@ def run(c):
     js("(() => { const s = __cwfm.settings; s.tapZoneVisible = true; s.pageFlipAnimEnabled = true; __cwfm.refreshSettingsPanel(); __gr.panel.apply(); })()")
     c.rest(200)
     ok("色塊顯示的時候，箭頭的開關照樣能按", not flip("pageFlipAnimColor").is_disabled())
-    drawn = """async () => { const zone = document.querySelector('.cwfm-tap-right').getBoundingClientRect(); document.querySelector('.cwfm-tap-right').click(); let most = 0;
+    drawn = """async () => { const at = F.arrowAt("right"), zone = { left: innerWidth - at.blank, width: at.blank, top: 0, height: at.y * 2 }; document.querySelector('.cwfm-tap-right').click(); let most = 0;
       for (let k = 0; k < 40; k++) { await new Promise(requestAnimationFrame); const a = document.querySelector('.cwfm-page-anim'); if (!a) continue;
         const d = a.width / innerWidth, x = a.getContext('2d').getImageData(zone.left * d, (zone.top + zone.height / 2 - 30) * d, Math.max(1, zone.width * d), 60 * d).data; let n = 0; for (let i = 3; i < x.length; i += 4) n += x[i] > 20; most = Math.max(most, n); } return most; }"""
     ok("色塊顯示、箭頭也開：翻頁會閃箭頭，不會兩個箭頭疊在一起", js(drawn) > 20 and js("getComputedStyle(document.querySelector('.cwfm-tap-chevron')).display") == "none")
@@ -330,18 +330,32 @@ def run(c):
 
     ok("上一版的設定：只補英文，選過不指定的中文、選過字型的英文不動", js("""async () => { const { Type } = await import('/web/reader/type.js'), t = new Type(), g = { font: 1 };
       for (const k of ['single_en', 'single_zh', 'compare_en', 'compare_zh']) g[k] = { fontFamily: k === 'compare_en' ? 'Mine' : '' };
-      t.migrate({ savedThemes: [{ values: { grType: g } }] }); return [g.single_en.fontFamily, g.single_zh.fontFamily, g.compare_en.fontFamily, g.font]; }""") == ["TeX Gyre Schola", "", "Mine", 2])
+      t.migrate({ savedThemes: [{ values: { grType: g } }] }); return [g.single_en.fontFamily, g.single_zh.fontFamily, g.compare_en.fontFamily, g.font]; }""") == ["Source Serif 4", "", "Mine", 3])
+    ok("上一版自動給的 Schola 換成新預設，選過不指定的不動，做過就不再換", js("""async () => { const { Type } = await import('/web/reader/type.js'), t = new Type(), all = [];
+      for (const font of [2, 3]) { const g = { font }; for (const k of ['single_en', 'single_zh', 'compare_en', 'compare_zh']) g[k] = { fontFamily: k === 'compare_en' ? '' : 'TeX Gyre Schola' };
+        t.migrate({ savedThemes: [{ values: { grType: g } }] }); all.push(g.single_en.fontFamily, g.compare_en.fontFamily, g.single_zh.fontFamily); }
+      return all; }""") == ["Source Serif 4", "", "TeX Gyre Schola", "TeX Gyre Schola", "", "TeX Gyre Schola"])
     real = lambda n: until(f"[...F.ch.doc.fonts].filter((f) => f.family.includes('{n}') && f.status === 'loaded').map((f) => f.style + (+f.weight > 500 || f.weight === 'bold' ? 'b' : '')).sort().join() === 'italic,normal,normalb'", 10)
     faces = lambda: js("[...F.ch.doc.fonts].map((f) => [f.family, f.weight, f.style, f.status])")
     c.button("原文")
-    ok("英文用 TeX Gyre Schola，斜體、粗體有自己的檔", real("TeX Gyre Schola"), faces())
+    ok("英文用 Source Serif 4，斜體、粗體有自己的檔", real("Source Serif 4"), faces())
     c.rest(500)
-    c.shot("11_schola")
+    c.shot("11_source_serif")
     panel("gr_text")
     seg("英文").click()
-    chip("Source Serif 4").click()
-    ok("換成 Source Serif 4，畫面跟著換", real("Source Serif 4") and js("getComputedStyle(F.ch.doc.querySelector('p')).fontFamily").find("Source Serif 4") >= 0, faces())
-    c.shot("12_source_serif")
+    chip("TeX Gyre Schola").click()
+    ok("換成 TeX Gyre Schola，畫面跟著換", real("TeX Gyre Schola") and js("getComputedStyle(F.ch.doc.querySelector('p')).fontFamily").find("TeX Gyre Schola") >= 0, faces())
+    c.shot("12_schola")
+    # 中英文都有的等寬字型：三種檔都到，斜體裡的中文是正的（跟正體一樣的字，不是系統的字）
+    chip("JetBrains Maple Mono").click()
+    maple = lambda: js("[...F.ch.doc.fonts].filter((f) => f.family.includes('Maple') && f.status === 'loaded').map((f) => f.style + f.weight)")
+    c.until("['normal', 'italic'].every((k) => [...F.ch.doc.fonts].some((f) => f.family.includes('Maple') && f.status === 'loaded' && f.style === k))", 15)
+    ok("JetBrains Maple Mono：正的、斜的都載得進來", any(x.startswith("normal") for x in maple()) and any(x.startswith("italic") for x in maple()), maple())
+    same = js("""async () => { const d = F.ch.doc, ink = async (style, font) => { await d.fonts.load(`${style} 40px ${font}`, '國a'); const c = d.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = 60; g.font = `${style} 40px ${font}`; g.fillText('國', 5, 45); return [...g.getImageData(0, 0, 60, 60).data].join(); };
+      const m = '"JetBrains Maple Mono"'; return [await ink('normal', m) === await ink('italic', m), await ink('normal', m) !== await ink('normal', 'serif')]; }""")
+    ok("JetBrains Maple Mono：斜體裡的中文用正的那一檔", same == [True, True], same)
+    c.shot("13_maple")
+    chip("TeX Gyre Schola").click()
     close()
 
     # ---- 上傳的字型 ----
@@ -354,7 +368,7 @@ def run(c):
         name = js("__cwfm.settings.uploadedFonts[0].name")
         pg.locator('[data-setting="font"] .cwfm-keychip', has_text=name).first.click()
         until("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))", 5)
-        ok("上傳的字型只給中文用", js(f"{TYPE}.single_zh.fontFamily") == name and js(f"{TYPE}.single_en.fontFamily") == "Source Serif 4" and js("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))"))
+        ok("上傳的字型只給中文用", js(f"{TYPE}.single_zh.fontFamily") == name and js(f"{TYPE}.single_en.fontFamily") == "TeX Gyre Schola" and js("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))"))
         seg("英文").click()
         js("""(() => { const s = __cwfm.settings; s.uploadedFonts[0].name = '新名字'; __gr.panel.apply(); })()""")
         ok("字型改名，其他組跟著改", js(f"{TYPE}.single_zh.fontFamily") == "新名字")
@@ -368,9 +382,11 @@ MUTANTS = [
     ("type.js", "if (this.#live !== grType) { this.load(settings); return; }", "", "〔還原這次調整〕"),
     ("type.js", ".gr-zh gr-p{display:block;", ".gr-zh gr-p{", "單頁中文：大小、行距"),
     ("type.js", "font-size:${zh.fontSize / base.fontSize}em", "font-size:${zh.fontSize / 100}em", "單頁中文：大小、行距"),
-    ("type.js", "(grType.font ?? 0) < n", "true", "重新打開不會又換回來"),
-    ("type.js", "(grType.font ?? 0) < n", "!grType.font", "上一版的設定"),
-    ("type.js", "${look}${this.#cache", "${this.#cache", "斜體、粗體有自己的檔"),
+    ("type.js", "done < n)", "true)", "重新打開不會又換回來"),
+    ("type.js", "done < n)", "!done)", "上一版的設定"),
+    ("type.js", "done < LAST && was", "false && was", "上一版自動給的 Schola"),
+    ("type.js", "font-style:italic;${EAST}", "font-style:italic;${WEST}", "斜體裡的中文用正的那一檔"),
+    ("type.js", "${look}${src}", "${src}", "斜體、粗體有自己的檔"),
     ("type.js", "if (values) this.#first(values.grType);", "", "舊設定搬到四組"),
     ("type.js", "/web/fonts/${file}", "/web/font/${file}", "字型檔真的載入了"),
     ("type.js", "if (name !== was) for", "if (false) for", "字型改名"),

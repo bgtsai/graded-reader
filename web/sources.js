@@ -87,7 +87,7 @@ export class Sources {
         else if (all) tell(said, `讀到 ${books.filter((b) => b.id < FOLDER_FROM).length.toLocaleString()} 本有 EPUB 的書`);
       } catch (e) { tell(said, e.message, true); }
     };
-    const box = this.path(sec, 'library', 'Calibre 書庫', read);
+    const box = this.path(sec, 'library', 'Calibre 的書庫資料夾', read);
     sec.append(found);
     api('GET', '/api/calibre/libraries').then((d) => {
       list = d.found;
@@ -121,7 +121,7 @@ export class Sources {
         if (!said.isConnected) return;
       }
     };
-    const box = this.path(sec, 'folder', '放 EPUB 的資料夾', read);
+    const box = this.path(sec, 'folder', '一般放 EPUB 的資料夾（沒有 Calibre 就選這個）', read);
     box.input.placeholder = '沒有就空著';
     if (this.values.folder_path) read(box.said, true);
   }

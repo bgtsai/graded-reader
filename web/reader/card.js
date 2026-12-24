@@ -1,7 +1,6 @@
 // 查字卡片：點一下＝單字，點兩下＝整句，拖曳＝選到的範圍。
-import { btn, el, setOff } from '/ui/gr-ui.js';
+import { btn, el, icon, setOff } from '/ui/gr-ui.js';
 import { ZH } from './flow.js';
-import { pointAt } from './paras.js';
 import { madeText } from './marks.js';
 import { spansOf } from './position.js';
 import { speaker, voice } from '../say.js';
@@ -13,6 +12,7 @@ const GAP_PX = 8, EDGE_PX = 8;
 const MIN_H = 120;         // 卡片至少要這麼高才放得進去
 const SOURCE_W = 672;      // 原文卡片最寬 8 格
 const DICT_LINES = 3;
+const AWAY_MS = 200;       // 滑鼠離開卡片這麼久才關，手滑出去一下不算
 const PHRASE_WORDS = 8;    // 選到這麼多字以內當成片語，再長就翻譯
 const NOT_READY = '模型還沒好';
 
@@ -31,11 +31,21 @@ export class Card {
     this.peek.setAttribute('aria-label', '原文');
     this.peek.hidden = true;
     document.body.append(this.node, this.peek);
+    // 滑鼠進過卡片再離開就關掉（兩張都算卡片）。正在拖曳選字、寫回報的時候不關
+    for (const n of [this.node, this.peek]) {
+      n.addEventListener('pointerenter', () => clearTimeout(this.away));
+      n.addEventListener('pointerleave', (e) => {
+        if (e.pointerType !== 'mouse' || e.buttons || this.node.querySelector('input')) return;
+        clearTimeout(this.away);
+        this.away = setTimeout(() => this.close(), AWAY_MS);
+      });
+    }
     voice(); // 語音清單要先問過一次，瀏覽器才開始載
   }
 
   get open() { return !this.node.hidden; }
   close() {
+    clearTimeout(this.away);
     this.lit?.clear();
     if (!this.open) return;
     this.node.hidden = this.peek.hidden = true;
@@ -155,12 +165,7 @@ export class Card {
       return s && { text: s.text, shown: s.text, before: '', level: '', cfi: cfi(s.range), range: s.range };
     }
     if (flow.inCompare(node)) return this.whereInCompare(node, hit, cfi());
-    const p = flow.ch.els[hit.i], span = spansOf(p)?.[hit.n], { text, before } = flow.original(hit), r = p.ownerDocument.createRange();
-    if (span) r.selectNodeContents(span); else {
-      const [a, b] = flow.ch.paras[hit.i].sentences[hit.n], from = pointAt(p, a), to = pointAt(p, b, true);
-      r.setStart(from.node, from.offset);
-      r.setEnd(to.node, to.offset);
-    }
+    const p = flow.ch.els[hit.i], span = spansOf(p)?.[hit.n], { text, before } = flow.original(hit), r = flow.rangeOf(hit);
     const made = span && !span.classList.contains('gr-gap'), level = made ? flow.shown.get(p) ?? '' : '';
     return { text, before, hit, level, zh: !!made && flow.mode === 'zh', key: flow.ch.paras[hit.i].key, shown: level ? madeText(span) : text, cfi: cfi(r), range: r };
   }
@@ -325,7 +330,7 @@ export class Card {
   // ---- 放在哪裡 ----
   show(anchor, where, label, wide = false) {
     this.close();
-    this.node.replaceChildren();
+    this.node.replaceChildren(icon('close', '關閉', () => this.close()));
     this.node.setAttribute('aria-label', label);
     this.node.classList.toggle('read-source', wide);
     this.node.hidden = false;

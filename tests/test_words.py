@@ -34,6 +34,7 @@ def run(pw, name, tmp, mutant=None):
     c.ctx.add_init_script(f"({VOICE})()")
     try:
         cards(c)
+        mouse(c)
         book_page(c)
         idle(c)
         errs = [e for e in c.errs if "/api/ask/" not in e]  # 模型沒好時的 503，瀏覽器自己會印
@@ -43,6 +44,87 @@ def run(pw, name, tmp, mutant=None):
         raise
     finally:
         c.close()
+
+
+def mouse(c):
+    """卡片的叉叉、滑鼠離開就關；滑鼠移到哪一句就標起來。"""
+    js, ok, pg = c.js, c.ok, c.pg
+    pg.keyboard.press("Escape")
+    c.app.settings.update({"mode": "original", "auto_add": False})
+    c.open(c.book)
+    js(TOOLS)
+    c.rest(500)
+    spot = lambda w: js("(w) => at(w, 0)", w)[:2]
+
+    def card(word="walk"):
+        pg.mouse.click(*spot(word))
+        c.until("part('dict')", 3)
+        c.rest(400)
+        return js("cardBox()")
+    b = card()
+    pg.locator(".read-card").get_by_role("button", name="關閉").first.click()
+    ok("叉叉關卡片", js("card()") == "" and js("lit('gr-word')") == "", js("card()"))
+    c.rest(400)
+    b = card()
+    c.rest(500)
+    ok("滑鼠還沒進卡片，不會自己關", js("card()") != "")
+    x, y = (b["l"] + b["r"]) / 2, (b["t"] + b["b"]) / 2
+    pg.mouse.move(x, y, steps=4)
+    c.rest(500)
+    ok("滑鼠在卡片裡，不關", js("card()") != "")
+    pg.mouse.move(b["r"] + 6, y)
+    c.rest(60)
+    pg.mouse.move(x, y)
+    c.rest(500)
+    ok("手滑出去馬上回來，不關", js("card()") != "")
+    pg.mouse.move(b["r"] + 60, y, steps=4)
+    ok("滑鼠離開卡片就關", c.until("card() === ''", 2), js("card()"))
+    c.rest(400)
+    pg.mouse.dblclick(*spot("child"))
+    c.until("part('zh')", 4)
+    c.rest(300)
+    pg.locator(".read-card").get_by_role("button", name="回報").click()
+    pg.mouse.move(5, 795, steps=4)
+    c.rest(500)
+    ok("正在寫回報，離開也不關", js("card()") != "" and js("!!document.querySelector('.read-card input')"))
+    c.shot("6_close")
+    pg.keyboard.press("Escape")
+    c.rest(400)
+
+    # ---- 滑鼠移到的句子 ----
+    over = "lit('gr-over')"
+    pg.mouse.move(*spot("river"), steps=3)
+    ok("移到句子：整句標起來", c.until(f"{over}.startsWith('Then he looked at the river')", 2), js(over))
+    c.shot("7_over")
+    ok("不是真的選取，點字照樣查", js("T.doc().getSelection().isCollapsed"))
+    was = js(over)
+    pg.mouse.move(*spot("walk"), steps=3)
+    ok("移到別句：換一句", c.until(f"{over} && {over} !== {json.dumps(was)}", 2), js(over))
+    pg.mouse.move(400, 3)
+    ok("離開書頁：取消", c.until(f"{over} === ''", 2), js(over))
+    js("F.tune({ hover_sentence: false })")
+    pg.mouse.move(*spot("river"), steps=3)
+    c.rest(200)
+    ok("關掉設定就不標", js(over) == "", js(over))
+    js("F.tune({ hover_sentence: true })")
+    js("""([x, y]) => { const d = T.doc(), f = d.defaultView.frameElement.getBoundingClientRect(), at = { bubbles: true, clientX: x - f.left, clientY: y - f.top, pointerType: 'touch' }; d.elementFromPoint(at.clientX, at.clientY).dispatchEvent(new d.defaultView.PointerEvent('pointermove', at)); }""", spot("river"))
+    c.rest(200)
+    ok("手指不標", js(over) == "", js(over))
+
+    # ---- 對照：左右同一句一起標 ----
+    c.app.settings.update({"compare_left": "original", "compare_right": "simple"})
+    js("() => { F.settings.compare_left = 'original'; F.settings.compare_right = 'simple'; F.setMode('compare'); }")
+    c.until("F.state().green", 20)
+    js("F.swap()")
+    c.rest(600)
+    at = js("""() => { const s = [...F.cmp.doc.querySelectorAll('gr-cell[data-side=original] gr-s')].find((e) => e.getClientRects().length && e.textContent.length > 20), r = s.getClientRects()[0], f = F.cmp.doc.defaultView.frameElement.getBoundingClientRect(); window.S = s; return [r.left + f.left + Math.min(40, r.width / 2), r.top + f.top + r.height / 2]; }""")
+    pg.mouse.move(*at, steps=3)
+    sides = "[...F.cmp.doc.querySelectorAll('.gr-over')].map((e) => e.closest('gr-cell').dataset.side).sort().join()"
+    ok("對照：左右同一句一起標", c.until(f"{sides} === 'original,simple'", 2) and js("S.classList.contains('gr-over')"), js(sides))
+    c.shot("8_over_compare")
+    pg.mouse.move(400, 3)
+    ok("對照：離開就取消", c.until(f"{sides} === ''", 2), js(sides))
+    c.app.settings.update({"auto_add": True})
 
 
 def asks(c, what):
@@ -371,6 +453,12 @@ def idle(c):
 
 MUTANTS = [
     ("input.js", "last = null; // 上一下", "last = null; // 沒有改壞；上一下", None),
+    ("card.js", "this.away = setTimeout(() => this.close(), AWAY_MS);", "", "滑鼠離開卡片就關"),
+    ("card.js", "n.addEventListener('pointerenter', () => clearTimeout(this.away));", "", "手滑出去馬上回來"),
+    ("card.js", " || this.node.querySelector('input')) return;", ") return;", "正在寫回報"),
+    ("hover.js", "for (const s of els) s.classList.add('gr-over');", "one.el.classList.add('gr-over');", "左右同一句一起標"),
+    ("hover.js", "!flow.settings.hover_sentence || ", "", "關掉設定就不標"),
+    ("input.js", "if (e.pointerType !== 'mouse' || by !== 'mouse' || e.buttons || bar.open ||", "if (e.buttons || bar.open ||", "手指不標"),
     ("input.js", "first.t - before.t < DOUBLE_MS", "false", "點兩下：整句中文"),
     ("input.js", "if (e.detail > 1) sel?.removeAllRanges();", "", "慢慢點兩下"),
     ("card.js", "auto && flow.settings.auto_add", "auto", "關掉自動加入"),
@@ -401,7 +489,7 @@ if __name__ == "__main__":
             print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
         if "--mutants" in sys.argv and not BAD:
             missed, only = 0, os.environ.get("ONLY", "")
-            for m in [m for m in MUTANTS if not only or only in m[1]]:
+            for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|"))]:
                 BAD.clear()
                 once(ENGINES[0], m)
                 hit = any(m[3] in b for b in BAD) if m[3] else not BAD

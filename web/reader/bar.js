@@ -254,7 +254,7 @@ export class Bar {
     const docs = [doc, this.flow?.cmp.doc].filter(Boolean);
     this.paper.classList.toggle('gr-paper-dark', paperIsDark(doc));
     const from = getComputedStyle(this.paper);
-    for (const name of ['--gr-mark', '--gr-gap', '--gr-word', '--gr-blend']) for (const d of docs) d.documentElement.style.setProperty(name, from.getPropertyValue(name));
+    for (const name of ['--gr-over', '--gr-mark', '--gr-gap', '--gr-word', '--gr-blend']) for (const d of docs) d.documentElement.style.setProperty(name, from.getPropertyValue(name));
   }
 
   show(s) {

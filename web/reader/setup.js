@@ -138,13 +138,14 @@ export function setupGroup(panel, flow, spec) {
   const look = el('div');
   boxes.words.append(look);
   onOff(look, 'auto_add', '點單字自動加入單詞本');
+  onOff(look, 'hover_sentence', '滑鼠移到的句子標起來');
   onOff(look, 'compare_source', '改寫配中文時，點句子看原文');
   number(look, 'mark_seconds');
   const book = el('div', 'gr-row'), open = el('a', 'gr-link', '打開單詞本');
   open.href = '/words';
   book.append(el('span', '', '查過的字'), open);
   look.append(book);
-  reset(boxes.words, '查字回到預設', ['auto_add', 'compare_source', 'mark_seconds']);
+  reset(boxes.words, '查字回到預設', ['auto_add', 'hover_sentence', 'compare_source', 'mark_seconds']);
 
   // ---- 快速鍵 ----
   const keys = part(boxes.keys, '難度、對照、改寫'), hint = el('div', 'gr-sm gr-is-warn');

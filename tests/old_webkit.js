@@ -104,7 +104,7 @@ const cut = () => {
       await shot('5_card');
     } else check('這一頁找得到可以點的字', false);
     const slanted = () => p.waitForFunction(() => { const d = __gr.flow.ch.doc; return [...d.querySelectorAll('gr-p gr-f')].some((e) => d.defaultView.getComputedStyle(e).fontStyle === 'italic'); }, null, { timeout: 8000 }).then(() => true, () => false);
-    check('內建的英文字型：正的、斜的都載得進來', await p.waitForFunction(() => { const f = [...__gr.flow.ch.doc.fonts].filter((x) => /TeX Gyre Schola/.test(x.family) && x.status === 'loaded').map((x) => x.style); return f.includes('normal') && f.includes('italic'); }, null, { timeout: 8000 }).then(() => true, () => false), await p.evaluate(() => [...__gr.flow.ch.doc.fonts].map((x) => [x.family, x.style, x.weight, x.status])));
+    check('內建的英文字型：正的、斜的都載得進來', await p.waitForFunction(() => { const f = [...__gr.flow.ch.doc.fonts].filter((x) => /Source Serif 4/.test(x.family) && x.status === 'loaded').map((x) => x.style); return f.includes('normal') && f.includes('italic'); }, null, { timeout: 8000 }).then(() => true, () => false), await p.evaluate(() => [...__gr.flow.ch.doc.fonts].map((x) => [x.family, x.style, x.weight, x.status])));
     check('改寫有斜體', await slanted(), await p.evaluate(() => [__gr.flow.mode, __gr.flow.ch.doc.querySelectorAll('gr-p').length, __gr.flow.ch.doc.querySelector('gr-p')?.innerHTML.slice(0, 300)]));
     await p.evaluate(() => __gr.flow.setMode?.('compare'));
     await wait(1500);

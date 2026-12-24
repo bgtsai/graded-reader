@@ -415,17 +415,41 @@ def odd(c):
 
 
 def arrow(c):
-    """翻頁時的箭頭停在點擊區正中央；點擊區窄的時候跟著縮，旁邊一定留得出空。"""
+    """翻頁時的箭頭停在留白正中央、最寬占一半，跟點擊區多寬無關。對照看左右留白，單頁量內文真正的邊。"""
     c.pg.set_viewport_size({"width": 1100, "height": 800})
-    for zone in (120, 45, 20):
-        c.js("(n) => { __cwfm.settings.tapZoneWidthPx = n; __gr.panel.apply(); }", zone)
-        c.rest(700)
-        got = c.js("""async (zone) => { const out = [], box = (from) => { const a = document.querySelector('.cwfm-page-anim'), k = a.width / innerWidth, w = Math.round(zone * k), d = a.getContext('2d').getImageData(from ? a.width - w : 0, 0, w, a.height).data; let l = 1e9, r = -1, top = 1e9, low = -1;
+    ink = """async () => { const out = [], half = innerWidth / 2, box = (from) => { const a = document.querySelector('.cwfm-page-anim'), k = a.width / innerWidth, w = Math.round(half * k), d = a.getContext('2d').getImageData(from ? a.width - w : 0, 0, w, a.height).data; let l = 1e9, r = -1, top = 1e9, low = -1;
             for (let i = 3; i < d.length; i += 4) if (d[i] > 60) { const p = (i - 3) / 4, x = p % w, y = Math.floor(p / w); l = Math.min(l, x); r = Math.max(r, x); top = Math.min(top, y); low = Math.max(low, y); }
-            return r < 0 ? null : { left: l / k, right: (w - 1 - r) / k, wide: (r - l + 1) / k, tall: (low - top + 1) / k }; };
-          for (const next of [true, false]) { (next ? F.mod.turnRight : F.mod.turnLeft)(); let last = null; const end = performance.now() + 560; while (performance.now() < end) { await new Promise(requestAnimationFrame); } last = box(next); out.push(last); await new Promise((ok) => setTimeout(ok, 900)); } return out; }""", zone)
-        c.ok(f"翻頁的箭頭在點擊區正中央（{zone} px）", all(g and abs(g["left"] - g["right"]) <= 1.6 for g in got), got)
-        c.ok(f"箭頭旁邊至少留四分之一（{zone} px）", all(g and min(g["left"], g["right"]) >= zone / 4 - 0.8 and g["tall"] > 9 for g in got), got)
+            return r < 0 ? null : { side: from ? 'right' : 'left', edge: (from ? w - 1 - r : l) / k, wide: (r - l + 1) / k, tall: (low - top + 1) / k }; };
+          for (const next of [true, false]) { (next ? F.mod.turnRight : F.mod.turnLeft)(); const end = performance.now() + 560; while (performance.now() < end) { await new Promise(requestAnimationFrame); } out.push(box(next)); await new Promise((d) => setTimeout(d, 900)); }
+          return out; }"""
+
+    def see(label, blank):
+        got = c.js(ink)
+        c.ok(f"翻頁的箭頭在留白正中央（{label}）", all(g and abs(g["edge"] + g["wide"] / 2 - blank[g["side"]] / 2) <= 1.2 for g in got), (got, blank))
+        c.ok(f"箭頭不超過留白的一半（{label}）", all(g and g["wide"] <= blank[g["side"]] / 2 + 1 and g["tall"] > 7 for g in got), (got, blank))
+        return got
+    was = c.js("F.settings.compare_margin")
+    for zone, margin in ((120, 48), (20, 48), (120, 12), (120, 100)):
+        c.js("([z, m]) => { __cwfm.settings.tapZoneWidthPx = z; __gr.panel.apply(); F.tune({ compare_margin: m }); }", [zone, margin])
+        c.rest(700)
+        see(f"對照，點擊區 {zone}、留白 {margin}", {"left": margin, "right": margin})
+    c.js("(m) => F.tune({ compare_margin: m })", was)
+    c.js("() => { F.setMode('original'); }")
+    c.rest(900)
+    sizes = []
+    for zone, pad in ((200, 60), (20, 60), (45, 140)):
+        c.js("([z, p]) => { const s = __cwfm.settings; s.tapZoneWidthPx = z; s.leftRightPadding = p; __gr.panel.apply(); }", [zone, pad])
+        c.rest(900)
+        c.js("F.mod.turnRight()")
+        c.rest(1500)
+        blank = c.js("""() => { const f = F.ch.doc.defaultView.frameElement.getBoundingClientRect(); let left = 1e9, right = 1e9;
+          for (const p of F.ch.els) for (const x of p.getClientRects()) { const a = x.left + f.left, b = x.right + f.left; if (x.width > 20 && a > -1 && b < innerWidth + 1) { left = Math.min(left, a); right = Math.min(right, innerWidth - b); } } return { left, right }; }""")
+        c.ok(f"單頁：測試量到的留白合理（{pad}）", 20 < blank["left"] < 400 and 20 < blank["right"] < 400, blank)
+        sizes.append(see(f"單頁，點擊區 {zone}、邊界 {pad}", blank))
+    c.ok("點擊區改寬改窄，箭頭都不動", all(abs(a["edge"] - b["edge"]) <= 1 and abs(a["wide"] - b["wide"]) <= 1 for a, b in zip(sizes[0], sizes[1])), sizes[:2])
+    c.shot("8_arrow")
+    c.js("() => { __cwfm.settings.leftRightPadding = 120; __gr.panel.apply(); F.setMode('compare'); }")
+    c.rest(900)
 
 
 def cold(c):
@@ -476,7 +500,9 @@ MUTANTS = [
     ("compare.js", " || !(font || HAN.test(m[2])))", " || true)", "首字也用同一種"),
     ("compare.js", "f.className = 'read-compare';", "f.className = 'read-compare'; setInterval(() => { const a = document.querySelector('.cwfm-page-anim'); a?.style.setProperty('z-index', '50', 'important'); }, 5);", "手指翻頁也會閃箭頭"),
     ("compare.js", "document.addEventListener('gr:styled', () => this.again(true));", "", "第一眼就是上傳的字型"),
-    ("bridge.js", "Math.min(scale, zone * ARROW_SHARE / glyph)", "scale", "至少留四分之一"),
+    ("bridge.js", "Math.min(scale, blank * ARROW_SHARE / glyph)", "scale", "不超過留白的一半"),
+    ("flow.js", "if (this.cmp.on) left = right = this.settings.compare_margin;", "if (0) ;", "在留白正中央（對照"),
+    ("flow.js", "const blank = out[dir] + this.sides[dir];", "const blank = __cwfm.settings.tapZoneWidthPx;", "箭頭都不動"),
     ("bar.js", "const onLeft = last?.mode === 'compare' &&", "const onLeft = false && last?.mode === 'compare' &&", "難度在改寫那一頁上方"),
 ]
 

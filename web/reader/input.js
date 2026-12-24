@@ -1,4 +1,5 @@
 // 書頁上的點擊與快速鍵。書在 iframe 裡，外層與書的文件都要掛。
+import { Hover } from './hover.js';
 import { wordAt } from './words.js';
 
 const BUSY = '.cwfm-panel.cwfm-open,.cwfm-confirm-overlay,.cwfm-cp'; // 閱讀器自己的面板開著
@@ -89,7 +90,17 @@ export function attachInput(flow, bar, view, card) {
     for (const z of zones) z.style.pointerEvents = z === over && word ? 'none' : '';
   }
 
+  /** 滑鼠移到的那一句標起來。外層的文件＝移到工具列、卡片上了，不標。 */
+  const hover = new Hover(flow);
+  function onOver(e) {
+    if (e.pointerType !== 'mouse' || by !== 'mouse' || e.buttons || bar.open || e.target.ownerDocument === document || document.querySelector(BUSY)) { hover.off(); return; }
+    hover.move(e);
+  }
+  view.addEventListener('relocate', () => hover.off());
+
   const attach = (doc) => {
+    doc.addEventListener('pointermove', onOver, { passive: true });
+    doc.documentElement.addEventListener('pointerleave', () => hover.off(), { passive: true });
     doc.addEventListener('pointerdown', (e) => { by = e.pointerType; }, { capture: true, passive: true });
     doc.addEventListener('pointermove', onHover, { passive: true });
     doc.addEventListener('click', onClick);

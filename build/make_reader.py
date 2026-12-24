@@ -39,9 +39,10 @@ APP = [
     ("箭頭不跟色塊綁在一起 1", "const animDisabled = scrolledMode || tapVisibleOn;", "const animDisabled = scrolledMode || !tapZoneEnabledCheckbox.checked;"),
     ("箭頭不跟色塊綁在一起 2", "if (tapZone?.classList.contains('cwfm-tap-visible')) return;", "if (!settings.tapZoneEnabled) return;"),
     ("箭頭的畫布跟著視窗換大小", "        if (cwfmPageAnimCanvas) return;\n", "        if (cwfmPageAnimCanvas?.style.width === window.innerWidth + 'px' && cwfmPageAnimCanvas.style.height === window.innerHeight + 'px') return;\n        cwfmPageAnimCanvas?.remove();\n"),
-    # 原本動畫停在點擊區中央偏外 20 單位（畫布是算上滑動的距離置中的），大小也不看點擊區多寬，留白窄的時候會貼到螢幕邊
-    ("翻頁時的箭頭：大小跟著點擊區", "const scale    = CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H;", "const scale    = window.__gr.arrow(CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H, 2 * Math.min(cwfmPageAnimCX, window.innerWidth - cwfmPageAnimCX), CANIM_P2_TIP - CANIM_P2_BACK + CANIM_SVG_H * CANIM_STROKE_W / 24);"),
-    ("翻頁時的箭頭：停在點擊區正中央", "const cx = cwfmPageAnimCX;", "const cx = cwfmPageAnimCX - (cwfmPageAnimDir === 'right' ? 1 : -1) * ((backTgt + tipTgt) / 2 - bmpW / 2);"),
+    # 箭頭看的是內文旁邊的留白，跟點擊區多寬無關（使用者定）。原本停在點擊區中央偏外 20 單位（畫布是算上滑動的距離置中的）
+    ("翻頁時的箭頭：放在留白裡", "            let cx, cy;\n            if (tapZone) {", "            let cx, cy;\n            const at = window.__gr.flow?.arrowAt(dir);\n            if (at) {\n                cx = at.x;\n                cy = at.y;\n            } else if (tapZone) {"),
+    ("翻頁時的箭頭：大小跟著留白", "const scale    = CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H;", "const scale    = window.__gr.arrow(CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H, 2 * Math.min(cwfmPageAnimCX, window.innerWidth - cwfmPageAnimCX), CANIM_P2_TIP - CANIM_P2_BACK + CANIM_SVG_H * CANIM_STROKE_W / 24);"),
+    ("翻頁時的箭頭：停在留白正中央", "const cx = cwfmPageAnimCX;", "const cx = cwfmPageAnimCX - (cwfmPageAnimDir === 'right' ? 1 : -1) * ((backTgt + tipTgt) / 2 - bmpW / 2);"),
     ("有翻頁時的箭頭就不用固定的箭頭", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);\n            zone.classList.toggle('gr-no-arrow', !!settings.pageFlipAnimEnabled);"),
     # 照螢幕寬算，平板會到 290%，使用者在 iPad 上看是太大
     ("平板的字級", "out.fontSize = Math.max(70,", "out.fontSize = kind === 'tablet' ? 180 : Math.max(70,"),

@@ -33,10 +33,10 @@
 /* 疊在書頁上的東西（光圈、句子標記）看「書頁底色」深淺，不看介面主題：書頁底色是使用者自己選的 */
 .gr-paper,.gr{
  --gr-ring-track:rgba(0,0,0,.10);--gr-ring-busy:#1a73e8;--gr-ring-glint:#7cc0ff;--gr-ring-ok:#1f9d55;
- --gr-mark:rgba(26,115,232,.18);--gr-word:rgba(255,170,0,.38);--gr-gap:#a86200;--gr-blend:multiply}
+ --gr-over:rgba(0,0,0,.07);--gr-mark:rgba(26,115,232,.18);--gr-word:rgba(255,170,0,.38);--gr-gap:#a86200;--gr-blend:multiply}
 .gr-paper.gr-paper-dark,.gr.gr-dark{
  --gr-ring-track:rgba(255,255,255,.12);--gr-ring-busy:#3d9bff;--gr-ring-glint:#c4e3ff;--gr-ring-ok:#4cd07d;
- --gr-mark:rgba(90,176,255,.30);--gr-word:rgba(255,191,71,.40);--gr-gap:#ffbf47;--gr-blend:screen}
+ --gr-over:rgba(255,255,255,.12);--gr-mark:rgba(90,176,255,.30);--gr-word:rgba(255,191,71,.40);--gr-gap:#ffbf47;--gr-blend:screen}
 /* ---------- token：結束 ---------- */
 
 /* 連續圓角：所有元件自動套用，頁面不用寫。同樣的半徑，連續圓角看起來比較小，所以放大；全圓的（圓點、開關）維持圓。
@@ -162,7 +162,9 @@
 /* 查字卡片 */
 .gr-card .gr-head{overflow-wrap:anywhere;font-size:var(--gr-fs-page);line-height:var(--gr-lh-page)}
 .gr-card .gr-ctx{margin-top:var(--gr-s2);font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);min-height:var(--gr-lh-sec)}
-.gr-card .gr-ctx:first-child{margin-top:0}
+.gr-card .gr-ctx:first-child,.gr-card>.gr-icon:first-child+.gr-ctx{margin-top:0}
+/* 右上角的叉叉：內容往下捲時留在原地 */
+.gr-card>.gr-icon:first-child{float:right;position:sticky;top:0;z-index:1;margin:calc(var(--gr-s2)*-1) calc(var(--gr-s2)*-1) 0 var(--gr-s2)}
 .gr-card .gr-ctx[data-wait]{color:var(--gr-dim)}
 .gr-card [hidden]{display:none}
 .gr-card .gr-sm,.gr-card .gr-ctx,.gr-card .gr-def li{overflow-wrap:anywhere}

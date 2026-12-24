@@ -43,7 +43,7 @@
 - `build/pack.py`：PyInstaller 打包成資料夾版（只能在 Windows 跑），進入點是 `build/launch.py`。用到新的第三方東西要加進 `THIRD_PARTY.md` 與 `licenses/`，兩邊對不上會停下來。新的資料檔加在 `DATA`。
 - `.github/workflows/build.yml`：每次推送都做：詞典與閱讀器 → 打包 → 在 Windows 上把 exe 真的跑一遍（`tests/test_windows.py`）→ 通過才上傳 artifact `graded-reader-windows`；另一個 job 在 Windows 上跑原本的檢查（Firefox）。`windows-shots` 是當時的螢幕與紀錄檔。不發 Release。
 - `build/make_reader.py`：從 calibre-web-foliate-mod 組出 `web/vendor/reader.js`（不進 repo，建置時產生）。要改閱讀器的接點只改這裡的替換表，每處要剛好命中 1 次。
-- `build/make_fonts.py`：內建字型，下載固定版本、核對、換成 woff2 → `web/fonts/`（不進 repo，約 6 MB；英文的正、斜、粗、粗斜各一檔）。清單在 `web/reader/type.js` 的 `BUILTIN`，沒選過字型時用哪一種在 `FIRST`；舊設定每一種只換一次（`grType.font`＝換到第幾次，換預設要加 `n`），使用者選過「不指定」就不再換。
+- `build/make_fonts.py`：內建字型，下載固定版本、核對、換成 woff2 → `web/fonts/`（不進 repo，約 20 MB；英文的正、斜、粗、粗斜各一檔，JetBrains Maple Mono 的斜體只留西文、中文用正的）。清單在 `web/reader/type.js` 的 `BUILTIN`，沒選過字型時用哪一種在 `FIRST`；舊設定每一種只換一次（`grType.font`＝換到第幾次，換預設時 `LAST` 加一、舊的那種寫進 `was`），使用者選過「不指定」就不再換。
 - `build/make_old.py`：把 `web/`、`ui/` 的程式轉一份給 iOS 16.4 以前的瀏覽器（`web-old/`，不進 repo，要 esbuild）。用哪一份由 `web/boot.js` 在瀏覽器裡測，補缺的功能也在那裡。頁面程式不要用正規表示式往回看、不要在最外層 `await`、不要把 `:focus-visible`／`:has()` 這類新選擇器交給 `matches()`、`querySelector()`（舊的 Safari 會丟例外），轉的時候會停下來。
 - `web/`：頁面。每一頁都由 `boot.js` 載入（`<script src="/web/boot.js" data-main="…">`），不要直接寫 `type="module"`。`index.html`＋`shelf.js`＝選書頁（網址 `/`）：我的書架、全部書籍（一次畫 60 本）、搜尋、語言、排序、開檔與拖曳；`program.js`＝選書頁的〔設定〕對話框（書庫、模型、小程式、匯出、關於）。
   `models.js`＝模型來源的清單與編輯，`cost.js`＝估一本書多少錢（沒做過用粗估，做過夠多字改用實際比例）。
@@ -51,6 +51,7 @@
   `read.html`＋`read.js`＝閱讀頁（網址 `/read/<書號>`），`reader/` 是模組：
   - `paras.js`：哪些算一段、段落文字與節點的對應。註腳號碼不算進文字。
   - `position.js`：段落換成改寫版的 DOM（`<p><gr-p><gr-s>…</gr-p><gr-o>原本內容</gr-o></p>`），畫面位置與原文 CFI 互換。
+  - `hover.js`：滑鼠移到的句子標底色（設定 `hover_sentence`），不是真的選取；對照時左右同一句一起標。
   - `marks.js`：改寫的句子把原文的斜體、粗體套回去（`<gr-f>`），做法要跟 `newbook.py` 的 `_marks()` 一樣，改一邊就改另一邊；看的是瀏覽器算出來的樣子，中文不套。句子裡因此不只一個文字節點，**要拿整句的字用 `madeText()`，不要讀 `firstChild.data`**。
   - `bridge.js`：接上閱讀器；換段落一律走 `change()`，它會停在原本的字。
   - `store.js`：呼叫 API；`saver()` 只送最新的一份，關頁面也送得完。
@@ -69,7 +70,7 @@
   - `web/words.*`＝單詞本（網址 `/words`）；移除的字在回收桶放 30 天（`KEEP_S`），〔復原〕一次退一步；熟練程度＝離「隔 35 天以上」還要連續記得幾次（`review.left()`）；〔到書裡看〕用閱讀器的 `#cfi=` 預覽，不動閱讀進度。`web/theme.js`：沒有閱讀器的頁面跟著上次閱讀的深淺。
   - `web/review.*`＝複習（網址 `/review`）；`web/say.js`＝唸出來、在句子裡標字，卡片、單詞本、複習共用；`web/prep.js`＝背景準備的狀態文字與設定列；`web/lan.js`＝〔其他裝置〕對話框；`web/pair.*`＝配對頁。
   - `reader/together.js`：同一本書在別的地方也讀過時問要不要跳過去，沒回答前不存舊位置。位置存檔帶 `by`（哪一頁存的）。
-  - 對照頁抄的是書那一頁的樣式：閱讀器每次換樣式都發 `gr:styled`，收到就重抄（上傳的字型比書晚拿到，那時不會存設定）。翻頁的箭頭多大由 `bridge.js` 的 `arrow()` 決定。
+  - 對照頁抄的是書那一頁的樣式：閱讀器每次換樣式都發 `gr:styled`，收到就重抄（上傳的字型比書晚拿到，那時不會存設定）。翻頁的箭頭停在留白正中央（`flow.arrowAt()`）、最寬占一半（`bridge.js` 的 `arrow()`），跟點擊區多寬無關。
   - 換的時機：翻頁（`renderer.next/prev` 包了一層）、跳轉（`renderer.goTo`）、章節載入（排版之前 `place()`）都在畫面畫出來之前換好；停在這一頁時只有使用者點了才換。
   - 捲動模式：停下來 0.4 秒才換畫面外的段落，看得到的不動。閱讀器報的位置可能是捲動前的，要停在哪裡一律自己給 `at`。
 - `ui/`：設計系統，規則見 `docs/設計系統.md`。畫任何畫面先用它。

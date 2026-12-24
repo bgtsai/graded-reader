@@ -7,6 +7,9 @@ import { fill, runsOf } from './marks.js';
 import { isNote, offsetIn, paraText, pointAt } from './paras.js';
 
 export const CSS = `gr-o{display:none!important}
+gr-s.gr-over{background:var(--gr-over)!important;border-radius:4px}
+gr-s.gr-over *{background:transparent!important}
+::highlight(gr-over){background-color:var(--gr-over)}
 gr-s.gr-mark{background:var(--gr-mark)!important;border-radius:4px;transition:background .6s}
 gr-s.gr-mark *{background:transparent!important}
 gr-s.gr-mark.gr-fade{background:transparent!important}

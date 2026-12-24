@@ -159,6 +159,27 @@ export class Flow {
     return out;
   }
 
+  /** 翻頁的箭頭停在哪裡：螢幕邊緣到內文那一條留白的正中央。跟點擊區多寬無關。
+      用整章的段落算，不只看這一頁：每頁縮排不一樣，箭頭才不會跳來跳去；翻頁滑到一半時量也一樣。 */
+  arrowAt(dir) {
+    const { ch, view, renderer } = this, o = view.getBoundingClientRect(), out = { left: o.left, right: innerWidth - o.right };
+    let left = Infinity, right = Infinity;
+    if (this.cmp.on) left = right = this.settings.compare_margin;
+    else {
+      const wide = renderer.size || o.width, beside = (o.width - wide) / 2; // 一頁比畫面窄時放在正中間
+      for (const p of ch?.els ?? []) for (const r of p.getClientRects()) {
+        if (r.width < 20 || r.width > wide) continue;
+        const x = ((r.left % wide) + wide) % wide;
+        left = Math.min(left, beside + x);
+        right = Math.min(right, beside + wide - x - r.width);
+      }
+    }
+    if (left < Infinity) this.sides = { left: Math.max(0, left), right: Math.max(0, right) };
+    if (!this.sides) return null; // 還沒有看過有字的章節（封面）：閱讀器用原本的位置
+    const blank = out[dir] + this.sides[dir];
+    return { x: dir === 'left' ? blank / 2 : innerWidth - blank / 2, y: o.top + o.height / 2, blank };
+  }
+
   // ---- 哪些段落 ----
   /** 太短的段落（“Yes, sir.”）不改寫，但中文還是要翻。 */
   wanted(i, kind = 'simple') { const p = this.ch.paras[i]; return (kind === 'zh' ? p.words > 0 : p.rewrite) && !this.blocked; }
@@ -604,6 +625,15 @@ export class Flow {
     const s = e.closest('gr-s');
     const n = s ? spansOf(this.ch.els[i]).indexOf(s) : e.closest('gr-p') ? 0 : sentenceAt(this.ch.paras[i].sentences, offsetIn(this.ch.els[i], node, offset));
     return n < 0 ? null : { i, n };
+  }
+  /** 單頁時，這一句在畫面上的範圍（換成改寫的或原文）。 */
+  rangeOf({ i, n }) {
+    const p = this.ch.els[i], span = spansOf(p)?.[n], r = p.ownerDocument.createRange();
+    if (span) { r.selectNodeContents(span); return r; }
+    const [a, b] = this.ch.paras[i].sentences[n], from = pointAt(p, a), to = pointAt(p, b, true);
+    r.setStart(from.node, from.offset);
+    r.setEnd(to.node, to.offset);
+    return r;
   }
   sentenceUnder({ target, clientX: x, clientY: y }) {
     const { doc } = this.ch;
