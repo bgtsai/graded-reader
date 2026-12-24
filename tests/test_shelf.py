@@ -534,8 +534,8 @@ def run(pw, name, tmp, mutant=None):
         shelf(c)
         places(c)
         group(c)
-        # 書庫不在、壞檔、沒封面的回應，瀏覽器自己會印一行；離開閱讀頁時字型還沒載完會被取消（test_panel 另外驗字型真的載得到）
-        errs = [e for e in c.errs if "Failed to load resource" not in e and "拿不到內建的字型" not in e]
+        # 書庫不在、壞檔、沒封面的回應，瀏覽器自己會印一行
+        errs = [e for e in c.errs if "Failed to load resource" not in e]
         c.ok("沒有錯誤訊息", not errs, errs[:4])
     except Exception:
         c.shot("stopped")

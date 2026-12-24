@@ -19,7 +19,7 @@ from graded_reader import server as srv  # noqa: E402
 SHOTS = pathlib.Path(sys.argv[sys.argv.index("--shots") + 1]) if "--shots" in sys.argv else None
 ENGINES = [a for a in sys.argv[1:] if a in ("firefox", "chromium", "webkit")] or ["firefox", "chromium", "webkit"]
 BAD = []
-QUIET = ("ResizeObserver loop", "due to access control checks", "status=2152398850")  # 後兩個是離開頁面時切斷還沒載完的：WebKit 的請求、Firefox 的字型（NS_BINDING_ABORTED）
+QUIET = ("ResizeObserver loop", "due to access control checks", "status=2152398850", "拿不到內建的字型", "字型載不進來")  # 後面四個是離開頁面時切斷還沒載完的：WebKit 的請求、Firefox 的字型（NS_BINDING_ABORTED，和我們自己印的那兩行）。字型真的載得到由 test_panel 驗
 
 
 def check(name, ok, got=""):
