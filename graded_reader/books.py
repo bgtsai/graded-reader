@@ -89,6 +89,12 @@ class Books:
             r = None
         return self.packs.pair(self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None) if r else None)
 
+    def speaks(self, book_id):
+        """這本書的語言有沒有語言包（圖片書、認不出語言的沒有）。"""
+        r = self.get(book_id)
+        info = json.loads(r["info"])
+        return info.get("kind") == "text" and bool(self.packs.language(info, json.loads(r["lang"]) if r["lang"] else None))
+
     def _public(self, r):
         out = {k: r[k] for k in ("id", "source", "calibre_id", "title", "author", "added_at", "read_at")}
         out["on_shelf"] = bool(r["on_shelf"])

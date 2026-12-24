@@ -196,6 +196,7 @@ class Rewriter:
         self._idling = False      # 正在做的是閒著時找的事，誰來都讓
         self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None
         self.prep = None          # 由外面接上：背景準備（prep.py）
+        self.names = None         # 由外面接上：人名表（names.py）
         self._call = None
         self._why = ""            # 中斷原因
         self._result = {}         # 這一批已經存檔的句子，寫紀錄用
@@ -304,6 +305,19 @@ class Rewriter:
             self._forced -= {(k, level) for k in gone}
             self._have[pair.id, level] = self._have.get((pair.id, level), set()) - gone | self.store.have(keys, level, pair)
             self._cv.notify_all()
+
+    def hush(self, keys, level, change):
+        """這些段落的這一種先停手（寫到一半的丟掉、正在做的停下來重做），拿著鎖做 change()。改譯名用。"""
+        with self._cv:
+            r = self._running
+            if r and r["level"] == level and keys & {u[0] for u in r["units"]}:
+                r["dropped"] = True
+                self._interrupt("改了譯名")
+            for k in [k for k in self._partial if k[1] == level and k[0] in keys]:
+                del self._partial[k]
+            out = change()
+            self._cv.notify_all()
+            return out
 
     def forgive(self):
         """使用者重新啟動模型：之前跳過的都再試一次。"""
@@ -617,7 +631,9 @@ class Rewriter:
         level, plan = job["level"], job["plan"]
         system = self.prompts.system(level, plan.pair)  # 一批從頭到尾用同一份，做到一半改了提示詞也不會記錯版本
         model, version, context = self.engine.model, prompts.version_of(system), self._context(job)
-        job.update(system=system, version=version)
+        job.update(system=system, version=version, names={}, held={}, hold=False)
+        if self.names and level == plan.pair.tag:
+            job.update(names=self.names.of(plan.book_id, [u[2] for u in job["units"]], plan.pair), hold=job["retries"] > 0 and not self.engine.outside)  # 外部 API 重送要錢，不為了人名重送
         with self._cv:
             self._running, self._result = job, {}
         attempts, status, reason = [], "ok", None
@@ -635,7 +651,10 @@ class Rewriter:
                 if not short:
                     break
                 # 漏句：只重送有漏的段落，整段一起送模型才知道前後
-                units = [u for u in job["units"] if u[0] in short]
+                # 只是譯名沒照寫的，重送那一句就好
+                held = job["held"]
+                gaps = {u[0] for u in units if u[0] in short and u[1] not in self._partial.get((u[0], level), {}) and u[:2] not in held}
+                units = [u for u in job["units"] if u[0] in gaps or u[0] in short and u[:2] in held]
         except Cancelled:
             status, reason = "interrupted", self._why
         except Down as e:  # 不是這一段的問題，不算它失敗
@@ -683,11 +702,14 @@ class Rewriter:
     def _request(self, level, units, context, attempts, fresh):
         """送一次。寫完的句子邊收邊放進 partial；fresh＝重送，比原本完整才換掉。"""
         sents = [re.sub(r"\s*\[\d+\]", "", u[2]) for u in units]  # 原文的註腳號碼會跟句子編號混在一起
-        parser = Numbered(len(units))
         job, pair = self._running, self._running["plan"].pair
+        chinese = level == pair.tag and self.names is not None
+        ask = self.names.unknown(job["plan"].book_id, sents, pair) if chinese and not fresh else set()
+        parser = Numbered(len(units), zero=bool(ask))
         count = sum(segment.words(s, pair.book) for s in sents)
         what = f"{'翻譯' if translated(level) else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景準備' if job['stage'] == 'book' else '閱讀中'}"
-        call = self._begin(what, prompts.messages(level, sents, pair, context, job["system"]), 300 + 4 * count, {"kind": level, "book_id": job["plan"].book_id, "words": count})
+        extra = {"names": self.names.note(job["names"], pair), "ask": self.names.request(pair) if ask else ""} if chinese else {}
+        call = self._begin(what, prompts.messages(level, sents, pair, context, job["system"], **extra), 300 + 4 * count + (200 if ask else 0), {"kind": level, "book_id": job["plan"].book_id, "words": count})
         record = {"units": [[u[0], u[1]] for u in units]}
         attempts.append(record)
         begin = time.monotonic()
@@ -696,6 +718,8 @@ class Rewriter:
         def take(found):
             if level == pair.tag and pair.native.post == "zh-hant" and self.dict:
                 found = {n: self.dict.traditional(t) for n, t in found.items()}
+            if job["names"]:
+                found = {n: t for n, t in ((n, self._named(job, units[n - 1], t, fresh)) for n, t in found.items()) if t}
             got.update(found)
             if not found or fresh:
                 return
@@ -711,12 +735,23 @@ class Rewriter:
             for piece in call.stream():
                 take(parser.feed(piece))
             take(parser.finish(call.finish not in (None, "length")))
+            if ask:
+                self.names.asked(ask)
+                self.names.learn(job["plan"].book_id, parser.zero, [(sents[n - 1], t) for n, t in got.items()], pair)
             if fresh:
                 self._better(level, units, got)
         finally:
             self._end_call()
             record.update(raw=parser.raw, extra=parser.extra, finish=call.finish, timings=call.timings, seconds=round(time.monotonic() - begin, 2),
                           tok_s=round(call.timings.get("predicted_per_second", 0), 1) or None)
+
+    def _named(self, job, unit, text, fresh):
+        """譯文裡的人名照表上寫。連原文的寫法都找不到的先扣著，重送那一句一次；還是沒有就用原本的。"""
+        text, miss = self.names.fix(unit[2], text, job["names"])
+        if miss and job["hold"] and not fresh:
+            job["held"][unit[0], unit[1]] = text
+            return None
+        return text
 
     def _better(self, level, units, got):
         """重送的結果：每段各自比，漏得比較少才整段換掉。"""
@@ -755,6 +790,9 @@ class Rewriter:
     def _fill(self, job):
         """正常做完，還有漏的補成 null。超長段落只送了一部分時，沒送的不算漏。"""
         level = job["level"]
+        for (key, j), text in job["held"].items():
+            if not self._done(key, level, job["plan"].pair):
+                self._partial.setdefault((key, level), {}).setdefault(j, text)
         for key in dict.fromkeys(u[0] for u in job["units"]):
             if self._done(key, level, job["plan"].pair):
                 continue

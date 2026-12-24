@@ -49,6 +49,7 @@ class Words:
         self.db, self.dict, self.hub, self.prompts, self.packs = db, dictionary, hub, said, packs
         self._fails, self._ranks = {}, {}
         self.review = None       # 由外面接上（review.py）
+        self.names = None        # 由外面接上：人名表（names.py）
         self.pair_of = lambda book_id: packs.pair()   # 由外面接上：這本書是哪種語言（books.pair）
 
     # ---- 模型的回答 ----
@@ -115,7 +116,9 @@ class Words:
         old, system = self._ready(prompts.SENTENCE, key, pair), self.prompts.system(prompts.SENTENCE, pair)
         if old:
             return old
-        out = {"zh": self._clean(rewriter.ask(prompts.translate(system, text, before), 600, slot="card", book_id=book_id), pair)}
+        names = self.names.of(book_id, [text], pair) if self.names else {}
+        got = self._clean(rewriter.ask(prompts.translate(system, text, before, self.names.note(names, pair) if names else ""), 600, slot="card", book_id=book_id), pair)
+        out = {"zh": self.names.fix(text, got, names)[0] if names else got}
         if out["zh"]:
             self._save("zh", key, out, rewriter.source.model, prompts.version_of(system), pair)
         return out
@@ -123,11 +126,13 @@ class Words:
     def idle_job(self, model):
         """模型閒著時補一句：先補句子的中文，再補詞典裡沒有的字。沒有要補的回傳 None。"""
         kinds = {n: answer_kind(n, self.packs.native) for n in ("zh", "sense")}
-        for r in self.db.all("SELECT c.sentence, c.zh_key, w.lang FROM click c JOIN word w ON w.id=c.word_id LEFT JOIN answer a ON a.kind=? AND a.key=c.zh_key"
+        for r in self.db.all("SELECT c.sentence, c.zh_key, c.book_id, w.lang FROM click c JOIN word w ON w.id=c.word_id LEFT JOIN answer a ON a.kind=? AND a.key=c.zh_key"
                              " WHERE a.key IS NULL AND c.sentence<>'' AND w.removed_at IS NULL ORDER BY c.id DESC", (kinds["zh"],)):
             pair = self._pair(r["lang"])
             if pair and not pair.same and self._fails.get(r["zh_key"], 0) < IDLE_FAILS:
-                return self._job("zh", r["zh_key"], prompts.translate(self.prompts.system(prompts.SENTENCE, pair), r["sentence"]), 600, model, lambda zh: {"zh": zh}, pair)
+                names = self.names.of(r["book_id"], [r["sentence"]], pair) if self.names else {}
+                return self._job("zh", r["zh_key"], prompts.translate(self.prompts.system(prompts.SENTENCE, pair), r["sentence"], names=self.names.note(names, pair) if names else ""), 600, model,
+                                 lambda zh, s=r["sentence"]: {"zh": self.names.fix(s, zh, names)[0] if names else zh}, pair)
         for r in self.db.all("SELECT c.surface, c.shown, c.sense_key, w.lang FROM click c JOIN word w ON w.id=c.word_id LEFT JOIN answer a ON a.kind=? AND a.key=c.sense_key"
                              " WHERE a.key IS NULL AND w.zh='' AND c.shown<>'' AND w.removed_at IS NULL ORDER BY c.id DESC", (kinds["sense"],)):
             pair = self._pair(r["lang"])

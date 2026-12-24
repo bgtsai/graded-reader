@@ -199,6 +199,19 @@ def pages(c, book):
         ids = [r["id"] for r in c.app.sources.rows()]
         c.app.use_source(ids[0] if k else 0)
 
+    def names():
+        if LANG == "en":  # 英文母語看英文書沒有翻譯，也就沒有人名表：當成法文書
+            c.app.books.speak(book, "fr")
+            c.app.prep.changed()
+        go("/")
+        c.pg.locator(".gr-ready-rows").first.click()
+        c.rest(300)
+        c.pg.locator(".gr-dialog .gr-row", has_text=tr("人名")).last.get_by_role("button", name=tr("打開"), exact=True).click()
+        c.pg.locator("[data-name]").first.wait_for()
+        if LANG == "en":
+            c.app.books.speak(book, None)
+            c.app.prep.changed()
+
     def reading(group=None):
         c.open(book)
         c.rest(600)
@@ -229,6 +242,8 @@ def pages(c, book):
         "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 用外部 API": lambda: (source(1), sets("model"), source(0)),
         "要準備什麼": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300)),
+        "人名": lambda: (names(), c.pg.locator("[data-name]").first.wait_for(), c.rest(200)),
+        "人名 改到一半": lambda: (names(), c.pg.locator("[data-name] input").first.fill("X"), c.js("() => { const d = [...document.querySelectorAll('dialog')].at(-1); d.scrollTo(0, 9999); }"), c.rest(200)),
         "要準備什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
         "要準備什麼 另存": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
         "要準備什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
@@ -264,6 +279,12 @@ def fill(c):
     dbm.copy_db(c.app.db._con, c.tmp / "other/graded-reader.db")
     book = c.add(path)
     c.app.books.remove(c.add(fx.epub(c.tmp / "gone.epub", title="A rather long title for a book that was removed from the shelf")))
+    for name, said in (("Bennet", "班奈特" if not LANG else "Bennet"), ("Elizabeth", ""), ("Fitzwilliam-Darcy of Pemberley", "" if LANG else "彭伯里莊園的費茲威廉・達西")):
+        c.app.names._add(book, name, 1234 if said else 3)
+        if said:
+            c.app.names._write(book, name, c.app.books.pair(book).tag, said, True)
+    c.app.names._add(book, "Chapter", 40)
+    c.app.names.remove(book, "Chapter")
     # 不會真的連出去：沒有人在讀，也沒有按〔試一次〕
     one = c.app.sources.save({"name": GEMINI, "url": "https://api.example.com/v1", "model": "gemini-3.1-flash-lite-preview-long-name", "key": "sk-x", "price_in": 0.1, "price_out": 0.4, "cap": 5})
     for at, cost in ((time.time(), 0.0123), (time.time() - 60 * 86400, 1.5)):

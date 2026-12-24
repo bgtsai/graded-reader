@@ -35,6 +35,7 @@ from .notice import Notice
 from .packs import Packs, system_native
 from .paths import DB, dict_path, resource_dir
 from .place import SETTINGS, Place, PlaceError
+from .names import BadName, Names
 from .prep import BadChoice, Prep
 from .prompts import SENSE, SENTENCE, BadPrompt, Prompts
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
@@ -117,7 +118,10 @@ class App:
         self.rewriter.idle_job = self.words.idle_job
         self.rewriter.on_chinese = self.words.keep
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
+        self.names = self.rewriter.names = self.words.names = Names(self.db, self.books, self.dict, self.hub)
+        self.names.rewriter, self.names.prep = self.rewriter, self.prep
         self.prep.start()
+        self.names.start()
         self.grades = Grades(self.db, self.books, self.dict, self.hub)
         self.books.grade, self.grades.told = self.grades.of, self.prep.changed
         self.prep.changed()
@@ -203,6 +207,7 @@ class App:
         self.update.close()
         self.place.stop()
         self.grades.close()
+        self.names.close()
         self.prep.close()
         self.rewriter.close()
         self.engine.stop()
@@ -388,6 +393,7 @@ def shelf_add(app, req):
     out = app.books.add_folder(cid) if cid >= ID_FROM else app.books.add_calibre(cid)
     app.prep.changed()
     app.grades.changed()
+    app.names.changed()
     return out
 
 
@@ -398,6 +404,7 @@ def shelf_file(app, req):
     req.body_read = True
     app.prep.changed()
     app.grades.changed()
+    app.names.changed()
     return book
 
 
@@ -449,6 +456,7 @@ def book_state(app, req, book_id):
         app.books.speak(int(book_id), d.pop("lang"))
         app.prep.changed()
         app.grades.changed()
+        app.names.changed()
     if d.get("level") not in (None, *app.books.pair(int(book_id)).levels) or d.get("view") not in (None, "original", "rewrite"):
         raise HttpError(400, tr("沒有這個難度。"))
     app.books.set_state(int(book_id), d)
@@ -484,6 +492,31 @@ def made_drop(app, req, book_id, kind):
 def made_restore(app, req, book_id, kind):
     app.prep.drop(int(book_id), kind, back=True)
     return app.prep.tell()
+
+
+@route("GET", r"/api/books/(\d+)/names")
+def names_list(app, req, book_id):
+    return app.names.list(int(book_id))
+
+
+@route("POST", r"/api/books/(\d+)/names")
+def names_do(app, req, book_id):
+    """{do, name, said, change}：set 改譯名、add 加一個、remove／restore 不是人名、undo 復原剛才換掉的。回傳換了幾處與新的整份。"""
+    d, book_id, did = req.json_object(), int(book_id), {"n": 0, "change": None}
+    app.books.get(book_id)
+    do = d.get("do")
+    if do == "add":
+        name = app.names.add(book_id, d.get("name"))
+        did = app.names.set(book_id, name, d.get("said")) if d.get("said") else did
+    elif do == "set":
+        did = app.names.set(book_id, d.get("name"), d.get("said"))
+    elif do in ("remove", "restore"):
+        app.names.remove(book_id, d.get("name"), back=do == "restore")
+    elif do == "undo":
+        did = app.names.undo(book_id, d.get("change"))
+    else:
+        raise HttpError(400, tr("{0} 不對", "do"))
+    return {**did, **app.names.list(book_id)}
 
 
 @route("GET", r"/api/books/(\d+)/cover")
@@ -570,7 +603,8 @@ def number(v):
 def dict_lookup(app, req):
     if not app.dict:
         raise HttpError(503, app.dict_error, "no_dictionary")
-    return app.words.lookup(req.query.get("w", "")[:200], app.books.pair(number(req.query.get("book"))))
+    book, word = number(req.query.get("book")), req.query.get("w", "")[:200]
+    return {**app.words.lookup(word, app.books.pair(book)), "name": app.names.about(book, word) if book is not None else None}
 
 
 def texts(req, *names):
@@ -1430,6 +1464,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(409, str(e), "superseded")
         except BadWord as e:
             self._fail(400, str(e), "bad_word")
+        except BadName as e:
+            self._fail(400, str(e), "bad_name")
         except BadChoice as e:
             self._fail(400, str(e), "bad_choice")
         except BadPlan as e:

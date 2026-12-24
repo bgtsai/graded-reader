@@ -347,6 +347,7 @@
 .gr-ready-row{display:grid;grid-template-columns:var(--gr-name) 1fr 32px;align-items:center;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 .gr-ready-row .gr-bar{display:block;flex:1 1 0;margin:0}
 .gr-ready-mid{display:flex;align-items:center;gap:var(--gr-s2);min-width:0}
+.gr-ready-mid>:first-child{margin:0 auto} /* 「原文」代替進度條時在進度條的正中間；兩個都有時進度條長滿，字回到左邊 */
 /* 原文本來就是這一級：整列圈起來，左右讓出去 4，裡面的字還是跟別列對齊 */
 .gr-ready-row[data-own]{margin:0 -4px;padding:0 4px;border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim)}
 /* 圈起來的短標籤，接在名稱後面 */

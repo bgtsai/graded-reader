@@ -14,9 +14,10 @@ Requirements:
 1. Output valid JSON only, UTF-8, with exactly the fields described in the rules. Unknown fields are rejected.
 2. Outermost level: "format": 2, the language code, its English name, its own name, the country code for the flag, and the three-letter codes that book libraries use for it.
 3. "book": use the level names learners of this language really use, from easy to hard. Write the rewriting rules in English, but always tell the model to write in the language of the book. Keep {LEVEL} and {RULES} in "rewrite".
-4. "book": list the abbreviations of this language that end with a period but do not end a sentence.
-5. "native": keep {BOOK} in "translate"; it is replaced by the English name of the book's language.
-6. ui.json: copy every key exactly as it is (the keys are Chinese), and translate the English values. Keep {0}, {1}… in every sentence; you may change their order. {0|day|days} means: the first form when the number is 1, otherwise the second. Keep < > & " ` exactly as in the original, and use typographic quotes for quotations. Buttons must be short: aim for 12 characters or fewer. A leading or trailing space in a value is there on purpose.
-7. If you can run programs: get the repository and run  python3 tools/pack_check.py <folder> "<a paragraph with dialogue and abbreviations>"  and fix what it reports. Check that the sentences are split where a reader would expect.
-8. Give me the files in one folder named after the language code, for example de/pack.json and de/ui.json, ready to be zipped.
-9. Tell me what you are unsure about.
+4. "book": only if names of people and places start with a capital letter and ordinary nouns do not, add "names": {"skip": [...]} with capitalized words that are not names (months, weekdays, nationalities, titles).
+5. "book": list the abbreviations of this language that end with a period but do not end a sentence.
+6. "native": keep {BOOK} in "translate"; it is replaced by the English name of the book's language.
+7. ui.json: copy every key exactly as it is (the keys are Chinese), and translate the English values. Keep {0}, {1}… in every sentence; you may change their order. {0|day|days} means: the first form when the number is 1, otherwise the second. Keep < > & " ` exactly as in the original, and use typographic quotes for quotations. Buttons must be short: aim for 12 characters or fewer. A leading or trailing space in a value is there on purpose.
+8. If you can run programs: get the repository and run  python3 tools/pack_check.py <folder> "<a paragraph with dialogue and abbreviations>"  and fix what it reports. Check that the sentences are split where a reader would expect.
+9. Give me the files in one folder named after the language code, for example de/pack.json and de/ui.json, ready to be zipped.
+10. Tell me what you are unsure about.

@@ -159,6 +159,13 @@ MIGRATIONS = [
     ALTER TABLE answer ADD COLUMN lang TEXT NOT NULL DEFAULT 'en';
     ALTER TABLE word ADD COLUMN native TEXT NOT NULL DEFAULT 'zh-Hant';
     """,
+    # 13：人名表（names.py）。tag＝翻譯存成什麼代碼（哪種母語）；mine＝使用者自己寫的；name_change 給〔復原〕用
+    """
+    CREATE TABLE name(book_id INTEGER NOT NULL, name TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0, gone_at REAL, PRIMARY KEY(book_id, name));
+    CREATE TABLE name_said(book_id INTEGER NOT NULL, name TEXT NOT NULL, tag TEXT NOT NULL, said TEXT NOT NULL, mine INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY(book_id, name, tag));
+    CREATE TABLE name_scan(book_id INTEGER PRIMARY KEY, stamp TEXT NOT NULL);
+    CREATE TABLE name_change(id INTEGER PRIMARY KEY AUTOINCREMENT, book_id INTEGER NOT NULL, name TEXT NOT NULL, tag TEXT NOT NULL, said TEXT NOT NULL, mine INTEGER NOT NULL, at REAL NOT NULL, places TEXT NOT NULL);
+    """,
 ]
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用

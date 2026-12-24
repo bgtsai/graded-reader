@@ -4,6 +4,7 @@ import { HOME } from '../hanzi.js';
 import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
 import { joined, native, tr } from '/ui/text.js';
 import { about } from '../about.js';
+import { namesRow } from '../names.js';
 import { prepRows } from '../prep.js';
 import { api } from './store.js';
 import { showTips } from '../tips.js';
@@ -76,6 +77,8 @@ export function setupGroup(panel, flow, spec) {
   if (settings.source) ahead.append(el('div', 'gr-sm', tr`現在用外部 API：上下各級要在書架的〔設定〕打開才會做，免得多花錢。`));
   const whole = part(simple, tr`背景準備`), prep = prepRows(whole, settings, save);
   controls.prep = { set: () => prep.set(settings) };
+  const who = flow.pack.same ? null : namesRow(flow.bookId, flow.title, true);
+  if (who) { part(simple, tr`人名`).append(who.node); panel.onOpen.push(who.look); }
   const how = part(simple, tr`送給模型`);
   for (const k of ['batch_words', 'retries']) number(how, k);
   how.append(outside(tr`換模型、API、費用、提示詞`, 'model'));

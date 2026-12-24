@@ -43,6 +43,7 @@
    "titles": ["Dr", "M", "Madame", "Mademoiselle", "Me", "Mgr", "Mlle", "Mme", "Monsieur"],
    "elide": ["c", "d", "j", "l", "lorsqu", "m", "n", "puisqu", "qu", "s", "t"]
   },
+  "names": {"skip": ["Dieu", "Seigneur", "Ciel", "Noël", "Pâques", "Bible", "Monsieur", "Madame", "Mademoiselle", "Messieurs", "Mesdames", "Français", "Française", "Anglais", "Anglaise", "Allemand", "Allemande", "Italien", "Italienne", "Espagnol", "Espagnole", "Russe", "Américain", "Américaine", "Européen", "Grec", "Romain", "Romaine", "Turc", "Arabe", "Juif", "Chrétien", "Roi", "Reine", "Prince", "Princesse", "Duc", "Empereur", "Majesté", "Altesse", "Docteur", "Maître", "Oncle", "Tante", "Maman", "Papa", "Oui", "Non", "Oh", "Ah", "Chapitre", "Partie", "Livre", "Nord", "Sud", "Est", "Ouest"]},
   "quotes": {"pairs": [["«", "»"], ["“", "”"]], "straight": ["\""]},
   "detect": {
    "letters": "latin",

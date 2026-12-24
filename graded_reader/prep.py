@@ -139,6 +139,13 @@ class Prep:
         o = o or Outline(self.books.file(book_id), self.books.pair(book_id))
         return list(zip(o.keys, o.words))
 
+    def texts(self, book_id):
+        """這本書每一段的 (身分, 內文)。"""
+        with self._lock:
+            o = self._out.get(book_id)
+        o = o or Outline(self.books.file(book_id), self.books.pair(book_id))
+        return [(k, segment.normal(t)) for k, t in zip(o.keys, o.texts)]
+
     @property
     def on(self):
         return self.settings.get("prep")

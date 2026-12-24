@@ -44,6 +44,8 @@ ALLOW = [
     ("graded_reader/dictionary.py", "男子名|女子名", "詞典裡的字"),
     ("graded_reader/dictionary.py", "的(過去|現在", "詞典裡的字"),
     ("graded_reader/newbook.py", "{0}＋{1}", "兩邊各自翻過了"),
+    ("graded_reader/names.py", '"“‘', "開頭的引號"),
+    ("graded_reader/names.py", '”‘’', "名字前後要去掉的標點"),
     ("graded_reader/packs.py", "<", "主控台印出來的"),
     ("graded_reader/place.py", "換掉的 ", "資料夾的名字，要認得出以前建的"),
     ("graded_reader/rewrite.py", "{0}\u3000書 {1} 第 {2} 段起", "寫進當機記錄的"),

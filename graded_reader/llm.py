@@ -147,8 +147,9 @@ MARK = re.compile(r"\[(\d{1,3})\]")
 
 class Numbered:
     """邊收邊切：看到下一個 [n] 就知道上一句寫完了。"""
-    def __init__(self, count):
-        self.count = count
+    def __init__(self, count, zero=False):
+        """zero＝最後請它多寫一行 [0]（用到的人名），收在 self.zero。"""
+        self.count, self._ask, self.zero = count, zero, ""
         self.raw = ""
         self.extra = []       # 不存在的號碼
         self._now = None
@@ -180,6 +181,11 @@ class Numbered:
         n, text = self._now, " ".join(self.raw[self._from:end].split())
         if n is None:
             return
+        if self._ask and n == 0:
+            self.zero += self.raw[self._from:end]  # 換行留著，有的模型一行寫一個
+            return
+        if self._ask and n == self.count:  # 忘了寫 [0] 就直接列名字：不能接在最後一句後面
+            text = " ".join(re.sub(r"\n[^\n=\uff1d]{1,60}[=\uff1d][^\n]*", "", self.raw[self._from:end]).split())
         if not 1 <= n <= self.count:
             self.extra.append(n)
         elif re.search(r"\w", text):

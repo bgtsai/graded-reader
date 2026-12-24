@@ -46,6 +46,7 @@
    }
   },
   "words": {"letters": "ascii", "known": 3500, "titles": ["Capt", "Col", "Dr", "Lady", "Lord", "Miss", "Mr", "Mrs", "Ms", "Prof", "Rev", "Sir", "St"]},
+  "names": {"skip": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December", "English", "French", "German", "Italian", "Spanish", "Portuguese", "Russian", "Greek", "Roman", "Latin", "Irish", "Scottish", "Scotch", "Welsh", "British", "American", "European", "African", "Asian", "Indian", "Chinese", "Japanese", "Dutch", "Swiss", "Swedish", "Polish", "Turkish", "Arab", "Arabic", "Egyptian", "Jew", "Jewish", "Christian", "Catholic", "Protestant", "Muslim", "Bible", "God", "Heaven", "Christmas", "Easter", "Halloween", "Sir", "Madam", "Ma'am", "Miss", "Mister", "Master", "Mistress", "Lord", "Lady", "King", "Queen", "Prince", "Princess", "Duke", "Emperor", "Captain", "Colonel", "General", "Major", "Sergeant", "Lieutenant", "Doctor", "Professor", "President", "Uncle", "Aunt", "Auntie", "Mother", "Father", "Mum", "Mummy", "Mom", "Mama", "Dad", "Daddy", "Papa", "Grandma", "Grandpa", "Grandmother", "Grandfather", "Brother", "Sister", "Yes", "No", "Oh", "Ah", "Chapter", "Part", "Book", "Volume", "North", "South", "East", "West", "Internet"]},
   "quotes": {"pairs": [["“", "”"], ["‘", "’"]], "straight": ["\"", "'"], "elided": ["tis", "twas", "em", "cause", "til", "bout", "n"]},
   "detect": {
    "letters": "ascii",

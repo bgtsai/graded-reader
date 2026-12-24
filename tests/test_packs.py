@@ -156,6 +156,7 @@ def run():
 
     # 沒有空格的語言
     d = copy.deepcopy(book)
+    d.pop("names")
     d.update(code="ja", split={"end": "。！？", "close": "」』）", "open": "「『（", "space": False}, words={"letters": "char"}, quotes={"pairs": [["「", "」"], ["『", "』"]]})
     ja, text = packs.parse(json.dumps(as_new(d)).encode()).book, "「行くぞ！」彼は言った。雨だった。本当に？「ああ。」"
     check("沒有空格也切得開", segment.sentences(text, ja) == ["「行くぞ！」", "彼は言った。", "雨だった。", "本当に？", "「ああ。」"], segment.sentences(text, ja))

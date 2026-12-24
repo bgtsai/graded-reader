@@ -100,10 +100,12 @@ def tail(text, count=CONTEXT_WORDS):
     return ("… " if len(parts) > count else "") + " ".join(parts[-count:])
 
 
-def messages(level, sentences, pair, context="", system=None):
-    """system 沒給＝原本的提示詞。"""
+def messages(level, sentences, pair, context="", system=None, names="", ask=""):
+    """system 沒給＝原本的提示詞。names＝用得到的人名怎麼寫、ask＝請它多寫一行回報（names.py）；放在這裡，提示詞的版本才不會變。"""
     verb = "translate" if level == pair.tag else "rewrite"
-    body = f"{verb.capitalize()} these sentences:\n" + "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences, 1))
+    body = f"{verb.capitalize()} these sentences:\n" + "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences, 1)) + ask
+    if names:
+        body = f"{names}\n\n{body}"
     if context:
         body = f"Context (for reference only, do not {verb}):\n{context}\n\n{body}"
     return [{"role": "system", "content": system or default(level, pair) + locked(level, pair)}, {"role": "user", "content": body}]
@@ -114,9 +116,9 @@ def sense(system, word, sentence, simpler=""):
     return [{"role": "system", "content": system + (SIMPLER if simpler else "")}, {"role": "user", "content": body}]
 
 
-def translate(system, text, before=""):
+def translate(system, text, before="", names=""):
     context = f"Context (for reference only, do not translate):\n{tail(before)}\n\n" if before.strip() else ""
-    return [{"role": "system", "content": system}, {"role": "user", "content": f"{context}Sentence: {text}"}]
+    return [{"role": "system", "content": system}, {"role": "user", "content": f"{context}{names + chr(10) * 2 if names else ''}Sentence: {text}"}]
 
 
 # 暖機要超過 512 token：llama.cpp 一次最多處理 512 token，超過的那條路要另外編譯顯示卡程式，

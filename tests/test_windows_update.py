@@ -94,6 +94,8 @@ def main(now, later, fake, tmp):
     data = program / "data"
     data.mkdir()
     os.environ.pop("GRADED_READER_DATA", None)
+    (tmp / "ctl.json").write_text("{}")  # 假的 llama-server 要有這個檔才開得起來
+    os.environ["FAKE_CTL"] = str(tmp / "ctl.json")
     (tmp / "open.cmd").write_text('@echo %1>>"%~dp0opened"\n', encoding="ascii")  # 路徑有中文，英文的 Windows 寫不進批次檔，由它自己找旁邊
 
     class Mine(Exe):

@@ -473,6 +473,9 @@ export class Flow {
         this.chapters.put(e.key, e.level, e.out);
         this.renew(e);
         this.restSoon(false);
+      } else if (e.type === 'renamed') {
+        if (e.level === this.pack.tag) this.reword(e.keys).catch((x) => this.trouble(x));
+        return;
       } else return;
       this.update();
     }, (text) => this.say(text), `/api/events?client=${this.client}`, () => { this.cut = true; this.error = tr`跟小程式的連線斷了，重新連線中`; this.update(); });
@@ -489,6 +492,17 @@ export class Flow {
       const el = this.ch.els[i], now = p.key === key && this.outOf(i, zh ? 'zh' : 'simple');
       if (now && (zh || this.shown.get(el) === level) && JSON.stringify(now) !== text) stale.add(el);
     });
+  }
+
+  /** 改了譯名，翻好的已經換掉了：那是使用者自己要的，眼前這一頁直接換，不用再點一下。 */
+  async reword(keys) {
+    const { tag } = this.pack, mine = new Set(keys.filter((k) => this.chapters.get(k, tag))), { ch } = this;
+    if (!mine.size) return;
+    const { paras } = await api('POST', '/api/rewrite/get', { keys: [...mine], level: tag, book_id: this.bookId });
+    for (const k of mine) if (paras[k]) this.chapters.put(k, tag, paras[k].out);
+    if (this.ch !== ch || !ch?.paras) return;
+    ch.paras.forEach((p, i) => { if (mine.has(p.key) && this.zh.has(ch.els[i])) this.zhStale.add(ch.els[i]); });
+    if (this.swap()) this.refresh();
   }
 
   /** 斷線又連上：中間改寫好的沒收到，小程式也可能重開過、不知道我們在哪。 */

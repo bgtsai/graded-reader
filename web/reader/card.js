@@ -4,6 +4,7 @@ import { tr } from '/ui/text.js';
 import { bookText, dictText, homeText } from '../hanzi.js';
 import { madeText } from './marks.js';
 import { spansOf } from './position.js';
+import { namesDo, swapped } from '../names.js';
 import { speaker, voice } from '../say.js';
 import { api } from './store.js';
 import { countWords, readable } from './tongue.js';
@@ -215,6 +216,7 @@ export class Card {
       const has = found && this.dictionary(dict, ipa, found, auto);
       if (!has) { label.textContent = tr`模型解釋`; label.hidden = false; }
     }
+    if (found?.name) { const row = el('div', 'gr-sec gr-row'); dict.after(row); this.nameRow(row, found.name); }
     this.bookRow(book, save, phrase);
     this.place();
     this.timer = setTimeout(() => {
@@ -257,6 +259,23 @@ export class Card {
     }
     box.hidden = false;
     return !!main;
+  }
+
+  /** 點到人名：這本書的譯名，可以當場改。 */
+  nameRow(row, who, note = '', undo = null) {
+    const mine = this.now, { bookId } = this.flow, again = (...a) => { if (this.now === mine) { this.nameRow(row, ...a); this.place(); } };
+    const act = async (what, said) => { try { const r = await namesDo(bookId, what); again({ ...who, said: r.names.find((n) => n.name === who.name)?.said ?? '' }, said(r), r.change); } catch (e) { again(who, e.message); } };
+    const edit = () => {
+      const input = el('input', 'gr-input'), save = () => act({ do: 'set', name: who.name, said: input.value }, (r) => (input.value.trim() ? swapped(r.n) : tr`翻譯時再決定`));
+      Object.assign(input, { value: who.said, maxLength: 60, autocomplete: 'off', placeholder: tr`譯名` });
+      input.setAttribute('aria-label', tr`${who.name} 的譯名`);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); save(); } });
+      row.replaceChildren(input, btn(tr`儲存`, save));
+      this.place();
+      input.focus();
+    };
+    row.dataset.part = 'name';
+    row.replaceChildren(el('span', 'gr-sm', note || (who.said ? tr`人名 ${who.name}，譯名 ${who.said}` : tr`人名 ${who.name}，還沒有譯名`)), undo ? btn(tr`復原`, () => act({ do: 'undo', change: undo }, () => tr`已經換回來了`)) : btn(tr`改譯名`, edit));
   }
 
   bookRow(row, save, phrase) {

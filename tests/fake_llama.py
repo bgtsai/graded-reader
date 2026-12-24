@@ -69,9 +69,11 @@ class H(http.server.BaseHTTPRequestHandler):
         mark = "".join(re.findall(r"MARK\d+", system))  # 測試改提示詞時放記號，看得出是哪一份做的
         chinese = "Translate these sentences:" in user
         sents = re.findall(r"^\[(\d+)\] (.*)$", re.split("(?:Rewrite|Translate) these sentences:\n", user)[-1], re.M) if chinese or "Rewrite these" in user else []
+        given = dict(re.findall(r"^(.+?) = (.+)$", user.split("Names in these sentences", 1)[1].split("\n\n")[0], re.M)) if "Names in these sentences" in user else {}
+        asked = "add one more line that starts with [0]" in user
         first = not warm[0]
         warm[0] = True
-        log(request=[s for _, s in sents], mark=mark, level="ZH" if chinese else level[1] if level[0] or sents else None, context=re.split("\n\n(?:Rewrite|Translate) these", user)[0] if user.startswith("Context") else "",
+        log(request=[s for _, s in sents], mark=mark, level="ZH" if chinese else level[1] if level[0] or sents else None, names=given, asked=asked, context=re.split("\n\n(?:Rewrite|Translate|Names in) these", user)[0] if user.startswith("Context") else "",
             user=user if not sents else "", size=len(json.dumps(body["messages"])), body={k: v for k, v in body.items() if k != "messages"}, warm=first)
         if not first and any(x in s for x in c.get("fail_on", []) for _, s in sents):
             return self.send(500, {"error": {"message": "bad input"}})
@@ -118,12 +120,23 @@ class H(http.server.BaseHTTPRequestHandler):
                 if c.get("wrap"):  # 跟真的模型一樣：說話的中間也每一句都包起來
                     out(f"[{num}] " + (f"「第{num}句。」" if chinese else f'"{s.strip("“”")}"') + "\n")
                     continue
+                if chinese and "calls" in c:  # 測人名：calls＝這個模型自己會怎麼叫；deaf＝給了譯名也不照寫（空的字＝整個漏掉）
+                    deaf = {who: t for who, t in c.get("deaf", {}).items() if who in given and not (c.get("once") and dropped.get((who, s, t)))}
+                    if c.get("mute") and any(dropped.get((who, s, t)) for who, t in c["deaf"].items()):  # 重送時整句漏掉
+                        continue
+                    say = {**c["calls"], **given, **deaf}
+                    if c.get("once"):
+                        dropped.update({(who, s, t): 1 for who, t in deaf.items()})
+                    out(f"[{num}] 第{num}句：" + "、".join(say[who] for who in say if re.search(rf"\b{who}\b", s)) + "來了。\n")
+                    continue
                 if chinese:  # 故意混進簡體字；長短跟著原文，最後留一個英文名字
                     out(f"[{num}] {mark}这是第{num}句，{'中文字' * (len(s.split()) // 2)}{s.split()[0]}。\n")
                     continue
                 if c.get("shrink"):  # 長短跟原文不同，排版才會真的變
                     s = " ".join(s.split()[:3 + int(num) * 5 % 17])
                 out(f"[{num}] {level[1]}{mark}~{s}\n")
+            if asked and sents and "calls" in c:
+                out(c.get("tail", "[0] ") + "; ".join(f"{who} = {t}" for who, t in {**c["calls"], **c.get("lies", {})}.items()))
             d = {"choices": [{"finish_reason": "stop", "index": 0, "delta": {}}],
                  "timings": {"predicted_n": n, "predicted_per_second": 33.0}}
             self.wfile.write(f"data: {json.dumps(d)}\n\ndata: [DONE]\n\n".encode())

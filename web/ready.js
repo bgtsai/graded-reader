@@ -2,6 +2,7 @@
 import { btn, dialog, el, icon, seg, setOff, toggle } from '/ui/gr-ui.js';
 import { joined, locale, native, tr } from '/ui/text.js';
 import { cost, money, tokens } from './cost.js';
+import { namesRow } from './names.js';
 import { span } from './prep.js';
 import { api } from './reader/store.js';
 
@@ -150,6 +151,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     paint();
   }));
   node.append(list, foot, paused, said);
+  if (!pack.same) { const who = namesRow(book.id, book.title); node.append(who.node); who.look(); }
   if (langs.length > 1) { // 只裝了一種語言時沒有東西可以選
     const row = el('div', 'gr-row'), say = el('label', '', tr`書的語言`), choice = langSelect(langs, pack.code);
     say.htmlFor = choice.id = 'r-lang';

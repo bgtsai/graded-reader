@@ -89,7 +89,7 @@ COMMON = ("code", "name", "self", "tested", "by")   # 兩部分都用得到的�
 class Book:
     """書的語言。"""
     def __init__(self, d):
-        _known(d, (*COMMON, "say", "levels", "level", "rewrite", "split", "words", "quotes", "detect", "grade", "dictionary"))
+        _known(d, (*COMMON, "say", "levels", "level", "rewrite", "split", "words", "names", "quotes", "detect", "grade", "dictionary"))
         self.code, self.name, self.own = _code(d), _text(d, "name", 40), _text(d, "self", 40)
         self.say = d.get("say") or self.code
         _need(isinstance(self.say, str) and CODE.fullmatch(self.say), "say", tr("要是語言代碼，例如 en-US"))
@@ -128,6 +128,9 @@ class Book:
         _need(w.get("letters") in LETTERS, "words.letters", tr("只能是 {0}", ", ".join(LETTERS)))
         self.letters, self.titles = w["letters"], set(_list(w, "titles", "words.", 200))
         self.known = _number(w, "known", 0, 100_000, "words.", 0)   # 排名在這之前的，單詞本當成可能早就會的
+        # 人名地名是大寫開頭的語言才寫：書加進來就先用大寫掃一遍（names.py）；skip＝也是大寫、但不算名字的
+        self.names = frozenset(_list(_part(d, "names", ("skip",)), "skip", "names.", 400)) if "names" in d else None
+        _need(self.names is None or self.letters != "char", "names", tr("這種文字沒有大小寫，不能寫"))
         self.quotes = _quotes(d)
         self.cut = segment.Rules(s, self.quotes)
 
