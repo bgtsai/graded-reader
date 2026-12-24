@@ -363,7 +363,7 @@ MUTANTS = [
     ("gpu.py", "next((h for n, h in self._cards if n and n in name), self._cards[0][1])", "self._cards[0][1]", "照名稱找到那張顯示卡"),
     ("journal.py", "                os.fsync(f.fileno())", "                pass", "開始做之前就寫進硬碟"),
     ("journal.py", "for p in old[:-(KEEP - 1)]:", "for p in []:", "只留最近 10 次"),
-    ("server.py", 'if not last or not last["model"]:', "if True:", "上次不正常結束：先不載入，說停在哪"),
+    ("server.py", 'if not last or not last["model"] or self.engine.outside:', "if True:", "上次不正常結束：先不載入，說停在哪"),
     ("server.py", "        self.journal.leaving()\n", "", "正常結束有記"),
     ("server.py", "            self.set_prep(False)", "            pass", "背景準備先關掉"),
 ]

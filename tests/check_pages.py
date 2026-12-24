@@ -66,6 +66,21 @@ LOOK = r"""() => {
     if (gap < least - .5) say('說明太貼近', e, `離上面 ${gap.toFixed(1)}`);
   }
   for (const e of all.filter((x) => x.matches('.gr-pair'))) if (new Set([...e.children].map((x) => Math.round(box(x).top))).size > 1) say('並排的沒對齊', e);
+  // 5b2. 左右並排、說好置中的，正中央要在同一條線上；刻度表前面的名稱對著色帶
+  for (const e of all.filter((x) => css(x).display.endsWith('flex') && css(x).flexDirection === 'row' && css(x).alignItems === 'center' && css(x).flexWrap === 'nowrap')) {
+    const s = css(e), n = (k) => parseFloat(s[k]), at = box(e).top + n('borderTopWidth') + n('paddingTop') + (box(e).height - ['borderTopWidth', 'borderBottomWidth', 'paddingTop', 'paddingBottom'].reduce((a, k) => a + n(k), 0)) / 2;
+    const mid = (x) => box(x).top + box(x).height / 2, off = [...e.children].filter((x) => shown(x) && !['absolute', 'fixed'].includes(css(x).position)).find((x) => Math.abs(mid(x) - at) > 1);
+    if (off) say('上下沒對齊', off, `差 ${(mid(off) - at).toFixed(1)}`);
+  }
+  for (const e of all.filter((x) => x.matches('.gr-scale'))) {
+    const was = e.previousElementSibling, bar = box(e.querySelector('span')).top + 2;
+    if (was && shown(was) && Math.abs(box(was).top + box(was).height / 2 - bar) > 1) say('上下沒對齊', was, `離色帶 ${(box(was).top + box(was).height / 2 - bar).toFixed(1)}`);
+  }
+  // 5b3. 名稱對內容：名稱左緣一條線，內容左右兩緣各一條線
+  for (const e of all.filter((x) => x.matches('.gr-facts'))) {
+    const rows = [...e.children].filter((x) => x.children.length === 2), at = (f) => new Set(rows.map((x) => Math.round(f(x)))).size > 1;
+    if (at((x) => box(x.children[0]).left) || at((x) => box(x.children[1]).left) || at((x) => box(x.children[1]).right)) say('名稱與內容沒對齊', e);
+  }
   // 5c. 上下兩個能按的東西至少隔 6（同一個元件裡的不算）
   const press = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input') && !x.parentElement.closest('.gr-seg,.gr-step'));
   for (const a of press) for (const b of press) {
@@ -208,6 +223,9 @@ def run(c):
         ("要準備什麼", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),
         ("設定", "按鈕太滿", "() => { document.querySelector('.gr-dialog .gr-btn:not(.gr-btn2)').textContent = '複製這份紀錄'; }"),
         ("設定", "右緣沒對齊", "() => { document.querySelector('.gr-dialog .gr-sw').style.marginRight = '12px'; }"),
+        ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-much>span').forEach((e) => { e.style.marginTop = '8px'; })"),
+        ("書架", "上下沒對齊", "() => document.querySelectorAll('.s-grade>:first-child').forEach((e) => { e.style.alignSelf = 'flex-end'; })"),
+        ("書架", "名稱與內容沒對齊", "() => document.querySelectorAll('.s-enter select').forEach((e) => { e.style.width = '86px'; })"),
         ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
         ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),

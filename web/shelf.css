@@ -15,14 +15,8 @@ html,body{margin:0;min-height:100%}
 .s-prep{flex-wrap:wrap}
 .s-prep>:first-child{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:480px){.s-prep>:first-child{flex-basis:100%}}
-/* 用哪個難度打開：左邊選單，右邊讀到哪裡；沒有選單的書也一樣高 */
-.s-enter{display:flex;align-items:center;gap:var(--gr-s2);min-height:var(--gr-h);margin-top:var(--gr-s2)}
-.shelf .s-enter>select{flex:0 0 86px}
 .shelf .s-usuals{flex-wrap:nowrap}
 .shelf .s-usual{flex:0 0 96px}
-/* 原文的難度：左邊兩個字，右邊刻度表；還沒算好、不是英文的也留一樣的高度，下面的東西才不會跳 */
-.s-grade{display:flex;align-items:flex-end;gap:var(--gr-s2);height:30px;margin-top:var(--gr-s1)}
-.s-grade>.gr-scale{flex:1 1 0}
 /* 設定對話框 */
 .s-set .gr-row>div:first-child{flex:1 1 0}
 /* 其他裝置：左邊 QR 兩格多，右邊說明 */

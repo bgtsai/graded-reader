@@ -144,7 +144,7 @@ def shelf(c):
     ok("一個動作就移到回收桶", until("/已移到回收桶/.test(" + toast + ")") and mine() == [] and not js("!!document.querySelector('dialog')"))
     ok("用滑鼠按：焦點不搬", js("document.activeElement?.textContent") != "回收桶")
     name("復原").click()
-    ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and js("document.querySelector('.s-enter select').value") == "A2" and "讀到 42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
+    ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and js("document.querySelector('.s-enter select').value") == "A2" and js("document.querySelector('.gr-much').title") == "讀到 42%" and "42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
     ok("進度條", js("document.querySelector('.gr-bar span').style.width") == "42%")
     out("Jane Eyre").b.focus()
     pg.keyboard.press("Enter")
@@ -557,7 +557,7 @@ MUTANTS = [
     (SHELF, "if (row) row.book_id = got.id;", "", "上面是垃圾桶"),
     (SHELF, "if (kind === 'in') setOff(pick, true, hint); else", "", "上面是垃圾桶"),
     (SHELF, "async () => { toast.hide(); try { await back(b.id);", "async () => { toast.hide(); try {", "復原"),
-    (SHELF, "btn('清空', () => sure(true))", "btn('清空', () => act('DELETE', '/api/shelf/removed'))", "清空先問一次"),
+    (SHELF, "btn(tr`清空`, () => sure(true))", "btn(tr`清空`, () => act('DELETE', '/api/shelf/removed'))", "清空先問一次"),
     ("ui/gr-ui.css", "{opacity:0;pointer-events:none;transition:opacity .12s}", "{}", "滑鼠沒移上去"),
     ("ui/gr-ui.css", "@media (hover:hover){\n .gr .gr-book .gr-pick", "@media all{\n .gr .gr-book .gr-pick", "觸控：垃圾桶"),
     ("ui/gr-ui.css", ":is(:hover,:focus-within) .gr-pick", ":hover .gr-pick", "用鍵盤移過去"),

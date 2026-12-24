@@ -360,7 +360,7 @@ MUTANTS = [
     ("web/words.js", "const last = done.pop();", "const last = done.shift();", "復原一次退一步"),
     ("web/words.js", "e.target.matches?.('input') || ", "", "打字時的 Ctrl+Z"),
     ("web/words.js", "if (keys) (list", "if (false) (list", "焦點到下一列"),
-    ("web/words.js", "btn('清空', () => sure(true))", "btn('清空', () => act('purge', gone.map((w) => w.id)))", "清空先問一次"),
+    ("web/words.js", "btn(tr`清空`, () => sure(true))", "btn(tr`清空`, () => act('purge', gone.map((w) => w.id)))", "清空先問一次"),
     ("web/words.js", "done.splice(i, 1);", "{}", "永久刪掉的，復原"),
 ]
 

@@ -206,7 +206,7 @@ MUTANTS = [
     ("web/setup.js", "let from = null, last = null, pages = [];", "let from = null, last = null, pages = [] ;", None),
     ("web/sources.js", "if (first && !values.library_path && list[0]) box.save(list[0]);", "if (false) ;", "自動用找到的書庫"),
     ("web/sources.js", "if (download) paint(download);", "", "下載中：進度"),
-    ("web/sources.js", "fields.forEach((f) => f.show());", "", "下載好就自己載入、欄位補上"),
+    ("web/sources.js", "[...fields, place].forEach((f) => f.show());", "", "下載好就自己載入、欄位補上"),
     ("web/sources.js", "box.hidden = !busy && !room.missing.length;", "box.hidden = false;", "都有了就不顯示下載"),
     ("web/setup.js", "{ levels: { en: level }, setup_done: true }", "{ setup_done: true }", "到書架，記住了"),
     ("web/live.js", "api('POST', `/api/notice/${e.id}/seen`, {}).catch(() => {});", "", "正在看就不跳系統通知"),

@@ -72,12 +72,14 @@ async function busy(node, fn) {
   node.dataset.busy = '1';
   try { await fn(); } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); } finally { delete node.dataset.busy; }
 }
-/** 原文大概是哪一級。還沒算好也先占一行，算好了才不會往下跳。 */
-function gradeLine(grade) {
-  const e = el('div', 's-grade');
-  if (grade) e.append(el('span', 'gr-sm', tr`原文`), scale(packOf('en').levels, grade.at, tr`原文`, tr`這是估計：看用字多難、句子多長，沒有真的讀過`));
+/** 封面下面的一列：左邊名稱、右邊內容（gr-facts）。只有一句話就占整列，什麼都沒有也留著位置，別的列才不會跳。 */
+function fact(cls, ...cells) {
+  const e = el('div', `gr-fact ${cls}`);
+  e.append(...cells.map((x) => (typeof x === 'string' ? el('span', 'gr-line1', x) : x)));
   return e;
 }
+/** 原文大概是哪一級。 */
+const gradeLine = (grade) => fact('s-grade gr-band', ...(grade ? [tr`原文`, scale(packOf('en').levels, grade.at, tr`原文`, tr`這是估計：看用字多難、句子多長，沒有真的讀過`)] : []));
 const told = new Map();
 function graded({ book, row, grade }) {
   told.set(book ? `b${book}` : row, grade); // 清單可能還在路上，拿到的是算好以前的
@@ -86,7 +88,7 @@ function graded({ book, row, grade }) {
 /** onPick(用鍵盤按的嗎)：看 click 的 detail，不用 :focus-visible，iOS 15.4 以前的 Safari 不認得，matches() 會丟例外。
     pick：封面右上角。add 加到書架／in 已經在書架上，只是記號／out 移到回收桶。 */
 const PICKS = { add: ['plus', (t) => tr`加入書架 ${t}`, tr`加入書架`], in: ['check', (t) => tr`${t} 已經在書架上`, tr`已經在書架上`], out: ['trash', (t) => tr`從書架移除 ${t}`, tr`從書架移除`] };
-function tile({ book, title, author, series = '', cover, percent, pick: kind, ready, row, grade, enter }, onOpen, onPick) {
+function tile({ book, title, author, series = '', cover, mine, pick: kind, ready, row, grade }, onOpen, onPick) {
   const node = el('div', 'gr-book');
   if (book) node.dataset.book = book;
   if (row) node.dataset.row = row;
@@ -106,13 +108,11 @@ function tile({ book, title, author, series = '', cover, percent, pick: kind, re
   const [picture, label, hint] = PICKS[kind], pick = icon(picture, label(title), (e) => busy(node, () => onPick(e.detail === 0)), `gr-pick gr-pick-${kind}`);
   if (kind === 'in') setOff(pick, true, hint); else pick.title = hint;
   node.append(face, pick, el('div', 'gr-name', title));
-  if (percent !== undefined) {
-    const bar = el('div', 'gr-bar'), full = el('span');
-    full.style.width = `${percent}%`;
-    bar.append(full);
-    node.append(bar);
-  }
-  node.append(enter ?? el('div', 'gr-sm gr-line1', author || '　'), gradeLine(told.get(book ? `b${book}` : row) ?? grade));
+  if (!mine) node.append(el('div', 'gr-sm gr-line1', author || '　'));
+  const facts = el('div', 'gr-facts');
+  facts.append(gradeLine(told.get(book ? `b${book}` : row) ?? grade), ...(mine ?? [])); // 由上到下：這本書本身、讀到哪裡、怎麼讀（下面接著準備了什麼）
+  if (mine) facts.dataset.rows = '3';
+  node.append(facts);
   if (ready) node.append(ready);
   return node;
 }
@@ -121,16 +121,22 @@ function openBook(b) {
   if (b.info.kind === 'drm') { toast.say(LOCKED); return; }
   location.href = `/read/${b.id}`;
 }
-const about = (b) => {
-  const { kind } = b.info;
-  if (kind === 'drm') return tr`有加密，打不開`;
-  const done = b.position ? tr`讀到 ${Math.round((b.position.fraction ?? 0) * 100)}%` : tr`還沒讀`;
-  return [kind === 'picture' ? tr`圖片書` : !b.pack && kind === 'text' && tr`沒有語言包`, done].filter(Boolean).join('　');
-};
+/** 讀到哪裡：色帶跟數字放同一列。 */
+function reached(b) {
+  if (b.info.kind === 'drm') return fact('s-read');
+  const at = b.position ? (b.position.fraction ?? 0) * 100 : 0, much = el('div', 'gr-much'), bar = el('div', 'gr-bar'), full = el('span');
+  much.title = b.position ? tr`讀到 ${Math.round(at)}%` : tr`還沒讀`;
+  full.style.width = `${at}%`;
+  bar.append(full);
+  much.append(bar, el('span', '', b.position ? `${Math.round(at)}%` : '—'));
+  return fact('s-read', tr`讀到`, much);
+}
 /** 用哪個難度打開。選了只影響這一本；沒選過的跟著〔我的書架〕旁邊的預設。 */
 function entering(b) {
-  const line = el('div', 's-enter'), pick = el('select', 'gr-input gr-small');
-  if (b.info.kind === 'text' && b.pack) {
+  if (b.info.kind === 'drm') return fact('s-enter', tr`有加密，打不開`);
+  if (b.info.kind === 'picture') return fact('s-enter', tr`圖片書`);
+  const pick = el('select', 'gr-input gr-small');
+  if (b.pack) {
     const { levels, code } = b.pack, { level } = packOf(code) ?? b.pack;
     pick.append(new Option(tr`預設 ${level}`, ''), ...levels.map((l) => new Option(l, l)), new Option(tr`原文`, 'original'));
     pick.value = b.view === 'original' ? 'original' : b.level ?? '';
@@ -141,16 +147,16 @@ function entering(b) {
       Object.assign(b, now); // 先記著，還沒存好就重畫也不會變回去
       api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); drawShelf(); toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); });
     });
-    line.append(pick);
-  } else if (b.info.kind === 'text' && packs.length > 1) { // 看不出語言、標錯的：讓使用者選
+    return fact('s-enter', tr`打開`, pick);
+  }
+  if (packs.length > 1) { // 看不出語言、標錯的：讓使用者選
     const which = langSelect([{ code: '', name: tr`選語言` }, ...packs], '');
     which.classList.replace('gr-w3', 'gr-small');
     which.setAttribute('aria-label', tr`${b.title} 是哪種語言`);
     which.addEventListener('change', () => speaks(b, which.value));
-    line.append(which);
+    return fact('s-enter', tr`語言`, which);
   }
-  line.append(el('div', 'gr-sm gr-line1', about(b)));
-  return line;
+  return fact('s-enter', tr`沒有語言包`);
 }
 
 /** 改一本書的語言：級數、做好的內容都跟著換成那種語言的，原本的留著，改回來就會再出現。 */
@@ -191,7 +197,7 @@ function drawShelf() {
   blocks.clear();
   drawUsual();
   const list = shelf.filter((b) => matches(b.title, b.author));
-  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, percent: b.info.kind === 'drm' ? undefined : (b.position?.fraction ?? 0) * 100, enter: entering(b), ready: ready(b) }, () => openBook(b), (keys) => remove(b, keys))));
+  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, mine: [reached(b), entering(b)], ready: ready(b) }, () => openBook(b), (keys) => remove(b, keys))));
   whole.show(prep, blocks.size > 0);
   mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
   mine.note.replaceChildren();

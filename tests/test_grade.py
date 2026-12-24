@@ -63,7 +63,7 @@ def steps(c):
     look = js("""() => [...document.querySelectorAll('.gr-book')].filter((e) => e.querySelector('.gr-scale')).map((e) => { const s = e.querySelector('.gr-scale'), t = s.querySelector('i').getBoundingClientRect(), on = s.querySelector('[data-on]').getBoundingClientRect(), all = s.getBoundingClientRect(), x = t.left + t.width / 2;
       return { in: x >= on.left - 1.5 && x <= on.right + 1.5, names: [...s.querySelectorAll('span')].map((n) => n.textContent).join(), fits: t.left >= all.left - 6 && t.right <= all.right + 6 && t.bottom <= on.top + 1 }; })""")
     ok("三角形的尖角落在亮的那一段上方", look and all(x["in"] and x["fits"] and x["names"] == "A2,B1,B2,C1" for x in look), look)
-    ok("沒有刻度表的書一樣高", js("new Set([...document.querySelectorAll('.s-grade')].map((e) => e.offsetHeight)).size") == 1)
+    ok("沒有刻度表的書一樣高", js("new Set([...document.querySelectorAll('.gr-facts:not([data-rows])')].map((e) => e.offsetHeight)).size") == 1)
     c.shot("1_grade")
     looked, real = [], grade.sample
     grade.sample = lambda path, english=None: looked.append(pathlib.Path(path).name) or real(path, english)

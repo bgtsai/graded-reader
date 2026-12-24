@@ -135,6 +135,7 @@ jobs:
           name: parts
       - run: pip install -q -r requirements.txt playwright && python -m playwright install --with-deps chromium && sudo apt-get install -y -qq fonts-noto-cjk
       - run: python tests/check_design.py --mutants
+      - run: python tests/check_strings.py --mutants
       - run: python tests/check_ui.py
       - run: python tests/check_pages.py --mutants --shots pages
       - uses: actions/upload-artifact@v7

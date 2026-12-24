@@ -492,7 +492,7 @@ MUTANTS = [
     ("place.py", "                copy_files(was, to, done=seen)\n", "", "搬的時候加的書也在"),
     ("place.py", "                books.use(to)", "                pass", "搬的時候加的書也在"),
     ("place.py", "            if on_network(p):", "            if False:", "不能放網路磁碟"),
-    ("place.py", "            if not (self.data / DB).exists():\n                raise PlaceError(f\"書架放在", "            if False:\n                raise PlaceError(f\"書架放在", "也不會自己建一個空的"),
+    ("place.py", "            if not (self.data / DB).exists():\n                raise PlaceError(tr(\"書架放在", "            if False:\n                raise PlaceError(tr(\"書架放在", "也不會自己建一個空的"),
     ("place.py", '            if d["kind"] == "has" and not over:', "            if False:", "不會直接蓋掉"),
     ("place.py", "            if taken:\n                aside(to)", "            if False:\n                aside(to)", "那裡原本的改名留著"),
     ("place.py", 'self.app.settings.update({"source": 0})', "pass", "改用另一份：不沿用外部 API 的編號"),

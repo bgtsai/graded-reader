@@ -448,7 +448,7 @@ MUTANTS = [
     ("", "", "", "什麼都沒改壞"),
     ("vault.py", "if text and can_keep else \"\"", "if text and can_keep else text", "不能加密的系統不存金鑰"),
     ("sources.py", "if url.split(\"/\")[2] != old[\"url\"].split(\"/\")[2]:", "if False:", "換了一家就要重填金鑰"),
-    ("remote.py", ".replace(self.key, \"（金鑰）\")", "", "訊息裡沒有金鑰"),
+    ("remote.py", ".replace(self.key, tr(\"（金鑰）\"))", "", "訊息裡沒有金鑰"),
     ("remote.py", "if fixes > FIX_MAX:", "if fixes > 40:", "怎麼調都不收"),
     ("remote.py", "if e.wait is None:\n                return self._set", "if False:\n                return self._set", "停住之後一次都不再送"),
     ("remote.py", "if full and self.state == \"ready\":", "if False:", "到了上限就停"),

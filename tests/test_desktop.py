@@ -322,7 +322,7 @@ MUTANTS = [
     ("desktop.py", "        self._info.unlink(missing_ok=True)", "        pass", "正常結束：門牌拿掉"),
     ("notice.py", 'if state == "ready" and self._fresh:', 'if state == "ready":', "當掉自己重開好的不講"),
     ("notice.py", "if not seen.wait(SEEN_WAIT_S) and self.popup:", "if self.popup:", "正在看頁面：不跳系統通知"),
-    ("notice.py", 'if self.settings.get("notify_ready"):', "if True:", "關掉就都不講"),
+    ("notice.py", 'if always or self.settings.get("notify_ready"):', "if True:", "關掉就都不講"),
     ("notice.py", 'elif state == "error":', "elif False:", "載入失敗也通知，講原因"),
     ("download.py", '**({"Range": f"bytes={have}-"} if have else {})', "", "下載兩樣，斷線會接著下載"),
     ("download.py", "if have and r.status != 206:", "if False:", "伺服器不接受續傳就從頭"),

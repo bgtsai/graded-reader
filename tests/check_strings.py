@@ -1,0 +1,231 @@
+"""介面文字有沒有都包起來（ui/text.js 的 tr、graded_reader/text.py 的 tr()），只看程式碼，1 秒；再用一個假的母語開起來，看頁面、對照表、錯誤訊息都換了。
+python3 tests/check_strings.py [--mutants]。句子從哪裡找出來的：build/make_strings.py。"""
+import ast
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT), str(ROOT / "build")]
+import make_strings as ms  # noqa: E402
+
+# 紀錄檔、當機記錄、主控台：拿來查問題的，每種語言都要一樣
+LOGS = re.compile(r"(^|\.)(console\.\w+|print|journal\.\w+|step\.end|_interrupt|_begin|_line|_write|Journal)$")
+FILES = {
+    "graded_reader/journal.py": "當機記錄",
+    "graded_reader/packs.py": "語言包哪裡寫錯：現在只有寫包的人看得到，第 5 批（可以自己裝包）再包",
+}
+# (檔案, 句子裡有這個, 為什麼不翻)
+ALLOW = [
+    ("web/boot.js", "壓縮的內容", "補舊 iPad 缺的功能用的，只進主控台"),
+    ("web/boot.js", "只會解 deflate-raw", "同上"),
+    ("web/reader/bridge.js", "換改寫", "給閱讀器看的代號"),
+    ("web/reader/compare.js", "國", "拿來量字寬的"),
+    ("web/reader/compare.js", "Aa中", "拿來載入字型的"),
+    ("web/reader/flow.js", "下一章", "段落的代號，不顯示"),
+    ("web/reader/panel.js", "設定面板找不到", "寫程式的人才看得到"),
+    ("web/reader/type.js", "霞鶩文楷", "字型的名字"),
+    ("ui/text.js", "中文", "母語是繁體中文時的短名稱"),
+    ("graded_reader/__main__.py", "不開瀏覽器", "--help 的說明"),
+    ("graded_reader/calibre.py", "、", "作者之間的分隔"),
+    ("graded_reader/epub.py", "、", "作者之間的分隔"),
+    ("graded_reader/folder.py", "、", "作者之間的分隔"),
+    ("graded_reader/epub.py", "㐀-鿿", "規則"),
+    ("graded_reader/db.py", "CREATE TABLE", "資料庫的結構"),
+    ("graded_reader/dictionary.py", "男子名|女子名", "詞典裡的字"),
+    ("graded_reader/dictionary.py", "的(過去|現在", "詞典裡的字"),
+    ("graded_reader/newbook.py", "{0}＋{1}", "兩邊各自翻過了"),
+    ("graded_reader/place.py", "換掉的 ", "資料夾的名字，要認得出以前建的"),
+    ("graded_reader/rewrite.py", "{0}\u3000書 {1} 第 {2} 段起", "寫進當機記錄的"),
+    ("graded_reader/rewrite.py", "翻譯", "同上"),
+    ("graded_reader/rewrite.py", "改寫 {0}", "同上"),
+    ("graded_reader/rewrite.py", "背景準備", "同上"),
+    ("graded_reader/rewrite.py", "閱讀中", "同上"),
+    ("graded_reader/server.py", "\\s*[:：(（]", "規則"),
+    ("graded_reader/vault.py", "失敗（", "Windows 的錯誤代碼，只進紀錄檔"),
+    ("graded_reader/words.py", "。，、；：！？", "單字頭尾要去掉的標點"),
+]
+BAD = []
+
+
+def check(name, ok, got=""):
+    if not ok:
+        BAD.append(name)
+        print("FAIL", name, got)
+
+
+def early(src):
+    """Python 最外層（載入時就跑、還不知道母語）直接用了 tr() 的行號；要用 mark()。"""
+    out = []
+
+    def go(n, inside):
+        if isinstance(n, ast.Call) and ast.unparse(n.func) == "tr" and not inside:
+            out.append(n.lineno)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            for d in [*n.args.defaults, *n.args.kw_defaults, *getattr(n, "decorator_list", [])]:
+                if d:
+                    go(d, inside)
+            for b in n.body if isinstance(n.body, list) else [n.body]:
+                go(b, True)
+            return
+        for c in ast.iter_child_nodes(n):
+            go(c, inside)
+    go(ast.parse(src), False)
+    return out
+
+
+def code(root):
+    found = ms.scan(root)
+    used = set()
+    for f in found:
+        if f.ok or f.file in FILES or any(LOGS.search(c) for c in f.calls):
+            continue
+        hit = next((k for k, (file, part, _) in enumerate(ALLOW) if file == f.file and part in f.key), None)
+        used.add(hit)
+        check("沒有包 tr", hit is not None, f"{f.file}:{f.line} {f.key[:60]!r}")
+    for k, row in enumerate(ALLOW):
+        check("例外已經用不到，刪掉", k in used, row)
+    check("掃得到句子", len(ms.keys(found)) > 900, len(ms.keys(found)))
+    for f in sorted((root / "graded_reader").glob("*.py")):
+        for line in early(f.read_text(encoding="utf-8")):
+            check("最外層用了 tr()，那時候還不知道母語", False, f"{f.name}:{line}")
+    for f in sorted([*(root / "web").rglob("*.js"), *(root / "ui").glob("*.js")]):  # tr 忘了 import，跑到那一句才會壞
+        if "vendor" in f.parts or f.name == "text.js":
+            continue
+        s = f.read_text(encoding="utf-8")
+        named = {w.strip() for m in re.finditer(r"import \{([^}]*)\} from '[^']*text\.js'", s) for w in m[1].split(",")}
+        if re.search(r"(?<![\w$.])tr`", s):
+            check("用了 tr 沒有 import", "tr" in named, f.name)
+    return found
+
+
+# (原句, 換成, 值, 要變成)：頁面與小程式兩邊都要一樣
+SAME = [
+    ("做好 {0}%", "{0}% done", [40], "40% done"),
+    ("{0} 的 {1}", "{1} of {0}", ["書", "頁"], "頁 of 書"),
+    ("{0} 本", "{0} {0|book|books}", [1], "1 book"),
+    ("{0} 本", "{0} {0|book|books}", [2], "2 books"),
+    ("{0} 本", "{0} {0|book|books}", [0], "0 books"),
+    ("{0} 和 {1}", "{0} and {1}", ["{1}", "$&"], "{1} and $&"),
+    ("沒有翻的 {0}", None, ["x"], "沒有翻的 x"),
+]
+
+
+def both(root):
+    from graded_reader import text
+    node = shutil.which("node")
+    for key, to, args, want in SAME:
+        words = {key: to} if to else {}
+        text.use(words)
+        check("小程式填出來的不對", text.tr(key, *args) == want, text.tr(key, *args))
+        if node:
+            js = (f"globalThis.grText={json.dumps({'words': words})};const {{tr}}=await import({json.dumps((root / 'ui/text.js').as_uri())});"
+                  f"const p={json.dumps(re.split(r'[{][0-9][}]', key))};process.stdout.write(tr(p,...{json.dumps(args)}))")
+            r = subprocess.run([node, "--input-type=module", "-e", js], capture_output=True, text=True, encoding="utf-8")
+            check("頁面填出來的不對", r.stdout == want, r.stdout or r.stderr[:300])
+    text.use({})
+
+
+def pretend(key):
+    """假的翻譯：中日韓的字、標點都換掉，{0} 與標籤用的符號留著。"""
+    return ms.HAN.sub("x", key)
+
+
+def opened(found, tmp):
+    from graded_reader import server as srv, text
+    d = json.loads((ROOT / "packs/native/zh-Hant/pack.json").read_text(encoding="utf-8"))
+    d.update(code="eo", name="Testish", self="Testiŝ", short="Tst")
+    d.pop("tag")
+    p = tmp / "data/packs/native/eo"
+    p.mkdir(parents=True)
+    (p / "pack.json").write_text(json.dumps(d), encoding="utf-8")
+    (p / "ui.json").write_text(json.dumps({k: pretend(k) for k in ms.keys(found)}, ensure_ascii=False), encoding="utf-8")
+    app = srv.App(tmp / "data")
+    server = srv.make_server(app, 0)
+    srv.serve_in_background(server)
+    base = f"http://127.0.0.1:{server.server_port}"
+
+    def get(path):
+        try:
+            with urllib.request.urlopen(base + path, timeout=10) as r:
+                return r.read().decode()
+        except urllib.error.HTTPError as e:
+            return e.read().decode()
+    try:
+        check("假的語言包讀得進來", "eo" in app.packs.natives, app.packs.wrong)
+        app.settings.update({"setup_done": True})
+        raw = (ROOT / "web/index.html").read_text(encoding="utf-8")
+        check("母語是繁體中文：頁面檔原封不動", get("/") == raw and "/text.js" not in raw)
+        app.settings.update({"native": "eo"})
+        text.use(app.packs.words)
+        for path in ("/", "/words", "/review", "/setup"):
+            page = re.sub(r"<!--.*?-->", "", get(path), flags=re.S)
+            shown = re.findall(r">([^<>]*)<", re.sub(r"<(script|style)\b.*?</\1>", "", page, flags=re.S))
+            check("頁面檔裡的字沒有換", not [t for t in shown if ms.HAN.search(t)], (path, [t for t in shown if ms.HAN.search(t)][:3]))
+            check("頁面的語言、對照表", '<html lang="eo">' in page and 0 < page.find("/text.js") < page.find("/web/boot.js"), (path, page[:200]))
+        given = json.loads(get("/text.js").split("=", 1)[1].rstrip().rstrip(";"))
+        check("對照表", given["lang"] == "eo" and given["native"] == "Tst" and len(given["words"]) == len(ms.keys(found)), (given["lang"], len(given["words"])))
+        wrong = json.loads(get("/api/books/999/state"))
+        check("錯誤訊息沒有換", wrong.get("message") and not ms.HAN.search(wrong["message"]), wrong)
+    finally:
+        text.use({})
+        server.shutdown()
+        app.close()
+
+
+def run(root=ROOT):
+    found = code(root)
+    both(root)
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        opened(found, pathlib.Path(t))
+
+
+# (改哪一檔, 原本, 換成, 應該抓到哪一條)
+MUTANTS = [
+    ("web/shelf.js", "tr`還沒讀`", "tr`還沒讀`  /* 對照 */", None),
+    ("web/shelf.js", "tr`還沒讀`", "'還沒讀'", "沒有包 tr"),
+    ("web/shelf.js", "tr`讀到 ${", "`讀到 ${", "沒有包 tr"),
+    ("graded_reader/server.py", 'BadSetting(tr("沒有這種母語。"))', 'BadSetting("沒有這種母語。")', "沒有包 tr"),
+    ("graded_reader/text.py", "_words = {}\n", '_words = {}\n\ndef x(a=tr("甲")):\n    pass\n', "最外層用了 tr()"),
+    ("web/tips.js", "import { tr } from", "import { tr as other } from", "用了 tr 沒有 import"),
+    ("ui/text.js", "=== '1' ? one : many", "=== '1' ? many : one", "頁面填出來的不對"),
+    ("graded_reader/text.py", '== "1" else m[3]', '!= "1" else m[3]', "小程式填出來的不對"),
+    ("graded_reader/server.py", "html.escape(tr(m[1]))", "html.escape(m[1])", "頁面檔裡的字沒有換"),
+    ("graded_reader/server.py", """'<script src="/text.js"></script>\\n<script '""", "'<script '", "頁面的語言、對照表"),
+    ("graded_reader/server.py", '"native": native.short, "words"', '"native": native.own, "words"', "對照表"),
+    ("web/index.html", "</main>", "</main><p>忘了</p>", None),
+]
+
+
+def mutate():
+    missed = 0
+    for file, old, new, want in MUTANTS:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+            home = pathlib.Path(t) / "r"
+            for d in ("graded_reader", "packs", "ui", "tests", "build", "web"):
+                shutil.copytree(ROOT / d, home / d, ignore=shutil.ignore_patterns("__pycache__", "vendor", "fonts", "out", "work"))
+            p = home / file
+            s = p.read_text(encoding="utf-8")
+            if s.count(old) != 1:
+                print("反證的原文對不上：", file, old)
+                missed += 1
+                continue
+            p.write_text(s.replace(old, new), encoding="utf-8")
+            r = subprocess.run([sys.executable, str(home / "tests/check_strings.py")], env={**os.environ, "PYTHONIOENCODING": "utf-8"}, capture_output=True, text=True, encoding="utf-8", timeout=100)
+        hit = r.returncode == 0 if want is None else any(x.startswith("FAIL " + want) for x in r.stdout.splitlines())
+        missed += not hit
+        print("反證", "抓到" if hit else "沒抓到", want or "什麼都沒改壞", old[:50].strip(), "" if hit else (r.stdout + r.stderr)[-600:], flush=True)
+    return missed
+
+
+if __name__ == "__main__":
+    run()
+    print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
+    sys.exit(bool(BAD) or ("--mutants" in sys.argv and bool(mutate())))

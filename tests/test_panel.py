@@ -391,7 +391,7 @@ MUTANTS = [
     ("type.js", "/web/fonts/${file}", "/web/font/${file}", "字型檔真的載入了"),
     ("type.js", "if (name !== was) for", "if (false) for", "字型改名"),
     ("compare.js", "body.classList.add('gr-zh');", "", "對照的中文用自己那一組"),
-    ("compare.js", "const top = edge ||", "const top =", "對照的上下邊距"),
+    ("compare.js", "const top = (edge && Math.max(edge, clear(window.__cwfm.settings.autoHideToolbar, edge))) ||", "const top =", "對照的上下邊距"),
     ("flow.js", "if (was !== now && of(was) !== of(now)) this.mod.restyle();", "", "對照的英文用自己那一組"),
     ("panel.js", "    this.pick(this.seen());\n    this.select('gr_text');", "    this.select('gr_text');", "換過模式再打開"),
     ("panel.js", "if (type.editing !== group) { type.edit(this.settings, group); this.reread(); }", "if (type.editing !== group) type.edit(this.settings, group);", "換成中文，畫面不跟著變"),
