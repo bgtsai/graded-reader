@@ -44,6 +44,7 @@ from .remote import models
 from .review import WAYS, Review
 from .sources import CURRENCIES, BadSource, Sources
 from .text import tr, use
+from .update import BadUpdate, Updater
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
 
 DEFAULT_PORT = 43117
@@ -102,6 +103,7 @@ class App:
         self.notice = Notice(self.hub, self.settings)
         self.download = Downloader(self.place.models, self._download_changed, self._downloaded)
         self.carry = Carry(self)
+        self.update = Updater(self, program)
         self.rewriter = None
         self.local = self.engine = Engine(self.settings, self.journal, self._engine_changed)  # engine＝現在用的那一個來源
         self.sources = Sources(self.db, self.journal)
@@ -198,6 +200,7 @@ class App:
         self.hub.close()
         self.download.stop()
         self.carry.stop()
+        self.update.close()
         self.place.stop()
         self.grades.close()
         self.prep.close()
@@ -303,6 +306,17 @@ def pick_path(app, req, kind):
 
 
 # ---- 資料放在哪裡。只有在電腦上能看、能改（lan.py 沒有列） ----
+@route("GET", r"/api/update")
+def update_info(app, req):
+    return app.update.snapshot()
+
+
+@route("POST", r"/api/update/(check|start|stop)")
+def update_do(app, req, what):
+    getattr(app.update, what)()
+    return app.update.snapshot()
+
+
 @route("GET", r"/api/place")
 def place_info(app, req):
     return app.place.info()
@@ -1151,7 +1165,7 @@ def events(app, req):
     try:
         req.close_connection = True
         req.start_stream("text/event-stream; charset=utf-8")
-        first = {"type": "hello", "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot(), "prep": app.prep.tell()}
+        first = {"type": "hello", "version": __version__, "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot(), "prep": app.prep.tell()}
         req.wfile.write(sse(first, req.veil))
         while True:
             try:
@@ -1404,6 +1418,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(409, str(e), "download")
         except PlaceError as e:
             self._fail(409, str(e), "place")
+        except BadUpdate as e:
+            self._fail(409, str(e), "update")
         except BadPrompt as e:
             self._fail(400, str(e), "bad_prompt")
         except BadSource as e:

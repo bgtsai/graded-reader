@@ -1,6 +1,7 @@
 // 程式設定（在選書頁）：語言、一般、書庫、模型、資料、關於六類。
 import { btn, dialog, el, seg, sides, stepper, toggle } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
+import { about } from './about.js';
 import { api } from './reader/store.js';
 import { prepRows } from './prep.js';
 import { carryModel } from './carry.js';
@@ -11,8 +12,6 @@ import { openPrompts } from './prompts.js';
 import { Sources } from './sources.js';
 import { setShelfScheme, shelfScheme } from './theme.js';
 import { showTips } from './tips.js';
-
-const REPO = 'https://github.com/bgtsai/graded-reader';
 
 /** at＝直接打開哪一類（網址 /#set=model）。onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
 export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
@@ -107,12 +106,8 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   run.hidden = out.hidden = !here;
 
   // ---- 關於 ----
-  const about = part('about', tr`關於`), link = (text, href) => { const a = el('a', 'gr-link', text); a.href = href; a.target = '_blank'; a.rel = 'noreferrer'; return a; };
-  const line = el('div', 'gr-row'), text = el('div', 'gr-sm', tr`graded-reader ${status.version}（${status.released}）　MIT 授權　`);
-  text.append(link(tr`原始碼`, REPO), '　', link(tr`用到的套件`, `${REPO}/blob/main/THIRD_PARTY.md`));
-  line.append(text, btn(tr`操作說明`, () => { box.close(); showTips(values); }));
-  about.append(line);
-  if (status.dictionary_error) about.append(el('div', 'gr-sm gr-is-bad', status.dictionary_error));
+  about((title) => part('about', title), status, () => { box.close(); showTips(values); });
+  if (status.dictionary_error) part('about', tr`詞典`).append(el('div', 'gr-sm gr-is-bad', status.dictionary_error));
 
   box.open();
   return live;

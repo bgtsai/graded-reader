@@ -3,6 +3,7 @@ import { NARROWEST } from './bridge.js';
 import { HOME } from '../hanzi.js';
 import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
 import { joined, native, tr } from '/ui/text.js';
+import { about } from '../about.js';
 import { prepRows } from '../prep.js';
 import { api } from './store.js';
 import { showTips } from '../tips.js';
@@ -216,11 +217,11 @@ export function setupGroup(panel, flow, spec) {
   };
   panel.wrap.addEventListener('gr:pick', names);
 
-  // ---- 其他 ----
-  const more = el('div'), tips = el('div', 'gr-row');
-  tips.append(el('span', '', tr`閱讀頁怎麼操作`), btn(tr`操作說明`, () => showTips(settings)));
-  more.append(tips, outside(tr`模型、書庫、匯出`));
+  // ---- 關於 ----
+  const more = el('div');
+  more.append(outside(tr`模型、書庫、匯出`));
   boxes.moreTop.append(more);
+  api('GET', '/api/status').then((status) => about((title) => part(boxes.about, title), status, () => showTips(settings))).catch((e) => { if (!flow.leaving) console.error('[gr]', e); });
 
   /** 工具列與面板也能改難度和左右，打開時照現在的畫。 */
   function show() {

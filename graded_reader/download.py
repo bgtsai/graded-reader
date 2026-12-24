@@ -178,7 +178,8 @@ class Downloader:
 
     def _fetch(self, item, part, have, before):
         req = urllib.request.Request(item["url"], headers={"User-Agent": "graded-reader", **({"Range": f"bytes={have}-"} if have else {})})
-        with urllib.request.urlopen(req, timeout=QUIET_S) as r:
+        from .remote import _context
+        with urllib.request.urlopen(req, timeout=QUIET_S, context=_context()) as r:
             if have and r.status != 206:
                 have = 0  # 伺服器不接受續傳，從頭來
             self.done = before + have

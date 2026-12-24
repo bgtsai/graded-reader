@@ -20,6 +20,7 @@ import make_strings as ms  # noqa: E402
 LOGS = re.compile(r"(^|\.)(console\.\w+|print|journal\.\w+|step\.end|_interrupt|_begin|_line|_write|Journal)$")
 FILES = {
     "graded_reader/journal.py": "當機記錄",
+    "graded_reader/swap.py": "換檔時的紀錄；要給使用者看的由 update.py 說",
 }
 # (檔案, 句子裡有這個, 為什麼不翻)
 ALLOW = [
@@ -34,6 +35,7 @@ ALLOW = [
     ("ui/text.js", "、", "作者之間的分隔"),
     ("ui/text.js", "中文", "母語是繁體中文時的短名稱"),
     ("graded_reader/__main__.py", "不開瀏覽器", "--help 的說明"),
+    ("graded_reader/__main__.py", "不另外開瀏覽器", "--help 的說明"),
     ("graded_reader/calibre.py", "、", "作者之間的分隔"),
     ("graded_reader/epub.py", "、", "作者之間的分隔"),
     ("graded_reader/folder.py", "、", "作者之間的分隔"),

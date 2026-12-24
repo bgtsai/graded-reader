@@ -86,7 +86,7 @@ def run(c):
     # ---- 分類 ----
     panel()
     names = js("[...document.querySelectorAll('.cwfm-sec-item')].map((e) => e.textContent.trim())")
-    ok("分類", names == ["文字", "版面", "顏色", "翻頁", "顯示與隱藏", "快速鍵", "改寫與翻譯", "查字", "設定檔", "其他"], names)
+    ok("分類", names == ["文字", "版面", "顏色", "翻頁", "顯示與隱藏", "快速鍵", "改寫與翻譯", "查字", "設定檔", "關於"], names)
     ok("打開停在文字、正在看的那一種", js("document.querySelector('.cwfm-settings-panel').dataset.section") == "gr_text" and now() == "single_en", now())
     keys = js("[...document.querySelectorAll('.cwfm-settings-panel [data-setting]')].map((e) => e.dataset.setting)")
     ok("設定沒有重複、沒有少", len(keys) == len(set(keys)) and len(keys) >= 31, [len(keys), len(set(keys))])

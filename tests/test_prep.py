@@ -31,6 +31,7 @@ PARSE = """([r, xml]) => { const d = new DOMParser().parseFromString(r, xml ? 'a
 def parity(pw, name):
     """段落要跟頁面切的一模一樣。"""
     code = (ROOT / "web/reader/paras.js").read_text(encoding="utf-8").replace("export ", "")
+    code = code.replace("import { rawAt, rawOf, shownAt } from '../hanzi.js';", "const rawOf = (n) => n.data, rawAt = (n, at) => at, shownAt = rawAt;")  # 沒有換過簡繁
     br = getattr(pw, name).launch()
     pg = br.new_page()
     pg.add_script_tag(content=code + ";Object.assign(window, { paragraphs, paraText });")

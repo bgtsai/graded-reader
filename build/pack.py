@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from graded_reader import __version__  # noqa: E402
 
 NAME = "graded-reader"
-DATA = [("web", "web"), ("packs", "packs"), ("web-old", "web-old"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/text.js", "ui"), ("ui/icon.ico", "ui"), ("ui/touch.png", "ui"), ("ui/flags", "ui/flags"), ("build/out/dict.db", "build/out")]
+DATA = [("web", "web"), ("packs", "packs"), ("changes.json", "."), ("web-old", "web-old"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/text.js", "ui"), ("ui/icon.ico", "ui"), ("ui/touch.png", "ui"), ("ui/flags", "ui/flags"), ("build/out/dict.db", "build/out")]
 NEEDED = ["web/vendor/reader.js", "web/vendor/opencc.js", "web/fonts/LXGWWenKaiTC-Regular.woff2", *(f"web/fonts/{f}-{k}.woff2" for f in ("TeXGyreSchola", "SourceSerif4") for k in ("Regular", "Italic", "Bold", "BoldItalic")), *(f"web/fonts/JetBrainsMapleMono-{k}.woff2" for k in ("Regular", "Bold", "Italic-Latin", "BoldItalic-Latin")), "web-old/web/vendor/reader.js", "web-old/web/vendor/opencc.js", "build/out/dict.db"]
 README = """graded-reader {version}
 
@@ -83,7 +83,7 @@ def main(out):
                     "--icon", str(ROOT / "ui/icon.ico"), "--version-file", str(work / "version.txt"), "--paths", str(ROOT),
                     "--distpath", str(out), "--workpath", str(work / "work"), "--specpath", str(work),
                     *[x for a, b in DATA for x in ("--add-data", f"{ROOT / a};{b}")],
-                    *[x for m in ("numpy", "opencc", "playwright", "psutil", "setuptools") for x in ("--exclude-module", m)]], check=True)
+                    *[x for m in ("numpy", "opencc", "cryptography", "playwright", "psutil", "setuptools") for x in ("--exclude-module", m)]], check=True)
     folder = out / NAME
     licenses(folder / "licenses")
     (folder / "先看這裡.txt").write_text(README.format(version=__version__), encoding="utf-8-sig", newline="\r\n")

@@ -78,6 +78,13 @@ jobs:
           Copy-Item -Recurse out "$env:RUNNER_TEMP\程式 資料夾"
       - name: 實際跑
         run: python -u tests/test_windows.py "$env:RUNNER_TEMP\程式 資料夾\graded-reader\graded-reader.exe" fake/llama-server --shots shots --gguf small.gguf
+      - name: 自動更新到假的下一版、換回來
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          pip install -q cryptography
+          if ($env:RELEASE_SIGNING_KEY) { python build/release.py key; if ($LASTEXITCODE) { exit 1 }; python tests/test_windows_update.py build; if ($LASTEXITCODE) { exit 1 } }
+          python -u tests/test_windows_update.py out/graded-reader ../later/out/graded-reader fake/llama-server --shots shots
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -132,10 +139,11 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: parts
-      - run: pip install -q -r requirements.txt playwright && python -m playwright install --with-deps chromium && sudo apt-get install -y -qq fonts-noto-cjk
+      - run: pip install -q -r requirements.txt playwright cryptography && python -m playwright install --with-deps chromium && sudo apt-get install -y -qq fonts-noto-cjk
       - run: python tests/check_design.py --mutants
       - run: python tests/check_strings.py --mutants
       - run: python tests/check_ui.py
+      - run: python -u tests/test_update.py chromium
       - run: python tests/check_pages.py --mutants --shots pages
       - run: python tests/check_pages.py --lang en --shots pages/en
       - run: python tests/check_pages.py --lang long
@@ -146,3 +154,54 @@ jobs:
           path: pages
           retention-days: 7
           if-no-files-found: ignore
+
+  # 版本比最新的 Release 大、而且 changes.json 寫了這一版的說明才發。先建草稿、上傳、核對，再公開：做到一半的不會變成「最新」，已經裝好的程式看的就是最新那一個
+  release:
+    name: 發布
+    needs: [exe, source, pages]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+      - name: 要不要發
+        id: due
+        run: |
+          latest=$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null) || latest=""
+          due=$(python build/release.py due "$latest")
+          echo "最新 ${latest:-沒有}，這一版 $(python -c 'from graded_reader import __version__ as v; print(v)')：$due"
+          echo "due=$due" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        if: steps.due.outputs.due == 'publish'
+        with:
+          name: graded-reader-windows
+          path: built
+      - name: 簽、上傳、核對、公開
+        if: steps.due.outputs.due == 'publish'
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          pip install -q cryptography
+          python build/release.py make built/graded-reader signed
+          python build/release.py notes > notes.md
+          tag="v$(python -c 'from graded_reader import __version__ as v; print(v)')"
+          # 上次做到一半留下的草稿
+          for id in $(gh api "repos/$REPO/releases?per_page=30" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id"); do gh api -X DELETE "repos/$REPO/releases/$id"; done
+          gh release create "$tag" -R "$REPO" --draft --target "$GITHUB_SHA" --title "graded-reader $tag" --notes-file notes.md
+          gh release upload "$tag" -R "$REPO" signed/*
+          id=$(gh api "repos/$REPO/releases?per_page=30" --jq ".[] | select(.draft and .tag_name == \"$tag\") | .id")
+          for f in signed/*; do
+            want="sha256:$(sha256sum "$f" | cut -d' ' -f1)"
+            got=$(gh api "repos/$REPO/releases/$id/assets" --jq ".[] | select(.name == \"$(basename "$f")\") | .digest")
+            [ "$want" = "$got" ] || { echo "::error::$(basename "$f") 上傳後是 $got，要 $want"; exit 1; }
+          done
+          gh release edit "$tag" -R "$REPO" --draft=false --latest
+          echo "發布了 https://github.com/$REPO/releases/tag/$tag"

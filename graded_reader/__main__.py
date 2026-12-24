@@ -7,7 +7,7 @@ import threading
 import time
 import traceback
 
-from . import __version__, desktop, place
+from . import __version__, desktop, place, update
 from .paths import data_dir, program_dir, resource_dir, user_dir
 from .server import App, make_server, serve_in_background
 from .packs import early
@@ -42,6 +42,7 @@ class Program:
             self.app.close()
             raise
         self.port, self.logs = self.server.server_port, folder / "logs"
+        self.app.update.leave, self.app.update.port = self.quit, self.port
         self.over = threading.Event()
         self.tray = None
         serve_in_background(self.server)
@@ -62,7 +63,7 @@ class Program:
     def watch(self):
         """頁面全關一段時間就結束；順便更新小圖示的說明。"""
         app, told = self.app, ""
-        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.place.busy or app.carry.busy or app.prep.busy() or app.lan.on)
+        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.place.busy or app.carry.busy or app.update.busy or app.prep.busy() or app.lan.on)
         while not self.over.wait(desktop.TICK_S):
             if idle.due():
                 print("頁面都關了，自動結束。", flush=True)
@@ -120,6 +121,7 @@ def main(argv=None):
     a.add_argument("--port", type=int)
     a.add_argument("--data", type=pathlib.Path)
     a.add_argument("--quiet", action="store_true", help="不開瀏覽器")
+    a.add_argument("--again", action="store_true", help="更新之後重開：等原本的埠，頁面自己會接回來，不另外開瀏覽器")
     args = a.parse_args(argv)
     folder = args.data or data_dir()
     show = (lambda address: None) if args.quiet else desktop.show_page
@@ -134,7 +136,7 @@ def main(argv=None):
         if beside:
             use, held, told = place.settle(folder, user_dir())
         while True:
-            again = program is not None
+            again = program is not None or args.again
             program = Program(use, port, where, again)
 
             def ready(now):
@@ -147,6 +149,7 @@ def main(argv=None):
                 if told and not again:
                     print(told, flush=True)
                     program.app.notice.say(told, True)
+                program.app.update.arrived()
             program.run(ready)
             port = program.port
             if not program.again:
@@ -175,6 +178,9 @@ def start():
         main()
     except Exception as e:  # noqa: BLE001 — 雙擊後什麼都沒出現最難查，一定要講原因
         traceback.print_exc()
+        if update.starting(program_dir()):  # 剛更新的這一版開不起來：外面那一份會換回舊版，不跳視窗
+            update.gave_up(program_dir(), f"{type(e).__name__}: {e}")
+            sys.exit(1)
         if not (WINDOWS and frozen):
             sys.exit(str(e))
         from .tray import alert

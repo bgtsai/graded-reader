@@ -281,10 +281,10 @@ def main(exe, fake, tmp):
     s, _ = x("GET", "/")
     check("第一次打開轉到第一次使用", s == 302 and x.head["Location"] == "/setup", s)
     kinds = {}
-    for path in ("/setup", "/words", "/read/1", "/web/shelf.js", "/web/vendor/reader.js", "/ui/gr-ui.css", "/ui/icon.ico", "/ui/flags/tw.svg", "/web/make-pack.txt"):
+    for path in ("/setup", "/words", "/read/1", "/web/shelf.js", "/web/vendor/reader.js", "/web/vendor/opencc.js", "/ui/gr-ui.css", "/ui/icon.ico", "/ui/flags/tw.svg", "/web/make-pack.txt"):
         s, raw = x("GET", path)
         kinds[path] = (s, x.head["Content-Type"].split(";")[0], len(raw))
-    check("頁面與閱讀器都在、類型正確", all(v[0] == 200 and v[2] > 200 for v in kinds.values()) and kinds["/web/vendor/reader.js"][1] == "text/javascript" and kinds["/web/vendor/reader.js"][2] > 3e6, kinds)
+    check("頁面與閱讀器都在、類型正確", all(v[0] == 200 and v[2] > 200 for v in kinds.values()) and kinds["/web/vendor/reader.js"][1] == "text/javascript" and kinds["/web/vendor/reader.js"][2] > 1.4e6 and kinds["/web/vendor/opencc.js"][2] > 1e6, kinds)
     s, d = x("GET", "/api/dict?w=walked")
     check("詞典查得到", s == 200 and "走" in json.dumps(d, ensure_ascii=False), d)
     have = {p.name for p in (exe.parent / "licenses").iterdir()} if (exe.parent / "licenses").is_dir() else set()

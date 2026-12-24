@@ -2,6 +2,7 @@
 元件展示頁（check_ui.py）看不出這些：元件本身沒錯，放進頁面才出錯。使用者看出來的每一種問題都加成一條規則。
 python3 tests/check_pages.py [--shots 資料夾] [--mutants] [--lang en|long]。--lang 換一種母語，只看淺色：en＝英文；long＝假的語言，每句比中文長、沒有空白以外的斷點，畫面上還有中文就是漏了。
 --mutants 把以前真的發生過的樣子放回去，每一條規則都要抓得到。"""
+import os
 import pathlib
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from test_getpack import pack, zipped  # noqa: E402
 from test_flow import SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
 
+ONLY = os.environ.get("ONLY", "")  # ONLY="設定 關於|閱讀的設定" 只看名稱這樣開頭的幾頁
 LANG = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else ""
 WIDE = """() => { const out = [], han = /[\u3400-\u9fff\uff01-\uff5e\u3001-\u3011]/, top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1) ?? document;
   for (const e of top.querySelectorAll('*')) {
@@ -164,7 +166,7 @@ GEMINI = "Gemini, the cheap one" if LANG else "Gemini 便宜的那一個"
 SIZES = {"電腦": (1280, 860), "平板": (1080, 715), "手機": (390, 780)}
 
 
-PANEL = {"文字": "gr_text", "版面": "gr_layout", "顏色": "gr_color", "翻頁": "gr_turn", "顯示與隱藏": "gr_show", "快速鍵": "gr_keys", "改寫與翻譯": "gr_simple", "查字": "gr_words", "設定檔": "gr_profile", "其他": "gr_more"}
+PANEL = {"文字": "gr_text", "版面": "gr_layout", "顏色": "gr_color", "翻頁": "gr_turn", "顯示與隱藏": "gr_show", "快速鍵": "gr_keys", "改寫與翻譯": "gr_simple", "查字": "gr_words", "設定檔": "gr_profile", "關於": "gr_more"}
 
 
 def pages(c, book):
@@ -185,6 +187,13 @@ def pages(c, book):
         if key:
             c.tab(key)
             c.rest(300)
+
+    def newer(state):
+        """有新版時的樣子：可以更新（found）、沒換成而且要自己下載（error）。"""
+        u = c.app.update
+        u.program = c.tmp if state == "found" else None
+        u.new = {"version": "1.10.0", "released": "2027-01-01", "size": 66 << 20, "notes": {k: ["Names of people stay the same through the whole book", "Small fixes"] for k in ("en", "zh-Hant")}} if state != "idle" else None
+        u.state, u.message = state, tr("更新沒有完成：{0}", "timed out") if state == "error" else ""
 
     def source(k):
         ids = [r["id"] for r in c.app.sources.rows()]
@@ -212,6 +221,8 @@ def pages(c, book):
         "設定 一般": lambda: sets("general"),
         "設定 書庫": lambda: sets("library"),
         "設定 關於": lambda: sets("about"),
+        "設定 關於 有新版": lambda: (newer("found"), sets("about"), newer("idle")),
+        "設定 關於 沒更新成": lambda: (newer("error"), sets("about"), newer("idle")),
         "設定 看語言包": lambda: (sets("language"), c.pg.locator("#s-pack-file").set_input_files(str(PACKS)), c.pg.get_by_role("button", name=tr("安裝"), exact=True).wait_for(), c.rest(300)),
         "設定 資料放在哪裡": lambda: (sets("data"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), sets("library"), c.rest(800), c.app.settings.update({"folder_path": ""})),
@@ -275,7 +286,7 @@ def look(c, name, dark, size, spoil=""):
 
 def run(c):
     book = fill(c)
-    opens = pages(c, book)
+    opens = {k: v for k, v in pages(c, book).items() if not ONLY or any(k.startswith(x) for x in ONLY.split("|"))}
     for size, (w, h) in SIZES.items():
         c.pg.set_viewport_size({"width": w, "height": h})
         for name, go in opens.items():

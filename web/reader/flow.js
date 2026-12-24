@@ -457,7 +457,7 @@ export class Flow {
   // ---- 小程式傳來的 ----
   listen() {
     let first = true;
-    const es = live((e) => {
+    live((e) => {
       this.onEvent?.(e);
       if (e.type === 'hello') {
         this.engine = e.engine;
@@ -475,8 +475,7 @@ export class Flow {
         this.restSoon(false);
       } else return;
       this.update();
-    }, (text) => this.say(text), `/api/events?client=${this.client}`);
-    es.onerror = () => { this.cut = true; this.error = tr`跟小程式的連線斷了，重新連線中`; this.update(); };
+    }, (text) => this.say(text), `/api/events?client=${this.client}`, () => { this.cut = true; this.error = tr`跟小程式的連線斷了，重新連線中`; this.update(); });
     setInterval(() => {
       if (this.engine.eta_s > 1) { this.engine.eta_s--; this.update(); }
     }, 1000);

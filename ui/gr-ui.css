@@ -129,6 +129,7 @@
 [data-wide] .gr .gr-seg.gr-seg-s>button{width:auto;min-width:48px}
 [data-wide] .gr .gr-seg>button::after{inset:-4px -2px}
 [data-wide] .gr-acts,[data-wide] .gr-row.gr-start{flex-wrap:wrap}
+[data-wide] .gr-row:has(>.gr-seg){flex-wrap:wrap}[data-wide] .gr-row>.gr-seg{max-width:100%} /* 名稱加選項放不下：選項換到下一列，不把名稱擠掉 */
 [data-wide] .gr-level{width:132px}
 [data-wide] .gr{--gr-name:52px}
 @media (min-width:481px){[data-wide] .gr{--gr-book:calc(var(--gr-col)*2 + var(--gr-s2)*4)}[data-wide] .gr-book .gr-cover{height:256px}} /* 名稱那一欄變寬，書也跟著寬一點 */
@@ -357,6 +358,9 @@
 [data-state="none"].gr-ready-row:not([data-own]){color:var(--gr-dim);opacity:.6}
 [data-state="idle"] .gr-bar>span{background:var(--gr-idle)}
 
+.gr-notes{margin:var(--gr-s2) 0 0;padding:0 0 0 var(--gr-s4)} /* 這一版改了什麼：一句一點 */
+.gr-notes>li+li{margin-top:var(--gr-s1)}
+.gr-notes+.gr-sm,.gr-notes~.gr-row{margin-top:var(--gr-s2)}
 .gr-tips{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s3) var(--gr-s2);margin:var(--gr-s4) 0 0}
 .gr-tips>dt{line-height:var(--gr-lh)}.gr-tips>dd{margin:0}
 
