@@ -117,7 +117,7 @@ function draw() {
   const c = now, s = c.seen, box = el('section', 'gr-box v-card'), acts = el('div', 'v-acts'), type = way === 'type';
   const zh = c.zh || '中文等模型有空時補上';
   const name = () => {
-    const line = el('div', 'v-word'), sound = speaker(c.word);
+    const line = el('div', 'v-word'), sound = speaker(c.word, c.say);
     line.append(el('span', 'gr-t-page', c.word), ...(c.ipa ? [el('span', 'gr-sm', `[${c.ipa}]`)] : []), ...(sound ? [sound] : []));
     return line;
   };

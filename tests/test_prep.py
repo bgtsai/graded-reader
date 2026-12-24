@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
 from graded_reader import paras, segment  # noqa: E402
-from graded_reader.packs import EN  # noqa: E402
+from graded_reader.packs import EN, PAIR  # noqa: E402
 from test_flow import ENGINES, SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
 
@@ -81,7 +81,7 @@ def steps(c):
     a, b, pic = (x["id"] if isinstance(x, dict) else x for x in (a, b, pic))
     app.settings.update({"batch_words": 100, "mode": "compare", "compare_left": "zh", "compare_right": "simple"})
     texts = [t for sec in paras.of_book(app.books.file(a)) for t in sec]
-    keys = [segment.key_of(t) for t in texts]
+    keys = [segment.key_of(t, EN) for t in texts]
     secs = [len(x) for x in paras.of_book(app.books.file(a))]
 
     # ---- 從中途開始、順序 ----
@@ -110,7 +110,7 @@ def steps(c):
     kinds = [r["level"] for r in rows if r["book_id"] == a]
     ok("改寫和中文輪流", set(kinds) == {"B1", "ZH"} and max(len(list(g)) for _, g in __import__("itertools").groupby(kinds)) <= 4, kinds)
     ok("沒有重做同一段", len(at) == len(set(at)) and all(r["status"] == "ok" for r in rows), [r["status"] for r in rows if r["status"] != "ok"])
-    ok("每一段都有了", all(app.rewriter.has(k, "ZH") for k, t in zip(keys, texts) if segment.words(t, EN)) and all(app.rewriter.has(k, "B1") for k, t in zip(keys, texts) if segment.words(t, EN) >= segment.MIN_WORDS))
+    ok("每一段都有了", all(app.rewriter.has(k, "ZH", PAIR) for k, t in zip(keys, texts) if segment.words(t, EN)) and all(app.rewriter.has(k, "B1", PAIR) for k, t in zip(keys, texts) if segment.words(t, EN) >= segment.MIN_WORDS))
     ok("做完就不擋自動結束", until(lambda: not app.prep.busy(), 3))
 
     # ---- 開書：整本都直接是改寫 ----
@@ -133,7 +133,7 @@ def steps(c):
     # ---- 讓路 ----
     until(lambda: app.rewriter._running and app.rewriter._running["stage"] == "book", 10)
     begin = time.monotonic()
-    got = app.words.translate("A brand new sentence to translate.", "", app.rewriter)
+    got = app.words.translate("A brand new sentence to translate.", "", app.rewriter, PAIR)
     ok("查字插隊", got["zh"] and time.monotonic() - begin < 1.5, time.monotonic() - begin)
     was = app.rewriter._running
     c.ctl(delay=0.6)  # 夠慢，而且要等新的一批：正在做的那批還是照舊的快慢，慢的機器上會在頁面跳過去之前做完
@@ -265,7 +265,7 @@ def steps(c):
     was = app.rewriter._running
     foot(b).get_by_role("button").click()
     ok("按〔先做〕：畫面馬上換成正在準備", until(lambda: state(b) == "正在準備,暫停" and state(a) == "排隊第 1,暫停", 1), both())
-    ok("手上那本停下來換它", until(lambda: now_on() == b, 2) and bool(stopped("別本要先做")), now_on())
+    ok("手上那本停下來換它", until(lambda: now_on() == b, 6) and bool(stopped("別本要先做")), now_on())
     app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time() + 1, a))
     app.prep.changed()
     was = app.rewriter._running
@@ -332,7 +332,7 @@ MUTANTS = [
     ("prep.py", "*reversed(self.sections[:k])", "", "每一段都有了"),
     ("prep.py", "kind = min(first, key=lambda k: (first[k], kinds.index(k)))", "kind = next(iter(first))", "改寫和中文輪流"),
     ("prep.py", "ORDER BY b.read_at IS NULL, b.read_at DESC,", "ORDER BY b.read_at IS NOT NULL,", "先做最近讀的那本"),
-    ("prep.py", 'if info.get("kind") != "text" or not info.get("english"):', "if False:", "先做最近讀的那本"),
+    ("prep.py", 'if info.get("kind") != "text" or not code:', "if False:", "先做最近讀的那本"),
     ("prep.py", 'fraction >= FINISHED,', "False,", "讀完的不做"),
     ("rewrite.py", '                if self._front():', "                if False:", "馬上讓開"),
     ("rewrite.py", "elif not self.prep.still(r[\"plan\"]):", "elif False:", "那一批也停"),

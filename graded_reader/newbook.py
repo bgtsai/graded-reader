@@ -9,11 +9,9 @@ import zipfile
 
 from . import paras, segment
 from .epub import BadEpub, Epub
-from .packs import EN
-from .settings import ZH
 
 BOTH = "BOTH"  # 原文後面接中文
-NAMES = {ZH: "中文", BOTH: "英中對照"}
+TIGHT = ("han", "kana", "thai")  # 句子之間不放空格的文字
 STYLED = set("i em b strong cite small big u s q dfn var code kbd tt abbr font sub sup".split())
 MEDIA = set("img image svg math object video audio".split())
 MOST = 0.8  # 同一個標籤包住這麼多，就當成整段的底
@@ -121,12 +119,13 @@ def _dress(new, marks):
     return "".join(out) + _text(new[at:])
 
 
-def render(e, text, out, cut, kind, extra=True):
+def render(e, text, out, cut, kind, pair, extra=True):
     """一段的新內容；句子對不上回傳 None，那一段就留著原文。extra＝註腳、圖片、錨點也放進來。"""
-    spans = segment.split(text, EN)
+    spans = segment.split(text, pair.book)
     if len(out) != len(spans) or not any(out):
         return None
-    chinese = kind != "" and kind in (ZH, BOTH)
+    other = kind in (pair.tag, BOTH)       # 放的是譯文
+    tight = other and pair.native.script in TIGHT
     piece = Piece(e, cut)
     if piece.drawn:  # 算式裡的字模型也抄了一份，換掉會重複，留著原文
         return None
@@ -152,15 +151,15 @@ def render(e, text, out, cut, kind, extra=True):
     parts, last = [lead], None
     for n, (a, b) in enumerate(spans):
         new = out[n] if out[n] else segment.normal(text[a:b])
-        if n and not (chinese and out[n] and last):  # 中文句子之間沒有空格
+        if n and not (tight and out[n] and last):  # 中文句子之間沒有空格
             parts.append(" ")
         last = out[n]
-        parts.append(spots[n] + _dress(new, _marks(piece, text, a, b, new, n == 0, chinese and bool(out[n]))) + tail[n])
+        parts.append(spots[n] + _dress(new, _marks(piece, text, a, b, new, n == 0, tight and bool(out[n]))) + tail[n])
     body = "".join(t for t, _ in base) + "".join(parts) + "".join(f"</{n}>" for _, n in reversed(base))
-    return f'<span lang="zh-Hant" xml:lang="zh-Hant">{body}</span>' if chinese else body
+    return f'<span lang="{pair.native.code}" xml:lang="{pair.native.code}">{body}</span>' if other else body
 
 
-def page(raw, kind, get):
+def page(raw, kind, get, pair):
     """一個內文檔。get(段落的身分) → 每句一格，沒有就 None。回傳新的內容；沒有東西要換就原本那份。"""
     raw = _utf8(raw)
     try:
@@ -174,8 +173,8 @@ def page(raw, kind, get):
     cut = (lambda a, b: kept[a:b].decode("utf-8")) if isinstance(kept, bytes) else (lambda a, b: kept[a:b])
     swaps = []
     for e, text in paras.elements(root):
-        out = get(segment.key_of(text))
-        new = out and render(e, text, out, cut, kind, extra=kind != BOTH)
+        out = get(segment.key_of(text, pair.book))
+        new = out and render(e, text, out, cut, kind, pair, extra=kind != BOTH)
         if not new:
             continue
         if kind != BOTH:
@@ -222,11 +221,15 @@ def _utf8(raw):
     return re.sub(r"(?i)(charset\s*=\s*[\"']?)" + re.escape(name), r"\g<1>utf-8", text).encode("utf-8")
 
 
-def label(kind):
-    return NAMES.get(kind, kind)
+def label(kind, pair):
+    if kind not in (pair.tag, BOTH):
+        return kind
+    if pair.id == "en/zh-Hant":
+        return "中文" if kind == pair.tag else "英中對照"
+    return pair.native.own if kind == pair.tag else f"{pair.book.own}＋{pair.native.own}"
 
 
-def write(src, dst, kind, get):
+def write(src, dst, kind, get, pair):
     """get([段落的身分…]) → {身分: 每句一格}"""
     with Epub(src) as book, zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as out:
         pages = {book._names[n.lower()] for n in book.spine() if n.lower() in book._names}
@@ -236,11 +239,11 @@ def write(src, dst, kind, get):
                 continue
             raw = book._read(item.filename)
             if item.filename in pages:
-                keys = [segment.key_of(t) for t in _safe(raw)]
+                keys = [segment.key_of(t, pair.book) for t in _safe(raw)]
                 have = get(keys)
-                raw = page(raw, kind, have.get) if have else raw
+                raw = page(raw, kind, have.get, pair) if have else raw
             elif item.filename == opf:
-                raw = _rename(_utf8(raw), f"（{label(kind)}）", kind)
+                raw = _rename(_utf8(raw), f"（{label(kind, pair)}）", pair.native.code if kind == pair.tag else "")
             how = zipfile.ZIP_STORED if item.compress_type == zipfile.ZIP_STORED else zipfile.ZIP_DEFLATED  # mimetype 不能壓縮
             info = zipfile.ZipInfo(item.filename, item.date_time)
             info.external_attr = item.external_attr
@@ -254,9 +257,9 @@ def _safe(raw):
         return []
 
 
-def _rename(raw, tail, kind):
+def _rename(raw, tail, lang):
     text = raw.decode("utf-8", "surrogateescape")
     text = re.sub(r"(<(?:\w+:)?title\b[^>]*>)([^<]*?)(\s*</)", lambda m: m[1] + m[2] + tail + m[3], text, count=1)
-    if kind == ZH:
-        text = re.sub(r"(<(?:\w+:)?language\b[^>]*>)[^<]*(</)", r"\g<1>zh-Hant\g<2>", text, count=1)
+    if lang:
+        text = re.sub(r"(<(?:\w+:)?language\b[^>]*>)[^<]*(</)", rf"\g<1>{lang}\g<2>", text, count=1)
     return text.encode("utf-8", "surrogateescape")

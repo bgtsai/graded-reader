@@ -6,7 +6,6 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
 
-from .packs import EN
 
 SAMPLE_CHARS = 60_000       # 判斷語言只抽這麼多字
 PICTURE_WORDS_PER_PAGE = 40  # 平均每個內文檔少於這麼多字、又幾乎檔檔有圖，當成圖片書
@@ -100,10 +99,11 @@ class Epub:
         return any(e.get("Algorithm") not in FONT_OBFUSCATION for d in _find(root, "EncryptedData")
                    for e in d if _local(e.tag) == "EncryptionMethod")
 
-    def info(self):
+    def info(self, books):
+        """books＝有哪些書的語言包，書沒標語言時拿來比。"""
         lang = self._meta("language").lower().replace("_", "-")
         if self.has_drm():
-            return {"kind": "drm", "lang": lang, "english": False, "words": 0}
+            return {"kind": "drm", "lang": lang, "guess": "", "words": 0}
         words = docs = with_image = 0
         sample = []
         size = 0
@@ -122,11 +122,10 @@ class Epub:
         if not docs:
             raise BadEpub("書裡沒有內文。")
         picture = words / docs < PICTURE_WORDS_PER_PAGE and with_image / docs > 0.5
-        if lang and lang not in ("und", "zxx", "mul"):
-            english = lang == "en" or lang == "eng" or lang.startswith("en-")
-        else:
-            english = looks_like(" ".join(sample), EN)
-        return {"kind": "picture" if picture else "text", "lang": lang, "english": english, "words": words}
+        text = " ".join(sample)
+        # 標的語言由 packs.py 對到語言包；沒標的在這裡猜，先猜英文
+        guess = next((b.code for b in sorted(books, key=lambda b: b.code != "en") if looks_like(text, b)), "") if not lang or lang in ("und", "zxx", "mul") else ""
+        return {"kind": "picture" if picture else "text", "lang": lang, "guess": guess, "words": words}
 
     def cover(self):
         """回傳封面圖的 bytes，沒有就 None。"""
@@ -152,12 +151,19 @@ class Epub:
         return None
 
 
+SCRIPT = {"latin": "A-Za-z\u00aa\u00ba\u00c0-\u024f\u1e00-\u1eff", "han": "\u3400-\u9fff", "kana": "\u3040-\u30ff", "hangul": "\uac00-\ud7a3\u1100-\u11ff", "cyrillic": "\u0400-\u052f", "greek": "\u0370-\u03ff\u1f00-\u1fff",
+          "thai": "\u0e00-\u0e7f", "arabic": "\u0600-\u06ff", "hebrew": "\u0590-\u05ff", "devanagari": "\u0900-\u097f", "ascii": "\x00-\x7f"}
+SHARE = {"kana": 0.2}     # 日文裡漢字也多，假名有兩成就算
+
+
 def looks_like(text, book):
     """沒標語言時用：是這種文字，而且常用字佔的比例夠高（英文的這一關擋掉法文、德文）。"""
-    letters = [c for c in text if c.isalpha()]
+    letters = "".join(c for c in text if c.isalpha())
     if len(letters) < 200:
         return False
-    if sum(c.isascii() for c in letters) / len(letters) < 0.9:
+    if len(re.findall(f"[{SCRIPT[book.look]}]", letters)) / len(letters) < SHARE.get(book.look, 0.9):
         return False
-    words = re.findall(r"[a-z']+", text.lower())
+    if not book.common:
+        return True
+    words = re.findall(r"[a-z']+" if book.look == "ascii" else r"[^\W\d_]+", text.lower())
     return sum(w in book.common for w in words) / max(1, len(words)) > book.share

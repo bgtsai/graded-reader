@@ -16,7 +16,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
 from graded_reader import export, newbook as nb, paras, segment  # noqa: E402
-from graded_reader.packs import EN  # noqa: E402
+from graded_reader.packs import EN, PAIR  # noqa: E402
 from test_flow import ENGINES, SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
 
@@ -28,7 +28,7 @@ def one(body, out, kind="B1", head=HEAD):
     raw = (head + body + "</body></html>").encode()
     texts = paras.paragraphs(raw)
     try:
-        got = nb.page(raw, kind, {segment.key_of(t): o for t, o in zip(texts, out)}.get)
+        got = nb.page(raw, kind, {segment.key_of(t, EN): o for t, o in zip(texts, out)}.get, PAIR)
     except Exception as e:  # noqa: BLE001 — 反證改壞時會丟例外，也要算成這一條沒過
         return repr(e)
     return got.decode().split("<body>")[1].split("</body>")[0]
@@ -59,7 +59,7 @@ def units():
     eq("原文＋中文：原文不動，中文另起一段、不重複 id；清單接在同一格", both, '<p class="a" id="p">He was <i>old</i>.<sup><a id="r1" href="#n1">1</a></sup></p>\n<p class="gr-zh a"><span lang="zh-Hant" xml:lang="zh-Hant">他老了。</span></p><ul><li>One small thing.<br/><span lang="zh-Hant" xml:lang="zh-Hant">一件小事。</span></li></ul>')
     eq("不合規定的 HTML", one("<p>First one here<p>Second <b>bold</b> one<ul><li>third one here</ul>", [["A one."], ["A bold one."], ["Three."]], head="<html><head><title>t</title></head><body>"), "<p>A one.<p>A <b>bold</b> one.<ul><li>Three.</ul>")
     raw = '<?xml version="1.0" encoding="iso-8859-1"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body><p>The café was old and small.</p></body></html>'.encode("latin-1")
-    got = nb.page(raw, "ZH", lambda k: ["咖啡館很舊。"])
+    got = nb.page(raw, "ZH", lambda k: ["咖啡館很舊。"], PAIR)
     eq("有算式的段落不動", one("<p>So <math><mi>x</mi></math> is a small number.</p>", [["X is small."]]), "<p>So <math><mi>x</mi></math> is a small number.</p>")
     ok("別的編碼的檔：換成 UTF-8", "咖啡館很舊" in got.decode() and b'encoding="utf-8"' in got and paras.paragraphs(got) == ["咖啡館很舊。"], got[:200])
     ok("檔名照 Windows 的規定", export.file_name('A: "B"/C?\u200b.') == "A B C" and export.file_name("con") == "_con" and export.file_name("???") == "book", export.file_name('A: "B"/C?\u200b.'))
@@ -86,11 +86,11 @@ def whole_book(src, label):
         for t in sec:
             n = len(segment.split(t, EN))
             if segment.words(t, EN) >= 3 and n and "\ufffd" not in t and "\0" not in t:  # 圖片直接當成一頁的書
-                said[segment.key_of(t)] = [f"New words {i} & more." for i in range(n)]
-    nb.write(src, dst, "B1", get)
+                said[segment.key_of(t, EN)] = [f"New words {i} & more." for i in range(n)]
+    nb.write(src, dst, "B1", get, PAIR)
     old, new = paras.of_book(src), paras.of_book(dst)
     wrong = [(a[:60], b[:60]) for x, y in zip(old, new) for a, b in zip(x, y) if a != b and not segment.normal(b).startswith("New words 0")]
-    left = sum(a == b and segment.key_of(a) in said for x, y in zip(old, new) for a, b in zip(x, y))
+    left = sum(a == b and segment.key_of(a, EN) in said for x, y in zip(old, new) for a, b in zip(x, y))
     if left:
         print(f"     {label}：{left} 段留著原文（算式、讀不過的那一章）")
     check(f"{label}：每一段都換到", [len(x) for x in old] == [len(x) for x in new] and not wrong and (said and left < len(said) or not said or label != "測試書"), (wrong[:3], [len(x) for x in old][:9], [len(x) for x in new][:9]))
@@ -110,10 +110,10 @@ def steps(c):
     src = fx.rich_epub(c.tmp / "a.epub", unique=True, short=True)
     book = c.add(src)
     app.prep.changed()
-    keys = [segment.key_of(t) for sec in paras.of_book(src) for t in sec if segment.words(t, EN) >= segment.MIN_WORDS]
+    keys = [segment.key_of(t, EN) for sec in paras.of_book(src) for t in sec if segment.words(t, EN) >= segment.MIN_WORDS]
     lone = [k for k in keys if keys.count(k) == 1][-2:]  # 最後兩段當成還沒做好；內文重複的段落共用一份，不能拿來數
     keys = [k for k in dict.fromkeys(keys) if k not in lone] + lone
-    texts = {segment.key_of(t): t for sec in paras.of_book(src) for t in sec}
+    texts = {segment.key_of(t, EN): t for sec in paras.of_book(src) for t in sec}
     pg.goto(c.base + "/")
     c.until("document.querySelector('.gr-ready-rows')")
     c.until("!/還沒看過/.test(document.querySelector('.gr-ready').innerText)", 8)
@@ -122,7 +122,7 @@ def steps(c):
     opened()
     ok("還沒有做好的：不能按、講原因", c.until("/還沒有做好的/.test(document.querySelector('.r-left').textContent)") and pg.locator("dialog").get_by_role("button", name="另存", exact=True).get_attribute("aria-disabled") == "true", said())
     pg.keyboard.press("Escape")
-    model, version = app.engine.model, app.prompts.version
+    model, version = app.engine.model, lambda k: app.prompts.version(k, PAIR)
     app.rewriter.store.save("x", "B1", model, version("B1"), ["x"])
     for k in keys[:-2]:
         app.rewriter.store.save(k, "B1", model, version("B1"), [f"Simple {i}." for i in range(len(segment.split(texts[k], EN)))])
@@ -168,7 +168,7 @@ MUTANTS = [
     ("size * MOST", "size * 9", "包住大部分字"),
     ("return n - 1 if n and pos <= spans[n][0] else n", "return n", None),
     ("if len(out) != len(spans) or not any(out):", "if not any(out):", "句數對不上"),
-    ("if n and not (chinese and out[n] and last):", "if n:", "句子中間不空格"),
+    ("if n and not (tight and out[n] and last):", "if n:", "句子中間不空格"),
     ("extra=kind != BOTH", "extra=True", "不重複 id"),
     ("raw = _utf8(raw)\n    try:", "try:", "別的編碼"),
     ("elif cut(e.at, e.at + 2)", "elif True or cut(e.at, e.at + 2)", "清單接在同一格"),

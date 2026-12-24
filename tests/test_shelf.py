@@ -410,7 +410,7 @@ def group(c):
     pg, js, ok, until = c.pg, c.js, c.ok, c.until
     get = lambda k: c.app.settings.get(k)
     c.app.engine.start()
-    c.app.settings.update({"dwell_ms": 100, "mode": "rewrite", "level": "B1"})
+    c.app.settings.update({"dwell_ms": 100, "mode": "rewrite", "levels": {"en": "B1"}})
     c.open(c.add(fx.rich_epub(c.tmp / "rich.epub", unique=True)))
 
     def panel(key="gr_simple"):
@@ -515,7 +515,7 @@ def group(c):
     ok("恢復預設：小程式", got == want, got)
     got = js("(ks) => Object.fromEntries(ks.map((k) => [k, F.settings[k]]))", list(want))
     ok("恢復預設：這一頁也馬上照做", got == want and abs(js(left) - was) < 2 and pg.get_by_label("最多備幾頁", exact=True).input_value() == "6", got)
-    ok("難度不跟著重設", get("level") == "B1" and js("F.level") == "B1")
+    ok("難度不跟著重設", get("levels").get("en", "B1") == "B1" and js("F.level") == "B1")
     ok("這一組的字級與底色跟面板一致", js("document.querySelector('.cwfm-group.cwfm-sec-on .read-set').classList.contains('gr-dark') === (document.documentElement.dataset.cwfmScheme === 'dark')"))
 
     # DRM 的書直接打網址

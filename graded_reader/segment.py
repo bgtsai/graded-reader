@@ -90,9 +90,14 @@ def normal(text):
     return " ".join(text.replace("\u00ad", "").split())
 
 
-def key_of(text):
+def salt(book):
+    """兩種語言有一模一樣的字（英文、法文都有 Pain.），身分要分開。英文是最早的，照舊不加。"""
+    return "" if book.code == "en" else f"{book.code}\n"
+
+
+def key_of(text, book):
     """段落的身分＝內文本身。換行與空白的差別不算，換檔名、改書名都不影響。"""
-    return hashlib.sha256(normal(text).encode()).hexdigest()[:32]
+    return hashlib.sha256((salt(book) + normal(text)).encode()).hexdigest()[:32]
 
 
 WORD = {"ascii": re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*"), "any": re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*"), "char": re.compile(r"[^\W\d_]")}
@@ -120,7 +125,7 @@ def analyse(text, book):
     def u16(i):
         return i + (table[i] if table else 0)
     n = words(text, book)
-    return {"key": key_of(text), "words": n, "rewrite": n >= MIN_WORDS, "sentences": [[u16(a), u16(b)] for a, b in split(text, book)]}
+    return {"key": key_of(text, book), "words": n, "rewrite": n >= MIN_WORDS, "sentences": [[u16(a), u16(b)] for a, b in split(text, book)]}
 
 
 def sentences(text, book):

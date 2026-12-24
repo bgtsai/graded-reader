@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 
 import test_flow as tf
 from test_flow import BAD, ENGINES, ROOT, Case, check, fx
+from graded_reader.packs import PAIR
 
 VOICE = """() => { window.spoken = []; const S = window.SpeechSynthesis?.prototype;
   if (S && !window.noVoice) { S.getVoices = () => [{ lang: 'zh-TW', name: 'z' }, { lang: 'en-GB', name: 'b', localService: true }, { lang: 'en-US', name: 'a', localService: true }]; S.speak = (u) => spoken.push([u.text, u.lang]); S.cancel = () => {};
@@ -441,7 +442,7 @@ def idle(c):
     c.until("false", 0.8)
     c.ctl(delay=0.005, ask_s=0.05)
     t = time.time()
-    c.app.words.sense("fresh", "A fresh start.", "", c.app.rewriter)
+    c.app.words.sense("fresh", "A fresh start.", "", c.app.rewriter, PAIR)
     c.ok("查字不用等閒著時的翻譯", time.time() - t < 1.5, time.time() - t)
     # 移除的過一陣子才真的刪掉
     w = next(x for x in c.app.words.all() if x["word"] == "walk")

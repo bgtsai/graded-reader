@@ -376,7 +376,7 @@ def mutants():
         file, old, new, want = m
         with tempfile.TemporaryDirectory() as t:
             root = pathlib.Path(t)
-            for d in ("graded_reader", "ui", "model-test"):
+            for d in ("graded_reader", "packs", "ui", "model-test"):
                 shutil.copytree(ROOT / d, root / d, ignore=shutil.ignore_patterns("__pycache__"))
             (root / "build").mkdir()
             os.symlink(ROOT / "build/out", root / "build/out")

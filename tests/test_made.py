@@ -65,7 +65,7 @@ def units():
         path = pathlib.Path(t) / "graded-reader.db"
         old = dbm.Database(path, dbm.MIGRATIONS[:9])
         text = "‘One came. Two came. Three came.’"
-        key, sents = segment.key_of(text), segment.sentences(text, EN)
+        key, sents = segment.key_of(text, EN), segment.sentences(text, EN)
         out = {"B1": ['"One."', '"Two."', '"Three."'], "ZH": ["「一。」", "「二。」", None]}
         for level, rows in out.items():
             old.run("INSERT INTO rewrite VALUES(?,?,?,?,?,?)", (key, level, "m", "p", dbm.dumps(rows), 5))
@@ -104,7 +104,7 @@ def steps(c):
     talk = "“I have been to the house by the river. Nobody was there at all. The door was open and the room was cold.” He sat down by the fire and looked at the wall. "
     a = c.add(fx.epub(c.tmp / "a.epub", title="First", chapters=[f"{talk}That was part {n} of the long story. " for n in range(12)]))
     b = c.add(fx.epub(c.tmp / "b.epub", title="Second", chapters=[f"The second book has its own words in part {n}. " * 8 for n in range(8)]))
-    app.settings.update({"batch_words": 100, "level": "B1", "mode": "compare", "compare_left": "zh", "compare_right": "simple"})
+    app.settings.update({"batch_words": 100, "levels": {"en": "B1"}, "mode": "compare", "compare_left": "zh", "compare_right": "simple"})
     c.ctl(delay=0, wrap=True)
     app.engine.start()
     until(lambda: app.engine.ready, 15)
@@ -187,16 +187,16 @@ def entering(c):
     a = c.add(fx.rich_epub(c.tmp / "e1.epub", unique=True, short=True))
     b = c.add(fx.epub(c.tmp / "e2.epub", title="Other", chapters=[f"The other book has its own words in part {n}. " * 8 for n in range(3)]))
     dutch = c.add(fx.epub(c.tmp / "e3.epub", title="Dutch", lang="nl", chapters=["Dit is een heel ander boek met andere woorden erin. " * 20]))
-    app.settings.update({"mode": "rewrite", "level": "B1"})
+    app.settings.update({"mode": "rewrite", "levels": {"en": "B1"}})
     pg.goto(c.base + "/")
     one = lambda i: pg.locator(f"[data-book='{i}'] .s-enter select")
     one(a).wait_for()
     state = lambda i=a: app.books.state(i)
     ok("沒選過的寫預設", one(a).evaluate("(e) => e.selectedOptions[0].textContent") == "預設 B1" and not pg.locator(f"[data-book='{dutch}'] .s-enter select").count())
     one(a).select_option("A2")
-    ok("只改這一本", until(lambda: state().get("level") == "A2", 3) and "level" not in state(b) and app.settings.get("level") == "B1", state())
+    ok("只改這一本", until(lambda: state().get("level") == "A2", 3) and "level" not in state(b) and app.settings.get("levels").get("en", "B1") == "B1", state())
     pg.locator(".s-usual").select_option("C1")
-    ok("改預設：沒選過的跟著變，選過的不變", until(lambda: app.settings.get("level") == "C1", 3) and one(b).evaluate("(e) => e.selectedOptions[0].textContent") == "預設 C1" and one(a).input_value() == "A2")
+    ok("改預設：沒選過的跟著變，選過的不變", until(lambda: app.settings.get("levels").get("en", "B1") == "C1", 3) and one(b).evaluate("(e) => e.selectedOptions[0].textContent") == "預設 C1" and one(a).input_value() == "A2")
     until(lambda: app.prep.status()["detail"].get(b, {}).get("level") == "C1", 5)
     ok("背景準備也跟著", app.prep.status()["detail"][b]["level"] == "C1" and app.prep.status()["detail"][a]["level"] == "A2", app.prep.status()["detail"])
     c.shot("3_enter")
@@ -243,7 +243,7 @@ MUTANTS = [
     ("quotes.py", "return tidy_other(source, out, book.quotes, native.quotes) if level == native.tag else tidy(source, out, book.quotes)", "return tidy(source, out, book.quotes)", "中文：說話的中間"),
     ("quotes.py", "whole = first and close == len(out) - 1", "whole = first and last", "兩段話不當成一對"),
     ("db.py", "    quotes.repair,\n", "    'SELECT 1',\n", "以前做好的也整理"),
-    ("rewrite.py", "quotes.fix(level, s, part.get(j), EN, ZH_HANT)", "part.get(j)", "新做的存檔前就整理好"),
+    ("rewrite.py", "quotes.fix(level, s, part.get(j), plan.pair.book, plan.pair.native)", "part.get(j)", "新做的存檔前就整理好"),
     ("prep.py", "if not back and kind in self.kinds(b):", "if False:", "不會馬上又重做"),
     # r["dropped"] 防的是「刪掉的那一刻剛好有一句正在收」，時間太短造不出來，沒有反證
     ("rewrite.py", "INSERT OR IGNORE INTO rewrite", "INSERT OR REPLACE INTO rewrite", "留新的"),

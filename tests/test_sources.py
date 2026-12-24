@@ -13,6 +13,7 @@ ROOT, HERE = pathlib.Path(__file__).resolve().parents[1], pathlib.Path(__file__)
 sys.path[:0] = [str(ROOT), str(HERE)]
 from fake_api import KEY, Api  # noqa: E402
 from test_backend import Client  # noqa: E402
+from graded_reader.packs import PAIR  # noqa: E402
 
 BAD = []
 SENTS = [f"The {w} man number {n} walked slowly along the river and looked at the grey water for a long time." for n, w in enumerate("old young tall short poor rich sad happy".split())]
@@ -48,7 +49,7 @@ def quirks(srv, api):
         api.rules, api.log[:] = rules, []
         kept = {}
         r = Remote({"id": 1, "name": "假的", "url": api.url, "model": "small-1", "learned": {}}, KEY, journal, keep=kept.update)
-        text = [r.call(prompts.messages("B1", SENTS[:2]), 200).text() for _ in range(2)]
+        text = [r.call(prompts.messages("B1", SENTS[:2], PAIR), 200).text() for _ in range(2)]
         return text, [x["body"] for x in api.posts()], [x["status"] for x in api.posts()], kept
     text, sent, codes, _ = one()
     check("一般的：一次就對", codes == [200, 200] and text[0].count("B1~") == 2 and "max_tokens" in sent[0] and sent[0]["stream_options"] == {"include_usage": True}, (codes, sent))
@@ -63,7 +64,7 @@ def quirks(srv, api):
     api.rules, api.log[:] = {"new_limit": True, "old_limit": True}, []
     r = Remote({"id": 1, "name": "假的", "url": api.url, "model": "small-1", "learned": {}}, KEY, journal)
     try:
-        r.call(prompts.messages("B1", SENTS[:1]), 200).text()
+        r.call(prompts.messages("B1", SENTS[:1], PAIR), 200).text()
         got = None
     except Down as e:
         got = e
@@ -71,11 +72,11 @@ def quirks(srv, api):
     api.rules, api.log[:] = {"thinks": 1000, "efforts": None}, []
     r = Remote({"id": 1, "name": "假的", "url": api.url, "model": "small-1", "learned": {}}, KEY, journal)
     try:
-        r.call(prompts.messages("B1", SENTS[:1]), 200).text()
+        r.call(prompts.messages("B1", SENTS[:1], PAIR), 200).text()
         got = ""
     except ModelError as e:
         got = str(e)
-    again = r.call(prompts.messages("B1", SENTS[:1]), 200).text()
+    again = r.call(prompts.messages("B1", SENTS[:1], PAIR), 200).text()
     check("思考把長度用完：說清楚，下一次多留", "思考" in got and "B1~" in again, (got, again))
     api.rules = {}
 
@@ -89,9 +90,9 @@ def tls(tmp):
     r = remote.Remote({"id": 1, "name": "x", "url": api.url, "model": "small-1", "learned": {}}, KEY, type("J", (), {"note": lambda *a: None})())
     from graded_reader import prompts
     from graded_reader.llm import Cancelled, Down
-    check("加密的連線收得到", r.call(prompts.messages("B1", SENTS), 900).text().count("B1~") == 8)
+    check("加密的連線收得到", r.call(prompts.messages("B1", SENTS, PAIR), 900).text().count("B1~") == 8)
     api.rules = {"delay": 1.5}
-    call, took = r.call(prompts.messages("B1", SENTS), 900), []
+    call, took = r.call(prompts.messages("B1", SENTS, PAIR), 900), []
 
     def read():
         begin = time.time()
@@ -108,7 +109,7 @@ def tls(tmp):
     del os.environ["SSL_CERT_FILE"]
     remote._context.cache_clear()
     try:
-        r.call(prompts.messages("B1", SENTS), 900).text()
+        r.call(prompts.messages("B1", SENTS, PAIR), 900).text()
         got = None
     except Down as e:
         got = e
@@ -321,7 +322,7 @@ def whole(app, c, api, tmp, vault):
     check("還沒停下來就照新的算", s == 200 and app.prep.status()["detail"][book]["mode"] == "off", (s, app.prep.status()["detail"][book]))
     app.prep.choose(book, "pick", ["A2"])
     check("還沒停下來時選的也算數", app.prep.status()["detail"][book]["mode"] == "pick" and app.books.state(book)["prep"]["paid"], app.books.state(book))
-    got = app.words.translate("Asked while the old one is stopping.", "", app.rewriter)
+    got = app.words.translate("Asked while the old one is stopping.", "", app.rewriter, PAIR)
     check("還沒停下來時查字：問新的", got["zh"] and api.posts() and app.db.one("SELECT model FROM answer ORDER BY rowid DESC LIMIT 1")["model"] == app.engine.model, got)
     c("PUT", f"/api/books/{book}/prep", {"mode": "off", "kinds": []})
     app.rewriter._swap = swap
@@ -407,7 +408,7 @@ def pages(pw, name, tmp):
         app = c.app
         app.prep.changed()
         ok("這台電腦的：自動做完整本", until(lambda: app.prep.status()["detail"].get(book, {}).get("share", {}).get("B1", (0, 1))[0] > 0 and app.prep.status()["state"] == "done", 20), (app.prep.status(), app.engine.snapshot()))
-        app.settings.update({"level": "C1"})
+        app.settings.update({"levels": {"en": "C1"}})
         one = app.sources.save({"name": "假的", "url": api.url, "model": "small-1", "key": KEY, "price_in": 1, "price_out": 4})
         api.log.clear()
         app.use_source(one)
@@ -469,7 +470,7 @@ def mutants():
             continue
         with tempfile.TemporaryDirectory() as t:
             t = pathlib.Path(t)
-            for d in ("graded_reader", "tests", "ui", "model-test"):
+            for d in ("graded_reader", "packs", "tests", "ui", "model-test"):
                 shutil.copytree(ROOT / d, t / d)
             (t / "build").mkdir()
             os.symlink(ROOT / "build/out", t / "build/out")

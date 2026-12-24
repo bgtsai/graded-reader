@@ -1,8 +1,9 @@
 """原文大概是哪一級（A2～C1）。估計值：看用字多難（95% 的字落在常用排名的哪裡）和句子多長，不用模型。
 
-界線是拿公版書與 Brown 語料庫對過的：Burgess 的兒童故事 B1、愛麗絲與一般推理小說 B2、Emma 與白鯨記 C1、寫給 A2 讀者的改寫 A2。
+現在只有英文書有詞頻，別的語言不寫。界線是拿公版書與 Brown 語料庫對過的：Burgess 的兒童故事 B1、愛麗絲與一般推理小說 B2、Emma 與白鯨記 C1、寫給 A2 讀者的改寫 A2。
 書架上的書先算，再算全部書籍；一次一本，算完休息，不搶使用者在用的。"""
 import collections
+import json
 import math
 import re
 import threading
@@ -124,8 +125,8 @@ class Grades:
 
     def _todo(self):
         """(身分, 檔案版本, 在哪裡（要用才問）, 是不是英文, 畫面上是哪一本)"""
-        for r in self.db.all("SELECT id, file_stamp, info FROM book WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC"):
-            yield f"b{r['id']}", r["file_stamp"], lambda r=r: self.books._file(r["id"]), '"english":true' in r["info"], {"book": r["id"]}
+        for r in self.db.all("SELECT id, file_stamp, info, g.value AS lang FROM book LEFT JOIN book_state g ON g.book_id=id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC"):
+            yield f"b{r['id']}", r["file_stamp"], lambda r=r: self.books._file(r["id"]), self.books.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None) == "en", {"book": r["id"]}
         yield from self.books.library_files()
 
     def _round(self):

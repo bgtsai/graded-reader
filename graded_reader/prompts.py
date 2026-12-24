@@ -41,31 +41,35 @@ def locked(kind, pair):
 
 
 class Prompts:
-    """使用者改過的存在設定 prompts：{種類: {"text": 改過的內容, "only": 版本}}。
+    """使用者改過的存在設定 prompts：{哪一格: {"text": 改過的內容, "only": 版本}}，哪一格＝Pair.slot()。
+    改過的只用在那一種語言的書：使用者看到、改到的是已經填好書的語言的整段，拿去做別種書會寫錯語言。
     only＝按了〔重做〕：只有這個版本做的才算做好，舊的照樣顯示到新的出來為止。沒有 only＝哪一版做的都算。"""
     def __init__(self, settings):
         self.settings = settings
+        old = settings.get("prompts")
+        if any("/" not in k for k in old):  # 以前只有英文書和繁體中文
+            settings.update({"prompts": {k if "/" in k else PAIR.slot(k): v for k, v in old.items()}})
 
-    def _mine(self, kind):
-        v = self.settings.get("prompts").get(kind)
+    def _mine(self, kind, pair):
+        v = self.settings.get("prompts").get(pair.slot(kind))
         return v if isinstance(v, dict) else {}
 
-    def text(self, kind, pair=PAIR):
-        t = self._mine(kind).get("text")
+    def text(self, kind, pair):
+        t = self._mine(kind, pair).get("text")
         return t if isinstance(t, str) and t else default(kind, pair)
 
-    def system(self, kind, text=None, pair=PAIR):
+    def system(self, kind, pair, text=None):
         return (self.text(kind, pair) if text is None else text) + locked(kind, pair)
 
-    def version(self, kind, text=None, pair=PAIR):
-        return version_of(self.system(kind, text, pair))
+    def version(self, kind, pair, text=None):
+        return version_of(self.system(kind, pair, text))
 
-    def only(self, kind, pair=PAIR):
+    def only(self, kind, pair):
         """要重做時，算數的版本。原本的提示詞換了新版時，以前按的〔重做〕就不算了，不然永遠做不完。"""
-        v = self._mine(kind).get("only")
-        return v if v and v == self.version(kind, pair=pair) else None
+        v = self._mine(kind, pair).get("only")
+        return v if v and v == self.version(kind, pair) else None
 
-    def check(self, kind, text, pair=PAIR):
+    def check(self, kind, pair, text):
         if kind not in kinds(pair) or not isinstance(text, str):
             raise BadPrompt("提示詞的種類或內容不對")
         text = "\n".join(line.rstrip() for line in text.splitlines()).strip()
@@ -75,12 +79,13 @@ class Prompts:
             raise BadPrompt(f"太長了，最多 {TEXT_MAX} 個字，現在 {len(text)} 個。")
         return text
 
-    def save(self, kind, text, redo, pair=PAIR):
-        mine = {k: v for k, v in self.settings.get("prompts").items() if k != kind}
-        new = ({} if text == default(kind, pair) else {"text": text}) | ({"only": self.version(kind, text, pair)} if redo else {})
-        self.settings.update({"prompts": {**mine, **({kind: new} if new else {})}})
+    def save(self, kind, pair, text, redo):
+        slot = pair.slot(kind)
+        mine = {k: v for k, v in self.settings.get("prompts").items() if k != slot}
+        new = ({} if text == default(kind, pair) else {"text": text}) | ({"only": self.version(kind, pair, text)} if redo else {})
+        self.settings.update({"prompts": {**mine, **({slot: new} if new else {})}})
 
-    def public(self, pair=PAIR):
+    def public(self, pair):
         return {k: {"text": self.text(k, pair), "default": default(k, pair), "locked": locked(k, pair).strip()} for k in kinds(pair)}
 
 
@@ -94,7 +99,7 @@ def tail(text, count=CONTEXT_WORDS):
     return ("… " if len(parts) > count else "") + " ".join(parts[-count:])
 
 
-def messages(level, sentences, context="", system=None, pair=PAIR):
+def messages(level, sentences, pair, context="", system=None):
     """system 沒給＝原本的提示詞。"""
     verb = "translate" if level == pair.tag else "rewrite"
     body = f"{verb.capitalize()} these sentences:\n" + "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences, 1))
@@ -115,4 +120,4 @@ def translate(system, text, before=""):
 
 # 暖機要超過 512 token：llama.cpp 一次最多處理 512 token，超過的那條路要另外編譯顯示卡程式，
 # 沒走過的話第一個正式請求要等兩分鐘
-WARM_UP = messages("B1", ["The old man walked slowly along the river and looked at the grey water for a long time."] * 30)
+WARM_UP = messages("B1", ["The old man walked slowly along the river and looked at the grey water for a long time."] * 30, PAIR)

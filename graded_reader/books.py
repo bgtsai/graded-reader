@@ -25,8 +25,8 @@ class NotFound(Exception):
 
 
 class Books:
-    def __init__(self, db, settings, folder):
-        self.db, self.settings = db, settings
+    def __init__(self, db, settings, folder, packs):
+        self.db, self.settings, self.packs = db, settings, packs
         self.calibre = cal.Calibre()
         self.folder = Folder(db, lambda: [self.files])
         self.grade = lambda key: None  # 由外面接上：原文大概是哪一級（grade.py）
@@ -50,14 +50,29 @@ class Books:
 
     # ---- 清單 ----
     def shelf(self):
-        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position'"
-                           " LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN book_state v ON v.book_id=b.id AND v.key='view' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
-        return [{**self._public(r), "level": json.loads(r["level"]) if r["level"] else None, "view": json.loads(r["view"]) if r["view"] else None, "grade": self.grade(f"b{r['id']}")} for r in rows]
+        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view, g.value AS lang FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position'"
+                           " LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN book_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
+        return [{**self._public(r), "level": self.level_of(r), "view": json.loads(r["view"]) if r["view"] else None, "grade": self.grade(f"b{r['id']}")} for r in rows]
+
+    def level_of(self, r):
+        """這本選過的級數；換了語言以後沒有那一級，就當成沒選過。"""
+        level, code = json.loads(r["level"]) if r["level"] else None, self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
+        return level if code and level in self.packs.books[code].levels else None
+
+    def pair(self, book_id):
+        """這本書的語言＋母語。沒有合的語言包、沒有這本書，都當成英文（查字要有東西可以用）。"""
+        try:
+            r = self.get(book_id) if isinstance(book_id, int) else None
+        except NotFound:
+            r = None
+        return self.packs.pair(self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None) if r else None)
 
     def _public(self, r):
         out = {k: r[k] for k in ("id", "source", "calibre_id", "title", "author", "added_at", "read_at")}
         out["on_shelf"] = bool(r["on_shelf"])
         out["info"] = json.loads(r["info"])
+        out["lang"] = json.loads(r["lang"]) if r.get("lang") else None      # 使用者自己選的語言
+        out["pack"] = self.packs.public(self.packs.language(out["info"], out["lang"]))
         out["position"] = json.loads(r["position"]) if r.get("position") else None
         return out
 
@@ -86,7 +101,7 @@ class Books:
 
     def library_files(self):
         """兩種書庫裡的每一本，給 grade.py：(身分, 檔案版本, 在哪裡, 是不是英文, 畫面上是哪一本)。讀不到的那一邊略過。"""
-        def english(b):
+        def english(b):  # 分級要有詞頻，現在只有英文有
             return True if "eng" in b["langs"] else False if b["langs"] else None
         library, folder = self.library, self.settings.get("folder_path")
         for read, key, path in ((lambda: self.calibre.books(library), self._key, lambda b: self.calibre.file_of(library, b)),
@@ -113,7 +128,7 @@ class Books:
         return b["uuid"] or f"{os.path.normcase(self.library)}#{b['id']}"
 
     def get(self, book_id):
-        r = self.db.one("SELECT b.*, s.value AS position FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position' WHERE b.id=?", (book_id,))
+        r = self.db.one("SELECT b.*, s.value AS position, g.value AS lang FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE b.id=?", (book_id,))
         if not r:
             raise NotFound("沒有這本書。")
         return r
@@ -189,7 +204,7 @@ class Books:
                 _remove(stale)
             if part:
                 with Epub(part) as e:
-                    info = e.info()
+                    info = e.info(self.packs.books.values())
                     title = title or e.title or fallback or "沒有書名"
                     author = e.author if author is None else author
             with self.db.tx():

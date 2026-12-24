@@ -1,0 +1,224 @@
+"""每本書自己的語言：用一種假的語言（三級、名字不同、翻譯照樣是繁體中文）走一遍，跟一本內文一模一樣的英文書放在一起，兩邊不能混。
+python3 tests/test_langs.py [引擎…]（--no-pages 只測後端）[--shots 資料夾]；--mutants 逐條改壞。"""
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT, HERE = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1]), pathlib.Path(__file__).parent
+sys.path[:0] = [str(ROOT), str(HERE)]
+from graded_reader import db as dbm, segment  # noqa: E402
+from graded_reader.packs import EN, PAIR  # noqa: E402
+from test_flow import BAD, ENGINES, Case, check, fx  # noqa: E402
+
+
+def fake(folder, code="eo", levels=("L1", "L2", "L3")):
+    d = json.loads((ROOT / "packs/book/en/pack.json").read_text(encoding="utf-8"))
+    d.update(code=code, name="Testish", self="Testiŝ", say="eo", level=levels[1])
+    d["levels"] = [{"id": x, "rules": f"Rules of {x}."} for x in levels]
+    d["detect"] = {"letters": "latin", "common": ["zorp", "blick"], "share": 0.1}
+    for k in ("grade", "dictionary"):
+        d.pop(k)
+    p = folder / "packs/book" / code
+    p.mkdir(parents=True)
+    (p / "pack.json").write_text(json.dumps(d), encoding="utf-8")
+
+
+def until(f, seconds=8):
+    end = time.time() + seconds
+    while time.time() < end:
+        if f():
+            return True
+        time.sleep(0.03)
+    return bool(f())
+
+
+def old_data(tmp):
+    """以前的資料：設定的難度、改過的提示詞、單詞本，升級後一樣用得到。"""
+    from graded_reader import server as srv
+    home = tmp / "old"
+    home.mkdir()
+    base = dbm.Database(home / "settings.db", dbm.SETTING_MIGRATIONS)
+    base.run("INSERT INTO setting VALUES('level','\"B2\"')")
+    base.run("INSERT INTO about VALUES('split','1')")
+    base.run("INSERT INTO setting VALUES('prompts',?)", (json.dumps({"B1": {"text": "Mine B1"}, "ZH": {"text": "Mine ZH"}}),))
+    base.close()
+    main = dbm.Database(home / "graded-reader.db", dbm.MIGRATIONS[:11])
+    main.run("INSERT INTO word(key,word,ipa,zh,added_at) VALUES('walk','walk','','走',?)", (time.time(),))
+    main.run("INSERT INTO answer VALUES('zh','k','{\"zh\":\"走。\"}','m','p',5)")
+    main.close()
+    app = srv.App(home)
+    try:
+        check("以前的難度變成英文書的", app.settings.get("levels") == {"en": "B2"} and app.packs.level(EN) == "B2", app.settings.get("levels"))
+        check("以前改過的提示詞照用", app.prompts.text("B1", PAIR) == "Mine B1" and app.prompts.text("ZH", PAIR) == "Mine ZH" and app.prompts.text("A2", PAIR).startswith("You rewrite"), app.settings.get("prompts"))
+        check("以前的單字算英文的", app.db.one("SELECT lang, native FROM word") == {"lang": "en", "native": "zh-Hant"} and app.words.answer("zh", "k") == {"zh": "走。"})
+        app.words.add({"word": "walk", "sentence": "I walk."})
+        check("同一個字接在以前那一筆", app.db.one("SELECT count(*) n FROM word")["n"] == 1)
+    finally:
+        app.close()
+
+
+def wrong_pack(tmp):
+    """寫壞的包不能讓程式開不起來。"""
+    from graded_reader import server as srv
+    home = tmp / "wrong"
+    fake(home)
+    (home / "packs/book/eo/pack.json").write_text("{", encoding="utf-8")
+    (home / "packs/book/xx").mkdir()
+    shutil.copy(ROOT / "packs/book/en/pack.json", home / "packs/book/xx/pack.json")
+    app = srv.App(home)
+    try:
+        check("寫壞的不收，其他照用，說得出原因", list(app.packs.books) == [p.name for p in sorted((ROOT / "packs/book").iterdir())] and "行" in app.packs.wrong["book/eo"] and "資料夾" in app.packs.wrong["book/xx"], app.packs.wrong)
+    finally:
+        app.close()
+
+
+def two(c):
+    """兩本內文一樣的書，一本英文、一本假的語言。"""
+    app, pg, js, ok = c.app, c.pg, c.js, c.ok
+    en = c.add(fx.rich_epub(c.tmp / "en.epub", unique=True))
+    raw = c.tmp / "eo.epub"
+    fx.rich_epub(raw, unique=True)
+    import zipfile
+    with zipfile.ZipFile(raw) as a, zipfile.ZipFile(c.tmp / "eo2.epub", "w") as b:
+        for i in a.infolist():
+            t = a.read(i.filename)
+            b.writestr(i, t.replace(b"<dc:language>en</dc:language>", b"<dc:language>eo</dc:language>") if i.filename.endswith(".opf") else t)
+    eo = c.add(c.tmp / "eo2.epub")
+    pair = app.books.pair(eo)
+    ok("認得出各自的語言", app.books.pair(en).book.code == "en" and pair.book.code == "eo" and pair.work == ["L1", "L2", "L3", "ZH"], (app.books.public(eo)["pack"]))
+    text = "The same words in both."
+    ok("內文一樣、語言不同，身分不同", segment.key_of(text, pair.book) != segment.key_of(text, EN) == segment.key_of(text, EN))
+    app.start_engine()
+    until(lambda: app.engine.ready)
+
+    c.open(eo)
+    ok("用那種語言預設的級數", js("F.level") == "L2" and not js("F.blocked"), js("[F.level, F.blocked]"))
+    ok("改寫好了", c.until("S().kind === 'ok'"), js("S()"))
+    pg.keyboard.press("Enter")
+    ok("換成那一級的改寫", c.until("levels().split(' ').every((x) => x === 'L2')") and js("[...F.outs ? [F.outOf(F.pages[0].find((i) => F.fine(i)))] : []][0][0]").startswith("L2~"), js("levels()"))
+    c.shot("1_level")
+    js("F.step(1)")
+    c.until("F.level === 'L3' && S().kind === 'ok' && S().green", 10)
+    pg.keyboard.press("Enter")
+    ok("更難：L3", c.until("levels().split(' ').every((x) => x === 'L3')", 10), js("levels()"))
+    js("F.step(1)")
+    ok("最難的就停住", js("F.level") == "L3" and js("document.querySelector('.read-level > :last-child').getAttribute('aria-disabled')") == "true")
+    ok("記在這本書上", until(lambda: app.books.state(eo).get("level") == "L3"))
+    ok("提示詞是那種語言的", all("Rules of L" in r["text"] for r in app.db.all("SELECT p.text FROM prompt p JOIN batch b ON b.prompt=p.version WHERE b.level LIKE 'L%'")))
+    c.button("中文")
+    ok("翻譯照樣是中文，寫對書的語言", c.until("F.mode === 'zh' && S().kind === 'ok'", 10) and "of Testish fiction into Traditional Chinese" in app.db.one("SELECT p.text FROM prompt p JOIN batch b ON b.prompt=p.version WHERE b.level='ZH' ORDER BY b.id DESC LIMIT 1")["text"])
+
+    # 英文那本：什麼都還沒有，級數照舊
+    keys = [k for k, _ in app.prep.sizes(en)]
+    ok("另一本沒有跟著被當成做好了", not app.rewriter.store.have(keys, "ZH", PAIR) and not set(keys) & {k for k, _ in app.prep.sizes(eo)})
+    c.open(en)
+    ok("英文書照舊 B1", js("F.level") == "B1" and c.until("S().kind === 'ok'"), js("S()"))
+
+    # 查字、單詞本：同一個拼法是兩個字
+    c.open(eo)
+    c.until("S().kind === 'ok'")
+    look = lambda b: js("([w, b]) => fetch(`/api/dict?w=${w}&book=${b}`).then((r) => r.json())", ["river", b])
+    ok("沒有詞典的語言不拿英文詞典", look(en)["entries"] and look(eo)["entries"] == [])
+    for b in (en, eo):
+        app.words.add({"word": "river", "book_id": b, "sentence": "The river was grey.", "title": "T", "cfi": "x"})
+    ok("單詞本分開記", app.db.all("SELECT key, lang, zh<>'' AS known FROM word ORDER BY id") == [{"key": "river", "lang": "en", "known": 1}, {"key": "eo:river", "lang": "eo", "known": 0}], app.db.all("SELECT key, lang, zh FROM word"))
+    ok("整句翻譯分開存", app.words.translate("The river was grey.", "", app.rewriter, pair, eo)["zh"] and app.db.one("SELECT count(*) n FROM answer WHERE kind='zh' AND lang='eo'")["n"] >= 1)
+
+    # 提示詞各改各的
+    app.prompts.save("ZH", pair, "Only for Testish", False)
+    ok("改一種語言的提示詞，別種不動", app.prompts.text("ZH", pair) == "Only for Testish" and app.prompts.version("ZH", PAIR) == "d6b4457b73")
+    app.prompts.save("ZH", pair, app.prompts.public(pair)["ZH"]["default"], False)
+    return en, eo
+
+
+def shelf(c, en, eo):
+    app, pg, js, ok = c.app, c.pg, c.js, c.ok
+    app.settings.update({"prep": True})
+    app.prep.changed()
+    pg.goto(c.base + "/")
+    c.until("document.querySelectorAll('.gr-ready').length === 2")
+    rows = lambda b: js(f"[...document.querySelectorAll('[data-book=\"{b}\"] .gr-ready-row > :first-child')].map((x) => x.textContent)")
+    ok("書架上各列各的級數", rows(en) == ["A2", "B1", "B2", "C1", "中文"] and rows(eo) == ["L1", "L2", "L3", "中文"], (rows(en), rows(eo)))
+    ok("每種語言各一個預設難度", js("[...document.querySelectorAll('.s-usual')].map((s) => s.selectedOptions[0].textContent)") == ["英文 B1", "世界文 L2"], js("[...document.querySelectorAll('.s-usual')].map((s) => s.selectedOptions[0].textContent)"))
+    pg.locator(".s-usual").nth(1).select_option("L1")
+    ok("改了只動那一種", until(lambda: app.settings.get("levels") == {"en": "B1", "eo": "L1"}), app.settings.get("levels"))
+    c.shot("2_shelf")
+    ok("背景準備照那本書的級數做", until(lambda: app.prep.status()["detail"].get(eo, {}).get("level") == "L3" and app.prep.status()["detail"][eo]["share"]["L3"][0] > 0, 10), app.prep.status()["detail"].get(eo))
+    # 改語言：做好的都留著，改回來就在
+    pg.locator(f'[data-book="{eo}"] .gr-ready-rows').click()
+    pg.locator("#r-lang").select_option("en")
+    ok("把一本改成英文", until(lambda: app.books.public(eo)["pack"]["code"] == "en") and c.until(f"document.querySelectorAll('[data-book=\"{eo}\"] .gr-ready-row').length === 5"), rows(eo))
+    ok("以前選的級數不在裡面：用英文預設的", app.books.shelf()[0]["level"] is None or app.books.pair(eo).levels == EN.levels and [b for b in app.books.shelf() if b["id"] == eo][0]["level"] is None)
+    js(f"fetch('/api/books/{eo}/state', {{ method: 'PUT', body: JSON.stringify({{ lang: null }}) }})")
+    ok("改回來：以前做好的又在了", until(lambda: app.prep.status()["detail"].get(eo, {}).get("share", {}).get("L3", [0])[0] > 0), app.prep.status()["detail"].get(eo))
+    # 提示詞的對話框可以換語言
+    s, d = (lambda r: (r.status, r.json()))(pg.request.get(f"{c.base}/api/prompts?lang=eo"))
+    ok("提示詞：那種語言有自己的幾種", s == 200 and list(d["prompts"]) == ["L1", "L2", "L3", "ZH", "SENSE", "SENTENCE"] and "Testish" in d["prompts"]["SENSE"]["text"], list(d["prompts"]))
+    bad = pg.request.put(f"{c.base}/api/settings", data=json.dumps({"levels": {"eo": "B1"}}), headers={"Origin": c.base, "Content-Type": "application/json"})
+    ok("那種語言沒有的級數不收", bad.status == 400)
+
+
+# (檔案, 原文, 改壞, 應該抓到的檢查)；第一條沒有改壞
+MUTANTS = [
+    ("graded_reader/segment.py", "import hashlib\n", "import hashlib  # 對照\n", None),
+    ("graded_reader/segment.py", 'return "" if book.code == "en" else f"{book.code}\\n"', 'return ""', "身分不同"),
+    ("graded_reader/words.py", 'return name.lower() if book.code == "en" else f"{book.code}:{name.lower()}"', "return name.lower()", "單詞本分開記"),
+    ("graded_reader/packs.py", 'return f"{self.book.code}/{kind}" if kind in self.levels else f"{self.id}/{kind}"', "return kind", "別種不動"),
+    ("graded_reader/books.py", "return level if code and level in self.packs.books[code].levels else None", "return level", "以前選的級數"),
+    ("graded_reader/settings.py", "            if r:\n", "            if False:\n", "以前的難度"),
+    ("graded_reader/prompts.py", 'if any("/" not in k for k in old):', "if False:", "以前改過的提示詞"),
+    ("graded_reader/packs.py", "                        wrong[f\"{kind}/{f.parent.name}\"] = str(e)", "                        raise", "中斷"),
+    ("graded_reader/words.py", 'if not self.dict or pair.book.dictionary != "en":', "if not self.dict:", "不拿英文詞典"),
+    ("web/reader/chapters.js", "{ keys: rest, level, book_id: this.bookId }", "{ keys: rest, level }", "測試中斷"),
+]
+
+
+def mutate():
+    missed, only = 0, os.environ.get("ONLY", "")
+    for file, old, new, label in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|")) or m[3] is None]:
+        with tempfile.TemporaryDirectory() as t:
+            home = pathlib.Path(t) / "r"
+            shutil.copytree(ROOT, home, ignore=shutil.ignore_patterns(".git", "__pycache__", "web-old"))
+            p = home / file
+            s = p.read_text(encoding="utf-8")
+            assert s.count(old) == 1, old
+            p.write_text(s.replace(old, new), encoding="utf-8")
+            r = subprocess.run([sys.executable, str(HERE / "test_langs.py"), "chromium"], env={**os.environ, "GR_ROOT": str(home), "PYTHONIOENCODING": "utf-8"}, capture_output=True, text=True, encoding="utf-8", timeout=200)
+            text = r.stdout + r.stderr
+            good = r.returncode == 0 if label is None else any(label in x for x in text.splitlines() if "FAIL" in x) or label == "中斷" and r.returncode
+            missed += not good
+            print(("抓到 " if label and good else "ok " if good else "沒抓到 ") + old.strip()[:60], flush=True)
+            if not good:
+                print(text[-900:])
+            if label is None and not good:
+                return 1
+    return missed
+
+
+if __name__ == "__main__":
+    if "--mutants" in sys.argv:
+        sys.exit(bool(mutate()))
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+        old_data(pathlib.Path(t))
+        wrong_pack(pathlib.Path(t))
+    if "--no-pages" not in sys.argv:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            for name in ENGINES:
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+                    fake(pathlib.Path(t) / "data")
+                    c = Case(pw, name, pathlib.Path(t))
+                    try:
+                        books = two(c)
+                        shelf(c, *books)
+                    except Exception as e:  # noqa: BLE001 — 前面找到的問題要印得出來
+                        c.ok("測試中斷", False, f"{type(e).__name__}: {str(e)[:500]}")
+                    c.ok("沒有錯誤", not [e for e in c.errs if "calibre/books" not in e], c.errs[:3])
+                    c.close()
+    print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
+    sys.exit(bool(BAD))

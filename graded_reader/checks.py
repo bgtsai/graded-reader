@@ -1,35 +1,32 @@
 """改寫結果的檢查。只記錄，不自動重送（漏句除外，那個在 rewrite.py 處理）。"""
 import re
 
-from .packs import EN
-from .settings import ZH
 
 WORD = re.compile(r"[A-Za-z]+(?:['’-][A-Za-z]+)*")
 HAN = re.compile(r"[\u3400-\u9fff]")
 LIST_MAX = 20
-TITLES = EN.titles
 
 
-def names(sentences):
+def names(sentences, titles=()):
     """句子中間大寫的字＝人名地名。"""
     out = set()
     for s in sentences:
         for m in WORD.finditer(s):
             before = s[:m.start()].rstrip()
-            if not m[0][0].isupper() or m[0] in TITLES or re.match("I(?:['’]|$)", m[0]):
+            if not m[0][0].isupper() or m[0] in titles or re.match("I(?:['’]|$)", m[0]):
                 continue
             titled = re.search(r"([A-Za-z]+)\.?$", before)  # Mr. Bennet 的句點不是句尾
-            if titled and titled[1] in TITLES or before and before[-1] not in ".!?…:“\"‘'(—-":
+            if titled and titled[1] in titles or before and before[-1] not in ".!?…:“\"‘'(—-":
                 out.add(re.sub(r"['’]s$", "", m[0]))
     return out
 
 
-def inspect(level, source, output, dictionary):
+def inspect(level, source, output, dictionary, pair):
     """source／output：同樣長度的句子清單，output 缺的是 None。"""
     text = " ".join(o for o in output if o)
     before = " ".join(source)
-    people = names(source)
-    if level == ZH:  # 數字多半寫成國字，不檢查
+    people = names(source, pair.book.titles)
+    if level == pair.tag:  # 數字多半寫成國字，不檢查
         return {
             "sentences": len(source),
             "missing": [i for i, o in enumerate(output, 1) if not o],
@@ -50,8 +47,8 @@ def inspect(level, source, output, dictionary):
         "lost_names": sorted(n for n in people if n not in text)[:LIST_MAX],
         "lost_numbers": sorted(n for n in set(re.findall(r"\d+", before)) if n not in text)[:LIST_MAX],
     }
-    limit = EN.ranks.get(level)
-    if limit and dictionary:
+    limit = pair.book.ranks.get(level)
+    if limit and dictionary and pair.book.dictionary:
         parts = {p for n in people for p in re.split("[-'’]", n)}
         hard, counted, seen = {}, 0, {}
         for w in tokens:

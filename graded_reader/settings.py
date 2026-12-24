@@ -2,11 +2,7 @@
 import json
 
 from .db import dumps
-from .packs import PAIR
 
-LEVELS = PAIR.levels
-ZH = PAIR.tag         # 中文對照：跟難度走同一套排程與存檔，但不是使用者選的難度
-WORK = PAIR.work
 SIDES = ["simple", "original", "zh"]
 
 
@@ -28,7 +24,8 @@ def _text(default=""):
 
 SPEC = {
     # 閱讀頁
-    "level": _enum(PAIR.book.level, LEVELS),
+    "native": _text("zh-Hant"),             # 母語：翻譯、查字用哪一種語言回答
+    "levels": {"default": {}, "type": "json"},  # 每種語言的書平常看哪一級：{"en": "B1"}，沒有的用語言包的
     "mode": _enum("rewrite", ["rewrite", "zh", "original", "compare"]),  # 前三種是單頁
     "single": _enum("rewrite", ["rewrite", "zh", "original"]),  # 從對照回到單頁時看哪一種
     "pages_first": _int(2, 1, 10),          # 目前頁之後先備好幾頁
@@ -113,6 +110,14 @@ class Settings:
             for r in main.all("SELECT key, value FROM setting"):
                 self.db.run("INSERT OR IGNORE INTO setting VALUES(?,?)", (r["key"], r["value"]))
             self.db.run("INSERT INTO about VALUES('split','1')")
+
+    def renew(self):
+        """以前只有英文書，難度是一個值。"""
+        with self.db.tx():
+            r = self.db.one("SELECT value FROM setting WHERE key='level'")
+            if r:
+                self.db.run("INSERT OR IGNORE INTO setting VALUES('levels',?)", (dumps({"en": json.loads(r["value"])}),))
+                self.db.run("DELETE FROM setting WHERE key='level'")
 
     def all(self):
         out = {k: s["default"] for k, s in SPEC.items()}

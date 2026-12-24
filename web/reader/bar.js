@@ -2,9 +2,7 @@
 import { btn, el, icon, pill, ring, seg, setOff } from '/ui/gr-ui.js';
 import { rememberScheme } from '../theme.js';
 import { api } from './store.js';
-import { LEVELS } from './flow.js';
 
-const ENGLISH_TEST = { A2: '英檢初級', B1: '英檢中級', B2: '英檢中高級', C1: '英檢高級' };
 const SHELF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<path d="M4 4v16"/><path d="M9 4v16"/><path d="m14 4.5 5.5 15"/><path d="M3 20h18"/></svg>';
 const WORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
@@ -261,14 +259,14 @@ export class Bar {
     s.one = Object.keys(MODE).find((k) => MODE[k] === s.mode);
     const was = this.last, moved = was?.mode !== s.mode || was.left !== s.left || was.right !== s.right || was.blocked !== s.blocked;
     this.last = s;
-    const i = LEVELS.indexOf(s.level);
+    const { levels, notes } = s.pack, i = levels.indexOf(s.level);
     const simple = s.kinds.includes('simple') || !s.kinds.length;
     this.pill.set(s.kind, simple ? s.level : '翻譯');
     this.pill.node.classList.toggle('read-wide', !simple);
     this.pill.node.title = s.text;
     this.pill.node.setAttribute('aria-label', `${simple ? s.level : '翻譯'}，${s.text}`);
     for (const b of [this.easier, this.easier2]) setOff(b, s.blocked || i === 0, s.blocked || '已經是最簡單的一級');
-    for (const b of [this.harder, this.harder2]) setOff(b, s.blocked || i === LEVELS.length - 1, s.blocked || '已經是最難的一級');
+    for (const b of [this.harder, this.harder2]) setOff(b, s.blocked || i === levels.length - 1, s.blocked || '已經是最難的一級');
     for (const g of [this.seg, this.segInPanel]) {
       g.set(s.mode === 'compare' ? 'compare' : 'single');
       setOff(g.button('compare'), s.blocked || s.narrow, s.blocked || TOO_NARROW);
@@ -277,7 +275,7 @@ export class Bar {
     this.ring.set(s.ring === null ? 'off' : s.green ? 'ok' : 'busy', s.ring ?? 0);
 
     const line = (n, text) => { n.textContent = text ?? ''; n.hidden = !text; };
-    line(this.title, simple ? `${s.level}（${ENGLISH_TEST[s.level]}）` : '中文翻譯');
+    line(this.title, simple ? s.level + (notes[s.level] ? `（${notes[s.level]}）` : '') : '中文翻譯');
     this.easier2.hidden = this.harder2.hidden = !s.kinds.includes('simple');
     line(this.now, s.text);
     this.now.classList.toggle('gr-is-bad', s.kind === 'bad');

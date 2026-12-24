@@ -3,11 +3,9 @@ import { NARROWEST } from './bridge.js';
 import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
 import { prepRows } from '../prep.js';
 import { api } from './store.js';
-import { LEVELS } from './flow.js';
 import { showTips } from '../tips.js';
 import { type } from './type.js';
 
-const TEST = { A2: '英檢初級', B1: '英檢中級', B2: '英檢中高級', C1: '英檢高級' };
 const STATS_MS = 3000;
 const WIDE_WAIT_MS = 400, WIDE_STEP = 5; // 改完設定等書重排好再量；點擊區寬度每一格是 5
 const NUMBERS = { // 設定名稱 → [說明, 每按一下加多少, 畫面上的 1 等於多少]
@@ -64,7 +62,7 @@ export function setupGroup(panel, flow, spec) {
 
   // ---- 改寫與翻譯 ----
   const { simple } = boxes, first = el('div'), levelName = el('span', 'gr-sm'), stats = el('div', 'gr-sm read-stats');
-  const level = seg(LEVELS.map((l) => [l, l]), flow.level, (l) => { flow.setLevel(l); show(); });
+  const level = seg(flow.pack.levels.map((l) => [l, l]), flow.level, (l) => { flow.setLevel(l); show(); });
   level.node.setAttribute('aria-label', '難度');
   row(first, '難度', levelName);
   first.append(level.node, stats);
@@ -217,8 +215,8 @@ export function setupGroup(panel, flow, spec) {
   /** 工具列與面板也能改難度和左右，打開時照現在的畫。 */
   function show() {
     level.set(flow.level);
-    levelName.textContent = TEST[flow.level];
-    for (const l of LEVELS) setOff(level.button(l), flow.blocked, flow.blocked);
+    levelName.textContent = flow.pack.notes[flow.level] ?? '';
+    for (const l of flow.pack.levels) setOff(level.button(l), flow.blocked, flow.blocked);
     for (const [k, c] of Object.entries(controls)) if (k !== listening) c.set(settings[k]);
   }
   async function measure() {

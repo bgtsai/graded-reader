@@ -54,7 +54,7 @@ export async function modelSources(sec, local, values, onSwitch) {
       el('div', 'gr-sm', `正在讀的那幾頁、查的字和句子會送到 ${host(s.url)}。`),
       row('這個月用了', used(month)), row('全部用了', used(all)),
       ...(s.cap === null ? [] : [row('一個月的上限', money(s.cap, s.currency))]),
-      el('div', 'gr-sm', bookText(s, values.level) + (all.guessed ? '中途停掉的對方沒有回報用量，那幾次是估的。' : '') + (s.price_in === null ? '' : '實際收多少以那一家的帳單為準。')),
+      el('div', 'gr-sm', bookText(s, values.levels.en ?? 'B1') + (all.guessed ? '中途停掉的對方沒有回報用量，那幾次是估的。' : '') + (s.price_in === null ? '' : '實際收多少以那一家的帳單為準。')),
       row('上下各一級也先改寫', toggle(values.api_near, (v) => save({ api_near: v }), '上下各一級也先改寫').node),
       el('div', 'gr-sm', '關著的時候只做你選的那一級，換難度要等一下。打開大約是三倍的錢。'),
     );
@@ -123,7 +123,7 @@ export async function modelSources(sec, local, values, onSwitch) {
     const about = el('div', 'gr-sm');
     price.append(both, last, about);
     const value = (key) => { const t = input[key].value.trim().replace(/,/g, ''); return t === '' ? null : Number(t); };
-    function guess() { const p = { rates: s?.rates, price_in: value('price_in'), price_out: value('price_out'), currency: sel.value }; about.textContent = [p.price_in, p.price_out].some(Number.isNaN) ? '價格要是數字。' : bookText(p, values.level); }
+    function guess() { const p = { rates: s?.rates, price_in: value('price_in'), price_out: value('price_out'), currency: sel.value }; about.textContent = [p.price_in, p.price_out].some(Number.isNaN) ? '價格要是數字。' : bookText(p, values.levels.en ?? 'B1'); }
     guess();
 
     const told = el('div', 'gr-sm m-told'), acts = el('div', 'gr-acts');

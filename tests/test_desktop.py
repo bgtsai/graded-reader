@@ -339,6 +339,7 @@ def mutants():
         with tempfile.TemporaryDirectory() as t:
             root = pathlib.Path(t)
             shutil.copytree(ROOT / "graded_reader", root / "graded_reader", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "packs", root / "packs")
             p = root / "graded_reader" / file
             s = p.read_text(encoding="utf-8")
             assert s.count(old) == 1, (file, old, s.count(old))

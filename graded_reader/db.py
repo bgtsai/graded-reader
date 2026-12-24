@@ -152,6 +152,12 @@ MIGRATIONS = [
     """,
     # 11：做好的改寫拿掉多加的引號（之後新做的存檔前就會拿掉）
     quotes.repair,
+    # 12：單詞本記是哪種語言的書（英文以外的 key 前面加語言代碼，兩種語言同一個拼法才不會混在一起），解釋記是哪種母語的
+    """
+    ALTER TABLE word ADD COLUMN lang TEXT NOT NULL DEFAULT 'en';
+    ALTER TABLE answer ADD COLUMN lang TEXT NOT NULL DEFAULT 'en';
+    ALTER TABLE word ADD COLUMN native TEXT NOT NULL DEFAULT 'zh-Hant';
+    """,
 ]
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用

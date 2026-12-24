@@ -12,6 +12,7 @@ ROOT, HERE = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).re
 sys.path[:0] = [str(ROOT), str(HERE)]
 from test_backend import Client  # noqa: E402
 from test_sources import BAD, check, until  # noqa: E402
+from graded_reader.packs import EN, PAIR  # noqa: E402
 
 TEXTS = [f"The {w} man number {n} walked slowly along the river and looked at the grey water. He did not say much to the {w} woman." for n, w in enumerate("old young tall short poor rich".split())]
 # 還沒有這個功能的版本（a95a683）算出來的，改寫法時一個字都不能差，不然使用者以前做好的全部變成「舊的提示詞」
@@ -19,7 +20,7 @@ WAS = {"A2": "b03ff06407", "B1": "09936445bd", "B2": "a33dbdc2fb", "C1": "03ad7b
 
 
 def run(tmp):
-    from graded_reader import prompts, segment, server as srv
+    from graded_reader import segment, server as srv
     os.environ.update(FAKE_CTL=str(tmp / "ctl.json"), FAKE_LOG=str(tmp / "log.jsonl"))
     ctl = lambda **d: (tmp / "ctl.json").write_text(json.dumps(d))
     ctl()
@@ -36,7 +37,7 @@ def run(tmp):
     rows = lambda level="B1": app.db.all("SELECT * FROM rewrite WHERE level=? ORDER BY at", (level,))
     ready = lambda: app.rewriter.progress()["done"] == app.rewriter.progress()["sentences"] and app.rewriter.progress()["ahead"] == 1
     try:
-        check("原本的提示詞一個字都沒變", {k: app.prompts.version(k) for k in WAS} == WAS, {k: app.prompts.version(k) for k in WAS})
+        check("原本的提示詞一個字都沒變", {k: app.prompts.version(k, PAIR) for k in WAS} == WAS, {k: app.prompts.version(k, PAIR) for k in WAS})
         app.start_engine()
         until(lambda: app.engine.ready)
         app.hub.join("t")
@@ -51,14 +52,14 @@ def run(tmp):
         check("試的那一段先放最近讀的", d["sample"]["text"] in TEXTS, d["sample"])
         for name, bad, word in (("空的", " \n ", "空的"), ("太長", "x" * 3001, "太長"), ("不是文字", 5, "不對")):
             s, d = save("B1", bad)
-            check(f"{name}：不存、說原因", s == 400 and word in d["message"] and app.prompts.text("B1") == base, (s, d))
+            check(f"{name}：不存、說原因", s == 400 and word in d["message"] and app.prompts.text("B1", PAIR) == base, (s, d))
         check("沒有這一種", save("B9", "x")[0] == 400)
 
         # ---- 試一段 ----
         n = len(rows())
         s, d = c("POST", "/api/prompts/try", {"kind": "B1", "text": base + "\nMARK1", "passage": TEXTS[0]})
         check("試：用改過的做、一句一格", s == 200 and len(d["out"]) == 2 and all(t.startswith("B1MARK1~") for t in d["out"]) and d["source"][0].startswith("The old man"), (s, d))
-        check("試了不會存", len(rows()) == n and app.prompts.text("B1") == base)
+        check("試了不會存", len(rows()) == n and app.prompts.text("B1", PAIR) == base)
         s, d = c("POST", "/api/prompts/try", {"kind": "ZH", "text": "MARK2", "passage": TEXTS[0]})
         check("試中文：簡體換成繁體", s == 200 and "MARK2這是" in d["out"][0], (s, d))
         s, d = c("POST", "/api/prompts/try", {"kind": "SENSE", "text": "MARK3 Give the meaning", "passage": TEXTS[0], "word": "river"})
@@ -71,18 +72,18 @@ def run(tmp):
 
         # ---- 改了，舊的留著 ----
         s, d = save("B1", base + "\nMARK5")
-        check("有舊的就先問，還沒存", s == 200 and d.get("ask", {}).get("old") == 4 and app.prompts.text("B1") == base, (s, d))
+        check("有舊的就先問，還沒存", s == 200 and d.get("ask", {}).get("old") == 4 and app.prompts.text("B1", PAIR) == base, (s, d))
         s, d = save("B1", base + "\nMARK5", redo=False)
-        check("留著：存好", s == 200 and d["prompts"]["B1"]["text"].endswith("MARK5") and app.prompts.text("A2").count("MARK") == 0, (s, d))
+        check("留著：存好", s == 200 and d["prompts"]["B1"]["text"].endswith("MARK5") and app.prompts.text("A2", PAIR).count("MARK") == 0, (s, d))
         go()
         time.sleep(0.5)
         check("留著：舊的還算做好", len(rows()) == 4 and ready(), app.rewriter.progress())
         go(pages=[[4], [5]])
         check("還沒做的用新的", until(lambda: len(rows()) == 6) and all("MARK5" in r["out"] for r in rows()[4:]), [r["out"][:30] for r in rows()])
-        until(lambda: "MARK5" in (app.db.one("SELECT text FROM prompt WHERE version=?", (app.prompts.version("B1"),)) or {"text": ""})["text"])
+        until(lambda: "MARK5" in (app.db.one("SELECT text FROM prompt WHERE version=?", (app.prompts.version("B1", PAIR),)) or {"text": ""})["text"])
         time.sleep(0.2)
         log = app.db.one("SELECT b.prompt, p.text FROM batch b JOIN prompt p ON p.version=b.prompt ORDER BY b.id DESC")
-        check("紀錄存的是那時候的全文", "MARK5" in log["text"] and log["prompt"] == app.prompts.version("B1"), log)
+        check("紀錄存的是那時候的全文", "MARK5" in log["text"] and log["prompt"] == app.prompts.version("B1", PAIR), log)
 
         # ---- 改了，要重做 ----
         go()
@@ -103,18 +104,18 @@ def run(tmp):
         ctl(delay=0.3)
         go(level="A2", paras=[{"text": "Again " + t, "chapter": "1"} for t in TEXTS], pages=[[0, 1, 2, 3]])
         until(lambda: (app.rewriter.progress()["done"] or 0) >= 1)
-        a2 = app.prompts.text("A2")
+        a2 = app.prompts.text("A2", PAIR)
         s, d = save("A2", a2 + "\nMARK7", redo=True)
         ctl()
-        check("做到一半改掉：這一段從頭用新的", until(lambda: app.rewriter.progress()["done"] == 8) and all(json.loads(r["out"])[0].startswith("A2MARK7") and all("MARK7" in t for t in json.loads(r["out"])) for r in rows("A2") if r["prompt"] == app.prompts.version("A2")), [r["out"] for r in rows("A2")])
-        check("每一份的版本都對得上內容", rows("A2") and all(("MARK7" in r["out"]) == (r["prompt"] == app.prompts.version("A2")) for r in rows("A2")), [(r["prompt"], r["out"][:20]) for r in rows("A2")])
+        check("做到一半改掉：這一段從頭用新的", until(lambda: app.rewriter.progress()["done"] == 8) and all(json.loads(r["out"])[0].startswith("A2MARK7") and all("MARK7" in t for t in json.loads(r["out"])) for r in rows("A2") if r["prompt"] == app.prompts.version("A2", PAIR)), [r["out"] for r in rows("A2")])
+        check("每一份的版本都對得上內容", rows("A2") and all(("MARK7" in r["out"]) == (r["prompt"] == app.prompts.version("A2", PAIR)) for r in rows("A2")), [(r["prompt"], r["out"][:20]) for r in rows("A2")])
 
         # ---- 還原 ----
         s, d = save("B1", base)
         check("還原也先問：只算原本的提示詞沒做過的", d.get("ask", {}).get("old") == 2, d)
         s, d = save("B1", base, redo=False)
-        check("還原：跟沒改過一樣", "B1" not in app.settings.get("prompts") and app.prompts.version("B1") == WAS["B1"], app.settings.get("prompts"))
-        got = c("POST", "/api/rewrite/get", {"keys": [segment.key_of(TEXTS[0])], "level": "B1"})[1]["paras"]
+        check("還原：跟沒改過一樣", "en/B1" not in app.settings.get("prompts") and app.prompts.version("B1", PAIR) == WAS["B1"], app.settings.get("prompts"))
+        got = c("POST", "/api/rewrite/get", {"keys": [segment.key_of(TEXTS[0], EN)], "level": "B1"})[1]["paras"]
         check("還原之後看到的是原本的提示詞做的", got and all(p["current"] and "MARK" not in "".join(p["out"]) for p in got.values()), got)
 
         # ---- 查字、整句 ----
@@ -126,7 +127,7 @@ def run(tmp):
         check("查字留著：不重問", ask() == first, ask())
         save("SENSE", "MARK9 Give the meaning", redo=True)
         check("查字重做：下次查到用新的", ask().startswith("MARK9"), ask())
-        app.words.keep(["Kept from the compare page."], ["對照頁翻的。"], "m", app.prompts.version("ZH"))
+        app.words.keep(["Kept from the compare page."], ["對照頁翻的。"], "m", app.prompts.version("ZH", PAIR), PAIR)
         c("POST", "/api/ask/sentence", {"text": TEXTS[1]})
         s, d = save("SENTENCE", "MARK1 Translate the given")
         check("整句：對照頁翻的不算舊的", d.get("ask") == {"old": 1}, d)
@@ -143,14 +144,14 @@ def run(tmp):
         app.prep.choose(book, "pick", ["B2"])
         share = lambda: app.prep.status()["detail"].get(book, {}).get("share", {}).get("B2", (0, 1))
         check("背景準備做完", until(lambda: share()[0] == share()[1] > 0, 15), app.prep.status())
-        s, d = save("B2", app.prompts.text("B2") + "\nMARK2")
+        s, d = save("B2", app.prompts.text("B2", PAIR) + "\nMARK2")
         check("問的時候說得出有幾個字、要多久", d["ask"]["words"] == share()[1] and d["ask"]["seconds"] > 0, (d, share()))
-        save("B2", app.prompts.text("B2") + "\nMARK2", redo=True)
+        save("B2", app.prompts.text("B2", PAIR) + "\nMARK2", redo=True)
         check("背景準備也重做", until(lambda: len([r for r in rows("B2") if "MARK2" in r["out"]]) == len({r["key"] for r in rows("B2")}) and share()[0] == share()[1], 15), (share(), len(rows("B2"))))
 
         # ---- 程式更新、原本的提示詞換了新版 ----
-        app.settings.update({"prompts": {"C1": {"only": "0123456789"}, "B1": "壞掉的", "ZH": {"text": 5}}})
-        check("以前按的重做對不上版本就不算，壞掉的當成沒改過", app.prompts.only("C1") is None and app.prompts.version("B1") == WAS["B1"] and app.prompts.version("ZH") == WAS["ZH"])
+        app.settings.update({"prompts": {"en/C1": {"only": "0123456789"}, "en/B1": "壞掉的", "en/zh-Hant/ZH": {"text": 5}}})
+        check("以前按的重做對不上版本就不算，壞掉的當成沒改過", app.prompts.only("C1", PAIR) is None and app.prompts.version("B1", PAIR) == WAS["B1"] and app.prompts.version("ZH", PAIR) == WAS["ZH"])
     finally:
         server.shutdown()
         app.close()
@@ -199,7 +200,7 @@ def pages(pw, name, tmp):
         button("試改").click()
         ok("新舊並排", until_(f"/B1~/.test({versus}) && /B1MARK1~/.test({versus})"), js(versus))
         shot("try")
-        ok("試了還沒存", c.app.prompts.text("B1") == old)
+        ok("試了還沒存", c.app.prompts.text("B1", PAIR) == old)
         pg.keyboard.press("Escape")
         until_("document.querySelectorAll('dialog').length === 1")
         pg.get_by_role("button", name="編輯提示詞").click()
@@ -209,22 +210,22 @@ def pages(pw, name, tmp):
         ok("存之前問舊的要不要重做", until_(f"/以前做好的要重做嗎/.test({text}) && /做好 [\\d,]+ 段/.test({text})"), js(text))
         shot("ask")
         button("取消").click()
-        ok("取消：沒有存", c.app.prompts.text("B1") == old and until_("document.querySelectorAll('dialog').length === 2"))
+        ok("取消：沒有存", c.app.prompts.text("B1", PAIR) == old and until_("document.querySelectorAll('dialog').length === 2"))
         button("儲存").click()
         until_(f"/以前做好的/.test({text})")
         button("重做").click()
-        ok("存好了", until_(f"/存好了/.test({text})") and c.app.prompts.text("B1").endswith("MARK1") and off("儲存") and "B1（改過）" in js("document.querySelector('#q-kind').textContent"), js(text))
+        ok("存好了", until_(f"/存好了/.test({text})") and c.app.prompts.text("B1", PAIR).endswith("MARK1") and off("儲存") and "B1（改過）" in js("document.querySelector('#q-kind').textContent"), js(text))
         # 開著的書：重做好了亮綠圈，點一下才換
         ok("開著的書先不動，重做好了亮綠圈", until(lambda: read.evaluate("S().green"), 15) and "MARK1" not in read.evaluate(shown), read.evaluate("S()"))
         read.evaluate("() => { F.swap(); F.update(); }")
         ok("換上的是新的", "MARK1" in read.evaluate(shown), read.evaluate("S()"))
         button("還原").click()
-        ok("還原先填回去，存了才算", pg.locator("#q-text").input_value() == old and c.app.prompts.text("B1") != old and "按〔儲存〕才會用" in js(text))
+        ok("還原先填回去，存了才算", pg.locator("#q-text").input_value() == old and c.app.prompts.text("B1", PAIR) != old and "按〔儲存〕才會用" in js(text))
         button("儲存").click()
-        until(lambda: c.app.prompts.text("B1") == old or "以前做好的" in js(text), 3)
+        until(lambda: c.app.prompts.text("B1", PAIR) == old or "以前做好的" in js(text), 3)
         if "以前做好的" in js(text):
             button("留著").click()
-        ok("還原好了", until(lambda: c.app.prompts.text("B1") == old) and until_("!/改過|還沒存/.test(document.querySelector('#q-kind').textContent)"), js(text))
+        ok("還原好了", until(lambda: c.app.prompts.text("B1", PAIR) == old) and until_("!/改過|還沒存/.test(document.querySelector('#q-kind').textContent)"), js(text))
         ok("沒有錯誤訊息", not c.errs, c.errs[:4])
     except Exception as e:  # noqa: BLE001 — 前面找到的問題要留著
         shot("stopped")
@@ -235,14 +236,14 @@ def pages(pw, name, tmp):
 
 MUTANTS = [
     ("", "", "", "什麼都沒改壞"),
-    ("prompts.py", "never drop it.\\n", "never drop it. \\n", "原本的提示詞一個字都沒變"),
-    ("prompts.py", "if v and v == self.version(kind) else None", "or None", "對不上版本就不算"),
+    ("../packs/book/en/pack.json", "never drop it.\\n", "never drop it. \\n", "原本的提示詞一個字都沒變"),
+    ("prompts.py", "if v and v == self.version(kind, pair) else None", "or None", "對不上版本就不算"),
     ("prompts.py", "if len(text) > TEXT_MAX:", "if False:", "太長：不存"),
     ("rewrite.py", "return {r[\"key\"] for r in rows if not only or r[\"prompt\"] == only}", "return {r[\"key\"] for r in rows}", "翻到別的舊段落也重做"),
-    ("rewrite.py", "            self._have[lv] = self.store.all(lv)\n", "", "重做：讀到的這幾頁重新做"),
+    ("rewrite.py", "            self._have[pair.id, lv] = self.store.all(lv, pair)\n", "", "重做：讀到的這幾頁重新做"),
     ("rewrite.py", "                for k in [k for k in x if k[1] == lv]:\n                    del x[k]\n", "                pass\n", "這一段從頭用新的"),
-    ("words.py", "return json.loads(r[\"out\"]) if r and self._counts(kind, r[\"prompt\"]) else None", "return json.loads(r[\"out\"]) if r else None", "查字重做"),
-    ("words.py", " or (kind == prompts.SENTENCE and version == self.prompts.version(ZH))", "", "對照頁翻的照用"),
+    ("words.py", "return json.loads(r[\"out\"]) if r and self._counts(kind, r[\"prompt\"], pair) else None", "return json.loads(r[\"out\"]) if r else None", "查字重做"),
+    ("words.py", " or (kind == prompts.SENTENCE and not pair.same and version == self.prompts.version(pair.tag, pair))", "", "對照頁翻的照用"),
     ("server.py", "        if old[\"old\"]:\n            return {\"ask\": old}\n", "", "有舊的就先問"),
 ]
 
@@ -255,7 +256,7 @@ def mutants():
             continue
         with tempfile.TemporaryDirectory() as t:
             t = pathlib.Path(t)
-            for d in ("graded_reader", "tests", "ui", "model-test"):
+            for d in ("graded_reader", "packs", "tests", "ui", "model-test"):
                 shutil.copytree(ROOT / d, t / d)
             (t / "build").mkdir()
             os.symlink(ROOT / "build/out", t / "build/out")

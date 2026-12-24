@@ -1,6 +1,5 @@
 // 查字卡片：點一下＝單字，點兩下＝整句，拖曳＝選到的範圍。
 import { btn, el, icon, setOff } from '/ui/gr-ui.js';
-import { ZH } from './flow.js';
 import { madeText } from './marks.js';
 import { spansOf } from './position.js';
 import { speaker, voice } from '../say.js';
@@ -182,7 +181,7 @@ export class Card {
     const mine = this.now, { node, flow } = this, phrase = count(word) <= PHRASE_WORDS;
     const head = el('div', 'gr-row'), name = el('div', 'gr-head', word), ipa = el('span', 'gr-sm');
     head.append(name);
-    const sound = phrase && speaker(word);
+    const sound = phrase && speaker(word, this.flow.pack.say);
     if (sound) head.append(sound);
     this.zh = el('div', 'gr-ctx');
     this.zh.dataset.part = 'sense';
@@ -208,7 +207,7 @@ export class Card {
     const begin = performance.now();
     let found = null;
     if (phrase) {
-      try { found = await api('GET', `/api/dict?w=${encodeURIComponent(word)}`); } catch (e) { console.error('[gr] 查不了詞典', e); }
+      try { found = await api('GET', `/api/dict?w=${encodeURIComponent(word)}&book=${this.flow.bookId}`); } catch (e) { console.error('[gr] 查不了詞典', e); }
       if (this.now !== mine) return;
       const has = found && this.dictionary(dict, ipa, found, auto);
       if (!has) { label.textContent = '模型解釋'; label.hidden = false; }
@@ -313,7 +312,7 @@ export class Card {
     note.maxLength = 500;
     const send = async () => {
       try {
-        await api('POST', '/api/feedback', { kind: 'report', level: where.zh ? ZH : where.level || this.flow.level, key: where.zh || where.level ? where.key : '', sentence: where.hit?.n, book_id: this.flow.bookId,
+        await api('POST', '/api/feedback', { kind: 'report', level: where.zh ? this.flow.pack.tag : where.level || this.flow.level, key: where.zh || where.level ? where.key : '', sentence: where.hit?.n, book_id: this.flow.bookId,
           note: note.value.trim(), text: where.text, zh: this.zhText ?? '' });
         if (this.now === mine) acts.replaceChildren(el('span', 'gr-sm', '已經記下來了'));
       } catch (e) {

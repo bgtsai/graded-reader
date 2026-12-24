@@ -72,7 +72,7 @@ def units():
     from graded_reader import checks, segment
     from graded_reader.dictionary import Dictionary
     from graded_reader.llm import Numbered
-    from graded_reader.packs import EN
+    from graded_reader.packs import EN, PAIR
     from graded_reader.paths import dict_path
 
     def cut(t):
@@ -90,7 +90,7 @@ def units():
         check(f"切句 {t[:24]}", len(cut(t)) == want, cut(t))
     a = segment.analyse("😀 Hi there.\n  Bye now all.", EN)
     check("位置照 JavaScript 算", a["sentences"] == [[0, 12], [15, 27]], a)
-    check("換行空白不影響段落身分", segment.key_of("a  b\n c") == segment.key_of("a b c") != segment.key_of("a b d"))
+    check("換行空白不影響段落身分", segment.key_of("a  b\n c", EN) == segment.key_of("a b c", EN) != segment.key_of("a b d", EN))
     check("太短不改寫", not segment.analyse("* * *", EN)["rewrite"] and not segment.analyse("Chapter One", EN)["rewrite"])
 
     raw = "Sure!\n[1] One. Two.\n[2]Three [3] Four\n[9] extra\n[4]\n[5] Fi"
@@ -103,14 +103,15 @@ def units():
     check("講完的最後一句要算", Numbered(1).feed("[1] End") == {} and (lambda p: (p.feed("[1] End"), p.finish(True))[1])(Numbered(1)) == {1: "End"})
 
     d = Dictionary(dict_path())
-    r = checks.inspect("A2", ["Then Mr. Bennet paid 40 pounds to Jane.", "“Go,” he said."], ["He paid the reluctant man.", None], d)
+    r = checks.inspect("A2", ["Then Mr. Bennet paid 40 pounds to Jane.", "“Go,” he said."], ["He paid the reluctant man.", None], d, PAIR)
     check("檢查：漏句、人名、數字、引號、超級", r["missing"] == [2] and r["lost_names"] == ["Bennet", "Jane"] and r["lost_numbers"] == ["40"] and r["over_words"] == ["reluctant"], r)
-    check("檢查：引號", checks.inspect("A2", ["“Go,” he said."], ['"Go," he said.'], d)["quotes_ok"] and not checks.inspect("A2", ["“Go,” he said."], ["“Go, he said."], d)["quotes_ok"])
-    check("C1 不查字表", "over_level" not in checks.inspect("C1", ["A b c."], ["Reluctant."], d))
+    check("檢查：引號", checks.inspect("A2", ["“Go,” he said."], ['"Go," he said.'], d, PAIR)["quotes_ok"] and not checks.inspect("A2", ["“Go,” he said."], ["“Go, he said."], d, PAIR)["quotes_ok"])
+    check("C1 不查字表", "over_level" not in checks.inspect("C1", ["A b c."], ["Reluctant."], d, PAIR))
     d.close()
 
 
 def run(tmp):
+    from graded_reader.packs import PAIR
     from graded_reader import engine as eng, llm, rewrite as rw, server as srv
     eng.RESTART_WAIT_S = 0.05
     ctl = tmp / "ctl.json"
@@ -303,7 +304,7 @@ def run(tmp):
     c("PUT", "/api/settings", {"batch_words": 100})
     until(lambda: app.rewriter.progress()["failed"], 6)
     idle()
-    check("失敗的跳過、後面照做", app.rewriter.progress()["failed"] and app.rewriter.store.have([app.rewriter.plan.paras[1]["key"]], "B1"), heads(requests()[n0:]))
+    check("失敗的跳過、後面照做", app.rewriter.progress()["failed"] and app.rewriter.store.have([app.rewriter.plan.paras[1]["key"]], "B1", PAIR), heads(requests()[n0:]))
     check("失敗有通知頁面", page.of("failed"))
     n1 = len(requests())
     time.sleep(0.4)
@@ -360,7 +361,7 @@ def run(tmp):
     ps = app.rewriter.plan.paras
     zh = c("POST", "/api/rewrite/get", {"keys": [p["key"] for p in ps], "level": "ZH"})[1]["paras"]
     check("中文一句對一句、換成繁體", zh[ps[0]["key"]]["out"][1].startswith("這是第2句") and len(zh[ps[0]["key"]]["out"]) == 5, zh.get(ps[0]["key"]))
-    check("太短不改寫的段落也有中文", len(zh.get(ps[2]["key"], {}).get("out", [])) == 1 and not app.rewriter.store.have([ps[2]["key"]], "B1"), zh.get(ps[2]["key"]))
+    check("太短不改寫的段落也有中文", len(zh.get(ps[2]["key"], {}).get("out", [])) == 1 and not app.rewriter.store.have([ps[2]["key"]], "B1", PAIR), zh.get(ps[2]["key"]))
     check("中文的前文與提示詞", "translate" in requests()[n0 + 3]["context"] and "do not rewrite" not in requests()[n0 + 3]["context"], requests()[n0 + 3]["context"][:80])
     check("換難度不用重翻", (plan(names, [[0], [1, 2]], level="C1", show=["simple", "zh"]), idle(), [x[0] for x in heads(requests()[n0 + 10:])])[2].count("ZH") == 0, heads(requests()[n0 + 10:]))
     n0 = len(requests())
@@ -515,9 +516,9 @@ def real(tmp, exe, gguf):
 
 MUTANTS = [
     ("rewrite.py", "found = {n: self.dict.traditional(t) for n, t in found.items()}", "pass", "中文一句對一句、換成繁體"),
-    ("rewrite.py", ">= (1 if level == ZH else segment.MIN_WORDS)", ">= segment.MIN_WORDS", "太短不改寫的段落也有中文"),
+    ("rewrite.py", ">= (1 if level == self.pair.tag else segment.MIN_WORDS)", ">= segment.MIN_WORDS", "太短不改寫的段落也有中文"),
     ("rewrite.py", "for lv in self.show:\n                    add(stage, lv, [page])", "for lv in self.show:\n                    add(stage, lv, pages)", "一頁改寫、一頁中文，然後才是別的難度"),
-    ("rewrite.py", "if level == ZH and self.on_chinese:", "if False:", "整句卡片直接用翻好的"),
+    ("rewrite.py", "if level == plan.pair.tag and self.on_chinese:", "if False:", "整句卡片直接用翻好的"),
     ("rewrite.py", '(s["near_levels"] if self.level in self.show else 0)', 's["near_levels"]', "左右是原文和中文時不改寫"),
     ("rewrite.py", "if len(mine) > len(asked & old.keys()):", "if False:", "重送補回來的有補"),
     ("rewrite.py", "self._settle(key, level, gaps=True)", "pass", "還是漏的記成空的"),
@@ -548,7 +549,7 @@ def mutants():
         file, old, new, want = m
         with tempfile.TemporaryDirectory() as t:
             root = pathlib.Path(t)
-            for d in ("graded_reader", "ui", "model-test"):
+            for d in ("graded_reader", "packs", "ui", "model-test"):
                 shutil.copytree(ROOT / d, root / d, ignore=shutil.ignore_patterns("__pycache__"))
             (root / "build").mkdir()
             os.symlink(ROOT / "build/out", root / "build/out")

@@ -60,6 +60,8 @@ class Client:
 
 
 def run(tmp, schema):
+    from graded_reader.packs import Packs
+    PACKS = Packs(type("S", (), {"get": lambda s, k: {}})(), tmp / "none")
     from graded_reader import calibre as cal, db as dbm, server as srv
     from graded_reader.epub import BadEpub, Epub
     cal.BUSY_WAIT_S, cal.SQLITE_WAIT_S = 0.2, 0.02  # 等待全靠我們自己的重試
@@ -67,16 +69,16 @@ def run(tmp, schema):
     # ---- EPUB 判讀 ----
     def info(**kw):
         with Epub(fx.epub(tmp / "x.epub", **kw)) as e:
-            return e.info()
+            return e.info(PACKS.books.values())
     i = info()
-    check("EPUB 英文小說", i["kind"] == "text" and i["english"] and i["words"] > 200, i)
+    check("EPUB 英文小說", i["kind"] == "text" and i["lang"] == "en" and i["words"] > 200, i)
     with Epub(tmp / "x.epub") as e:
         check("EPUB 書名作者封面", (e.title, e.author) == ("Pride and Prejudice", "Jane Austen") and e.cover()[:4] == b"\x89PNG")
-    check("沒標語言的英文書算英文", info(lang="")["english"])
-    check("沒標語言的法文書不算英文", not info(lang="", chapters=[fx.FRENCH])["english"])
-    check("標 en-US 算英文", info(lang="en-US")["english"])
-    check("標 fr 不算英文", not info(lang="fr")["english"])
-    check("中文書不算英文", not info(lang="", chapters=["從前有一個人住在山上。" * 60])["english"])
+    check("沒標語言的英文書算英文", info(lang="")["guess"] == "en")
+    check("沒標語言的法文書不算英文", info(lang="", chapters=[fx.FRENCH])["guess"] != "en")
+    check("標 en-US 算英文", PACKS.language(info(lang="en-US")) == "en")
+    check("標 fr 不算英文", PACKS.language(info(lang="fr")) != "en")
+    check("中文書不算英文", info(lang="", chapters=["從前有一個人住在山上。" * 60])["guess"] == "")
     check("圖片書", info(picture=True)["kind"] == "picture")
     check("DRM", info(drm="http://www.w3.org/2001/04/xmlenc#aes128-cbc")["kind"] == "drm")
     check("字型混淆不算 DRM", info(drm="http://www.idpf.org/2008/embedding")["kind"] == "text")
@@ -130,7 +132,7 @@ def run(tmp, schema):
     check("沒封面回 404", c("GET", "/api/calibre/books/2/cover")[0] == 404)
 
     s, k = c("POST", "/api/shelf", {"calibre_id": 1})
-    check("加入書架", s == 200 and k["title"] == "Pride and Prejudice" and k["info"]["english"], k)
+    check("加入書架", s == 200 and k["title"] == "Pride and Prejudice" and k["pack"]["code"] == "en", k)
     s, k2 = c("POST", "/api/shelf", {"calibre_id": 1})
     check("重複加入是同一本", k2["id"] == k["id"] and len(c("GET", "/api/shelf")[1]["books"]) == 1)
     check("全部書籍標出已加入", c("GET", "/api/calibre/books")[1]["books"][0]["book_id"] == k["id"])
@@ -256,12 +258,12 @@ def run(tmp, schema):
     check("沒有留下暫存檔", not list((tmp / "data").rglob("*.part")), list((tmp / "data").rglob("*.part")))
 
     # ---- 設定 ----
-    check("設定預設值", c("GET", "/api/settings")[1]["values"]["level"] == "B1")
+    check("設定預設值", c("GET", "/api/settings")[1]["values"]["levels"] == {})
     for bad in ({"level": "Z9"}, {"pages_first": 0}, {"pages_first": True}, {"nope": 1}, {"reader": 5}, {"batch_words": "350"}):
         check(f"擋掉不合法設定 {bad}", c("PUT", "/api/settings", bad)[0] == 400)
-    check("一項不合法整批不寫", c("PUT", "/api/settings", {"level": "A2", "pages_first": 99})[0] == 400 and c("GET", "/api/settings")[1]["values"]["level"] == "B1")
-    c("PUT", "/api/settings", {"level": "A2", "reader": {"font": "Georgia"}})
-    check("恢復預設只動指定的", (lambda v: (v["level"], v["reader"]))(c("POST", "/api/settings/reset", {"keys": ["level"]})[1]["values"]) == ("B1", {"font": "Georgia"}))
+    check("一項不合法整批不寫", c("PUT", "/api/settings", {"levels": {"en": "A2"}, "pages_first": 99})[0] == 400 and c("GET", "/api/settings")[1]["values"]["levels"] == {})
+    c("PUT", "/api/settings", {"levels": {"en": "A2"}, "reader": {"font": "Georgia"}})
+    check("恢復預設只動指定的", (lambda v: (v["levels"], v["reader"]))(c("POST", "/api/settings/reset", {"keys": ["levels"]})[1]["values"]) == ({}, {"font": "Georgia"}))
 
     # ---- 查字 ----
     def look(w):
@@ -444,7 +446,7 @@ MUTANTS = [
     ("books.py", 'if not (old and old["file_stamp"] == stamp and', "if not (old and", "換過檔就重抄"),
     ("books.py", "marks = json.loads(r[\"value\"]) if r else {}", "marks = {}", "書籤逐筆新增、修改"),
     ("epub.py", 'e.get("Algorithm") not in FONT_OBFUSCATION', "True", "字型混淆不算 DRM"),
-    ("epub.py", "english = looks_english(\" \".join(sample))", "english = True", "沒標語言的法文書不算英文"),
+    ("epub.py", "    return sum(w in book.common", "    return True or sum(w in book.common", "沒標語言的法文書不算英文"),
     ("dictionary.py", 'found.sort(key=lambda e: (_only_form(e), e["rank"] or 10**9))', "pass", "查字 saw"),
     ("dictionary.py", ".replace(\"\\u00ad\", \"\")", "", "查字 neigh\u00adbour"),
 ]
@@ -455,7 +457,7 @@ def mutants():
         file, old, new, want = m
         with tempfile.TemporaryDirectory() as t:
             root = pathlib.Path(t)
-            for d in ("graded_reader", "ui", "web", "model-test"):
+            for d in ("graded_reader", "packs", "ui", "web", "model-test"):
                 shutil.copytree(ROOT / d, root / d, ignore=shutil.ignore_patterns("__pycache__", "vendor", "fonts"))
             (root / "README.md").write_text("x")
             (root / "build").mkdir()

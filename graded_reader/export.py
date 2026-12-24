@@ -3,7 +3,6 @@ import json
 import re
 import zipfile
 
-from .settings import WORK
 
 NOTE = """batches.jsonl　一行一批：原文（段落, 第幾句, 文字）、每次送出後模型的原始輸出、檢查結果、秒數、模型、提示詞版本
 feedback.jsonl 使用者按過的重新改寫、換難度、回報
@@ -59,7 +58,7 @@ def summary(db):
     for f in db.all("SELECT level, model, prompt, kind, count(*) n FROM feedback GROUP BY 1,2,3,4"):
         said.setdefault((f["level"], f["model"], f["prompt"]), {})[f["kind"]] = f["n"]
     out = []
-    for k in sorted(groups.keys() | said.keys(), key=lambda k: (WORK.index(k[0]), k[1], k[2])):
+    for k in sorted(groups.keys() | said.keys(), key=lambda k: k):
         g = groups.get(k)
         row = {"level": k[0], "model": k[1], "prompt": k[2], "feedback": said.get(k, {})}
         if g:

@@ -31,13 +31,13 @@ from .grade import Grades
 from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
-from .packs import EN
+from .packs import Packs
 from .paths import DB, dict_path, resource_dir
 from .place import SETTINGS, Place, PlaceError
 from .prep import BadChoice, Prep
 from .prompts import SENSE, SENTENCE, BadPrompt, Prompts
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
-from .settings import LEVELS, SPEC, WORK, ZH, BadSetting, Settings, check
+from .settings import SPEC, BadSetting, Settings, check
 from .llm import ModelError, Numbered
 from .remote import models
 from .review import WAYS, Review
@@ -75,8 +75,10 @@ class App:
         self.base = Database(folder / SETTINGS, SETTING_MIGRATIONS)
         self.settings = Settings(self.base)
         self.settings.split(self.db)
+        self.settings.renew()
+        self.packs = Packs(self.settings, folder / "packs")
         self.place.follow(self.base, self.settings)
-        self.books = Books(self.db, self.settings, self.place.data)
+        self.books = Books(self.db, self.settings, self.place.data, self.packs)
         self.dict, self.dict_error = None, ""
         try:
             self.dict = Dictionary(dictionary or dict_path())
@@ -94,9 +96,10 @@ class App:
         self.engine = self.sources.remote(self.settings.get("source"), self._engine_changed) or self.local
         self.journal.note(f"顯示卡 {'、'.join(self.local.gpu.names()) or '讀不到'}　驅動 {self.local.gpu.driver or '?'}")
         self.prompts = Prompts(self.settings)
-        self.words = Words(self.db, self.dict, self.hub, self.prompts)
+        self.words = Words(self.db, self.dict, self.hub, self.prompts, self.packs)
+        self.words.pair_of = self.books.pair
         self.words.review = self.review = Review(self.db, self.settings, self.words)
-        self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict, self.prompts)
+        self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict, self.prompts, self.books.pair)
         self.rewriter.idle_job = self.words.idle_job
         self.rewriter.on_chinese = self.words.keep
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
@@ -221,10 +224,20 @@ def put_settings(app, req):
         return {"values": device_settings(app, req.device, req.json_object())}
     # Windows 的「複製路徑」前後有引號
     d = {k: v.strip().strip('"').strip() if k.endswith("_path") and isinstance(v, str) else v for k, v in req.json_object().items()}
+    fits(app, d)
     values = app.settings.update(d)
     app.rewriter.wake()  # 要備幾頁可能變了
     app.prep.changed()
     return {"values": values}
+
+
+def fits(app, d):
+    """母語、各語言的難度要對得到語言包。"""
+    if "native" in d and d["native"] not in app.packs.natives:
+        raise BadSetting("沒有這種母語。")
+    for code, level in (check("levels", d["levels"]) if "levels" in d else {}).items():
+        if code in app.packs.books and level not in app.packs.books[code].levels:
+            raise BadSetting("沒有這個難度。")
 
 
 def device_settings(app, device, d):
@@ -234,6 +247,7 @@ def device_settings(app, device, d):
         raise HttpError(403, "這個設定要在電腦上改。", "forbidden")
     for k in mine:
         check(k, d[k])
+    fits(app, d)
     if shared:
         app.settings.update({k: d[k] for k in shared})
         app.rewriter.wake()
@@ -393,7 +407,13 @@ def book_state(app, req, book_id):
     d = req.json_object()
     for k in ("prep", "prep_hold", "prep_first"):
         d.pop(k, None)  # 要不要準備走下面那個網址，外部 API 要錢，不能從別的地方改
-    if d.get("level") not in (None, *LEVELS) or d.get("view") not in (None, "original", "rewrite"):
+    if "lang" in d and d["lang"] is not None and d["lang"] not in app.packs.books:
+        raise HttpError(400, "沒有這種語言。")
+    if "lang" in d:  # 先換語言，級數才照新的檢查
+        app.books.set_state(int(book_id), {"lang": d.pop("lang")})
+        app.prep.changed()
+        app.grades.changed()
+    if d.get("level") not in (None, *app.books.pair(int(book_id)).levels) or d.get("view") not in (None, "original", "rewrite"):
         raise HttpError(400, "沒有這個難度。")
     app.books.set_state(int(book_id), d)
     if "level" in d or "view" in d:
@@ -418,13 +438,13 @@ def book_prep(app, req, book_id):
     return app.prep.tell()
 
 
-@route("DELETE", r"/api/books/(\d+)/made/([A-Z0-9]+)")
+@route("DELETE", r"/api/books/(\d+)/made/([A-Za-z0-9+.-]+)")
 def made_drop(app, req, book_id, kind):
     app.prep.drop(int(book_id), kind)
     return app.prep.tell()
 
 
-@route("POST", r"/api/books/(\d+)/made/([A-Z0-9]+)/restore")
+@route("POST", r"/api/books/(\d+)/made/([A-Za-z0-9+.-]+)/restore")
 def made_restore(app, req, book_id, kind):
     app.prep.drop(int(book_id), kind, back=True)
     return app.prep.tell()
@@ -489,11 +509,16 @@ def book_icon(app, req, book_id, sign):
         return req.file(resource_dir() / "ui" / "touch.png", cache=True)
 
 
+def number(v):
+    """網址裡的書號，不是數字就當成沒給。"""
+    return int(v) if v and v.isascii() and v.isdigit() else None
+
+
 @route("GET", r"/api/dict")
 def dict_lookup(app, req):
     if not app.dict:
         raise HttpError(503, app.dict_error, "no_dictionary")
-    return app.dict.lookup(req.query.get("w", "")[:200])
+    return app.words.lookup(req.query.get("w", "")[:200], app.books.pair(number(req.query.get("book"))))
 
 
 def texts(req, *names):
@@ -510,7 +535,7 @@ def ask_sense(app, req):
     word, sentence, simpler = texts(req, "word", "sentence", "simpler")
     if not word or len(word) > WORD_MAX:
         raise HttpError(400, "要查的字是空的，或太長了。")
-    return app.words.sense(word, sentence, simpler, app.rewriter, req.book)
+    return app.words.sense(word, sentence, simpler, app.rewriter, app.books.pair(req.book), req.book)
 
 
 @route("POST", r"/api/ask/sentence")
@@ -518,7 +543,10 @@ def ask_sentence(app, req):
     text, before = texts(req, "text", "before")
     if not text or len(text) > TEXT_MAX:
         raise HttpError(400, "要翻譯的內容是空的，或太長了。")
-    return app.words.translate(text, before, app.rewriter, req.book)
+    pair = app.books.pair(req.book)
+    if pair.same:
+        raise HttpError(400, "這本書就是你的母語，不用翻譯。")
+    return app.words.translate(text, before, app.rewriter, pair, req.book)
 
 
 @route("GET", r"/api/words")
@@ -667,7 +695,7 @@ TRY = ["It was a very long walk, and the old man did not say much.", "He stopped
 def source_try(app, req):
     """拿兩句話真的改寫一次：金鑰、模型名稱、參數對不對，一次就知道。"""
     d = req.json_object()
-    call = app.sources.trial(d, d.get("id") or None).call(prompts.messages("B1", TRY), 200, {"kind": "test"})
+    call = app.sources.trial(d, d.get("id") or None).call(prompts.messages(app.packs.pair("en").book.level, TRY, app.packs.pair("en")), 200, {"kind": "test"})
     begin = time.monotonic()
     try:
         text = call.text()
@@ -685,24 +713,40 @@ def source_try(app, req):
 TRY_WORDS, TRY_S = 200, 180  # 試改一次最多幾個字、等多久
 
 
-def sample(app):
+def asked_pair(app, code):
+    if code and code not in app.packs.books:
+        raise HttpError(400, "沒有這種語言。")
+    return app.packs.pair(code)
+
+
+def sample(app, pair):
     """試改用哪一段：最近改寫過的那一段；還沒讀過就用現成的兩句。查字用最近查的那一個。"""
     text = " ".join(TRY)
-    for r in app.db.all("SELECT source FROM batch WHERE status='ok' ORDER BY id DESC LIMIT 20"):
+    for r in app.db.all("SELECT source, book_id FROM batch WHERE status='ok' ORDER BY id DESC LIMIT 20"):
+        if app.books.pair(r["book_id"]).book is not pair.book:
+            continue
         parts = {}
         for key, _, s in json.loads(r["source"]):
             parts.setdefault(key, []).append(s)
-        fit = [t for t in map(" ".join, parts.values()) if 20 <= segment.words(t, EN) <= TRY_WORDS]
+        fit = [t for t in map(" ".join, parts.values()) if 20 <= segment.words(t, pair.book) <= TRY_WORDS]
         if fit:
             text = fit[0]
             break
-    c = app.db.one("SELECT surface, shown FROM click WHERE shown<>'' ORDER BY id DESC LIMIT 1") or {"surface": "river", "shown": TRY[1]}
+    c = app.db.one("SELECT c.surface, c.shown FROM click c JOIN word w ON w.id=c.word_id WHERE c.shown<>'' AND w.lang=? ORDER BY c.id DESC LIMIT 1", (pair.book.code,)) or {"surface": "river", "shown": TRY[1]}
     return {"text": text, "word": c["surface"], "sentence": c["shown"]}
 
 
+@route("GET", r"/api/packs")
+def packs_all(app, req):
+    """有哪些書的語言、哪些母語；寫壞的也列出來，說明原因。"""
+    return {"books": [{**app.packs.public(c), "own": b.own} for c, b in app.packs.books.items()], "natives": [{"code": c, "own": n.own} for c, n in app.packs.natives.items()],
+            "native": app.packs.native.code, "wrong": app.packs.wrong}
+
+
 @route("GET", r"/api/prompts")
-def prompts_look(app, req):
-    return {"prompts": app.prompts.public(), "sample": sample(app), "words": TRY_WORDS}
+def prompts_look(app, req, code=None):
+    pair = asked_pair(app, code or req.query.get("lang"))
+    return {"prompts": app.prompts.public(pair), "sample": sample(app, pair), "words": TRY_WORDS, "pack": app.packs.public(pair.book.code), "langs": sorted(app.packs.books)}
 
 
 @route("POST", r"/api/prompts")
@@ -710,23 +754,24 @@ def prompts_save(app, req):
     """redo 沒給、而以前做好的有不同版本：先不存，回傳有多少，讓使用者決定要不要重做。"""
     d = req.json_object()
     kind = d.get("kind")
-    text, redo = app.prompts.check(kind, d.get("text")), d.get("redo")
+    pair = asked_pair(app, d.get("lang"))
+    text, redo = app.prompts.check(kind, pair, d.get("text")), d.get("redo")
     if redo is not None and not isinstance(redo, bool):
         raise HttpError(400, "redo 不對")
     if redo is None:
-        version = app.prompts.version(kind, text)
-        if kind in WORK:
+        version = app.prompts.version(kind, pair, text)
+        if kind in pair.work:
             keys = app.rewriter.store.older(kind, version)
             words, seconds = app.prep.seconds(keys, kind)
             old = {"old": len(keys), "words": words, "seconds": seconds}
         else:
-            old = {"old": app.words.old(kind, version)}
+            old = {"old": app.words.old(kind, version, pair)}
         if old["old"]:
             return {"ask": old}
-    app.prompts.save(kind, text, bool(redo))
-    if kind in WORK:
-        app.rewriter.edited(kind)
-    return prompts_look(app, req)
+    app.prompts.save(kind, pair, text, bool(redo))
+    if kind in pair.work:
+        app.rewriter.edited(kind, pair)
+    return prompts_look(app, req, pair.book.code)
 
 
 @route("POST", r"/api/prompts/try")
@@ -734,26 +779,27 @@ def prompts_try(app, req):
     """拿一段真的做一次，不存。回傳每句一格，null＝漏了那一句。"""
     d = req.json_object()
     kind, passage, word = d.get("kind"), d.get("passage"), d.get("word", "")
-    system = app.prompts.system(kind, app.prompts.check(kind, d.get("text")))
+    pair = asked_pair(app, d.get("lang"))
+    system = app.prompts.system(kind, pair, app.prompts.check(kind, pair, d.get("text")))
     if not isinstance(passage, str) or not isinstance(word, str) or not passage.strip():
         raise HttpError(400, "還沒填要試的那一段。")
     passage, word = segment.normal(passage), segment.normal(word)
-    count = segment.words(passage, EN)
+    count = segment.words(passage, pair.book)
     if count > TRY_WORDS or len(passage) > TEXT_MAX:
         raise HttpError(400, f"太長了，最多 {TRY_WORDS} 個字，現在 {count} 個。")
     if kind == SENSE and (not word or len(word) > WORD_MAX):
         raise HttpError(400, "還沒填要查的字，或太長了。")
-    sents, begin = segment.sentences(passage, EN) if kind in WORK else [passage], time.monotonic()
+    sents, begin = segment.sentences(passage, pair.book) if kind in pair.work else [passage], time.monotonic()
     ask = (prompts.sense(system, word, passage) if kind == SENSE else prompts.translate(system, passage) if kind == SENTENCE
-           else prompts.messages(kind, sents, system=system))
+           else prompts.messages(kind, sents, pair, system=system))
     raw = app.rewriter.ask(ask, 300 + 4 * count, TRY_S, slot="try")
-    if kind in WORK:
+    if kind in pair.work:
         got = Numbered(len(sents))
         lines = {**got.feed(raw), **got.finish(True)}
         out = [lines.get(n) for n in range(1, len(sents) + 1)]
     else:
         out = [" ".join(raw.split()) or None]
-    if kind not in LEVELS and app.dict:
+    if kind not in pair.levels and app.dict and pair.native.post == "zh-hant":
         out = [t and app.dict.traditional(t) for t in out]
     return {"source": sents, "out": out, "raw": "" if any(out) else raw[:300], "seconds": round(time.monotonic() - begin, 1)}
 
@@ -810,23 +856,24 @@ def setup_page(app, req):
 
 @route("POST", r"/api/text/split")
 def split(app, req):
-    texts = req.json_object().get("texts")
+    d = req.json_object()
+    texts = d.get("texts")
     if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
         raise HttpError(400, "texts 要是文字的清單")
-    return {"paras": [segment.analyse(t, EN) for t in texts]}
+    return {"paras": [segment.analyse(t, app.books.pair(d.get("book_id")).book) for t in texts]}
 
 
-def keys_level(d):
-    keys, level = d.get("keys"), d.get("level")
-    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys) or level not in WORK:
+def keys_level(app, d):
+    keys, level, pair = d.get("keys"), d.get("level"), app.books.pair(d.get("book_id"))
+    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys) or level not in pair.work:
         raise HttpError(400, "keys 或 level 不對")
-    return keys, level
+    return keys, level, pair
 
 
 @route("POST", r"/api/rewrite/get")
 def rewrite_get(app, req):
-    keys, level = keys_level(req.json_object())
-    return {"paras": app.rewriter.store.get(keys, level, app.engine.model, app.prompts.version(level))}
+    keys, level, pair = keys_level(app, req.json_object())
+    return {"paras": app.rewriter.store.get(keys, level, app.engine.model, app.prompts.version(level, pair))}
 
 
 @route("PUT", r"/api/rewrite/plan")
@@ -837,7 +884,7 @@ def rewrite_plan(app, req):
 @route("POST", r"/api/rewrite/redo")
 def rewrite_redo(app, req):
     d = req.json_object()
-    keys, level = keys_level(d)
+    keys, level, _ = keys_level(app, d)
     for k in keys:
         add_feedback(app, {**d, "kind": "retry" if d.get("kind") == "retry" else "redo", "key": k})
     app.rewriter.redo(keys, level)
@@ -866,10 +913,11 @@ def rewrite_stats(app, req):
 def add_feedback(app, d):
     kind, level, key = d.get("kind"), d.get("level"), d.get("key", "")
     number, book = d.get("sentence"), d.get("book_id")
-    if kind not in ("redo", "retry", "level", "report") or level not in WORK or not isinstance(key, str):
+    pair = app.books.pair(book)
+    if kind not in ("redo", "retry", "level", "report") or level not in pair.work or not isinstance(key, str):
         raise HttpError(400, "回報的內容不對")
     # 記的是畫面上那一份改寫用的模型與提示詞，不一定是目前設定的
-    shown = app.rewriter.store.get([key], level, app.engine.model, app.prompts.version(level)).get(key, {})
+    shown = app.rewriter.store.get([key], level, app.engine.model, app.prompts.version(level, pair)).get(key, {})
     app.db.run("INSERT INTO feedback(at,kind,book_id,level,model,prompt,key,sentence,note,text,zh) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                (time.time(), kind, book if isinstance(book, int) else None, level, shown.get("model", ""), shown.get("prompt", ""), key,
                 number if isinstance(number, int) else None, *(str(d.get(k, ""))[:2000] for k in ("note", "text", "zh"))))
@@ -890,25 +938,27 @@ def _book_paras(app, book_id):
 def newbook_info(app, req, book_id):
     """每一種還有幾段沒做好：{難度: [沒做好, 全部]}"""
     rows, out = _book_paras(app, int(book_id)), {}
-    for kind in WORK:
-        keys = {k for k, n in rows if kind == ZH or n >= segment.MIN_WORDS}
-        out[kind] = [len(keys) - len(app.rewriter.store.have(list(keys), kind) & keys), len(keys)]
+    pair = app.books.pair(int(book_id))
+    for kind in pair.work:
+        keys = {k for k, n in rows if kind == pair.tag or n >= segment.MIN_WORDS}
+        out[kind] = [len(keys) - len(app.rewriter.store.have(list(keys), kind, pair) & keys), len(keys)]
     return {"kinds": out}
 
 
-@route("GET", r"/api/books/(\d+)/newbook/([A-Z0-9]+)\.epub")
+@route("GET", r"/api/books/(\d+)/newbook/([A-Za-z0-9+.-]+)\.epub")
 def newbook_file(app, req, book_id, kind):
-    if kind not in (*WORK, newbook.BOTH):
+    pair = app.books.pair(int(book_id))
+    if kind not in (*pair.work, *([] if pair.same else [newbook.BOTH])):
         raise HttpError(400, "沒有這一種。")
-    book, level = app.books.public(int(book_id)), ZH if kind == newbook.BOTH else kind
+    book, level = app.books.public(int(book_id)), pair.tag if kind == newbook.BOTH else kind
     fd, path = tempfile.mkstemp(suffix=".part", dir=app.folder)
     os.close(fd)
 
     def get(keys):
-        return {k: r["out"] for k, r in app.rewriter.store.get(keys, level, app.engine.model, app.prompts.version(level)).items()}
+        return {k: r["out"] for k, r in app.rewriter.store.get(keys, level, app.engine.model, app.prompts.version(level, pair)).items()}
     try:
-        newbook.write(app.books.file(int(book_id)), path, kind, get)
-        name = export.file_name(f"{book['title']}（{newbook.label(kind)}）") + ".epub"
+        newbook.write(app.books.file(int(book_id)), path, kind, get, pair)
+        name = export.file_name(f"{book['title']}（{newbook.label(kind, pair)}）") + ".epub"
         return req.file(path, extra=[("Content-Disposition", f"attachment; filename=\"book-{book_id}-{kind}.epub\"; filename*=UTF-8''{urllib.parse.quote(name)}")])
     finally:
         os.unlink(path)

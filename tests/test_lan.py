@@ -25,8 +25,8 @@ def rules():
           == ["iPad（Safari）", "Mac（Safari）", "Android（Chrome）", "裝置"])
     from graded_reader.server import ROUTES
     # 新增網址時沒有想到其他裝置的話，要在這裡停下來想一次
-    local = {f"{m} {p.pattern}" for m, p, _ in ROUTES if not any(a == m and b.fullmatch(p.pattern.replace(r"(\d+)", "1").replace(r"\d+", "1").replace(r"([\w-]{1,80})", "x").replace(r"\.", ".").replace("(start|pause)", "start").replace("([A-Z0-9]+)", "B1")) for a, b in lan.ALLOW)}
-    expect = {"DELETE /api/shelf/removed", r"GET /api/books/(\d+)/newbook", r"GET /api/books/(\d+)/newbook/([A-Z0-9]+)\.epub", "GET /api/place", "POST /api/place/(look|move|use|stop)", "POST /api/carry/(look|move|stop)", "GET /api/calibre/libraries", "POST /api/pick/(library|folder|model|llama|download|data)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
+    local = {f"{m} {p.pattern}" for m, p, _ in ROUTES if not any(a == m and b.fullmatch(p.pattern.replace(r"(\d+)", "1").replace(r"\d+", "1").replace(r"([\w-]{1,80})", "x").replace(r"\.", ".").replace("(start|pause)", "start").replace("([A-Za-z0-9+.-]+)", "B1")) for a, b in lan.ALLOW)}
+    expect = {"DELETE /api/shelf/removed", r"GET /api/books/(\d+)/newbook", r"GET /api/books/(\d+)/newbook/([A-Za-z0-9+.-]+)\.epub", "GET /api/place", "POST /api/place/(look|move|use|stop)", "POST /api/carry/(look|move|stop)", "GET /api/calibre/libraries", "POST /api/pick/(library|folder|model|llama|download|data)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
               "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "POST /api/pair", "GET /api/journal", "GET /icon/(\\d+)-([0-9a-f]{24})\\.png",
               "GET /api/sources", "POST /api/sources(?:/(\\d+))?", "DELETE /api/sources/(\\d+)", "POST /api/sources/(\\d+)/use", "POST /api/sources/models", "POST /api/sources/try",
               "GET /api/prompts", "POST /api/prompts", "POST /api/prompts/try"}
@@ -98,8 +98,8 @@ def server(tmp):
         check("只能在電腦上做的都擋掉", all(x in (403, 404) for x in got.values()) and app.lan.on, got)
         d = json.loads(two("GET", "/api/settings")[1])
         check("看不到路徑設定", not d["here"] and not [k for k in d["values"] if k.endswith("_path")] and "port" not in d["values"], d["values"].keys())
-        check("改不了路徑、程式的設定", all(two("PUT", "/api/settings", {k: v})[0] == 403 for k, v in (("model_path", "x"), ("port", 1), ("lan", False), ("idle_quit_min", 0), ("setup_done", False))) and two("PUT", "/api/settings", {"level": "B2", "model_path": "x"})[0] == 403
-              and app.settings.get("level") == "B1" and two("POST", "/api/settings/reset", {"keys": ["model_path"]})[0] == 403)
+        check("改不了路徑、程式的設定", all(two("PUT", "/api/settings", {k: v})[0] == 403 for k, v in (("model_path", "x"), ("port", 1), ("lan", False), ("idle_quit_min", 0), ("setup_done", False))) and two("PUT", "/api/settings", {"levels": {"en": "B2"}, "model_path": "x"})[0] == 403
+              and app.settings.get("levels").get("en", "B1") == "B1" and two("POST", "/api/settings/reset", {"keys": ["model_path"]})[0] == 403)
         app.engine.start()
         time.sleep(0.2)
         check("錯誤訊息裡的路徑換掉", "模型檔.gguf" in app.engine.message and "模型檔.gguf" not in two("PUT", "/api/rewrite/plan", {"level": "B1", "paras": [], "pages": [[]], "client": "x"})[1], (app.engine.message, two("PUT", "/api/rewrite/plan", {"level": "B1", "paras": [], "pages": [[]], "client": "x"})))
@@ -107,12 +107,12 @@ def server(tmp):
         app.settings.update({"mode": "compare", "compare_left": "zh", "reader": {"font": 30}})
         v = json.loads(two("GET", "/api/settings")[1])["values"]
         check("第一次：閱讀模式沿用電腦的，排版不沿用", v["mode"] == "compare" and v["compare_left"] == "zh" and v["reader"] == {} and v["tips_seen"] is False, v)
-        two("PUT", "/api/settings", {"mode": "rewrite", "reader": {"font": 18}, "level": "A2"})
+        two("PUT", "/api/settings", {"mode": "rewrite", "reader": {"font": 18}, "levels": {"en": "A2"}})
         v = json.loads(two("GET", "/api/settings")[1])["values"]
-        check("排版、模式各自記，難度共用", app.settings.get("mode") == "compare" and app.settings.get("reader") == {"font": 30} and v["mode"] == "rewrite" and v["reader"] == {"font": 18} and app.settings.get("level") == "A2")
+        check("排版、模式各自記，難度共用", app.settings.get("mode") == "compare" and app.settings.get("reader") == {"font": 30} and v["mode"] == "rewrite" and v["reader"] == {"font": 18} and app.settings.get("levels").get("en", "B1") == "A2")
         check("值不對照樣擋", two("PUT", "/api/settings", {"mode": "x"})[0] == 400 and json.loads(two("GET", "/api/settings")[1])["values"]["mode"] == "rewrite")
-        two("POST", "/api/settings/reset", {"keys": ["mode", "level"]})
-        check("恢復預設：回到跟電腦一樣", json.loads(two("GET", "/api/settings")[1])["values"]["mode"] == "compare" and app.settings.get("level") == "B1")
+        two("POST", "/api/settings/reset", {"keys": ["mode", "levels"]})
+        check("恢復預設：回到跟電腦一樣", json.loads(two("GET", "/api/settings")[1])["values"]["mode"] == "compare" and app.settings.get("levels").get("en", "B1") == "B1")
         # 猜密碼
         app.lan.uninvite()
         i = app.lan.invite()

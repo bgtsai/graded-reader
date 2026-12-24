@@ -49,7 +49,7 @@ class Review:
 
     # ---- 有哪些要考 ----
     def _rows(self, where, args=(), order="r.due, w.id"):
-        return self.db.all("SELECT w.id, w.word, w.ipa, w.zh, r.word_id AS started, r.days, r.due, r.seen, r.known,"
+        return self.db.all("SELECT w.id, w.word, w.ipa, w.lang, w.zh, r.word_id AS started, r.days, r.due, r.seen, r.known,"
                            " (SELECT count(*) FROM click c WHERE c.word_id=w.id) AS clicks FROM word w LEFT JOIN review r ON r.word_id=w.id"
                            f" WHERE w.removed_at IS NULL AND {where} ORDER BY {order}", args)
 
@@ -90,7 +90,8 @@ class Review:
         said = [c for c in self.words.detail(r["id"]) if c["shown"]]
         c = said[seen % len(said)] if said else {}
         zh = r["zh"] or next((x["sense"] for x in said if x["sense"]), "")
-        return {"id": r["id"], "word": r["word"], "ipa": r["ipa"], "zh": zh, "clicks": r["clicks"], "new": r["started"] is None, "due": r["due"], "days": r["days"] or 0,
+        book = self.words.packs.books.get(r["lang"])
+        return {"id": r["id"], "word": r["word"], "say": book.say if book else r["lang"], "ipa": r["ipa"], "zh": zh, "clicks": r["clicks"], "new": r["started"] is None, "due": r["due"], "days": r["days"] or 0,
                 "next": [step(r["days"] or 0, seen, r["id"], g) for g in (FORGOT, HARD, GOOD)],
                 "seen": {k: c.get(k) for k in ("surface", "shown", "zh", "sense", "title", "chapter", "book_id", "cfi", "on_shelf")} if c else None}
 

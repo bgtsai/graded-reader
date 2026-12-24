@@ -11,8 +11,8 @@ import { sentenceAt, spansOf } from './position.js';
 import { api } from './store.js';
 import { type } from './type.js';
 
-export const LEVELS = ['A2', 'B1', 'B2', 'C1'];
-export const ZH = 'ZH'; // 小程式把中文當成一種難度，換難度時不用重翻
+/** 沒有合的語言包的書也打得開，只是不改寫；這些值只是讓畫面有東西可以算。 */
+const NO_PACK = { code: '', levels: ['A2', 'B1', 'B2', 'C1'], level: 'B1', tag: 'ZH', same: false, say: 'en-US', notes: {}, spaced: true };
 const LEVEL_WAIT_MS = 400;   // 連按〔更簡單〕〔更難〕，停手這麼久才送
 const FRESH_GREEN_MS = 500;  // 剛變綠的這段時間，點下去多半是想查字
 const JUMP_WAIT_MS = 1500;   // 跳到別章時，最多等這麼久把那章的改寫讀好
@@ -21,12 +21,11 @@ const HOLD_MS = 1500;
 const SIZE_WAIT_MS = 200;
 const BEFORE_CHARS = 3000;
 const SENTENCE_BEFORE_CHARS = 600;
-const COMMON = /\b(the|and|of|to|a|in|he|she|it|was|is|that|you|i)\b/gi;
-const ENOUGH_LETTERS = 300, COMMON_SHARE = 0.12;
+const ENOUGH_LETTERS = 300;
 
 const pick = (x) => (Array.isArray(x) ? x[0] : x);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
-const words = (s) => s.match(/[A-Za-z]+/g)?.length ?? 0;
+const words = (s) => s.match(/\p{L}+/gu)?.reduce((n, w) => n + (/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/.test(w) ? Math.ceil(w.length / 2) : 1), 0) ?? 0; // 沒有空格的文字：兩個字算一個，跟 segment.py 一樣
 
 /** 這本書記著要看原文或改寫，跟這台裝置平常看的不一樣時，只改這一次打開的樣子，不存回設定。 */
 export function enter(settings, view) {
@@ -40,15 +39,15 @@ export function enter(settings, view) {
 }
 
 export class Flow {
-  constructor(mod, { bookId, title, settings, level, onState }) {
-    Object.assign(this, { mod, bookId, title, settings, level, onState });
+  constructor(mod, { bookId, title, settings, pack, info, level, onState }) {
+    this.pack = pack ?? NO_PACK; // 這本書的語言：有哪幾級、翻譯存成什麼代碼（packs.py 的 public）
+    Object.assign(this, { mod, bookId, title, settings, info, level: level ?? this.pack.level, onState });
     this.view = mod.view;
     this.renderer = mod.view.renderer;
     this.want = settings.mode; // 使用者選的；視窗太窄時對照放不下，mode 會先退回單頁
     this.other = settings.single; // 單頁看哪一種
-    this.mode = this.fitting();
     this.client = crypto.randomUUID();
-    this.chapters = new Chapters(this.view);
+    this.chapters = new Chapters(this.view, bookId);
     this.ch = null;            // 開著的那一章 { index, doc, els, paras, texts }
     this.shown = new WeakMap(); // 段落 → 顯示的是哪一級
     this.outs = new WeakMap(); // 段落 → 顯示的內容
@@ -60,8 +59,9 @@ export class Flow {
     this.progress = null;
     this.sent = '';
     this.greenAt = 0;
-    this.blocked = '';
+    this.blocked = pack ? '' : '還沒有這種語言的語言包，不改寫。';
     this.cmp = new Compare(this);
+    this.mode = this.fitting();
     coverWith(() => this.cmp.range());
   }
 
@@ -75,9 +75,9 @@ export class Flow {
     const { compare_left: a, compare_right: b } = this.settings;
     return ['simple', 'zh'].filter((k) => k === a || k === b);
   }
-  levelOf(kind) { return kind === 'zh' ? ZH : this.level; }
+  levelOf(kind) { return kind === 'zh' ? this.pack.tag : this.level; }
   /** 要先跟小程式拿存檔的難度。 */
-  get levels() { return this.kinds.includes('zh') ? [this.level, ZH] : [this.level]; }
+  get levels() { return this.kinds.includes('zh') ? [this.level, this.pack.tag] : [this.level]; }
 
   start() {
     const { view, renderer } = this;
@@ -129,21 +129,19 @@ export class Flow {
     }).catch((e) => this.trouble(e));
   }
 
-  /** 不是英文的書不改寫。書沒有標語言時，看常用字的比例。 */
+  /** 書本來就是中文嗎。書沒有標語言時看內文。 */
   checkLanguage(els) {
     if (this.guessed) return;
-    const tag = pick(this.view.book?.metadata?.language);
+    const tag = this.info?.lang || pick(this.view.book?.metadata?.language);
     if (typeof tag === 'string' && tag && !/^(und|mul|zxx)/i.test(tag)) {
       this.guessed = true;
-      if (!/^en/i.test(tag)) this.blocked = '這本書不是英文，不改寫。';
       this.isChinese(/^(zh|yue)/i.test(tag));
       return;
     }
     const text = els.slice(0, 40).map(paraText).join(' ');
     if (text.replace(/[\s\d\p{P}]/gu, '').length < ENOUGH_LETTERS) return; // 書名頁之類，下一章再看
     this.guessed = true;
-    if ((text.match(COMMON)?.length ?? 0) < words(text) * COMMON_SHARE || !words(text)) this.blocked = '這本書看起來不是英文，不改寫。';
-    this.isChinese(!!this.blocked && (text.match(/\p{Script=Han}/gu)?.length ?? 0) > text.length / 3 && !/[ぁ-ん]/.test(text));
+    this.isChinese((text.match(/\p{Script=Han}/gu)?.length ?? 0) > text.length / 3 && !/[ぁ-ん]/.test(text));
   }
   /** 書本來就是中文：原文照中文那一組排。 */
   isChinese(yes) {
@@ -212,7 +210,7 @@ export class Flow {
     const out = [], { kinds } = this;
     if (kinds.includes('zh')) this.ch.els.forEach((p, i) => {
       if (!this.wanted(i, 'zh') || this.fine(i, 'zh') || !this.ready(i, 'zh') || !which(i)) return;
-      const { key, sentences } = this.ch.paras[i], got = this.chapters.get(key, ZH);
+      const { key, sentences } = this.ch.paras[i], got = this.chapters.get(key, this.pack.tag);
       this.zh.set(p, got);
       this.zhStale.delete(p);
       out.push({ p, sentences, out: got, lang: 'zh-Hant-TW' });
@@ -389,7 +387,7 @@ export class Flow {
     this.green = !!s.green;
     const why = s.engine || s.kind === 'bad' ? s.text.replace(/，約.*$/, '') : '', ready = (k) => this.cmp.on && this.ch?.paras && this.waiting(k);
     this.cmp.status({ simple: ready('simple') ? '改寫好了，點一下就換' : why || '改寫中', zh: ready('zh') ? '中文好了，點一下就換' : why || '翻譯中' });
-    this.onState({ ...s, level: this.level, mode: this.mode, kinds: this.kinds, left: this.settings.compare_left, right: this.settings.compare_right, narrow: this.narrow, blocked: this.blocked, engineState: this.engine, ahead: this.told && this.mode !== 'original' ? this.progress?.ahead ?? null : null });
+    this.onState({ ...s, pack: this.pack, level: this.level, mode: this.mode, kinds: this.kinds, left: this.settings.compare_left, right: this.settings.compare_right, narrow: this.narrow, blocked: this.blocked, engineState: this.engine, ahead: this.told && this.mode !== 'original' ? this.progress?.ahead ?? null : null });
   }
 
   trouble(e) {
@@ -470,7 +468,7 @@ export class Flow {
 
   /** 已經在畫面上的段落又做了一份（改了提示詞、選了重做）：跟〔重新改寫〕一樣，點一下或翻頁才換。 */
   renew({ key, level, out }) {
-    const zh = level === ZH, stale = zh ? this.zhStale : this.stale, text = JSON.stringify(out);
+    const zh = level === this.pack.tag, stale = zh ? this.zhStale : this.stale, text = JSON.stringify(out);
     if (!zh && level !== this.level) return;
     this.ch?.paras?.forEach((p, i) => {
       const el = this.ch.els[i], now = p.key === key && this.outOf(i, zh ? 'zh' : 'simple');
@@ -490,7 +488,7 @@ export class Flow {
   /** 換難度：-1 更簡單、1 更難。 */
   step(d) {
     if (!this.kinds.includes('simple')) return false; // 眼前沒有改寫，換難度看不出變化
-    this.setLevel(LEVELS[LEVELS.indexOf(this.level) + d]);
+    this.setLevel(this.pack.levels[this.pack.levels.indexOf(this.level) + d]);
   }
   setLevel(lv) {
     if (!lv || this.blocked || lv === this.level) return;
@@ -580,7 +578,7 @@ export class Flow {
   /** 多了一種要顯示的（中文）：先跟小程式拿以前翻好的。 */
   load() {
     const { ch, levels } = this;
-    if (!ch?.paras || !levels.includes(ZH)) return;
+    if (!ch?.paras || !levels.includes(this.pack.tag)) return;
     this.chapters.fetchAll(ch, levels).then(async () => {
       if (this.ch !== ch || !this.kinds.includes('zh')) return;
       if (this.swap()) this.refresh();

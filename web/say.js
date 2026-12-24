@@ -4,18 +4,18 @@ import { el } from '/ui/gr-ui.js';
 const SPEAKER = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 
-/** 英文語音；電腦沒有就不顯示喇叭。清單要先問過一次，瀏覽器才開始載。 */
-export function voice() {
+/** 那種語言的語音；電腦沒有就不顯示喇叭。清單要先問過一次，瀏覽器才開始載。 */
+export function voice(lang = 'en-US') {
   const all = window.speechSynthesis?.getVoices() ?? [];
-  for (const want of ['en-US', 'en-GB', 'en']) {
+  for (const want of [lang, ...(lang.startsWith('en') ? ['en-GB'] : []), lang.split('-')[0]]) {
     const same = all.filter((v) => v.lang.replace('_', '-').startsWith(want));
     if (same.length) return same.find((v) => v.localService) ?? same[0];
   }
   return null;
 }
-/** 喇叭按鈕；沒有英文語音回傳 null。 */
-export function speaker(word) {
-  const said = voice();
+/** 喇叭按鈕；沒有那種語音回傳 null。 */
+export function speaker(word, lang) {
+  const said = voice(lang);
   if (!said) return null;
   const b = el('button', 'gr-icon gr-raised');
   b.type = 'button';

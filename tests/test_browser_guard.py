@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as t, sync_playwright() as pw:
     threading.Thread(target=other.serve_forever, daemon=True).start()
     for name in sys.argv[1:] or ["firefox", "chromium", "webkit"]:
         br = getattr(pw, name).launch()
-        app.settings.update({"level": "B2"})
+        app.settings.update({"levels": {"en": "B2"}})
         pg = br.new_page()
         errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -54,10 +54,10 @@ with tempfile.TemporaryDirectory() as t, sync_playwright() as pw:
         got = pg.evaluate("async()=>[(await fetch('/api/settings')).status,(await fetch('/api/settings',{method:'PUT',body:'{\"level\":\"A2\"}'})).status,(await (await fetch('/api/dict?w=misfortunes')).json()).entries[0].word]")
         check(f"{name} 自己的頁面能用", got == [200, 200, "misfortune"], got)
         for host in ("127.0.0.1", "localhost"):
-            app.settings.update({"level": "B2"})
+            app.settings.update({"levels": {"en": "B2"}})
             pg.goto(f"http://{host}:{other.server_port}/preview.html")
             got = pg.evaluate(TRY, me)
-            check(f"{name} 別的網站（{host}）讀不到也改不動", got["get"] == got["put"] == got["script"] == "blocked" and app.settings.get("level") == "B2", (got, app.settings.get("level")))
+            check(f"{name} 別的網站（{host}）讀不到也改不動", got["get"] == got["put"] == got["script"] == "blocked" and app.settings.get("levels").get("en", "B1") == "B2", (got, app.settings.get("levels").get("en", "B1")))
         br.close()
     server.shutdown()
     app.close()

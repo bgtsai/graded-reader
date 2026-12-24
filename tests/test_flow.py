@@ -209,7 +209,7 @@ def flow(c):
     c.rest(700)
     ok("停手才送，中間那級不送", "B2" not in calls and "C1" in calls, calls)
     ok("寫著先顯示 B1", "先顯示 B1" in js("S().text"), js("S()"))
-    ok("難度存在這本書上，不動預設的", c.app.settings.get("level") == "B1" and c.app.books.state(book).get("level") == "C1")
+    ok("難度存在這本書上，不動預設的", c.app.settings.get("levels").get("en", "B1") == "B1" and c.app.books.state(book).get("level") == "C1")
     c.ctl(delay=0.005)
     ok("C1 好了", c.until("S().green", 25), js("S()"))
     first = js("F.sentenceAtStart()")
@@ -456,7 +456,7 @@ def languages(c):
         c.open(book)
         c.rest()
         s = c.js("S()")
-        c.ok(f"{label}：不改寫、按鈕停用並寫原因", "不是英文" in s["text"] and c.js("ringNow()") == "off" and c.js(
+        c.ok(f"{label}：不改寫、按鈕停用並寫原因", "沒有這種語言" in s["text"] and c.js("ringNow()") == "off" and c.js(
             "[...document.querySelectorAll('.read-level > .gr-icon, .read-pages [data-side=one], .read-center .gr-seg > button')].every((b) => b.getAttribute('aria-disabled') === 'true' && b.title)"), s)
 
 

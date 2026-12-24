@@ -160,8 +160,87 @@ class Pair:
     """一本書要怎麼處理：書的語言＋母語。levels＝可以改寫成的，work＝排程與存檔的種類（加上翻譯）。"""
     def __init__(self, book, native):
         self.book, self.native, self.tag = book, native, native.tag
+        self.id = f"{book.code}/{native.code}"
         self.same = book.code == native.code.split("-")[0]     # 書就是母語寫的：只有改寫，沒有翻譯
         self.levels, self.work = book.levels, [*book.levels, *([] if self.same else [native.tag])]
+
+    def slot(self, kind):
+        """這一種提示詞改過的存在哪一格：改寫只跟書的語言有關，其他的跟兩邊都有關。"""
+        return f"{self.book.code}/{kind}" if kind in self.levels else f"{self.id}/{kind}"
+
+
+def translated(level):
+    """存檔的種類是翻譯，不是改寫的某一級。"""
+    return bool(TAG.fullmatch(level))
+
+
+class Packs:
+    """有哪些語言包、每本書用哪一個。程式自帶的在 packs/，使用者裝的在 folder（同一種語言用使用者的）。"""
+    def __init__(self, settings, folder):
+        self.settings, self.folder = settings, folder
+        self.books, self.natives, self.wrong, self._pairs = {}, {}, {}, {}
+        self.look()
+
+    def look(self):
+        books, natives, wrong = {}, {}, {}
+        for root in (paths.resource_dir() / "packs", self.folder):
+            for kind, found in (("book", books), ("native", natives)):
+                for f in sorted((root / kind).glob("*/pack.json")):
+                    try:
+                        p = load(f.parent)
+                        _need(isinstance(p, Book if kind == "book" else Native) and p.code == f.parent.name, "code", "跟資料夾的名字不一樣")
+                        found[p.code] = p
+                    except (BadPack, OSError) as e:  # 寫壞的不能讓程式開不起來；記下來給〔設定〕寫
+                        wrong[f"{kind}/{f.parent.name}"] = str(e)
+        self.books, self.natives, self.wrong, self._pairs = books, natives, wrong, {}
+
+    @property
+    def native(self):
+        return self.natives.get(self.settings.get("native")) or self.natives["zh-Hant"]
+
+    def pair(self, code=None):
+        """沒有給、或那個包不在了：當成英文。"""
+        book, native = self.books.get(code) or self.books["en"], self.native
+        if (book.code, native.code) not in self._pairs:
+            self._pairs[book.code, native.code] = Pair(book, native)
+        return self._pairs[book.code, native.code]
+
+    def of_tag(self, tag):
+        """書上標的語言（en-US、eng、fr）→ 哪一個包。沒標、標「不確定」是空字串，標了別的語言是 None。"""
+        tag = (tag or "").lower().replace("_", "-")
+        if not tag or tag in ("und", "zxx", "mul"):
+            return ""
+        first = tag.split("-")[0]
+        first = SHORT.get(first, first)
+        return next((c for c in self.books if c.lower() == tag), None) or next((c for c in self.books if c.split("-")[0] == first), None)
+
+    def language(self, info, chosen=None):
+        """這本書用哪一個包，None＝沒有合的。chosen＝使用者在書架上選的；info＝epub.py 看出來的。"""
+        if chosen:
+            return chosen if chosen in self.books else None
+        code = self.of_tag(info.get("lang"))
+        if code == "":
+            code = info.get("guess") or ("en" if info.get("english") else None)   # 以前上架的只記了是不是英文
+        return code if code in self.books else None
+
+    def level(self, book):
+        """使用者平常看這種語言的哪一級。"""
+        got = self.settings.get("levels").get(book.code)
+        return got if got in book.levels else book.level
+
+    def public(self, code):
+        """給頁面的：這種語言有哪幾級、代碼是什麼。"""
+        if not code:
+            return None
+        pair = self.pair(code)
+        return {"code": pair.book.code, "levels": pair.levels, "level": self.level(pair.book), "tag": pair.tag, "same": pair.same, "say": pair.book.say,
+                "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char"}
+
+
+# 三個字母的代碼（Calibre 用的）→ 兩個字母的
+SHORT = {"eng": "en", "fra": "fr", "fre": "fr", "deu": "de", "ger": "de", "spa": "es", "ita": "it", "por": "pt", "jpn": "ja", "zho": "zh", "chi": "zh", "kor": "ko", "nld": "nl", "dut": "nl",
+         "rus": "ru", "pol": "pl", "swe": "sv", "dan": "da", "nor": "no", "nob": "nb", "fin": "fi", "ces": "cs", "cze": "cs", "tur": "tr", "ell": "el", "gre": "el", "ukr": "uk", "vie": "vi",
+         "tha": "th", "ind": "id", "hun": "hu", "ron": "ro", "rum": "ro", "cat": "ca", "lat": "la", "heb": "he", "ara": "ar", "hin": "hi"}
 
 
 RESERVED = {"SENSE", "SENTENCE", "BOTH", "original", "simple", "zh"}   # 程式自己在用的種類名稱
@@ -199,4 +278,4 @@ def own(kind, code):
 
 
 EN, ZH_HANT = own("book", "en"), own("native", "zh-Hant")
-PAIR = Pair(EN, ZH_HANT)
+PAIR = Pair(EN, ZH_HANT)      # 測試與資料庫升級用；平常一律用 Packs.pair()

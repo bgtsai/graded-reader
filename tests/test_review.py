@@ -10,6 +10,7 @@ from playwright.sync_api import sync_playwright
 from test_flow import BAD, ENGINES, SHOTS, Case, check, fx
 from graded_reader import review as rv
 from graded_reader.db import Database
+from graded_reader.packs import PAIR, Packs
 from graded_reader.review import DAY_S, FORGOT, GOOD, HARD, day_start, left, step
 
 T0 = time.mktime((2026, 12, 23, 22, 0, 0, 0, 0, -1))  # 晚上 10 點
@@ -24,7 +25,8 @@ def engine(tmp):
     from graded_reader.words import Words
     db = Database(tmp / "e.db")
     hub = type("H", (), {"send": lambda *a, **k: None})()
-    words = Words(db, None, hub, None)
+    words = Words(db, None, hub, None, Packs(type("P", (), {"get": lambda s, k: None})(), tmp / "none"))
+    words.pair_of = lambda book: PAIR
     s = Settings(review_new=3)
     r = words.review = rv.Review(db, s, words)
     ids = [words.add({"word": w, "sentence": f"I like {w} a lot.", "title": "B", "cfi": "x"})["id"] for w in ("one", "two", "three", "four", "five")]
@@ -134,7 +136,7 @@ def page(c):
     for w, surface, sentence in said:
         ids[w] = app.words.add({"word": surface, "book_id": book, "title": "Walks", "chapter": "Chapter 1", "sentence": sentence, "cfi": "epubcfi(/6/2!/4/2)", "level": "B1"})
     ids = {w["word"]: w["id"] for w in app.words.all()}
-    app.words._save("zh", app.words.db.one("SELECT zh_key FROM click WHERE surface='walked'")["zh_key"], {"zh": "他走回家，又走回來。"}, "m", "p")
+    app.words._save("zh", app.words.db.one("SELECT zh_key FROM click WHERE surface='walked'")["zh_key"], {"zh": "他走回家，又走回來。"}, "m", "p", PAIR)
     app.words.add({"word": "walked", "book_id": book, "title": "Walks", "chapter": "Chapter 1", "sentence": said[0][2], "cfi": "epubcfi(/6/2!/4/2)"})
     pg.goto(c.base + "/")
     ok("書架上寫幾個要複習", c.until("[...document.querySelectorAll('.gr-btn')].some((b) => b.textContent === '複習 5')", 5), text()[:200])

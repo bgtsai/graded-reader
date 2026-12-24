@@ -101,7 +101,7 @@ def setup(c):
     c.shot("6_ready")
     name("下一步").click()
     name("開始使用").click()
-    ok("到書架，記住了", until("location.pathname === '/' && /我的書架/.test(document.body.innerText)") and get("setup_done") and get("level") == "B2")
+    ok("到書架，記住了", until("location.pathname === '/' && /我的書架/.test(document.body.innerText)") and get("setup_done") and get("levels").get("en", "B1") == "B2")
     until("document.querySelectorAll('.gr-book').length > 0")
     pg.reload()
     c.rest(600)
@@ -208,7 +208,7 @@ MUTANTS = [
     ("web/sources.js", "if (download) paint(download);", "", "下載中：進度"),
     ("web/sources.js", "fields.forEach((f) => f.show());", "", "下載好就自己載入、欄位補上"),
     ("web/sources.js", "box.hidden = !busy && !room.missing.length;", "box.hidden = false;", "都有了就不顯示下載"),
-    ("web/setup.js", "{ level, setup_done: true }", "{ setup_done: true }", "到書架，記住了"),
+    ("web/setup.js", "{ levels: { en: level }, setup_done: true }", "{ setup_done: true }", "到書架，記住了"),
     ("web/live.js", "api('POST', `/api/notice/${e.id}/seen`, {}).catch(() => {});", "", "正在看就不跳系統通知"),
     ("web/live.js", "if (document.hidden || !document.hasFocus()) return;", "", "頁面在背景：跳系統通知"),
     ("web/tips.js", "box.node.addEventListener('keydown', (e) => e.stopPropagation());", "", "說明開著時不翻頁、不換難度"),

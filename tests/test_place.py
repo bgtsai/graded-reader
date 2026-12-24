@@ -106,15 +106,15 @@ def first(tmp):
     check("原本的一個檔都沒動", state(old) == before)
     app = App(home, program=home.parent)
     v = app.settings.all()
-    check("設定搬到自己的檔", v["level"] == "C1" and v["pages_first"] == 4 and (home / "settings.db").exists(), v["level"])
+    check("設定搬到自己的檔", v["levels"] == {"en": "C1"} and v["pages_first"] == 4 and (home / "settings.db").exists(), v["levels"])
     check("新的模型放程式資料夾的 models", app.download.where("") == home.parent / "models", app.download.where(""))
     i = app.place.info()
     check("看得到原本的在哪裡", i["before"] == str(old) and i["default"] and i["beside"], i)
-    app.settings.reset(["level", "pages_first"])
+    app.settings.reset(["levels", "pages_first"])
     app.close()
     app = App(home, program=home.parent)
-    check("恢復預設後不會又從舊的抄回來", app.settings.get("level") == "B1")
-    app.settings.update({"level": "A2", "model_path": str(home.parent / "models/m.gguf")})
+    check("恢復預設後不會又從舊的抄回來", app.settings.get("levels").get("en", "B1") == "B1")
+    app.settings.update({"levels": {"en": "A2"}, "model_path": str(home.parent / "models/m.gguf")})
     app.close()
     place.remember(old, home)
     check("搬過就不再搬", place.settle(home, old) == (home, None, ""))
@@ -128,7 +128,7 @@ def first(tmp):
     new = tmp / "D/新的 graded-reader/data"
     use, _, told = place.settle(new, old)
     app = App(new, program=new.parent)
-    check("換新的程式資料夾：從最近用的那一份接", use == new and titles(app) == ["Book 1", "Book 2"] and app.settings.get("level") == "A2", (told, titles(app)))
+    check("換新的程式資料夾：從最近用的那一份接", use == new and titles(app) == ["Book 1", "Book 2"] and app.settings.get("levels").get("en", "B1") == "A2", (told, titles(app)))
     check("提醒模型還在舊的程式資料夾", "先不要刪" in told and app.settings.get("model_path") == str(home.parent / "models/m.gguf"), told)
     app.close()
 
@@ -225,12 +225,12 @@ def switch(tmp, away):
     check("原本的書檔還在", all(now.get(k) == v for k, v in was.items() if k.startswith(("books", "covers"))) and tables(home / DB)[1]["book"] >= 3)
     i = app.place.info()
     check("寫出原本的在哪裡、用了多少", i["before"] == str(home) and i["used"] > 0 and i["free"] > 0 and not i["default"], i)
-    app.settings.update({"level": "B2"})
-    check("設定留在程式資料夾", not (to / "settings.db").exists() and app.settings.get("level") == "B2")
+    app.settings.update({"levels": {"en": "B2"}})
+    check("設定留在程式資料夾", not (to / "settings.db").exists() and app.settings.get("levels").get("en", "B1") == "B2")
     refuse("別的程式不能同時用這一份", lambda: Other(tmp / "other", to), "正在被另一個")
     app.close()
     app = App(home, program=away)
-    check("重開後還是新的位置", app.place.data == to and titles(app) == sorted([*before, "Late"]) and app.settings.get("level") == "B2")
+    check("重開後還是新的位置", app.place.data == to and titles(app) == sorted([*before, "Late"]) and app.settings.get("levels").get("en", "B1") == "B2")
 
     # 搬回來：那裡還有原本的一份
     d = ref()
@@ -521,6 +521,7 @@ def mutants():
         with tempfile.TemporaryDirectory() as t:
             root = pathlib.Path(t)
             shutil.copytree(ROOT / "graded_reader", root / "graded_reader", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(ROOT / "packs", root / "packs")
             if old:
                 p = root / "graded_reader" / file
                 s = p.read_text(encoding="utf-8")

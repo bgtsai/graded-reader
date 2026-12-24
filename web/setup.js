@@ -57,14 +57,14 @@ function levels(value, set) {
 let level = 'B1';
 async function finish() {
   try {
-    await api('PUT', '/api/settings', { level, setup_done: true });
+    await api('PUT', '/api/settings', { levels: { en: level }, setup_done: true });
     location.href = '/';
   } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); }
 }
 
 try {
   from = await Sources.load();
-  level = from.values.level;
+  level = from.values.levels.en ?? 'B1';
   const library = el('div'), model = el('div'), source = el('div', 'u-from'), quote = el('div', 'u-text', ORIGINAL);
   from.library(library, { first: true });
   from.folder(library);
