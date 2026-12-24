@@ -232,7 +232,8 @@ def entering(c):
     app.prep.run(a, True)
     app.books.set_state(a, {"view": "original", "prep": None})
     app.prep.run(a, True)
-    ok("看原文的書按〔開始〕：真的會準備", app.prep.status()["detail"][a]["kinds"] == ["C1"], app.prep.status()["detail"][a])
+    ok("看原文的書按〔開始〕：真的會準備", until(lambda: app.prep.status()["detail"][a]["kinds"] == ["C1"], 4),  # 背景那一圈剛好在中間看，會先拿到舊的
+        app.prep.status()["detail"][a])
     app.set_prep(False)
 
 
