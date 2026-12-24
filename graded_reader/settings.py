@@ -2,6 +2,7 @@
 import json
 
 from .db import dumps
+from .text import tr
 
 SIDES = ["simple", "original", "zh"]
 
@@ -80,21 +81,21 @@ class BadSetting(ValueError):
 
 def check(key, value):
     if key not in SPEC:
-        raise BadSetting(f"沒有這個設定：{key}")
+        raise BadSetting(tr("沒有這個設定：{0}", key))
     s = SPEC[key]
     kind = s["type"]
     if kind == "int":
         # bool 是 int 的子類別，要先擋掉
         if isinstance(value, bool) or not isinstance(value, int) or not s["min"] <= value <= s["max"]:
-            raise BadSetting(f"{key} 要是 {s['min']}～{s['max']} 的整數")
+            raise BadSetting(tr("{0} 要是 {1}～{2} 的整數", key, s['min'], s['max']))
     elif kind == "bool" and not isinstance(value, bool):
-        raise BadSetting(f"{key} 要是 true 或 false")
+        raise BadSetting(tr("{0} 要是 true 或 false", key))
     elif kind == "enum" and value not in s["options"]:
-        raise BadSetting(f"{key} 只能是 {'、'.join(s['options'])}")
+        raise BadSetting(tr("{0} 只能是 {1}", key, tr("、").join(s['options'])))
     elif kind == "text" and not isinstance(value, str):
-        raise BadSetting(f"{key} 要是文字")
+        raise BadSetting(tr("{0} 要是文字", key))
     elif kind == "json" and not isinstance(value, dict):
-        raise BadSetting(f"{key} 要是物件")
+        raise BadSetting(tr("{0} 要是物件", key))
     return value
 
 
@@ -142,7 +143,7 @@ class Settings:
     def reset(self, keys):
         for k in keys:
             if k not in SPEC:
-                raise BadSetting(f"沒有這個設定：{k}")
+                raise BadSetting(tr("沒有這個設定：{0}", k))
         with self.db.tx():
             for k in keys:
                 self.db.run("DELETE FROM setting WHERE key=?", (k,))

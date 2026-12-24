@@ -1,6 +1,7 @@
 // 同一本書在別的地方（別台裝置、別的分頁）也讀過：問要不要跳過去。
 // 沒回答之前，這一頁不存自己的舊位置，不然一回來就把另一邊讀到的地方蓋掉。
 import { btn, toaster } from '/ui/gr-ui.js';
+import { tr } from '/ui/text.js';
 import { api } from './store.js';
 
 const same = (a, b) => (a?.cfi ?? null) === (b?.cfi ?? null) && (a?.by ?? null) === (b?.by ?? null);
@@ -53,8 +54,8 @@ export class Together {
     this.seen = position;
     if (position.cfi === this.view?.lastLocation?.cfi) { this.moved(); return; }
     this.other = position;
-    const at = position.fraction >= 0 ? `，讀到 ${Math.floor(position.fraction * 100)}%` : '';
-    this.toast.say(`這本書在別的地方也讀過${at}`, { ms: 0, button: btn('跳過去', async () => {
+    const at = position.fraction >= 0 ? tr`，讀到 ${Math.floor(position.fraction * 100)}%` : '';
+    this.toast.say(tr`這本書在別的地方也讀過${at}`, { ms: 0, button: btn(tr`跳過去`, async () => {
       const to = this.other;
       this.toast.hide();
       if (!to) return;

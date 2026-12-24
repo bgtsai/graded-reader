@@ -5,6 +5,7 @@ import time
 from . import vault
 from .db import dumps
 from .remote import Remote, base_of
+from .text import tr
 
 NAME_MAX, TEXT_MAX = 40, 300
 CURRENCIES = ["USD", "TWD", "CNY", "EUR", "JPY"]
@@ -62,40 +63,40 @@ class Sources:
         def text(name, label, size):
             v = d.get(name, old[name] if old else "")
             if not isinstance(v, str) or not v.strip():
-                raise BadSource(f"還沒填{label}。")
+                raise BadSource(tr("還沒填{0}。", label))
             return v.strip()[:size]
 
         def money(name, label):
             v = d.get(name, old[name] if old else None)
             if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v < 1e9):
-                raise BadSource(f"{label}要是 0 以上的數字。")
+                raise BadSource(tr("{0}要是 0 以上的數字。", label))
             return v
-        url = text("url", "網址", TEXT_MAX)
+        url = text("url", tr("網址"), TEXT_MAX)
         try:
             url = base_of(url)
         except ValueError as e:
             raise BadSource(str(e)) from e
-        out = {"url": url, "model": text("model", "模型", TEXT_MAX), "price_in": money("price_in", "輸入的價格"), "price_out": money("price_out", "輸出的價格"),
-               "cap": money("cap", "上限"), "currency": d.get("currency", old["currency"] if old else "USD")}
+        out = {"url": url, "model": text("model", tr("模型"), TEXT_MAX), "price_in": money("price_in", tr("輸入的價格")), "price_out": money("price_out", tr("輸出的價格")),
+               "cap": money("cap", tr("上限")), "currency": d.get("currency", old["currency"] if old else "USD")}
         out["name"] = str(d.get("name") or (old or {}).get("name") or out["model"]).strip()[:NAME_MAX]
         if out["currency"] not in CURRENCIES:
-            raise BadSource(f"幣別只能是 {'、'.join(CURRENCIES)}")
+            raise BadSource(tr("幣別只能是 {0}", tr("、").join(CURRENCIES)))
         key = d.get("key", "")
         if not isinstance(key, str) or not key.isascii() or not key.strip().isprintable():
-            raise BadSource("金鑰裡有不該有的字，重新複製一次。")
+            raise BadSource(tr("金鑰裡有不該有的字，重新複製一次。"))
         out["key"] = key.strip()
         if not out["key"] and old:
             if url.split("/")[2] != old["url"].split("/")[2]:
-                raise BadSource("網址換了一家，要重新填金鑰。")  # 不能把這家的金鑰送到別家
+                raise BadSource(tr("網址換了一家，要重新填金鑰。"))  # 不能把這家的金鑰送到別家
             out["key"] = self.key(old)[0]
         if not out["key"]:
-            raise BadSource("還沒填金鑰。")
+            raise BadSource(tr("還沒填金鑰。"))
         return out
 
     def save(self, d, number=None):
         old = self.row(number) if number else None
         if number and not old:
-            raise BadSource("這一組已經不在了。")
+            raise BadSource(tr("這一組已經不在了。"))
         v = self.check(d, old)
         key = v.pop("key")
         v["sealed"] = vault.seal(key)
@@ -130,7 +131,7 @@ class Sources:
     def over(self, r):
         """這個月花到上限了就回傳說明。"""
         spent = self.used(r["id"])["month"]["cost"] or 0
-        return f"這個月已經花了 {spent:.2f} {r['currency']}，到了你設的上限 {r['cap']:g}。要繼續就到書架的〔設定〕調高。" if r["cap"] is not None and spent >= r["cap"] else ""
+        return tr("這個月已經花了 {0} {1}，到了你設的上限 {2}。要繼續就到書架的〔設定〕調高。", f"{spent:.2f}", r['currency'], f"{r['cap']:g}") if r["cap"] is not None and spent >= r["cap"] else ""
 
     # ---- 拿來用 ----
     def remote(self, number, on_change):

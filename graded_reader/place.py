@@ -13,6 +13,7 @@ import time
 from . import desktop
 from .db import MIGRATIONS, copy_db
 from .paths import DB, on_network
+from .text import tr
 
 SETTINGS, NOTE, LAST = "settings.db", "place.json", "last.json"
 PARTS = ("books", "covers", "backups")
@@ -100,7 +101,7 @@ def room(folder):
     try:
         return shutil.disk_usage(folder).free
     except OSError as e:
-        raise PlaceError(f"這個資料夾不能用：{folder}") from e
+        raise PlaceError(tr("這個資料夾不能用：{0}", folder)) from e
 
 
 def _size(p):
@@ -142,7 +143,7 @@ def copy_file(a, b, tick=None):
         raise
     if not good:
         part.unlink()
-        raise PlaceError(f"抄過去的檔案跟原本的不一樣（{a.name}），那個磁碟可能有問題")
+        raise PlaceError(tr("抄過去的檔案跟原本的不一樣（{0}），那個磁碟可能有問題", a.name))
     shutil.copystat(a, part)
     os.replace(part, b)
 
@@ -169,8 +170,8 @@ def copy_between(a, b):
 
 def why(e):
     if isinstance(e, OSError):
-        return "磁碟滿了" if e.errno == 28 or getattr(e, "winerror", 0) == 112 else f"檔案讀寫不了（{e.strerror or e}）"
-    return str(e).rstrip("。")
+        return tr("磁碟滿了") if e.errno == 28 or getattr(e, "winerror", 0) == 112 else tr("檔案讀寫不了（{0}）", e.strerror or e)
+    return str(e).rstrip(tr("。"))
 
 
 def hold(folder, wait=0):
@@ -183,7 +184,7 @@ def hold(folder, wait=0):
                 return None
             time.sleep(0.2)
     except OSError as e:
-        raise PlaceError(f"這個資料夾不能寫入：{folder}") from e
+        raise PlaceError(tr("這個資料夾不能寫入：{0}", folder)) from e
     return lock
 
 
@@ -201,17 +202,17 @@ def settle(home, old):
         return home, None, ""
     lock = hold(src, WAIT_S)
     if not lock:
-        raise desktop.Another("原本的 graded-reader 還開著，要先結束才能把書架搬過來。從右下角的小圖示按〔結束〕，再開一次。")
+        raise desktop.Another(tr("原本的 graded-reader 還開著，要先結束才能把書架搬過來。從右下角的小圖示按〔結束〕，再開一次。"))
     try:
         data = read(src)
         # 放在上一個程式資料夾裡的也要抄：那個資料夾之後多半會被刪掉。另外選的位置就照舊用那裡
         bring = same(data, src) or src != old and inside(data, src.parent)
         if bring:
             if not (data / DB).exists():
-                raise PlaceError(f"找不到 {data}")
+                raise PlaceError(tr("找不到 {0}", data))
             left = need(data, home)
             if room(home) < left + SPARE:
-                raise PlaceError(f"空間不夠，還要 {(left + SPARE) >> 20} MB")
+                raise PlaceError(tr("空間不夠，還要 {0} MB", (left + SPARE) >> 20))
         for p in (src / "logs").glob("run-*.log"):  # 上次有沒有正常結束寫在裡面
             copy_file(p, home / "logs" / p.name)
         if (src / SETTINGS).exists():
@@ -221,12 +222,12 @@ def settle(home, old):
             copy_between(data / DB, home / DB)
         note(home, home if bring else data, data)
     except (OSError, sqlite3.Error, PlaceError) as e:
-        return src, lock, f"沒有把書架搬到程式資料夾：{why(e)}。這次先用原本的位置，下次開程式會再試。"
+        return src, lock, tr("沒有把書架搬到程式資料夾：{0}。這次先用原本的位置，下次開程式會再試。", why(e))
     lock.release()
     if not bring:
         return home, None, ""
-    more = f"模型還在 {src.parent}，那個資料夾先不要刪。" if src != old and (src.parent / "models").is_dir() else ""
-    return home, None, "書架、單詞本、改寫已經複製到程式資料夾，原本的還留著。" + more
+    more = tr("模型還在 {0}，那個資料夾先不要刪。", src.parent) if src != old and (src.parent / "models").is_dir() else ""
+    return home, None, tr("書架、單詞本、改寫已經複製到程式資料夾，原本的還留著。") + more
 
 
 def remember(old, home):
@@ -246,10 +247,10 @@ class Place:
         self.data, self._held = read(home), None
         if not same(self.data, home):
             if not (self.data / DB).exists():
-                raise PlaceError(f"書架放在 {self.data}，現在找不到。\n\n是外接的磁碟就先接上，再開一次。\n真的不在了的話，刪掉 {home / NOTE}，就會改用程式資料夾裡的。")
+                raise PlaceError(tr("書架放在 {0}，現在找不到。\n\n是外接的磁碟就先接上，再開一次。\n真的不在了的話，刪掉 {1}，就會改用程式資料夾裡的。", self.data, home / NOTE))
             self._held = hold(self.data, WAIT_S)
             if not self._held:
-                raise PlaceError(f"書架（{self.data}）正在被另一個 graded-reader 使用。先把那一個結束，再開一次。")
+                raise PlaceError(tr("書架（{0}）正在被另一個 graded-reader 使用。先把那一個結束，再開一次。", self.data))
         self._lock, self._stop, self._thread, self._told, self._n = threading.Lock(), threading.Event(), None, 0, 0
         self.state, self.message, self.done, self.total = "idle", "", 0, 0  # idle／running／done／error
 
@@ -304,11 +305,11 @@ class Place:
         if text:
             p = pathlib.Path(text)
             if not p.is_absolute():
-                raise PlaceError("資料夾要寫完整的路徑，例如 D:\\我的書。")
+                raise PlaceError(tr("資料夾要寫完整的路徑，例如 D:\\我的書。"))
             if on_network(p):
-                raise PlaceError("不能放在 NAS 或網路磁碟：連線斷掉時，書架和單詞本會壞掉。請選這台電腦的磁碟。")
+                raise PlaceError(tr("不能放在 NAS 或網路磁碟：連線斷掉時，書架和單詞本會壞掉。請選這台電腦的磁碟。"))
             if p.exists() and not p.is_dir():
-                raise PlaceError("這是檔案，請選資料夾。")
+                raise PlaceError(tr("這是檔案，請選資料夾。"))
             if self.program and same(p, self.program):
                 p = self.home
         if same(p, self.data):
@@ -316,11 +317,11 @@ class Place:
         if not (p / DB).exists() and not self._ours(p):
             p = p / SUB
             if not (p / DB).exists() and not self._ours(p):
-                raise PlaceError(f"{p} 裡面有別的東西，換一個資料夾。")
+                raise PlaceError(tr("{0} 裡面有別的東西，換一個資料夾。", p))
         if same(p, self.data):
             return {"path": str(p), "kind": "same"}
         if inside(p, self.data) and not same(self.data, self.home) or self.program and inside(p, self.program / "_internal") or any(inside(p, self.data / x) for x in (*PARTS, "logs")):
-            raise PlaceError("不能放在這裡，這是程式自己在用的資料夾。換一個。")
+            raise PlaceError(tr("不能放在這裡，這是程式自己在用的資料夾。換一個。"))
         out = {"path": str(p), "kind": "has" if (p / DB).exists() else "free", "need": need(self.data, p), "free": room(p)}
         out["fits"] = out["free"] >= out["need"] + SPARE
         return {**out, **(peek(p / DB) if out["kind"] == "has" else {})}
@@ -332,19 +333,19 @@ class Place:
         try:
             return all(x.name in (*PARTS, "running.lock") or x.name.startswith((DB, ASIDE)) for x in p.iterdir())
         except OSError as e:
-            raise PlaceError(f"這個資料夾讀不到：{p}") from e
+            raise PlaceError(tr("這個資料夾讀不到：{0}", p)) from e
 
     # ---- 換 ----
     def adopt(self, text):
         """那裡本來就有一份：直接改用它。書的編號全部不同，所以整個重開。"""
         with self._lock:
             if self.busy:
-                raise PlaceError("正在搬，等它做完。")
+                raise PlaceError(tr("正在搬，等它做完。"))
             d = self.look(text)
             if d["kind"] != "has":
-                raise PlaceError("那裡沒有書架。")
+                raise PlaceError(tr("那裡沒有書架。"))
             if d["version"] > len(MIGRATIONS):
-                raise PlaceError("那一份是較新版的程式建立的，這個程式打不開。")
+                raise PlaceError(tr("那一份是較新版的程式建立的，這個程式打不開。"))
             to = pathlib.Path(d["path"])
             self._free(to)
             self.app.settings.update({"source": 0})  # 外部 API 的編號是那一份自己的，同一個號碼可能是別家
@@ -355,7 +356,7 @@ class Place:
         if not same(to, self.home):
             lock = hold(to)
             if not lock:
-                raise PlaceError("那裡的書架正在被另一個 graded-reader 使用。先把那一個結束。")
+                raise PlaceError(tr("那裡的書架正在被另一個 graded-reader 使用。先把那一個結束。"))
             lock.release()
 
     def start(self, text, over=False):
@@ -365,16 +366,16 @@ class Place:
                 return
             d = self.look(text)
             if d["kind"] == "same":
-                raise PlaceError("已經在這裡了。")
+                raise PlaceError(tr("已經在這裡了。"))
             if d["kind"] == "has" and not over:
-                raise PlaceError("那裡已經有一份書架。")
+                raise PlaceError(tr("那裡已經有一份書架。"))
             if not d["fits"]:
-                raise PlaceError(f"空間不夠：要 {(d['need'] + SPARE) >> 20} MB，那個磁碟只剩 {d['free'] >> 20} MB。")
+                raise PlaceError(tr("空間不夠：要 {0} MB，那個磁碟只剩 {1} MB。", (d['need'] + SPARE) >> 20, d['free'] >> 20))
             to = pathlib.Path(d["path"])
             self._free(to)
             self._stop.clear()
             self.done, self.total = 0, max(1, db_size(self.data) + sum(n for _, n in files(self.data)))
-            self._set("running", "準備搬")
+            self._set("running", tr("準備搬"))
             self._thread = threading.Thread(target=self._run, args=(to, d["kind"] == "has"), daemon=True)
             self._thread.start()
 
@@ -399,7 +400,7 @@ class Place:
             raise Stopped
         self.done = min(self.total, self.done + n)
         if time.monotonic() - self._told > EVERY_S:
-            self._set("running", "正在複製，可以照常使用")
+            self._set("running", tr("正在複製，可以照常使用"))
 
     def _run(self, to, taken):
         lock, books = None, self.app.books
@@ -408,26 +409,26 @@ class Place:
                 to.mkdir(parents=True, exist_ok=True)
                 lock = hold(to)
                 if not lock:
-                    raise PlaceError("那裡的書架正在被另一個 graded-reader 使用")
+                    raise PlaceError(tr("那裡的書架正在被另一個 graded-reader 使用"))
             if taken:
                 aside(to)
             seen, was = {}, self.data
             copy_files(was, to, self._tick, seen)
             with books.hold():  # 這段時間不能加書、換書
                 copy_files(was, to, done=seen)
-                self._set("running", "核對書架和單詞本")
+                self._set("running", tr("核對書架和單詞本"))
                 self.app.db.move(to / DB, lambda: note(self.home, to, was, self.program))
                 self.data, held, self._held, lock = to, self._held, lock, None
                 books.use(to)
             if held:
                 held.release()
         except Stopped:
-            self._set("idle", "停下來了，還是用原本的位置。")
+            self._set("idle", tr("停下來了，還是用原本的位置。"))
         except (OSError, sqlite3.Error, PlaceError) as e:
-            self._set("error", f"沒有搬成：{why(e)}。還是用原本的位置，什麼都沒少。")
+            self._set("error", tr("沒有搬成：{0}。還是用原本的位置，什麼都沒少。", why(e)))
         else:
             self.done = self.total
-            self._set("done", "搬好了，已經改用新的位置。")
+            self._set("done", tr("搬好了，已經改用新的位置。"))
         finally:
             if lock:
                 lock.release()
@@ -452,5 +453,5 @@ def peek(path):
         finally:
             con.close()
     except sqlite3.Error as e:
-        raise PlaceError(f"那裡的書架打不開：{e}") from e
+        raise PlaceError(tr("那裡的書架打不開：{0}", e)) from e
     return {"books": n, "at": max(read_at or 0, added or 0) or None, "version": version}

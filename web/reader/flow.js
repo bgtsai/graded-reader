@@ -1,6 +1,7 @@
 // 改寫的流程：目前頁的狀態、什麼時候換成改寫、告訴小程式接下來要改哪些。
 // 原則：已經在看的頁不會自己換掉。翻頁、跳轉、使用者自己換難度時，準備好的直接就是改寫；
 // 正在看的頁等使用者點一下才換。
+import { native, tr } from '/ui/text.js';
 import { live } from '../live.js';
 import { change, coverWith, place } from './bridge.js';
 import { Chapters } from './chapters.js';
@@ -59,7 +60,7 @@ export class Flow {
     this.progress = null;
     this.sent = '';
     this.greenAt = 0;
-    this.blocked = pack ? '' : '還沒有這種語言的語言包，不改寫。';
+    this.blocked = pack ? '' : tr`還沒有這種語言的語言包，不改寫。`;
     this.cmp = new Compare(this);
     this.mode = this.fitting();
     coverWith(() => this.cmp.range());
@@ -338,26 +339,26 @@ export class Flow {
   state() {
     const S = (kind, text, more) => ({ kind, text, ring: null, ...more });
     if (this.blocked) return S('idle', this.blocked);
-    if (this.mode === 'original') return S('idle', '看原文');
-    if (!this.ch?.paras) return this.error ? S('bad', this.error) : S('idle', '正在讀這一章');
+    if (this.mode === 'original') return S('idle', tr`看原文`);
+    if (!this.ch?.paras) return this.error ? S('bad', this.error) : S('idle', tr`正在讀這一章`);
     const page = this.pages[0], { kinds } = this, want = page.filter((i) => kinds.some((k) => this.wanted(i, k))), left = kinds.filter((k) => this.pending(k).length);
-    const zhOnly = kinds.join() === 'zh', done1 = zhOnly ? '已經翻好' : '已改寫';
-    if (!want.length) return S('idle', zhOnly ? '這一頁不用翻譯' : '這一頁不用改寫');
+    const zhOnly = kinds.join() === 'zh', done1 = zhOnly ? tr`已經翻好` : tr`已改寫`;
+    if (!want.length) return S('idle', zhOnly ? tr`這一頁不用翻譯` : tr`這一頁不用改寫`);
     const gaps = want.reduce((n, i) => n + (this.gapsOf(i)), 0);
     if (!left.length) return gaps ? S('warn', done1, { gaps }) : S('ok', done1, { gaps });
     // 哪一種先好就先換哪一種，不用等另一種
     const go = left.filter((k) => this.waiting(k));
-    if (go.length) return S('ok', `${go.map((k) => (k === 'zh' ? '中文' : '改寫')).join('和')}好了，點一下書頁就換`, { ring: 1, green: true, gaps });
+    if (go.length) return S('ok', tr`${go.map((k) => (k === 'zh' ? native : tr`改寫`)).join(tr`和`)}好了，點一下書頁就換`, { ring: 1, green: true, gaps });
     const lines = left.includes('simple') ? this.pending() : [], shown = lines.map((i) => this.shown.get(this.ch.els[i])).find(Boolean);
     const original = (this.readsOriginal && lines.some((i) => !this.shown.has(this.ch.els[i]))) || (this.mode === 'zh' && this.pending('zh').some((i) => !this.zh.has(this.ch.els[i])));
     if (this.error) return S('bad', this.error, { gaps, original });
     const e = this.engine;
     if (e.state !== 'ready') {
-      const text = e.eta_s ? `${e.message}，約 ${this.about(e.eta_s)}` : e.message.replace(/。$/, '');
+      const text = e.eta_s ? tr`${e.message}，約 ${this.about(e.eta_s)}` : e.message.replace(/。$/, '');
       return S(e.state === 'error' ? 'bad' : 'idle', text, { gaps, original, engine: true });
     }
     const p = this.told && this.progress?.level === this.level ? this.progress : null;
-    if (p?.failed.length || p?.failed_zh.length) return S('warn', `這一頁有段落一直沒${p.failed.length ? '改寫' : '翻譯'}成功`, { gaps, original, failed: { simple: p.failed, zh: p.failed_zh } });
+    if (p?.failed.length || p?.failed_zh.length) return S('warn', tr`這一頁有段落一直沒${p.failed.length ? tr`改寫` : tr`翻譯`}成功`, { gaps, original, failed: { simple: p.failed, zh: p.failed_zh } });
     let total = 0, done = 0;
     for (const k of kinds) for (const i of page) {
       if (!this.wanted(i, k)) continue;
@@ -366,12 +367,12 @@ export class Flow {
       if (this.ready(i, k) || this.fine(i, k)) done += n;
     }
     const share = Math.max(done / total, p?.sentences ? p.done / p.sentences : 0);
-    const eta = p?.eta_s ? `，約 ${this.about(p.eta_s)}` : '';
-    if (!lines.length) return S('busy', `中文翻譯中${eta}`, { ring: share, gaps });
-    const other = shown && !original && shown !== this.level ? `先顯示 ${shown}，` : '';
-    return S('busy', `${other}${this.level} ${shown === this.level ? '重新' : ''}改寫中${eta}`, { ring: share, gaps, original });
+    const eta = p?.eta_s ? tr`，約 ${this.about(p.eta_s)}` : '';
+    if (!lines.length) return S('busy', tr`中文翻譯中${eta}`, { ring: share, gaps });
+    const other = shown && !original && shown !== this.level ? tr`先顯示 ${shown}，` : '';
+    return S('busy', tr`${other}${this.level} ${shown === this.level ? tr`重新` : ''}改寫中${eta}`, { ring: share, gaps, original });
   }
-  about(s) { return s >= 90 ? `${Math.round(s / 60)} 分` : `${Math.max(1, Math.round(s))} 秒`; }
+  about(s) { return s >= 90 ? tr`${Math.round(s / 60)} 分` : tr`${Math.max(1, Math.round(s))} 秒`; }
   /** 這一段在目前頁上有幾句是補的原文。 */
   /** 眼前讀的是原文代替的改寫：對照時原文本來就在旁邊的不算。 */
   get readsOriginal() { return !this.cmp.on || ![this.settings.compare_left, this.settings.compare_right].includes('original'); }
@@ -386,14 +387,14 @@ export class Flow {
     if (s.green && !this.green) this.greenAt = performance.now();
     this.green = !!s.green;
     const why = s.engine || s.kind === 'bad' ? s.text.replace(/，約.*$/, '') : '', ready = (k) => this.cmp.on && this.ch?.paras && this.waiting(k);
-    this.cmp.status({ simple: ready('simple') ? '改寫好了，點一下就換' : why || '改寫中', zh: ready('zh') ? '中文好了，點一下就換' : why || '翻譯中' });
+    this.cmp.status({ simple: ready('simple') ? tr`改寫好了，點一下就換` : why || tr`改寫中`, zh: ready('zh') ? tr`中文好了，點一下就換` : why || tr`翻譯中` });
     this.onState({ ...s, pack: this.pack, level: this.level, mode: this.mode, kinds: this.kinds, left: this.settings.compare_left, right: this.settings.compare_right, narrow: this.narrow, blocked: this.blocked, engineState: this.engine, ahead: this.told && this.mode !== 'original' ? this.progress?.ahead ?? null : null });
   }
 
   trouble(e) {
     if (this.leaving) return; // 換頁時送到一半的請求會被瀏覽器切斷
     console.error('[gr]', e);
-    this.error = e.code ? e.message : '跟小程式連不上';
+    this.error = e.code ? e.message : tr`跟小程式連不上`;
     this.update();
   }
 
@@ -460,7 +461,7 @@ export class Flow {
       } else return;
       this.update();
     }, (text) => this.say(text), `/api/events?client=${this.client}`);
-    es.onerror = () => { this.cut = true; this.error = '跟小程式的連線斷了，重新連線中'; this.update(); };
+    es.onerror = () => { this.cut = true; this.error = tr`跟小程式的連線斷了，重新連線中`; this.update(); };
     setInterval(() => {
       if (this.engine.eta_s > 1) { this.engine.eta_s--; this.update(); }
     }, 1000);

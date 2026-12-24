@@ -3,6 +3,8 @@ import itertools
 import sys
 import threading
 
+from .text import tr
+
 SEEN_WAIT_S = 1.5  # 頁面多久沒回應，就當作使用者在別的地方
 
 
@@ -44,6 +46,6 @@ class Notice:
         self._last = state
         if state == "ready" and self._fresh:
             self._fresh = False
-            self.say("模型準備好了，可以開始改寫。")
+            self.say(tr("模型準備好了，可以開始改寫。"))
         elif state == "error":
             self.say(message)

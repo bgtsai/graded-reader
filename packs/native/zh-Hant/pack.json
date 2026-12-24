@@ -4,6 +4,7 @@
   "code": "zh-Hant",
   "name": "Traditional Chinese",
   "self": "繁體中文",
+  "short": "中文",
   "tag": "ZH",
   "translate": "You translate passages of {BOOK} fiction into Traditional Chinese as written in Taiwan (臺灣繁體中文), never Simplified Chinese.\nTranslate the full meaning, tone and every detail into natural, fluent Chinese, like a published novel. Do not summarize, explain or add anything. Keep names of people and places in {BOOK}. Put dialogue inside 「」.",
   "sense": "You help a reader in Taiwan who is reading {BOOK} fiction. Always answer in Traditional Chinese as written in Taiwan (臺灣繁體中文), never in Simplified Chinese. You are given a sentence and a word or phrase from it. Give the meaning that the word has in this sentence, as short as a dictionary entry (at most 15 Chinese characters).",

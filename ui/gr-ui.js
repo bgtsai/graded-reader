@@ -1,4 +1,6 @@
 // graded-reader 元件函式。頁面只用這些產生元件，不寫 inline 顏色、不寫死間距。
+import { tr } from './text.js';
+
 export function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -17,10 +19,10 @@ export function btn(text, onClick, { wide = false } = {}) {
 /** 刻度表：names 每一段的名字，at＝落在哪一點（0～段數，整數是交界）。快到交界時說明會寫靠近哪一段。 */
 export function scale(names, at, what, note = '') {
   const i = Math.min(names.length - 1, Math.floor(at)), part = at - i, near = part < .2 ? names[i - 1] : part > .8 ? names[i + 1] : '';
-  const node = el('div', 'gr-scale'), tip = el('i'), says = `${what}約 ${names[i]}${near ? `，很靠近 ${near}` : ''}`;
+  const node = el('div', 'gr-scale'), tip = el('i'), says = tr`${what}約 ${names[i]}${near ? tr`，很靠近 ${near}` : ''}`;
   node.setAttribute('role', 'img');
   node.setAttribute('aria-label', says);
-  node.title = note ? `${says}。${note}` : says;
+  node.title = note ? tr`${says}。${note}` : says;
   tip.style.left = `${100 * at / names.length}%`;
   node.append(tip, ...names.map((n, k) => { const e = el('span', '', n); if (k === i) e.dataset.on = ''; return e; }));
   return node;
@@ -77,11 +79,11 @@ export function icon(name, label, onClick, cls = 'gr-raised') {
 }
 /** 熟練程度。left：還要連續記得幾次才算熟，0＝熟了；known＝使用者說已經會了，不畫圓點。 */
 export function level(left, known = false, max = 5) {
-  const text = known ? '不再考' : left ? `再 ${left} 次` : '熟了', box = el('span', 'gr-level gr-sm');
+  const text = known ? tr`不再考` : left ? tr`再 ${left} 次` : tr`熟了`, box = el('span', 'gr-level gr-sm');
   if (!known) for (let i = 0; i < max; i++) box.append(el('i', i < max - left ? 'gr-on' : ''));
   box.append(el('span', '', text));
   if (!known && !left) box.dataset.full = '';
-  box.title = known ? '標成已經會了，不再考' : left ? `再連續記得 ${left} 次就算熟了` : '熟了，之後隔很久才考一次';
+  box.title = known ? tr`標成已經會了，不再考` : left ? tr`再連續記得 ${left} 次就算熟了` : tr`熟了，之後隔很久才考一次`;
   return box;
 }
 /** 整數設定。unit：畫面上的 1 等於存的多少（1000 ＝ 存毫秒、顯示秒）。 */
@@ -95,7 +97,7 @@ export function stepper({ min, max, step = 1, unit = 1 }, value, onChange, label
   input.setAttribute('aria-valuemax', max / unit);
   // 用按鈕調時落在 step 的倍數上，不會因為手打過一個零頭就一路帶著
   const turn = (d) => put(d > 0 ? Math.floor(value / step + 1) * step : Math.ceil(value / step - 1) * step);
-  const less = icon('minus', `${label}：減少`, () => turn(-1)), more = icon('plus', `${label}：增加`, () => turn(1));
+  const less = icon('minus', tr`${label}：減少`, () => turn(-1)), more = icon('plus', tr`${label}：增加`, () => turn(1));
   less.removeAttribute('title');
   more.removeAttribute('title');
   function set(v) {
@@ -124,7 +126,7 @@ export function stepper({ min, max, step = 1, unit = 1 }, value, onChange, label
 /** 對話框。用瀏覽器內建的 dialog：焦點留在裡面、Esc 關閉、在所有東西上面。 */
 export function dialog(title, onClose) {
   const d = el('dialog', 'gr-dialog'), head = el('div', 'gr-row'), html = document.documentElement;
-  head.append(el('h2', 'gr-t-page', title), icon('close', '關閉', () => d.close()));
+  head.append(el('h2', 'gr-t-page', title), icon('close', tr`關閉`, () => d.close()));
   d.setAttribute('aria-label', title);
   d.append(head);
   let down = null;

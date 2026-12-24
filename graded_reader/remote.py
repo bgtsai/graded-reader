@@ -14,6 +14,7 @@ import time
 import urllib.parse
 
 from .llm import LOOK_S, Call, Cancelled, Down, Hung, ModelError, said
+from .text import tr
 
 QUIET_S = 90
 CONNECT_S = 15
@@ -35,9 +36,9 @@ def base_of(url):
     url = re.sub(r"/(chat/completions|models)?/*$", "", url.strip())
     u = urllib.parse.urlsplit(url)
     if u.scheme not in ("http", "https") or not u.hostname or u.query or u.fragment or u.username:
-        raise BadUrl("網址要像 https://api.openai.com/v1 這樣。")
+        raise BadUrl(tr("網址要像 https://api.openai.com/v1 這樣。"))
     if u.scheme == "http" and not _near(u.hostname):
-        raise BadUrl("外面的網址要用 https，不然金鑰和書的內文會被看到。")
+        raise BadUrl(tr("外面的網址要用 https，不然金鑰和書的內文會被看到。"))
     return url
 
 
@@ -145,13 +146,13 @@ class RemoteCall(Call):
             except _Fix as e:
                 fixes += 1
                 if fixes > FIX_MAX:
-                    raise Down(f"這個模型不收我們的請求：{e}") from e
+                    raise Down(tr("這個模型不收我們的請求：{0}", e)) from e
                 self.remote.learn(e.change)
                 self._shape()
             except _Slow as e:
                 waits += 1
                 if waits > LIMITED_TURNS or e.wait > LIMITED_WAIT_S:
-                    raise Down(f"用得太快，被限制了：{e}", max(e.wait, AGAIN_S[1])) from e
+                    raise Down(tr("用得太快，被限制了：{0}", e), max(e.wait, AGAIN_S[1])) from e
                 end = time.monotonic() + e.wait
                 while time.monotonic() < end:
                     if self.cancelled:
@@ -160,7 +161,7 @@ class RemoteCall(Call):
             self._con.close()
 
     def _refused(self, status, raw, headers=None):
-        text = said(raw).replace(self.key, "（金鑰）") if self.key else said(raw)
+        text = said(raw).replace(self.key, tr("（金鑰）")) if self.key else said(raw)
         low = text.lower()
         code = raw["error"].get("code") if isinstance(raw, dict) and isinstance(raw.get("error"), dict) else None
         if status == 200 and isinstance(code, int):  # 講到一半才出錯，真正的代碼寫在裡面
@@ -170,19 +171,19 @@ class RemoteCall(Call):
             if change:
                 return _Fix(text, change)
             if re.search(r"context|too long|maximum.*token|token.*(limit|exceed)", low):
-                return ModelError(f"這一段太長：{text}")
-            return ModelError(f"模型回應 {status}：{text}") if self.remote.worked else Down(f"請求被退回來：{text}")
+                return ModelError(tr("這一段太長：{0}", text))
+            return ModelError(tr("模型回應 {0}：{1}", status, text)) if self.remote.worked else Down(tr("請求被退回來：{0}", text))
         if status in (401, 403):
-            return Down(f"金鑰不對，或這把金鑰不能用這個模型：{text}")
+            return Down(tr("金鑰不對，或這把金鑰不能用這個模型：{0}", text))
         if status == 402 or "insufficient_quota" in (low + str(code)) or "credit" in low:
-            return Down(f"帳戶的額度用完了：{text}")
+            return Down(tr("帳戶的額度用完了：{0}", text))
         if status == 404:
-            return Down(f"找不到這個模型或網址：{text}")
+            return Down(tr("找不到這個模型或網址：{0}", text))
         if status == 429:
             return _Slow(text, _seconds((headers or {}).get("Retry-After")))
         if status >= 500:
-            return Down(f"對方的伺服器出錯（{status}）：{text}", AGAIN_S[0])
-        return ModelError(f"模型回應 {status}：{text}")
+            return Down(tr("對方的伺服器出錯（{0}）：{1}", status, text), AGAIN_S[0])
+        return ModelError(tr("模型回應 {0}：{1}", status, text))
 
     def _change(self, low):
         """退回來的說明提到哪個參數，就改那一個。"""
@@ -203,10 +204,10 @@ class RemoteCall(Call):
 
     def _broken(self, e):
         if isinstance(e, ssl.SSLCertVerificationError):
-            return Down(f"網站的憑證有問題，不能放心送出去：{e.verify_message}")
+            return Down(tr("網站的憑證有問題，不能放心送出去：{0}", e.verify_message))
         if isinstance(e, socket.gaierror):
-            return Down("找不到這個網址，或現在沒有網路。", AGAIN_S[0])
-        return Down(f"連線斷了：{e}", AGAIN_S[0])
+            return Down(tr("找不到這個網址，或現在沒有網路。"), AGAIN_S[0])
+        return Down(tr("連線斷了：{0}", e), AGAIN_S[0])
 
     def stream(self):
         try:
@@ -219,10 +220,10 @@ class RemoteCall(Call):
             if self.finish == "length" and not self.got:
                 if not self.remote.learned.get("thinks"):
                     self.remote.learn({"thinks": True})
-                raise ModelError("模型光是思考就把長度用完了，沒有寫出內容。")
+                raise ModelError(tr("模型光是思考就把長度用完了，沒有寫出內容。"))
             self.remote.fine()
         except Hung as e:
-            raise Down(f"{QUIET_S} 秒沒有回應", AGAIN_S[0]) from e
+            raise Down(tr("{0} 秒沒有回應", QUIET_S), AGAIN_S[0]) from e
         finally:
             if self.sent:  # 中斷的也要記：對方照樣算錢
                 self.remote.spent(self)
@@ -270,7 +271,7 @@ class Remote:
         self.journal, self.on_change, self._keep, self._spend, self._over = journal, on_change, keep, spend, over
         self.learned = dict(row["learned"])
         self.worked = False
-        self.state, self.message = "stopped", "模型沒有啟動"
+        self.state, self.message = "stopped", tr("模型沒有啟動")
         self._lock, self._turn, self._again = threading.RLock(), 0, 0
 
     ready = property(lambda self: self.state == "ready")
@@ -285,15 +286,15 @@ class Remote:
     def start(self):
         self._again = 0
         if not self.key:
-            return self._set("error", f"「{self.name}」還沒有金鑰，到書架的〔設定〕填。")
+            return self._set("error", tr("「{0}」還沒有金鑰，到書架的〔設定〕填。", self.name))
         full = self._over(self.id)
-        return self._set("error", full) if full else self._set("ready", f"使用「{self.name}」")
+        return self._set("error", full) if full else self._set("ready", tr("使用「{0}」", self.name))
 
     def pause(self):
-        self._set("paused", "模型已暫停")
+        self._set("paused", tr("模型已暫停"))
 
     def stop(self):
-        self._set("stopped", "模型沒有啟動")
+        self._set("stopped", tr("模型沒有啟動"))
 
     def hold(self, message):
         self._set("error", message)
@@ -310,10 +311,10 @@ class Remote:
             if self.state != "ready":
                 return
             if e.wait is None:
-                return self._set("error", f"「{self.name}」{e}")
+                return self._set("error", tr("「{0}」{1}", self.name, e))
             wait = max(e.wait, AGAIN_S[min(self._again, len(AGAIN_S) - 1)])
             self._again += 1
-            self._set("error", f"「{self.name}」{e} 約 {round(wait)} 秒後再試。")
+            self._set("error", tr("「{0}」{1} 約 {2} 秒後再試。", self.name, e, round(wait)))
             turn = self._turn
         t = threading.Timer(wait, self._retry, (turn,))
         t.daemon = True
@@ -322,7 +323,7 @@ class Remote:
     def _retry(self, turn):
         with self._lock:
             if turn == self._turn:
-                self._set("ready", f"使用「{self.name}」")
+                self._set("ready", tr("使用「{0}」", self.name))
 
     def fine(self):
         self.worked, self._again = True, 0
@@ -355,9 +356,9 @@ def models(base, key):
         raw = r.read(4 << 20)
         d = json.loads(raw) if raw.strip()[:1] in (b"{", b"[") else {}
         if r.status != 200:
-            raise ModelError(f"回應 {r.status}：{said(d or raw.decode('utf-8', 'replace'))}".replace(key or "\0", "（金鑰）"))
+            raise ModelError(tr("回應 {0}：{1}", r.status, said(d or raw.decode('utf-8', 'replace'))).replace(key or "\0", tr("（金鑰）")))
         return sorted(re.sub(r"^models/", "", str(m["id"])) for m in d.get("data") or [] if isinstance(m, dict) and m.get("id"))
     except (OSError, http.client.HTTPException, ValueError) as e:
-        raise ModelError(f"連不上：{e}") from e
+        raise ModelError(tr("連不上：{0}", e)) from e
     finally:
         con.close()

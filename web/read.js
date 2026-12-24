@@ -1,4 +1,5 @@
 import { btn, el } from '/ui/gr-ui.js';
+import { tr } from '/ui/text.js';
 import { Bar } from './reader/bar.js';
 import { attached, install } from './reader/bridge.js';
 import { enter, Flow } from './reader/flow.js';
@@ -17,7 +18,7 @@ const id = Number(location.pathname.split('/')[2]);
 function fail(message) {
   document.getElementById('cwfm-loading')?.remove();
   const box = el('div', 'gr read-failed');
-  box.append(el('p', 'gr-t-sec', message), btn('回書架', () => { location.href = '/'; }));
+  box.append(el('p', 'gr-t-sec', message), btn(tr`回書架`, () => { location.href = '/'; }));
   document.body.append(box);
 }
 
@@ -25,7 +26,7 @@ async function main() {
   try {
     const [book, settings] = await Promise.all([api('POST', `/api/books/${id}/open`, {}), api('GET', '/api/settings')]);
     document.title = book.title;
-    if (book.info.kind === 'drm') throw Object.assign(new Error('這本書有加密（DRM），打不開。'), { code: 'drm' });
+    if (book.info.kind === 'drm') throw Object.assign(new Error(tr`這本書有加密（DRM），打不開。`), { code: 'drm' });
     const reader = settings.values.reader;
     window.__cwfmBoot = {
       bookId: id,
@@ -70,7 +71,7 @@ async function main() {
     await import('./vendor/reader.js');
   } catch (e) {
     console.error(e);
-    fail(e.code ? e.message : '閱讀器打不開，請重新整理再試一次。');
+    fail(e.code ? e.message : tr`閱讀器打不開，請重新整理再試一次。`);
   }
 }
 main();

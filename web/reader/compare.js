@@ -1,6 +1,7 @@
 // 對照模式：左右兩頁、同一批句子、每段開頭對齊、不切斷句子。
 // 閱讀器只會把一份內容排成多欄，所以另外用一個蓋在書上的框自己排頁；下面那本書保持原文，負責章節、樣式與位置（CFI）。
 // 位置一律是 { b 第幾塊, n 第幾句 }；一塊＝一段、一個標題、一張圖或一個表格。
+import { tr } from '/ui/text.js';
 import { top as clear } from './bridge.js';
 import { BLOCK, offsetIn, paraText, pointAt } from './paras.js';
 import { fill, runsOf } from './marks.js';
@@ -162,7 +163,7 @@ export class Compare {
     this.reset();
     const f = this.frame = document.createElement('iframe');
     f.className = 'read-compare';
-    f.title = '對照';
+    f.title = tr`對照`;
     f.hidden = true;
     document.body.append(f);
     // 不寫一次的話，有的瀏覽器稍後會換成另一份空白文件
@@ -373,7 +374,7 @@ export class Compare {
       const out = got === null && side === 'simple' && flow.readsOriginal ? undefined : got;
       if (out === null) {
         const w = doc.createElement('gr-wait');
-        w.textContent = this.waitText?.[side] ?? (side === 'zh' ? '翻譯中' : '改寫中');
+        w.textContent = this.waitText?.[side] ?? (side === 'zh' ? tr`翻譯中` : tr`改寫中`);
         w.dataset.kind = side;
         body.append(w);
         this.waits.push(w);

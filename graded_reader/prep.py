@@ -12,6 +12,7 @@ from . import paras, prompts, segment
 from .books import NotFound
 from .packs import translated
 from .rewrite import Plan
+from .text import tr
 
 FINISHED = 0.99      # 讀到這裡就當成讀完了
 LOOK_EVERY_S = 30    # 多久重看一次書架；有變動時會馬上叫醒
@@ -178,7 +179,7 @@ class Prep:
         """使用者在書架上決定這本書要準備什麼。"""
         pair = self.books.pair(book_id)
         if mode not in MODES or not isinstance(kinds, list) or not all(k in pair.work for k in kinds) or (mode == "pick" and not kinds):
-            raise BadChoice("要準備什麼不對")
+            raise BadChoice(tr("要準備什麼不對"))
         self._choose(book_id, mode, kinds)
         self._again()
 
@@ -189,7 +190,7 @@ class Prep:
         """刪掉這本書做好的（和做到一半的）某一種；back＝復原。刪的那一種也不再準備，不然馬上又重做。"""
         b, keys = next((b for b in self._books() if b["id"] == book_id), None), [k for k, _ in self.sizes(book_id)]
         if not b or kind not in b["pair"].work:
-            raise BadChoice("沒有這一種。")
+            raise BadChoice(tr("沒有這一種。"))
         if not back and kind in self.kinds(b):  # 先改要做什麼，正在做的那批才不會再被挑出來
             rest = [k for k in self.kinds(b) if k != kind]
             self._choose(book_id, "pick" if rest else "off", rest)
@@ -214,13 +215,13 @@ class Prep:
         books = self._books()
         b = next((b for b in books if b["id"] == book_id), None)
         if not b:
-            raise BadChoice("這本書不能準備。")
+            raise BadChoice(tr("這本書不能準備。"))
         if not on:
             self.books.set_state(book_id, {"prep_hold": SELF})
             return self._again()
         if self.mode(b) == "off":
             if self.rewriter.source.outside:
-                raise BadChoice("用外部 API 要花錢，先選要準備哪幾種。")
+                raise BadChoice(tr("用外部 API 要花錢，先選要準備哪幾種。"))
             self._choose(book_id, "auto", [])
         elif b["done"] and self.mode(b) == "auto":  # 讀完的平常不做，使用者按了就是要
             self._choose(book_id, "pick", self.kinds(b) or [b["level"]])
@@ -238,7 +239,7 @@ class Prep:
         """〔先做〕：排到最前面。記在書上，之後讀別本不會打亂；這本做完就忘掉。"""
         books = self._books()
         if not self.on or book_id not in [b["id"] for b in self._wanted(books)]:
-            raise BadChoice("這本現在沒有在排隊。")
+            raise BadChoice(tr("這本現在沒有在排隊。"))
         self.books.set_state(book_id, {"prep_first": max(time.time(), max(b["first"] for b in books) + 1)})  # 電腦的時鐘往回調過也要排得到最前面
         with self._lock:  # 順序跟「換它」要一起改，中間被挑走工作的話會挑到別本
             self._list = self._books()

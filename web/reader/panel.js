@@ -2,40 +2,41 @@
 // 閱讀器先照它原本的分組做好全部控制項，arrange() 把它們搬進這裡的分類；我們自己的設定由 setup.js 填進同一批分類。
 // 分類照「使用者想改什麼」分，不照程式分。怎麼決定的、每個想法該去哪一類，寫在 docs/設定分類.md，tests/test_panel.py 照那份檢查。
 import { btn, el, seg } from '/ui/gr-ui.js';
+import { native, tr } from '/ui/text.js';
 import { type } from './type.js';
 
 const NAMES = {
-  gr_text: '文字', gr_layout: '版面', gr_color: '顏色',
-  gr_turn: '翻頁', gr_show: '顯示與隱藏', gr_keys: '快速鍵',
-  gr_simple: '改寫與翻譯', gr_words: '查字',
-  gr_profile: '設定檔', gr_more: '其他',
+  gr_text: tr`文字`, gr_layout: tr`版面`, gr_color: tr`顏色`,
+  gr_turn: tr`翻頁`, gr_show: tr`顯示與隱藏`, gr_keys: tr`快速鍵`,
+  gr_simple: tr`改寫與翻譯`, gr_words: tr`查字`,
+  gr_profile: tr`設定檔`, gr_more: tr`其他`,
 };
 export const LINES = ['gr_color', 'gr_keys', 'gr_words'];
-const MODE = { single: '單頁', compare: '對照' }, LANG = { en: '英文', zh: '中文' };
+const MODE = { single: tr`單頁`, compare: tr`對照` }, LANG = { en: tr`英文`, zh: native };
 /** 閱讀器原本的名稱把說明也塞在裡面、又偏術語：改成短的名稱，說明放在下面。 */
 const RENAME = {
-  fontSize: ['大小(%)'], letterSpacing: ['字距(em)'], lineSpacing: ['行距(倍)'], justify: ['左右對齊'], hyphenate: ['長單字換行時斷開'],
-  disableLigatures: ['關掉連字', '字型會自動換掉整個詞（簡轉繁字型）的，不要關。'],
-  convertS2T: ['簡體書轉成繁體', '只轉書原本的字，單頁和對照都算。'],
-  horizontalSizeMode: ['左右'], verticalSizeMode: ['上下'], columns: ['分欄'], maxColumnCount: ['最多幾欄'], columnGapPx: ['欄與欄的間距(px)'],
-  leftRightPadding: ['左右留白(px)'], topBottomPadding: ['上下留白(px)'], targetContentWidthPx: ['文字區寬度(px)'], targetContentHeightPx: ['文字區高度(px)'],
-  customTextColor: ['文字顏色'], customBackgroundColor: ['背景顏色', '開關關掉，就用書自己的顏色。'],
-  flow: ['一頁一頁翻，還是往下捲', '往下捲的時候只有一欄。'], preferBookDirection: ['書有標示方向時照書的'], reverseTapZones: ['左右翻頁對調'],
-  preciseAnchorAlign: ['停在原本的字', '切換全螢幕、縮放視窗、改排版之後，頁首還是同一個字。'],
-  tapZoneEnabled: ['點左右兩側翻頁'], tapZoneWidthPx: ['點擊區多寬(px)'], tapZoneVisible: ['顯示左右點擊區', '半透明的色塊。關掉就看不到，點了一樣會翻頁。'],
-  pageFlipAnimColor: ['翻頁時閃一下箭頭', '讓你知道往哪邊翻了。'], pageFlipDebounceMs: ['防止連翻兩頁(ms)', '翻頁後這段時間內再翻不算。'],
-  autoHideToolbar: ['工具列自動收起來', '3 秒沒動就收起來；滑鼠移到上下邊緣，或點一下那裡就出現。'],
-  cursorAutoHideEnabled: ['滑鼠不動時藏起游標'], cursorAutoHideDelaySeconds: ['幾秒沒動才藏(秒)'], showBookmarkHighlights: ['在書裡標出書籤的摘錄'],
-  uiLanguage: ['閱讀器的介面語言', '換了要重新整理才生效。'],
+  fontSize: [tr`大小(%)`], letterSpacing: [tr`字距(em)`], lineSpacing: [tr`行距(倍)`], justify: [tr`左右對齊`], hyphenate: [tr`長單字換行時斷開`],
+  disableLigatures: [tr`關掉連字`, tr`字型會自動換掉整個詞（簡轉繁字型）的，不要關。`],
+  convertS2T: [tr`簡體書轉成繁體`, tr`只轉書原本的字，單頁和對照都算。`],
+  horizontalSizeMode: [tr`左右`], verticalSizeMode: [tr`上下`], columns: [tr`分欄`], maxColumnCount: [tr`最多幾欄`], columnGapPx: [tr`欄與欄的間距(px)`],
+  leftRightPadding: [tr`左右留白(px)`], topBottomPadding: [tr`上下留白(px)`], targetContentWidthPx: [tr`文字區寬度(px)`], targetContentHeightPx: [tr`文字區高度(px)`],
+  customTextColor: [tr`文字顏色`], customBackgroundColor: [tr`背景顏色`, tr`開關關掉，就用書自己的顏色。`],
+  flow: [tr`一頁一頁翻，還是往下捲`, tr`往下捲的時候只有一欄。`], preferBookDirection: [tr`書有標示方向時照書的`], reverseTapZones: [tr`左右翻頁對調`],
+  preciseAnchorAlign: [tr`停在原本的字`, tr`切換全螢幕、縮放視窗、改排版之後，頁首還是同一個字。`],
+  tapZoneEnabled: [tr`點左右兩側翻頁`], tapZoneWidthPx: [tr`點擊區多寬(px)`], tapZoneVisible: [tr`顯示左右點擊區`, tr`半透明的色塊。關掉就看不到，點了一樣會翻頁。`],
+  pageFlipAnimColor: [tr`翻頁時閃一下箭頭`, tr`讓你知道往哪邊翻了。`], pageFlipDebounceMs: [tr`防止連翻兩頁(ms)`, tr`翻頁後這段時間內再翻不算。`],
+  autoHideToolbar: [tr`工具列自動收起來`, tr`3 秒沒動就收起來；滑鼠移到上下邊緣，或點一下那裡就出現。`],
+  cursorAutoHideEnabled: [tr`滑鼠不動時藏起游標`], cursorAutoHideDelaySeconds: [tr`幾秒沒動才藏(秒)`], showBookmarkHighlights: [tr`在書裡標出書籤的摘錄`],
+  uiLanguage: [tr`閱讀器的介面語言`, tr`換了要重新整理才生效。`],
 };
 /** 使用者可能會打的別的說法。左邊是設定的代號，我們自己的設定用畫面上的名稱。 */
 const ALSO = {
-  font: '字體 上傳字型 楷體 明體', fontSize: '字級 字太小 字太大 放大 縮小', letterSpacing: '間距 太擠 太開', lineSpacing: '間距 太擠 太開 行高', justify: '兩端對齊 靠左 切齊', hyphenate: '連字號 斷字',
-  disableLigatures: '詞彙替換', convertS2T: '簡轉繁 繁體 簡體', horizontalSizeMode: '寬度 太寬 邊距 每行幾個字 留白', verticalSizeMode: '高度 邊距 留白', maxColumnCount: '兩欄 雙欄', leftRightPadding: '邊距', topBottomPadding: '邊距',
-  flow: '捲動 滾動 分頁', preferBookDirection: '直書', reverseTapZones: '反了 左右相反 反轉', tapZoneEnabled: '點擊區', tapZoneWidthPx: '兩側 太寬 蓋到字 擋住', tapZoneVisible: '提示 隱藏 藏起來 色塊 半透明 翻頁區', pageFlipAnimColor: '動畫 特效', pageFlipDebounceMs: '滾輪 翻太多頁 翻太快',
-  autoHideToolbar: '擋住 上面那一排 隱藏', cursorAutoHideEnabled: '擋住 隱藏', customTextColor: '字色 太黑', customBackgroundColor: '底色 太亮 太白 護眼 夜間 深色', scheme: '主題 深色 暗色 夜間 護眼 太亮', uiLanguage: '英文介面 language',
-  翻頁方向: '反了 右翻 左翻 直書', 左邊: '左頁 交換 原文 中文 改寫', 右邊: '右頁 交換 原文 中文 改寫', 左右對調: '交換 反了', 原文調淡: '太搶眼 變淡 顏色', 中間空隙: '欄距 間距 太擠', 左右邊距: '留白', 上下邊距: '留白', 左邊佔: '比例 寬度 一樣寬',
-  難度: '太難 太簡單 級數 英檢', 空閒時: '背景 整本 先做好', 點單字: '生字', 句子標記: '藍底 底色', 換模型: '顯示卡 下載 記憶體 金鑰 多少錢 價格 token openai gemini', 模型: '顯示卡 下載 calibre 費用', 加入書籤: '快捷鍵', 往左: '快捷鍵 方向鍵', 往右: '快捷鍵 方向鍵', 更簡單: '快捷鍵', 更難: '快捷鍵', 開關對照: '快捷鍵', 換成改寫: '快捷鍵', 文字書: '備份 整套', 閱讀頁怎麼操作: '操作說明 教學',
+  font: tr`字體 上傳字型 楷體 明體`, fontSize: tr`字級 字太小 字太大 放大 縮小`, letterSpacing: tr`間距 太擠 太開`, lineSpacing: tr`間距 太擠 太開 行高`, justify: tr`兩端對齊 靠左 切齊`, hyphenate: tr`連字號 斷字`,
+  disableLigatures: tr`詞彙替換`, convertS2T: tr`簡轉繁 繁體 簡體`, horizontalSizeMode: tr`寬度 太寬 邊距 每行幾個字 留白`, verticalSizeMode: tr`高度 邊距 留白`, maxColumnCount: tr`兩欄 雙欄`, leftRightPadding: tr`邊距`, topBottomPadding: tr`邊距`,
+  flow: tr`捲動 滾動 分頁`, preferBookDirection: tr`直書`, reverseTapZones: tr`反了 左右相反 反轉`, tapZoneEnabled: tr`點擊區`, tapZoneWidthPx: tr`兩側 太寬 蓋到字 擋住`, tapZoneVisible: tr`提示 隱藏 藏起來 色塊 半透明 翻頁區`, pageFlipAnimColor: tr`動畫 特效`, pageFlipDebounceMs: tr`滾輪 翻太多頁 翻太快`,
+  autoHideToolbar: tr`擋住 上面那一排 隱藏`, cursorAutoHideEnabled: tr`擋住 隱藏`, customTextColor: tr`字色 太黑`, customBackgroundColor: tr`底色 太亮 太白 護眼 夜間 深色`, scheme: tr`主題 深色 暗色 夜間 護眼 太亮`, uiLanguage: tr`英文介面 language`,
+  [tr`翻頁方向`]: tr`反了 右翻 左翻 直書`, [tr`左邊`]: tr`左頁 交換 原文 中文 改寫`, [tr`右邊`]: tr`右頁 交換 原文 中文 改寫`, [tr`左右對調`]: tr`交換 反了`, [tr`原文調淡`]: tr`太搶眼 變淡 顏色`, [tr`中間空隙`]: tr`欄距 間距 太擠`, [tr`左右邊距`]: tr`留白`, [tr`上下邊距`]: tr`留白`, [tr`左邊佔`]: tr`比例 寬度 一樣寬`,
+  [tr`難度`]: tr`太難 太簡單 級數 英檢`, [tr`空閒時`]: tr`背景 整本 先做好`, [tr`點單字`]: tr`生字`, [tr`句子標記`]: tr`藍底 底色`, [tr`換模型`]: tr`顯示卡 下載 記憶體 金鑰 多少錢 價格 token openai gemini`, [tr`模型`]: tr`顯示卡 下載 calibre 費用`, [tr`加入書籤`]: tr`快捷鍵`, [tr`往左`]: tr`快捷鍵 方向鍵`, [tr`往右`]: tr`快捷鍵 方向鍵`, [tr`更簡單`]: tr`快捷鍵`, [tr`更難`]: tr`快捷鍵`, [tr`開關對照`]: tr`快捷鍵`, [tr`換成改寫`]: tr`快捷鍵`, [tr`文字書`]: tr`備份 整套`, [tr`閱讀頁怎麼操作`]: tr`操作說明 教學`,
 };
 
 export const nameOf = (key) => NAMES[key];
@@ -81,7 +82,7 @@ export class Panel {
     this.single.append(...[...from.group_layout.childNodes].filter((n) => n !== flowField));
     const blank = el('div', 'gr read-set');
     this.nodes.push(blank);
-    blank.append(this.link('改成往下捲', '翻頁', 'gr_turn', 'flow'), el('h4', 'gr-t-sec read-part', '補空白頁'));
+    blank.append(this.link(tr`改成往下捲`, tr`翻頁`, 'gr_turn', 'flow'), el('h4', 'gr-t-sec read-part', tr`補空白頁`));
     this.single.append(blank, ...from.group_page_insert.childNodes);
     this.boxes.compare = el('div', 'gr read-set');
     this.nodes.push(this.boxes.compare);
@@ -91,7 +92,7 @@ export class Panel {
     move('gr_color', 'group_color');
     this.boxes.colorEnd = own('gr_color');
     move('gr_turn', flowField, 'group_page_turn', field('pageFlipDebounceMs'));
-    own('gr_show').append(this.link('左右點擊區', '翻頁', 'gr_turn', 'tapZoneVisible'));
+    own('gr_show').append(this.link(tr`左右點擊區`, tr`翻頁`, 'gr_turn', 'tapZoneVisible'));
     move('gr_show', field('autoHideToolbar'), field('cursorAutoHideEnabled'), field('cursorAutoHideDelaySeconds'), field('showBookmarkHighlights'));
     move('gr_keys', 'group_keybindings');
     this.boxes.keys = own('gr_keys');
@@ -131,11 +132,11 @@ export class Panel {
   heads(top, sheet) {
     const mode = (v) => this.pick([v, this.now[1]]), lang = (v) => this.pick([this.now[0], v]);
     const make = (options, label, on) => { const s = seg(Object.entries(options), Object.keys(options)[0], on); s.node.setAttribute('aria-label', label); return s; };
-    this.modes = [make(MODE, '單頁還是對照', mode), make(MODE, '單頁還是對照', mode)];
-    this.langs = make(LANG, '內容的語言', lang);
+    this.modes = [make(MODE, tr`單頁還是對照`, mode), make(MODE, tr`單頁還是對照`, mode)];
+    this.langs = make(LANG, tr`內容的語言`, lang);
     this.notes = [top, sheet].map((box, k) => {
       const row = el('div', 'gr-row read-which'), note = el('div', 'gr-row read-here'), said = el('div', 'gr-sm');
-      const go = btn('切過去', () => this.goThere());
+      const go = btn(tr`切過去`, () => this.goThere());
       row.append(this.modes[k].node, ...(k ? [] : [this.langs.node]));
       note.append(said, go);
       box.classList.add('read-head');
@@ -175,10 +176,10 @@ export class Panel {
     const [view, lang] = this.now, there = view === this.seen()[0];
     const tell = ({ said, go }, ok, what) => {
       const small = view === 'compare' && this.flow?.narrow, stuck = view === 'compare' && this.flow?.blocked;
-      said.textContent = ok ? '正在看的就是這一種，改了馬上看得到。' : small ? '視窗要更寬才能對照，可以先在這裡改好。' : stuck ? '這本書不能對照，可以先改好給別本用。' : `現在畫面上沒有${what}，切過去才看得到。`;
+      said.textContent = ok ? tr`正在看的就是這一種，改了馬上看得到。` : small ? tr`視窗要更寬才能對照，可以先在這裡改好。` : stuck ? tr`這本書不能對照，可以先改好給別本用。` : tr`現在畫面上沒有${what}，切過去才看得到。`;
       go.hidden = ok || !!small || !!stuck || !this.flow;
     };
-    tell(this.notes[0], there && this.langsIn(view).includes(lang), `${MODE[view]}的${LANG[lang]}`);
+    tell(this.notes[0], there && this.langsIn(view).includes(lang), tr`${MODE[view]}的${LANG[lang]}`);
     tell(this.notes[1], there, MODE[view]);
   }
   goThere() {
@@ -201,7 +202,7 @@ export class Panel {
   // ---- 到另一個分類 ----
   /** 一列字，點了就到那一項。 */
   link(text, where, key, name) {
-    const row = el('div', 'gr-row'), b = el('button', 'gr-link', `在「${where}」`);
+    const row = el('div', 'gr-row'), b = el('button', 'gr-link', tr`在「${where}」`);
     b.type = 'button';
     b.addEventListener('click', () => this.go(key, () => this.wrap.querySelector(`[data-setting="${name}"]`)));
     row.append(el('span', '', text), b);
@@ -224,8 +225,8 @@ export class Panel {
     const box = el('div', 'gr read-search'), input = this.find = el('input', 'gr-input');
     this.nodes.push(box);
     input.type = 'search';
-    input.placeholder = '找設定';
-    input.setAttribute('aria-label', '找設定');
+    input.placeholder = tr`找設定`;
+    input.setAttribute('aria-label', tr`找設定`);
     this.found = el('div', 'read-results');
     this.found.setAttribute('role', 'status');
     this.found.hidden = true;
@@ -254,7 +255,7 @@ export class Panel {
         if (!name || seen.has(name)) continue;
         seen.add(name);
         if (row.matches('.gr-row') && row.firstElementChild.matches('.gr-sm')) continue; // 還原、套用
-        const code = row.dataset.setting, first = { font: '字型', scheme: '配色' }[code] ?? (key === 'gr_profile' ? '設定檔' : '');
+        const code = row.dataset.setting, first = { font: tr`字型`, scheme: tr`配色` }[code] ?? (key === 'gr_profile' ? tr`設定檔` : '');
         const view = this.single.contains(row) ? 'single' : this.boxes.compare.contains(row) ? 'compare' : '';
         const also = Object.entries(ALSO).filter(([k]) => k === code || name.startsWith(k)).map(([, v]) => v).join(' ');
         out.push({ name: first || name, key, node: row, view, lang: this.convert.contains(row) ? 'zh' : '', words: `${first || name} ${also} ${NAMES[key]}`.toLowerCase() });
@@ -275,7 +276,7 @@ export class Panel {
       b.append(el('span', '', x.name), el('span', 'gr-sm', NAMES[x.key] + (x.view ? `・${MODE[x.view]}` : '')));
       b.addEventListener('click', () => { if (x.lang) this.pick([this.now[0], x.lang]); this.go(x.key, () => x.node, x.view); });
       return b;
-    }), ...(got.length ? [] : [el('div', 'gr-sm gr-pad', '找不到，換個說法試試。')]));
+    }), ...(got.length ? [] : [el('div', 'gr-sm gr-pad', tr`找不到，換個說法試試。`)]));
   }
 }
 const wrapOf = (from, name) => Object.values(from).map((b) => b.querySelector(`[data-setting="${name}"]`)).find(Boolean);

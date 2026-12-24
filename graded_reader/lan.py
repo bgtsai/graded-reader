@@ -12,6 +12,7 @@ import threading
 import time
 
 from .settings import SPEC
+from .text import tr
 
 PORT = 43217
 PORT_TRIES = 20
@@ -32,7 +33,7 @@ ALLOW = [(m, re.compile(p)) for m, p in [
     ("POST", r"/api/words|/api/words/state|/api/words/\d+/restore|/api/review|/api/review/undo"), ("DELETE", r"/api/words/\d+"),
     ("POST", r"/api/engine/(start|pause)|/api/notice/\d+/seen"),
 ]]
-OPEN = re.compile(r"/pair|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f]{24}\.png")  # 還沒配對也能拿：配對頁、本來就公開的程式檔，以及網址猜不到的主畫面圖示
+OPEN = re.compile(r"/pair|/text\.js|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f]{24}\.png")  # 還沒配對也能拿：配對頁、畫面上的字、本來就公開的程式檔，以及網址猜不到的主畫面圖示
 
 # 每台裝置各自記的設定；其他的共用
 OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "mode", "single", "tips_seen", "shelf_sort", "shelf_lang", "review_way", "hover_sentence"}
@@ -72,10 +73,10 @@ def device_name(agent, touch):
         if want in agent:
             break
     else:
-        name = "裝置"
+        name = tr("裝置")
     for want, browser in (("Aloha", "Aloha"), ("Edg", "Edge"), ("Firefox", "Firefox"), ("FxiOS", "Firefox"), ("SamsungBrowser", "Samsung"), ("CriOS", "Chrome"), ("Chrome", "Chrome"), ("Safari", "Safari")):
         if want in agent:
-            return f"{name}（{browser}）"
+            return tr("{0}（{1}）", name, browser)
     return name
 
 
@@ -109,7 +110,7 @@ class Lan:
                     self.server = self.make(port)
                     break
                 except OSError as e:
-                    self.error = f"開不起來：{e}"
+                    self.error = tr("開不起來：{0}", e)
             if self.server:
                 self.error = ""
                 threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
@@ -149,18 +150,18 @@ class Lan:
             i = self._invite if self._invite and self._invite["until"] > now else None
             if key:
                 if not i or not secrets.compare_digest(key.encode(), i["key"].encode()):
-                    return "這個 QR code 已經失效了，回電腦重新打開〔其他裝置〕再掃一次。"
+                    return tr("這個 QR code 已經失效了，回電腦重新打開〔其他裝置〕再掃一次。")
             else:
                 if now < self._locked:
-                    return f"猜錯太多次，{int((self._locked - now) // 60) + 1} 分鐘後再試，或改用掃 QR code。"
+                    return tr("猜錯太多次，{0} 分鐘後再試，或改用掃 QR code。", int((self._locked - now) // 60) + 1)
                 if not i:
-                    return "電腦上的〔其他裝置〕要開著，才能配對。"
+                    return tr("電腦上的〔其他裝置〕要開著，才能配對。")
                 if not secrets.compare_digest(code.encode(), i["code"].encode()):
                     self._wrong += 1
                     if self._wrong >= WRONG_MAX:
                         self._wrong, self._locked = 0, now + LOCK_S
                         self._fresh()
-                    return "配對碼不對，看電腦上現在顯示的那一組。"
+                    return tr("配對碼不對，看電腦上現在顯示的那一組。")
             self._wrong = 0
             token, name = secrets.token_urlsafe(32), device_name(agent, touch)
             self.db.run("INSERT INTO device(hash,name,added_at,seen_at) VALUES(?,?,?,?)", (_hash(token), name, now, now))
@@ -226,5 +227,5 @@ class Lan:
         paths = {*(self.app.settings.get(k) for k in HIDDEN if k.endswith("_path")), str(self.app.folder), str(self.app.place.data)}
         for p in sorted(paths, key=len, reverse=True):  # 長的先換，不然換掉資料夾後會剩下檔名
             if p and len(p) > 3:
-                text = text.replace(json.dumps(p, ensure_ascii=False)[1:-1], "（電腦上的檔案）")
+                text = text.replace(json.dumps(p, ensure_ascii=False)[1:-1], tr("（電腦上的檔案）"))
         return text

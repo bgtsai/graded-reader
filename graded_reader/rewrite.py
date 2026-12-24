@@ -12,6 +12,7 @@ from . import checks, prompts, quotes, segment
 from .db import dumps
 from .llm import Cancelled, Down, Hung, ModelError, Numbered
 from .packs import translated
+from .text import mark, tr
 
 ONE_REQUEST_WORDS = 800   # 一次最多送這麼多字（8192 token 裝得下，超長的段落分幾次）
 PARTIAL_MAX = 400
@@ -25,7 +26,7 @@ class NotReady(Exception):
     pass
 
 
-SUPERSEDED = "已經改問別的了。"
+SUPERSEDED = mark("已經改問別的了。")
 
 
 class Superseded(Exception):
@@ -109,29 +110,29 @@ class Plan:
         self.pair = pair_of(self.book_id)
         self.level = d.get("level")
         if self.level not in self.pair.levels:
-            bad("level 不對")
+            bad(tr("level 不對"))
         show = d.get("show", ["simple"])
         if not isinstance(show, list) or not show or not all(x in ("simple", "zh") for x in show):
-            bad("show 不對")
+            bad(tr("show 不對"))
         # 畫面上要的東西，前面的先做：改寫能讓人先讀下去，中文隨後補
         self.show = [lv for name, lv in (("simple", self.level), ("zh", self.pair.tag)) if name in show and lv in self.pair.work]
         if not self.show:
-            bad("這本書就是母語寫的，沒有翻譯")
+            bad(tr("這本書就是母語寫的，沒有翻譯"))
         self.title = str(d.get("title", ""))[:300]
         self.before = str(d.get("before", ""))[-5000:]
         paras, pages = d.get("paras"), d.get("pages")
         if not isinstance(paras, list) or len(paras) > 1000 or not isinstance(pages, list) or not pages:
-            bad("paras 或 pages 不對")
+            bad(tr("paras 或 pages 不對"))
         self.paras = []
         for p in paras:
             if not isinstance(p, dict) or not isinstance(p.get("text"), str) or len(p["text"]) > 100_000:
-                bad("段落不對")
+                bad(tr("段落不對"))
             sents = segment.sentences(p["text"], self.pair.book)
             self.paras.append({"key": segment.key_of(p["text"], self.pair.book), "text": segment.normal(p["text"]), "sents": sents,
                                "words": segment.words(p["text"], self.pair.book), "chapter": str(p.get("chapter", ""))[:300]})
         for page in pages:
             if not isinstance(page, list) or not all(isinstance(i, int) and 0 <= i < len(paras) for i in page):
-                bad("pages 裡的段落編號不對")
+                bad(tr("pages 裡的段落編號不對"))
         self.pages = pages
         self.at = 0.0
 
@@ -315,7 +316,7 @@ class Rewriter:
         a = Ask(messages, max_tokens, slot)
         with self._cv:
             if not self.source.ready:
-                raise NotReady("模型還沒好。")
+                raise NotReady(tr("模型還沒好。"))
             for old in [x for x in self._asks if slot and x.slot == slot]:
                 self._asks.remove(old)
                 old.error = SUPERSEDED
@@ -328,16 +329,16 @@ class Rewriter:
                 a.dropped = True
                 if a in self._asks:
                     self._asks.remove(a)
-            raise NotReady("模型太久沒有回答，再試一次。")
+            raise NotReady(tr("模型太久沒有回答，再試一次。"))
         if a.error:
-            raise Superseded(a.error) if a.error is SUPERSEDED else NotReady(a.error)
+            raise Superseded(tr(SUPERSEDED)) if a.error is SUPERSEDED else NotReady(a.error)
         return a.answer
 
     def _ask_outside(self, messages, max_tokens, slot, book_id):
         """外部 API 可以同時做好幾件事，不用插隊，也不用讓正在改寫的那批白花錢。"""
         engine = self.source
         if not engine.ready:
-            raise NotReady("模型還沒好。")
+            raise NotReady(tr("模型還沒好。"))
         call = engine.call(messages, max_tokens, {"kind": "ask", "book_id": book_id})
         with self._cv:
             old = self._aside.get(slot)
@@ -348,12 +349,12 @@ class Rewriter:
         try:
             return call.text().strip()
         except Cancelled as e:
-            raise Superseded(SUPERSEDED) from e
+            raise Superseded(tr(SUPERSEDED)) from e
         except Down as e:
             engine.down(e)
             raise NotReady(str(e)) from e
         except ModelError as e:
-            raise NotReady("模型沒有回答，再試一次。") from e
+            raise NotReady(tr("模型沒有回答，再試一次。")) from e
         finally:
             step.end("中斷" if call.cancelled else "完成" if call.finish else "失敗")
             with self._cv:
@@ -567,7 +568,7 @@ class Rewriter:
         except Cancelled:
             a.error = SUPERSEDED
         except ModelError as e:
-            a.error = "模型沒有回答，再試一次。"
+            a.error = tr("模型沒有回答，再試一次。")
             self._trouble(e)
         finally:
             self._end_call()

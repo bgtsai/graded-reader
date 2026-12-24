@@ -148,9 +148,10 @@
   var old = false;
   try { new RegExp('(?<!a)b'); new Function('class A { static { this.b = 1; } }'); } catch (e) { old = true; }
   window.grOld = old;
+  function tr(text) { var g = window.grText; return g && g.words[text] || text; } // 這裡還沒有 ui/text.js
   var s = document.createElement('script');
   s.type = 'module';
   s.src = (old ? '/old' : '') + document.currentScript.dataset.main;
-  s.onerror = function () { var p = document.createElement('p'); p.textContent = old ? '這台裝置的瀏覽器太舊，打不開。更新系統後再試。' : '頁面沒有載入完整，請重新整理。'; p.style.cssText = 'padding:24px;font:16px sans-serif'; document.body.append(p); };
+  s.onerror = function () { var p = document.createElement('p'); p.textContent = old ? tr('這台裝置的瀏覽器太舊，打不開。更新系統後再試。') : tr('頁面沒有載入完整，請重新整理。'); p.style.cssText = 'padding:24px;font:16px sans-serif'; document.body.append(p); };
   document.head.append(s);
 })();

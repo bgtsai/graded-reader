@@ -18,6 +18,7 @@ from . import gpu
 from .journal import LOADED
 from .llm import Call, ModelError
 from .prompts import WARM_UP
+from .text import mark, tr
 
 ARGS = ["-ngl", "99", "-c", "8192", "-np", "1", "--reasoning", "off",
         "--cache-ram", "0"]  # 不設的話會用掉最多 8 GB 的電腦記憶體記舊的提示詞；我們每次都重讀，用不到
@@ -43,12 +44,12 @@ class NoRoom(RuntimeError):
     pass
 
 MESSAGES = {
-    "none": "還沒選模型。",
-    "loading": "模型載入中",
-    "warming": "模型暖機中",
-    "ready": "模型準備好了",
-    "paused": "模型已暫停",
-    "stopped": "模型沒有啟動",
+    "none": mark("還沒選模型。"),
+    "loading": mark("模型載入中"),
+    "warming": mark("模型暖機中"),
+    "ready": mark("模型準備好了"),
+    "paused": mark("模型已暫停"),
+    "stopped": mark("模型沒有啟動"),
 }
 
 
@@ -75,7 +76,7 @@ class Engine:
         self._lock = threading.RLock()
         self._run = 0           # 每次啟動／停止加一；舊的執行緒看到號碼變了就自己結束
         self._proc = None
-        self.state, self.message = "stopped", MESSAGES["stopped"]
+        self.state, self.message = "stopped", tr(MESSAGES["stopped"])
         self.port = self.key = None
         self.model = self.version = ""
         self.since = time.monotonic()
@@ -109,18 +110,19 @@ class Engine:
             self.since = time.monotonic()
             model, exe = self.settings.get("model_path"), self.settings.get("llama_path")
             if not model or not exe:
-                return self._set("none", MESSAGES["none"])
+                return self._set("none", tr(MESSAGES["none"]))
             exe = server_exe(exe)
-            for label, p in (("模型檔", model), (" llama-server", exe)):
+            for label, p in ((tr("模型檔"), model), (" llama-server", exe)):
                 if not os.path.isfile(p):
-                    return self._set("error", f"找不到{label}：{p}")
+                    return self._set("error", tr("找不到{0}：{1}", label, p))
             self.model = model_id(model)
-            self._set("loading", MESSAGES["loading"])
+            self._set("loading", tr(MESSAGES["loading"]))
         threading.Thread(target=self._watch, args=(run, str(exe), model), daemon=True).start()
         return None
 
-    def say_none(self, message=MESSAGES["none"]):
+    def say_none(self, message=""):
         """還沒有模型的時候，把正在下載的進度講給頁面聽。"""
+        message = message or tr(MESSAGES["none"])
         with self._lock:
             if self.state == "none" and self.message != message:
                 self._set("none", message)
@@ -128,12 +130,12 @@ class Engine:
     def pause(self):
         with self._lock:
             self._end()
-            self._set("paused", MESSAGES["paused"])
+            self._set("paused", tr(MESSAGES["paused"]))
 
     def stop(self):
         with self._lock:
             self._end()
-            self._set("stopped", MESSAGES["stopped"])
+            self._set("stopped", tr(MESSAGES["stopped"]))
 
     def hold(self, message):
         """先不載入，等使用者自己按啟動。"""
@@ -168,7 +170,7 @@ class Engine:
         while True:
             try:
                 self._session(run, exe, model)
-                why = "llama-server 自己結束了"
+                why = tr("llama-server 自己結束了")
             except NoRoom as e:
                 with self._lock:
                     return None if run != self._run else self._set("error", str(e))
@@ -187,11 +189,11 @@ class Engine:
                 self._crashes = [t for t in self._crashes if now - t < CRASH_WINDOW_S] + [now]
                 hint = self._explain()
                 if len(self._crashes) > CRASHES_MAX or hint:
-                    return self._set("error", hint or f"模型一直當掉：{why}")
+                    return self._set("error", hint or tr("模型一直當掉：{0}", why))
                 if stage != "ready":  # 還沒用到就當掉，再試也一樣，只會讓顯示卡一直重來
-                    return self._set("error", f"{'模型暖機時當掉了' if stage == 'warming' else '模型載入時當掉了'}，先停住：{why}")
+                    return self._set("error", tr("{0}，先停住：{1}", tr("模型暖機時當掉了") if stage == 'warming' else tr("模型載入時當掉了"), why))
                 self.since = time.monotonic()
-                self._set("loading", "模型當掉了，重新載入中")
+                self._set("loading", tr("模型當掉了，重新載入中"))
             time.sleep(RESTART_WAIT_S)
 
     def _session(self, run, exe, model):
@@ -221,14 +223,14 @@ class Engine:
                 if run != self._run:
                     return step.end("中斷")
                 if proc.poll() is not None:
-                    raise RuntimeError(f"llama-server 結束了（代碼 {proc.returncode}）")
+                    raise RuntimeError(tr("llama-server 結束了（代碼 {0}）", proc.returncode))
                 if time.monotonic() - begin > LOAD_LIMIT_S:
-                    raise RuntimeError("模型載入太久")
+                    raise RuntimeError(tr("模型載入太久"))
                 time.sleep(0.25)
         with self._lock:
             if run != self._run:
                 return
-            self._set("warming", MESSAGES["warming"])
+            self._set("warming", tr(MESSAGES["warming"]))
         with self.journal.step("模型暖機"):
             Call(port, key, WARM_UP, 40, quiet_s=WARM_LIMIT_S).text()
         self._learn(model, free)
@@ -237,18 +239,18 @@ class Engine:
                 return
             self.port, self.key = port, key
             self.settings.update({"load_s": min(3600, max(1, round(time.monotonic() - self.since)))})
-            self._set("ready", MESSAGES["ready"])
+            self._set("ready", tr(MESSAGES["ready"]))
         proc.wait()
 
     def _explain(self):
         """從 llama-server 印的字認出重開也沒用的原因。"""
         text = "\n".join(self._tail)
         if LOST.search(text):
-            return "顯示卡斷線了，模型先停住，不會自己重開。先關掉其他用顯示卡的程式再啟動；又發生就到〔設定〕按〔複製紀錄〕。"
+            return tr("顯示卡斷線了，模型先停住，不會自己重開。先關掉其他用顯示卡的程式再啟動；又發生就到〔設定〕按〔複製紀錄〕。")
         if re.search(r"OutOfDeviceMemory|out of (device )?memory|failed to allocate|unable to allocate", text, re.I):
-            return "顯示卡記憶體不夠。關掉其他用顯示卡的程式再試一次。"
+            return tr("顯示卡記憶體不夠。關掉其他用顯示卡的程式再試一次。")
         if re.search(r"invalid magic|failed to load model|error loading model|unknown model architecture", text, re.I):
-            return "模型檔讀不起來，可能沒下載完整，或這個 llama.cpp 太舊。"
+            return tr("模型檔讀不起來，可能沒下載完整，或這個 llama.cpp 太舊。")
         return ""
 
 
@@ -275,8 +277,8 @@ class Engine:
             return
         who = self.who()
         self.journal.note(f"占用最多：{who}")
-        most = f"占用最多的是 {'、'.join(f'{n}（{_gb(m)}）' for n, m in who)}。" if who else ""
-        raise NoRoom(f"顯示卡記憶體不夠，模型沒有載入：要 {_gb(need)}，現在剩 {_gb(free)}。{most}關掉其他用顯示卡的程式，再啟動模型。")
+        most = tr("占用最多的是 {0}。", tr("、").join(tr("{0}（{1}）", n, _gb(m)) for n, m in who)) if who else ""
+        raise NoRoom(tr("顯示卡記憶體不夠，模型沒有載入：要 {0}，現在剩 {1}。{2}關掉其他用顯示卡的程式，再啟動模型。", _gb(need), _gb(free), most))
 
     def _learn(self, model, before):
         """記住實際占了多少，下次就不用估。別的程式同時開關會讓數字不對，差太多的不記。"""
@@ -297,7 +299,7 @@ class Engine:
             if low >= LOW_TIMES:
                 with self._lock:
                     if run == self._run:
-                        self.hold(f"顯示卡記憶體快用完了（剩 {d['free']} MB），先把模型關掉，免得電腦當掉。關掉其他用顯示卡的程式，再啟動模型。")
+                        self.hold(tr("顯示卡記憶體快用完了（剩 {0} MB），先把模型關掉，免得電腦當掉。關掉其他用顯示卡的程式，再啟動模型。", d['free']))
                 return
             time.sleep(LOOK_S)
 

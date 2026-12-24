@@ -8,6 +8,8 @@ import threading
 import time
 import urllib.parse
 
+from .text import mark, tr
+
 BUSY_RETRIES = 4
 BUSY_WAIT_S = 0.5
 SQLITE_WAIT_S = 1
@@ -15,14 +17,14 @@ LIST_WAIT_S = 8       # NAS 關著時 Windows 會卡二三十秒，不讓畫面�
 FILE_WAIT_S = 3
 
 MESSAGES = {
-    "none": "還沒選書庫。",
-    "missing": "找不到書庫：{path}。硬碟或 NAS 沒有開的話，開了再試一次。",
-    "not_library": "這個資料夾不是 Calibre 書庫（裡面沒有 metadata.db）：{path}。一般的資料夾填在下面那一格。",
-    "busy": "Calibre 正在寫入書庫，等一下再試。",
-    "broken": "書庫的 metadata.db 讀不出來：{detail}",
-    "loading": "書庫回應很慢，還在讀。",
-    "folder_missing": "找不到資料夾：{path}。硬碟或 NAS 沒有開的話，開了再試一次。",
-    "folder_broken": "資料夾讀不出來：{detail}",
+    "none": mark("還沒選書庫。"),
+    "missing": mark("找不到書庫：{path}。硬碟或 NAS 沒有開的話，開了再試一次。"),
+    "not_library": mark("這個資料夾不是 Calibre 書庫（裡面沒有 metadata.db）：{path}。一般的資料夾填在下面那一格。"),
+    "busy": mark("Calibre 正在寫入書庫，等一下再試。"),
+    "broken": mark("書庫的 metadata.db 讀不出來：{detail}"),
+    "loading": mark("書庫回應很慢，還在讀。"),
+    "folder_missing": mark("找不到資料夾：{path}。硬碟或 NAS 沒有開的話，開了再試一次。"),
+    "folder_broken": mark("資料夾讀不出來：{detail}"),
 }
 
 
@@ -84,7 +86,7 @@ def with_timeout(fn, seconds):
 
 class LibraryError(Exception):
     def __init__(self, state, **kw):
-        super().__init__(MESSAGES[state].format(**kw))
+        super().__init__(tr(MESSAGES[state]).format(**kw))
         self.state = state
 
 
@@ -177,5 +179,5 @@ def _inside(library, *parts):
     root = os.path.abspath(library)
     full = os.path.abspath(os.path.join(root, *parts))
     if os.path.commonpath([root, full]) != root:
-        raise LibraryError("broken", detail="書的路徑跑到書庫外面")
+        raise LibraryError("broken", detail=tr("書的路徑跑到書庫外面"))
     return full

@@ -9,6 +9,7 @@ import zipfile
 
 from . import paras, segment
 from .epub import BadEpub, Epub
+from .text import tr
 
 BOTH = "BOTH"  # 原文後面接中文
 TIGHT = ("han", "kana", "thai")  # 句子之間不放空格的文字
@@ -224,9 +225,9 @@ def _utf8(raw):
 def label(kind, pair):
     if kind not in (pair.tag, BOTH):
         return kind
-    if pair.id == "en/zh-Hant":
-        return "中文" if kind == pair.tag else "英中對照"
-    return pair.native.own if kind == pair.tag else f"{pair.book.own}＋{pair.native.own}"
+    if pair.id == "en/zh-Hant" and kind == BOTH:
+        return tr("英中對照")
+    return pair.native.short if kind == pair.tag else f"{pair.book.own}＋{pair.native.own}"
 
 
 def write(src, dst, kind, get, pair):
@@ -243,7 +244,7 @@ def write(src, dst, kind, get, pair):
                 have = get(keys)
                 raw = page(raw, kind, have.get, pair) if have else raw
             elif item.filename == opf:
-                raw = _rename(_utf8(raw), f"（{label(kind, pair)}）", pair.native.code if kind == pair.tag else "")
+                raw = _rename(_utf8(raw), tr("（{0}）", label(kind, pair)), pair.native.code if kind == pair.tag else "")
             how = zipfile.ZIP_STORED if item.compress_type == zipfile.ZIP_STORED else zipfile.ZIP_DEFLATED  # mimetype 不能壓縮
             info = zipfile.ZipInfo(item.filename, item.date_time)
             info.external_attr = item.external_attr

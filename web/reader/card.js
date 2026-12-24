@@ -1,5 +1,6 @@
 // 查字卡片：點一下＝單字，點兩下＝整句，拖曳＝選到的範圍。
 import { btn, el, icon, setOff } from '/ui/gr-ui.js';
+import { tr } from '/ui/text.js';
 import { madeText } from './marks.js';
 import { spansOf } from './position.js';
 import { speaker, voice } from '../say.js';
@@ -13,7 +14,7 @@ const SOURCE_W = 672;      // 原文卡片最寬 8 格
 const DICT_LINES = 3;
 const AWAY_MS = 200;       // 滑鼠離開卡片這麼久才關，手滑出去一下不算
 const PHRASE_WORDS = 8;    // 選到這麼多字以內當成片語，再長就翻譯
-const NOT_READY = '模型還沒好';
+const NOT_READY = tr`模型還沒好`;
 
 const count = (s) => s.match(/\S+/g)?.length ?? 0;
 
@@ -27,7 +28,7 @@ export class Card {
     // 查單字時，另一頁同時帶出這一句的原文
     this.peek = el('div', 'gr gr-panel gr-card read-pop read-card read-source');
     this.peek.setAttribute('role', 'note');
-    this.peek.setAttribute('aria-label', '原文');
+    this.peek.setAttribute('aria-label', tr`原文`);
     this.peek.hidden = true;
     document.body.append(this.node, this.peek);
     // 滑鼠進過卡片再離開就關掉（兩張都算卡片）。正在拖曳選字、寫回報的時候不關
@@ -87,10 +88,10 @@ export class Card {
       return;
     }
     const at = caretAt(e), where = this.where(at.node, at.offset);
-    this.show(hit.range, where, '單字');
+    this.show(hit.range, where, tr`單字`);
     this.both(where, hit.range, hit.word);
     if (source) {
-      this.peek.replaceChildren(el('div', 'gr-sm', '原文'), el('div', 'gr-ctx', source.text));
+      this.peek.replaceChildren(el('div', 'gr-sm', tr`原文`), el('div', 'gr-ctx', source.text));
       this.peek.hidden = false;
       this.peekSpot = { anchor: source.range, keep: source.range, wide: true };
     }
@@ -118,12 +119,12 @@ export class Card {
   /** 整句的卡片，內容是原文：中文就在旁邊，不用再寫一次。 */
   original(hit, source) {
     const where = source.where ?? this.whereInCompare(this.flow.cmp.find2(hit).find((x) => x.side === hit.side).el, hit, '');
-    this.show(source.range, { range: source.range }, '原文', true);
+    this.show(source.range, { range: source.range }, tr`原文`, true);
     if (source.where) this.light('gr-sentence', source.range); else this.both({ hit }, null);
     this.zhText = source.zh;
     const acts = el('div', 'gr-acts');
-    acts.append(btn('回報', () => this.report(acts, where)));
-    this.node.append(el('div', 'gr-sm', '原文'), el('div', 'gr-ctx', source.text), acts);
+    acts.append(btn(tr`回報`, () => this.report(acts, where)));
+    this.node.append(el('div', 'gr-sm', tr`原文`), el('div', 'gr-ctx', source.text), acts);
     this.place();
   }
 
@@ -132,7 +133,7 @@ export class Card {
     if (!/[a-zà-ÿ]/i.test(text)) return;
     const start = range.startContainer.nodeType === 3 ? range.startContainer : null;
     const where = start ? this.where(start, range.startOffset) : { text, shown: text, before: '', level: '', cfi: '', range };
-    this.show(range, { ...where, range }, '選到的範圍');
+    this.show(range, { ...where, range }, tr`選到的範圍`);
     this.fill(text, where, false);
   }
 
@@ -143,14 +144,14 @@ export class Card {
     if (!where?.text || !/[a-zà-ÿ]/i.test(where.text)) return;
     const source = this.sourceOf(where.hit);
     if (source) { this.original(where.hit, source); return; }
-    const mine = this.show(where.range, where, '整句');
+    const mine = this.show(where.range, where, tr`整句`);
     this.both(where, where.range);
     this.zh = el('div', 'gr-ctx');
     this.zh.dataset.part = 'zh';
     const acts = el('div', 'gr-acts');
-    acts.append(btn('回報', () => this.report(acts, where)));
+    acts.append(btn(tr`回報`, () => this.report(acts, where)));
     this.node.append(this.zh, acts);
-    this.askZh = () => this.ask(mine, this.zh, '翻譯中', '/api/ask/sentence', { text: where.text, before: where.before });
+    this.askZh = () => this.ask(mine, this.zh, tr`翻譯中`, '/api/ask/sentence', { text: where.text, before: where.before });
     this.askZh();
     this.place();
   }
@@ -190,19 +191,19 @@ export class Card {
     dict.dataset.part = 'dict';
     simple.dataset.part = 'simple';
     node.append(head, ipa, label, this.zh, simple, dict, book);
-    this.wait(this.zh, phrase ? '查詢中' : '翻譯中');
+    this.wait(this.zh, phrase ? tr`查詢中` : tr`翻譯中`);
     this.place();
 
     // 看原文時點的字，改寫版換成了什麼
     const simpler = where.hit && !where.level && phrase ? flow.simpler(where.hit) : '';
     const askZh = this.askZh = () => (phrase
-      ? this.ask(mine, this.zh, '查詢中', '/api/ask/sense', { word, sentence: where.shown, simpler }).then((r) => {
+      ? this.ask(mine, this.zh, tr`查詢中`, '/api/ask/sense', { word, sentence: where.shown, simpler }).then((r) => {
         if (this.now !== mine || !r?.simple) return;
-        simple.textContent = `簡單說法：${r.simple}`;
+        simple.textContent = tr`簡單說法：${r.simple}`;
         simple.hidden = false;
         this.place();
       })
-      : this.ask(mine, this.zh, '翻譯中', '/api/ask/sentence', { text: word, before: where.before }));
+      : this.ask(mine, this.zh, tr`翻譯中`, '/api/ask/sentence', { text: word, before: where.before }));
     const save = { word, book_id: flow.bookId, title: flow.title, chapter: this.view.lastLocation?.tocItem?.label?.trim() ?? '', cfi: where.cfi, sentence: where.text, shown: where.shown, level: where.level };
     const begin = performance.now();
     let found = null;
@@ -210,7 +211,7 @@ export class Card {
       try { found = await api('GET', `/api/dict?w=${encodeURIComponent(word)}&book=${this.flow.bookId}`); } catch (e) { console.error('[gr] 查不了詞典', e); }
       if (this.now !== mine) return;
       const has = found && this.dictionary(dict, ipa, found, auto);
-      if (!has) { label.textContent = '模型解釋'; label.hidden = false; }
+      if (!has) { label.textContent = tr`模型解釋`; label.hidden = false; }
     }
     this.bookRow(book, save, phrase);
     this.place();
@@ -228,12 +229,12 @@ export class Card {
     if (main) {
       ipa.textContent = same.ipa && !same.form ? `[${same.ipa}]` : '';
       for (const [i, x] of found.entries.entries()) {
-        if (x.form) lines.push([`${x.word} 的${x.form}${x.ipa && !ipa.textContent ? ` [${x.ipa}]` : ''}`, 'gr-sm', i]);
+        if (x.form) lines.push([tr`${x.word} 的${x.form}${x.ipa && !ipa.textContent ? ` [${x.ipa}]` : ''}`, 'gr-sm', i]);
         else if (i) lines.push([x.word, 'gr-sm', i]);
         for (const z of x.zh) lines.push([z, '', i]);
       }
     } else if (parts) {
-      for (const p of found.parts) if (p.entries[0]) lines.push([`${p.text}：${p.entries[0].zh[0]}`, '', 0]);
+      for (const p of found.parts) if (p.entries[0]) lines.push([tr`${p.text}：${p.entries[0].zh[0]}`, '', 0]);
     }
     ipa.hidden = !ipa.textContent;
     if (!lines.length) return false;
@@ -247,7 +248,7 @@ export class Card {
     box.append(list);
     const rest = [...list.children].filter((x) => x.hidden);
     if (rest.length) {
-      const more = el('button', 'gr-link', '更多');
+      const more = el('button', 'gr-link', tr`更多`);
       more.type = 'button';
       more.addEventListener('click', () => { for (const x of rest) x.hidden = false; more.remove(); this.place(); });
       box.append(more);
@@ -257,24 +258,24 @@ export class Card {
   }
 
   bookRow(row, save, phrase) {
-    const add = btn('加入', () => this.addWord(row, save));
-    if (!phrase) setOff(add, true, `單詞本只收 ${PHRASE_WORDS} 個字以內的`);
-    row.replaceChildren(el('span', 'gr-sm', phrase ? '單詞本' : '太長了，單詞本不收'), add);
+    const add = btn(tr`加入`, () => this.addWord(row, save));
+    if (!phrase) setOff(add, true, tr`單詞本只收 ${PHRASE_WORDS} 個字以內的`);
+    row.replaceChildren(el('span', 'gr-sm', phrase ? tr`單詞本` : tr`太長了，單詞本不收`), add);
   }
   async addWord(row, save, again = null) {
     const mine = this.now, note = (text, b) => { if (this.now === mine) { row.replaceChildren(el('span', 'gr-sm', text), b); this.place(); } };
     try {
       if (again) await api('POST', `/api/words/${again.id}/restore`);
       const got = again ?? await api('POST', '/api/words', save);
-      note(got.clicks > 1 ? `已加入單詞本，點過 ${got.clicks} 次` : '已加入單詞本', btn('移除', async () => {
+      note(got.clicks > 1 ? tr`已加入單詞本，點過 ${got.clicks} 次` : tr`已加入單詞本`, btn(tr`移除`, async () => {
         try {
           await api('DELETE', `/api/words/${got.id}`);
-          note('已移除', btn('加回來', () => this.addWord(row, save, got)));
-        } catch (e) { note(e.message, btn('重試', () => this.addWord(row, save, got))); }
+          note(tr`已移除`, btn(tr`加回來`, () => this.addWord(row, save, got)));
+        } catch (e) { note(e.message, btn(tr`重試`, () => this.addWord(row, save, got))); }
       }));
     } catch (e) {
       console.error('[gr] 沒有加入單詞本', e);
-      note('沒有存到單詞本', btn('重試', () => this.addWord(row, save, again)));
+      note(tr`沒有存到單詞本`, btn(tr`重試`, () => this.addWord(row, save, again)));
     }
   }
 
@@ -286,7 +287,7 @@ export class Card {
     try {
       const r = await api('POST', url, { ...body, book_id: this.flow.bookId });
       if (this.now !== mine) return null;
-      if (r.zh) { line.textContent = r.zh; delete line.dataset.wait; } else this.wait(line, '模型沒有回答');
+      if (r.zh) { line.textContent = r.zh; delete line.dataset.wait; } else this.wait(line, tr`模型沒有回答`);
       this.zhText = r.zh;
       this.place();
       return r;
@@ -307,21 +308,21 @@ export class Card {
 
   report(acts, where) {
     const mine = this.now, note = el('input', 'gr-input');
-    note.placeholder = '哪裡不對（可以不寫）';
-    note.setAttribute('aria-label', '哪裡不對');
+    note.placeholder = tr`哪裡不對（可以不寫）`;
+    note.setAttribute('aria-label', tr`哪裡不對`);
     note.maxLength = 500;
     const send = async () => {
       try {
         await api('POST', '/api/feedback', { kind: 'report', level: where.zh ? this.flow.pack.tag : where.level || this.flow.level, key: where.zh || where.level ? where.key : '', sentence: where.hit?.n, book_id: this.flow.bookId,
           note: note.value.trim(), text: where.text, zh: this.zhText ?? '' });
-        if (this.now === mine) acts.replaceChildren(el('span', 'gr-sm', '已經記下來了'));
+        if (this.now === mine) acts.replaceChildren(el('span', 'gr-sm', tr`已經記下來了`));
       } catch (e) {
         console.error('[gr] 回報沒有存到', e);
-        if (this.now === mine) acts.append(el('span', 'gr-sm gr-is-bad', '沒有存到'));
+        if (this.now === mine) acts.append(el('span', 'gr-sm gr-is-bad', tr`沒有存到`));
       }
     };
     note.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(); } });
-    acts.replaceChildren(note, btn('送出', send));
+    acts.replaceChildren(note, btn(tr`送出`, send));
     this.place();
     note.focus();
   }
@@ -329,7 +330,7 @@ export class Card {
   // ---- 放在哪裡 ----
   show(anchor, where, label, wide = false) {
     this.close();
-    this.node.replaceChildren(icon('close', '關閉', () => this.close()));
+    this.node.replaceChildren(icon('close', tr`關閉`, () => this.close()));
     this.node.setAttribute('aria-label', label);
     this.node.classList.toggle('read-source', wide);
     this.node.hidden = false;

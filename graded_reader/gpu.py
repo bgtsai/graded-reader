@@ -4,6 +4,8 @@ import ctypes
 import os
 import subprocess
 
+from .text import tr
+
 MB = 1 << 20
 SHOW_MB = 150           # 占用不到這麼多的不列
 WHO_S = 25
@@ -74,7 +76,7 @@ def parse_who(text):
         size, _, names = line.strip().partition("|")
         name, _, parent = names.partition("|")
         if size.isdigit() and name:
-            label = f"{parent} 開的 {name}" if name.lower().startswith(("llama", "python")) and parent else name
+            label = tr("{0} 開的 {1}", parent, name) if name.lower().startswith(("llama", "python")) and parent else name
             total[label] = total.get(label, 0) + int(size)
     return sorted(((n, s) for n, s in total.items() if s >= SHOW_MB), key=lambda x: -x[1])[:3]
 

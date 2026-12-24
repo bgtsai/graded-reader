@@ -6,6 +6,8 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
 
+from .text import tr
+
 
 SAMPLE_CHARS = 60_000       # 判斷語言只抽這麼多字
 PICTURE_WORDS_PER_PAGE = 40  # 平均每個內文檔少於這麼多字、又幾乎檔檔有圖，當成圖片書
@@ -34,7 +36,7 @@ class Epub:
         try:
             self.zip = zipfile.ZipFile(path)
         except (zipfile.BadZipFile, OSError) as e:
-            raise BadEpub("檔案壞了，或不是 EPUB。") from e
+            raise BadEpub(tr("檔案壞了，或不是 EPUB。")) from e
         try:
             self._names = {n.lower(): n for n in self.zip.namelist()}
             box = ET.fromstring(self._read("META-INF/container.xml"))
@@ -42,7 +44,7 @@ class Epub:
             self.opf = ET.fromstring(self._read(self.opf_path))
         except (BadEpub, KeyError, IndexError, TypeError, ET.ParseError) as e:
             self.zip.close()
-            raise BadEpub("檔案壞了，或不是 EPUB。") from e
+            raise BadEpub(tr("檔案壞了，或不是 EPUB。")) from e
         self.base = posixpath.dirname(self.opf_path)
         self.manifest = {e.get("id"): e for e in _find(self.opf, "item")}
 
@@ -55,11 +57,11 @@ class Epub:
     def _read(self, name):
         real = self._names.get(name.lower())  # 有些書的大小寫跟目錄寫的不一樣
         if real is None:
-            raise BadEpub(f"書裡少了 {name}")
+            raise BadEpub(tr("書裡少了 {0}", name))
         try:
             return self.zip.read(real)
         except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError, zipfile.zlib.error) as e:
-            raise BadEpub(f"書裡的 {name} 讀不出來") from e
+            raise BadEpub(tr("書裡的 {0} 讀不出來", name)) from e
 
     def _href(self, item):
         return posixpath.normpath(posixpath.join(self.base, urllib.parse.unquote(item.get("href", "").split("#")[0])))
@@ -120,7 +122,7 @@ class Epub:
                 sample.append(text)
                 size += len(text)
         if not docs:
-            raise BadEpub("書裡沒有內文。")
+            raise BadEpub(tr("書裡沒有內文。"))
         picture = words / docs < PICTURE_WORDS_PER_PAGE and with_image / docs > 0.5
         text = " ".join(sample)
         # 標的語言由 packs.py 對到語言包；沒標的在這裡猜，先猜英文

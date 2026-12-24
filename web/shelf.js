@@ -1,5 +1,6 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、開啟檔案。
 import { btn, dialog, el, icon, scale, seg, setOff, toaster } from '/ui/gr-ui.js';
+import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
@@ -10,13 +11,13 @@ import { followScheme } from './theme.js';
 
 const CHUNK = 60;           // 一次畫這麼多本，捲到底再畫下一批
 const LOOK_AGAIN_MS = 3000; // 書庫很慢，過一下再問
-const by = new Intl.Collator('zh-Hant', { numeric: true, sensitivity: 'base' });
+const by = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 const SORTS = {
   added: (a, b) => b.added - a.added || b.id - a.id,
   title: (a, b) => by.compare(a.title_sort, b.title_sort),
   author: (a, b) => by.compare(a.author_sort, b.author_sort) || by.compare(a.title_sort, b.title_sort),
 };
-const LOCKED = '這本書有加密（DRM），打不開。';
+const LOCKED = tr`這本書有加密（DRM），打不開。`;
 const app = document.getElementById('app');
 let shelf = [], all = null, shown = [], drawn = 0, problem = null, reading = null, sort = 'added', lang = 'eng', packs = [], engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
 
@@ -30,21 +31,21 @@ file.type = 'file';
 file.accept = '.epub,application/epub+zip';
 file.multiple = true;
 file.hidden = true;
-const openBtn = btn('開啟檔案', () => file.click());
+const openBtn = btn(tr`開啟檔案`, () => file.click());
 openBtn.classList.add('gr-end');
-const others = btn('其他裝置', () => settings(openLan)); // 只有在電腦上才有
+const others = btn(tr`其他裝置`, () => settings(openLan)); // 只有在電腦上才有
 others.hidden = true;
-const review = btn('複習', () => { location.href = '/review'; });
-const countReview = () => api('GET', '/api/review/count').then(({ due, new: fresh }) => { review.textContent = due + fresh ? `複習 ${due + fresh}` : '複習'; }).catch(() => {}); // 只是按鈕上的數字；換頁時會被瀏覽器切斷
-top.append(el('h1', 'gr-t-page', '書架'), openBtn, review, btn('單詞本', () => { location.href = '/words'; }), others, btn('設定', () => settings()), file);
+const review = btn(tr`複習`, () => { location.href = '/review'; });
+const countReview = () => api('GET', '/api/review/count').then(({ due, new: fresh }) => { review.textContent = due + fresh ? tr`複習 ${due + fresh}` : tr`複習`; }).catch(() => {}); // 只是按鈕上的數字；換頁時會被瀏覽器切斷
+top.append(el('h1', 'gr-t-page', tr`書架`), openBtn, review, btn(tr`單詞本`, () => { location.href = '/words'; }), others, btn(tr`設定`, () => settings()), file);
 const find = el('input', 'gr-input gr-w5');
 find.type = 'search';
-find.placeholder = '搜尋書名、作者、系列';
-find.setAttribute('aria-label', '搜尋書名、作者、系列');
+find.placeholder = tr`搜尋書名、作者、系列`;
+find.setAttribute('aria-label', tr`搜尋書名、作者、系列`);
 const langs = el('select', 'gr-input gr-w3');
-langs.setAttribute('aria-label', '語言');
-const order = seg([['added', '最近'], ['title', '書名'], ['author', '作者']], sort, (v) => { sort = v; keep({ shelf_sort: v }); drawAll(); });
-order.node.setAttribute('aria-label', '排序');
+langs.setAttribute('aria-label', tr`語言`);
+const order = seg([['added', tr`最近`], ['title', tr`書名`], ['author', tr`作者`]], sort, (v) => { sort = v; keep({ shelf_sort: v }); drawAll(); });
+order.node.setAttribute('aria-label', tr`排序`);
 order.node.classList.add('gr-end');
 tools.append(find, langs, order.node);
 head.append(top, tools);
@@ -55,7 +56,7 @@ function part(title) {
   sec.append(row, note, grid);
   return { sec, count, note, grid };
 }
-const mine = part('我的書架'), rest = part('全部書籍'), end = el('div'), drop = el('div', 's-drop gr-t-page', '放開就加入書架');
+const mine = part(tr`我的書架`), rest = part(tr`全部書籍`), end = el('div'), drop = el('div', 's-drop gr-t-page', tr`放開就加入書架`);
 drop.hidden = true;
 app.append(head, mine.sec, rest.sec, end);
 document.body.append(toast.node, drop);
@@ -69,12 +70,12 @@ const keep = (d) => api('PUT', '/api/settings', d).catch((e) => console.error('[
 async function busy(node, fn) {
   if (node.dataset.busy) return;
   node.dataset.busy = '1';
-  try { await fn(); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); } finally { delete node.dataset.busy; }
+  try { await fn(); } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); } finally { delete node.dataset.busy; }
 }
 /** 原文大概是哪一級。還沒算好也先占一行，算好了才不會往下跳。 */
 function gradeLine(grade) {
   const e = el('div', 's-grade');
-  if (grade) e.append(el('span', 'gr-sm', '原文'), scale(packOf('en').levels, grade.at, '原文', '這是估計：看用字多難、句子多長，沒有真的讀過'));
+  if (grade) e.append(el('span', 'gr-sm', tr`原文`), scale(packOf('en').levels, grade.at, tr`原文`, tr`這是估計：看用字多難、句子多長，沒有真的讀過`));
   return e;
 }
 const told = new Map();
@@ -84,14 +85,14 @@ function graded({ book, row, grade }) {
 }
 /** onPick(用鍵盤按的嗎)：看 click 的 detail，不用 :focus-visible，iOS 15.4 以前的 Safari 不認得，matches() 會丟例外。
     pick：封面右上角。add 加到書架／in 已經在書架上，只是記號／out 移到回收桶。 */
-const PICKS = { add: ['plus', (t) => `加入書架 ${t}`, '加入書架'], in: ['check', (t) => `${t} 已經在書架上`, '已經在書架上'], out: ['trash', (t) => `從書架移除 ${t}`, '從書架移除'] };
+const PICKS = { add: ['plus', (t) => tr`加入書架 ${t}`, tr`加入書架`], in: ['check', (t) => tr`${t} 已經在書架上`, tr`已經在書架上`], out: ['trash', (t) => tr`從書架移除 ${t}`, tr`從書架移除`] };
 function tile({ book, title, author, series = '', cover, percent, pick: kind, ready, row, grade, enter }, onOpen, onPick) {
   const node = el('div', 'gr-book');
   if (book) node.dataset.book = book;
   if (row) node.dataset.row = row;
   const face = el('button', 'gr-cover', title);
   face.type = 'button';
-  face.setAttribute('aria-label', `閱讀 ${title}`);
+  face.setAttribute('aria-label', tr`閱讀 ${title}`);
   face.title = [title, author, series].filter(Boolean).join('\n');
   face.addEventListener('click', () => busy(node, onOpen));
   if (cover) {
@@ -122,29 +123,29 @@ function openBook(b) {
 }
 const about = (b) => {
   const { kind } = b.info;
-  if (kind === 'drm') return '有加密，打不開';
-  const done = b.position ? `讀到 ${Math.round((b.position.fraction ?? 0) * 100)}%` : '還沒讀';
-  return [kind === 'picture' ? '圖片書' : !b.pack && kind === 'text' && '沒有語言包', done].filter(Boolean).join('　');
+  if (kind === 'drm') return tr`有加密，打不開`;
+  const done = b.position ? tr`讀到 ${Math.round((b.position.fraction ?? 0) * 100)}%` : tr`還沒讀`;
+  return [kind === 'picture' ? tr`圖片書` : !b.pack && kind === 'text' && tr`沒有語言包`, done].filter(Boolean).join('　');
 };
 /** 用哪個難度打開。選了只影響這一本；沒選過的跟著〔我的書架〕旁邊的預設。 */
 function entering(b) {
   const line = el('div', 's-enter'), pick = el('select', 'gr-input gr-small');
   if (b.info.kind === 'text' && b.pack) {
     const { levels, code } = b.pack, { level } = packOf(code) ?? b.pack;
-    pick.append(new Option(`預設 ${level}`, ''), ...levels.map((l) => new Option(l, l)), new Option('原文', 'original'));
+    pick.append(new Option(tr`預設 ${level}`, ''), ...levels.map((l) => new Option(l, l)), new Option(tr`原文`, 'original'));
     pick.value = b.view === 'original' ? 'original' : b.level ?? '';
-    pick.setAttribute('aria-label', `用哪個難度打開 ${b.title}`);
-    pick.title = '用哪個難度打開，只影響這一本';
+    pick.setAttribute('aria-label', tr`用哪個難度打開 ${b.title}`);
+    pick.title = tr`用哪個難度打開，只影響這一本`;
     pick.addEventListener('change', () => {
       const v = pick.value, was = { level: b.level, view: b.view }, now = v === 'original' ? { view: 'original' } : { level: v || null, view: v ? 'rewrite' : null };
       Object.assign(b, now); // 先記著，還沒存好就重畫也不會變回去
-      api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); drawShelf(); toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); });
+      api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); drawShelf(); toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); });
     });
     line.append(pick);
   } else if (b.info.kind === 'text' && packs.length > 1) { // 看不出語言、標錯的：讓使用者選
-    const which = langSelect([{ code: '', name: '選語言' }, ...packs], '');
+    const which = langSelect([{ code: '', name: tr`選語言` }, ...packs], '');
     which.classList.replace('gr-w3', 'gr-small');
-    which.setAttribute('aria-label', `${b.title} 是哪種語言`);
+    which.setAttribute('aria-label', tr`${b.title} 是哪種語言`);
     which.addEventListener('change', () => speaks(b, which.value));
     line.append(which);
   }
@@ -153,7 +154,7 @@ function entering(b) {
 }
 
 /** 改一本書的語言：級數、做好的內容都跟著換成那種語言的，原本的留著，改回來就會再出現。 */
-const speaks = (b, code) => api('PUT', `/api/books/${b.id}/state`, { lang: code }).then(loadShelf).catch((e) => toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'));
+const speaks = (b, code) => api('PUT', `/api/books/${b.id}/state`, { lang: code }).then(loadShelf).catch((e) => toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`));
 /** 封面下面那一塊：準備了哪幾種、各做了多少。 */
 const blocks = new Map();
 function ready(b) {
@@ -168,17 +169,17 @@ const took = (p) => { if (p.n >= (prep.n ?? 0)) { prep = p; readies(); } }; // �
 const choose = (b) => settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: took, langs: packs, onLang: (code) => speaks(b, code) }));
 const whole = prepAll(took, (text) => toast.say(text));
 mine.note.before(whole.node);
-const bin = btn('回收桶', () => openBin());
+const bin = btn(tr`回收桶`, () => openBin());
 /** 平常用哪個難度打開：書架上有幾種語言的書就有幾個，只有一種時不寫語言。 */
 const usuals = el('span', 'gr-row gr-end s-usuals');
 function drawUsual() {
   const used = packs.filter((p) => shelf.some((b) => b.pack?.code === p.code)), list = used.length ? used : [packOf('en')].filter(Boolean);
   usuals.replaceChildren(...list.map((p) => {
-    const usual = el('select', 'gr-input s-usual'), name = list.length > 1 ? p.name : '預設';
+    const usual = el('select', 'gr-input s-usual'), name = list.length > 1 ? p.name : tr`預設`;
     usual.append(...p.levels.map((l) => new Option(`${name} ${l}`, l)));
     usual.value = p.level;
-    usual.setAttribute('aria-label', list.length > 1 ? `${p.name}書預設用哪個難度打開` : '預設用哪個難度打開');
-    usual.title = '沒有單獨選過的書，用這個難度打開';
+    usual.setAttribute('aria-label', list.length > 1 ? tr`${p.name}書預設用哪個難度打開` : tr`預設用哪個難度打開`);
+    usual.title = tr`沒有單獨選過的書，用這個難度打開`;
     usual.addEventListener('change', () => { p.level = usual.value; keep({ levels: Object.fromEntries(packs.map((x) => [x.code, x.level])) }); drawShelf(); });
     return usual;
   }));
@@ -194,11 +195,11 @@ function drawShelf() {
   whole.show(prep, blocks.size > 0);
   mine.count.textContent = shelf.length ? count(list.length, shelf.length) : '';
   mine.note.replaceChildren();
-  if (!shelf.length) mine.note.append(el('p', 'gr-sm', '還沒有書。點下面任何一本就能開始讀，也可以按〔開啟檔案〕，或把 EPUB 拖進這個視窗。'));
+  if (!shelf.length) mine.note.append(el('p', 'gr-sm', tr`還沒有書。點下面任何一本就能開始讀，也可以按〔開啟檔案〕，或把 EPUB 拖進這個視窗。`));
   mine.sec.hidden = !list.length && !!shelf.length;
   nothing();
 }
-const count = (n, total) => (n === total ? `${total.toLocaleString()} 本` : `${total.toLocaleString()} 本裡的 ${n.toLocaleString()} 本`);
+const count = (n, total) => (n === total ? tr`${total.toLocaleString()} 本` : tr`${total.toLocaleString()} 本裡的 ${n.toLocaleString()} 本`);
 const plain = (s) => (s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); // Brontë 打 bronte 也找得到
 function matches(...where) {
   const text = plain(where.join(' '));
@@ -209,7 +210,7 @@ function matches(...where) {
 function langList() {
   const seen = new Set(all.flatMap((b) => b.langs));
   seen.delete('eng');
-  langs.replaceChildren(new Option('英文（含沒標語言的）', 'eng'), new Option('全部語言', ''), ...[...seen].map((c) => [langName(c), c]).sort((a, b) => by.compare(a[0], b[0])).map(([n, c]) => new Option(n, c)));
+  langs.replaceChildren(new Option(tr`英文（含沒標語言的）`, 'eng'), new Option(tr`全部語言`, ''), ...[...seen].map((c) => [langName(c), c]).sort((a, b) => by.compare(a[0], b[0])).map(([n, c]) => new Option(n, c)));
   if (![...langs.options].some((o) => o.value === lang)) lang = 'eng';
   langs.value = lang;
 }
@@ -223,18 +224,18 @@ function drawAll({ stay = false } = {}) {
     shown = inLang.filter((b) => matches(b.title, b.author, b.series)).sort(SORTS[sort]);
     rest.count.textContent = count(shown.length, inLang.length);
   } else { shown = []; rest.count.textContent = ''; }
-  rest.note.replaceChildren(...(problem ? trouble() : reading !== null && all ? [el('p', 'gr-sm', `正在看資料夾裡的書${reading ? `，還有 ${reading.toLocaleString()} 個檔` : ''}`)] : !all ? [el('p', 'gr-sm', '正在讀書庫')] : !all.length ? [el('p', 'gr-sm', '這個書庫裡沒有 EPUB 的書。')] : []));
+  rest.note.replaceChildren(...(problem ? trouble() : reading !== null && all ? [el('p', 'gr-sm', tr`正在看資料夾裡的書${reading ? tr`，還有 ${reading.toLocaleString()} 個檔` : ''}`)] : !all ? [el('p', 'gr-sm', tr`正在讀書庫`)] : !all.length ? [el('p', 'gr-sm', tr`這個書庫裡沒有 EPUB 的書。`)] : []));
   more();
   if (stay) { while (drawn < Math.min(n, shown.length)) more(); scrollTo(0, y); }
   nothing();
 }
 function trouble() {
-  const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? (others.hidden ? '在電腦上' : '') + '選好 Calibre 書庫，或一個放 EPUB 的資料夾，裡面的書就會列在這裡。' : problem.message);
-  return [text, ...(others.hidden ? [] : [btn('設定書庫', () => settings())]), ...(problem.code === 'library_none' ? [] : [btn('再試一次', () => loadAll())])];
+  const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? (others.hidden ? tr`在電腦上` : '') + tr`選好 Calibre 書庫，或一個放 EPUB 的資料夾，裡面的書就會列在這裡。` : problem.message);
+  return [text, ...(others.hidden ? [] : [btn(tr`設定書庫`, () => settings())]), ...(problem.code === 'library_none' ? [] : [btn(tr`再試一次`, () => loadAll())])];
 }
 function nothing() {
   const none = !!find.value.trim() && !!all?.length && !shown.length;
-  if (none && !rest.note.childElementCount) rest.note.append(el('p', 'gr-sm', lang ? '沒有符合的書。換個字找，或把語言改成「全部語言」。' : '沒有符合的書，換個字找。'));
+  if (none && !rest.note.childElementCount) rest.note.append(el('p', 'gr-sm', lang ? tr`沒有符合的書。換個字找，或把語言改成「全部語言」。` : tr`沒有符合的書，換個字找。`));
   // 書架有找到、書庫沒有：不用另外佔一塊
   rest.sec.hidden = none && !mine.sec.hidden && !!shelf.length;
 }
@@ -243,7 +244,7 @@ function more() {
   drawn += now.length;
   rest.grid.append(...now.map((b) => tile({ ...b, row: b.id, pick: b.book_id ? 'in' : 'add', cover: b.has_cover ? `/api/calibre/books/${b.id}/cover` : '' },
     async () => openBook(shelf.find((x) => x.id === b.book_id) ?? await put(b)),
-    () => put(b).then(() => toast.say(`已加入 ${b.title}`)))));
+    () => put(b).then(() => toast.say(tr`已加入 ${b.title}`)))));
   // 只有「靠近／離開」改變時才會通知：畫完一批還是很近（螢幕很大、一開始就捲到底）要重新問一次
   near.unobserve(end);
   if (drawn < shown.length) near.observe(end);
@@ -262,7 +263,7 @@ async function remove(b, keys) {
   await api('DELETE', `/api/shelf/${b.id}`);
   await loadShelf();
   if (keys) (mine.grid.children[Math.min(at, mine.grid.children.length - 1)]?.querySelector('.gr-pick') ?? bin).focus();
-  toast.say(`已移到回收桶：${b.title}`, { ms: 10000, button: btn('復原', async () => { toast.hide(); try { await back(b.id); } catch (e) { toast.say(e.message); } }) });
+  toast.say(tr`已移到回收桶：${b.title}`, { ms: 10000, button: btn(tr`復原`, async () => { toast.hide(); try { await back(b.id); } catch (e) { toast.say(e.message); } }) });
 }
 async function back(id) {
   await api('POST', `/api/shelf/${id}/restore`);
@@ -274,18 +275,18 @@ async function openBin() {
   if (document.querySelector('dialog[open]')) return;
   let gone;
   const read = async () => { ({ books: gone } = await api('GET', '/api/shelf/removed')); };
-  try { await read(); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); return; }
+  try { await read(); } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); return; }
   toast.hide();
-  const box = dialog('回收桶'), line = el('div', 'gr-row s-bin'), kept = el('p', 'gr-sm s-kept', '讀到哪裡、書籤、做好的改寫都不會刪。書檔刪了之後，再加入同一本書也會接回來。'), wrong = el('div', 'gr-sm gr-is-bad'), rows = el('ul', 'gr-box gr-list');
-  const clear = btn('清空', () => sure(true));
+  const box = dialog(tr`回收桶`), line = el('div', 'gr-row s-bin'), kept = el('p', 'gr-sm s-kept', tr`讀到哪裡、書籤、做好的改寫都不會刪。書檔刪了之後，再加入同一本書也會接回來。`), wrong = el('div', 'gr-sm gr-is-bad'), rows = el('ul', 'gr-box gr-list');
+  const clear = btn(tr`清空`, () => sure(true));
   wrong.setAttribute('role', 'status');
   function sure(ask) {
-    if (!gone.length) line.replaceChildren(el('span', 'gr-sm', '回收桶是空的。從書架移除的書會在這裡放 30 天。'));
-    else if (!ask) line.replaceChildren(el('span', 'gr-sm', `${gone.length} 本，放 30 天後刪掉書檔`), ...(here ? [clear] : []));
+    if (!gone.length) line.replaceChildren(el('span', 'gr-sm', tr`回收桶是空的。從書架移除的書會在這裡放 30 天。`));
+    else if (!ask) line.replaceChildren(el('span', 'gr-sm', tr`${gone.length} 本，放 30 天後刪掉書檔`), ...(here ? [clear] : []));
     else {
-      const acts = el('div', 'gr-row'), no = btn('取消', () => { sure(false); clear.focus(); });
-      acts.append(btn('刪除', () => act('DELETE', '/api/shelf/removed')), no);
-      line.replaceChildren(el('span', '', `刪掉這 ${gone.length} 本的書檔？`), acts);
+      const acts = el('div', 'gr-row'), no = btn(tr`取消`, () => { sure(false); clear.focus(); });
+      acts.append(btn(tr`刪除`, () => act('DELETE', '/api/shelf/removed')), no);
+      line.replaceChildren(el('span', '', tr`刪掉這 ${gone.length} 本的書檔？`), acts);
       no.focus();
     }
   }
@@ -302,10 +303,10 @@ async function openBin() {
       img.alt = '';
       img.addEventListener('error', () => { img.style.visibility = 'hidden'; }); // 沒有封面：位置留著，書名才對得齊
       img.src = `/api/books/${b.id}/cover`;
-      text.append(el('div', 'gr-line1', b.title), el('div', 'gr-sm gr-line1', [b.author, `剩 ${days} 天`].filter(Boolean).join('　')));
+      text.append(el('div', 'gr-line1', b.title), el('div', 'gr-sm gr-line1', [b.author, tr`剩 ${days} 天`].filter(Boolean).join('　')));
       what.append(img, text);
-      const again = btn('還原', () => act('POST', `/api/shelf/${b.id}/restore`));
-      again.setAttribute('aria-label', `還原 ${b.title}`);
+      const again = btn(tr`還原`, () => act('POST', `/api/shelf/${b.id}/restore`));
+      again.setAttribute('aria-label', tr`還原 ${b.title}`);
       item.append(what, again);
       li.append(item);
       return li;
@@ -319,20 +320,20 @@ async function openBin() {
 // ---- 開啟檔案、拖進來 ----
 async function addFiles(files) {
   const list = [...files].filter((f) => /\.epub$/i.test(f.name));
-  if (!list.length) { toast.say('只能開 EPUB 檔。'); return; }
+  if (!list.length) { toast.say(tr`只能開 EPUB 檔。`); return; }
   const bad = [];
   let got = null;
   for (const [i, f] of list.entries()) {
-    toast.say(list.length > 1 ? `正在加入 ${i + 1}／${list.length}` : `正在加入 ${f.name}`, { ms: 0 });
+    toast.say(list.length > 1 ? tr`正在加入 ${i + 1}／${list.length}` : tr`正在加入 ${f.name}`, { ms: 0 });
     try {
       const r = await fetch('/api/shelf/file', { method: 'POST', body: f, headers: { 'X-Filename': encodeURIComponent(f.name) } }), d = await r.json();
       if (!r.ok) throw Object.assign(new Error(d.message), { code: d.error });
       got = d;
-    } catch (e) { bad.push(`${f.name}：${e.code ? e.message : '沒有傳成功'}`); }
+    } catch (e) { bad.push(tr`${f.name}：${e.code ? e.message : tr`沒有傳成功`}`); }
   }
   await loadShelf().catch(() => {});
   if (list.length === 1 && got) { toast.hide(); openBook(got); return; } // 開一個檔就是要讀它
-  toast.say([got ? `已加入 ${list.length - bad.length} 本` : '', ...bad.slice(0, 3), bad.length > 3 ? `還有 ${bad.length - 3} 個沒加入` : ''].filter(Boolean).join('　'), { ms: bad.length ? 12000 : 6000 });
+  toast.say([got ? tr`已加入 ${list.length - bad.length} 本` : '', ...bad.slice(0, 3), bad.length > 3 ? tr`還有 ${bad.length - 3} 個沒加入` : ''].filter(Boolean).join('　'), { ms: bad.length ? 12000 : 6000 });
 }
 file.addEventListener('change', () => { addFiles(file.files); file.value = ''; });
 let depth = 0; // 拖過裡面的元素時 enter／leave 會交錯出現，要數
@@ -365,7 +366,7 @@ async function loadAll() {
   if (folder.busy || [bad, ...wrong].some((w) => w?.code === 'library_loading' || w?.code === 'library_busy')) later = setTimeout(loadAll, LOOK_AGAIN_MS);
   reading = folder.busy ? folder.left : null;
   bad ??= wrong[0]; // 兩個書庫其中一個讀不到：另一個照列，上面寫原因
-  problem = !bad || bad.code === 'library_loading' ? null : bad.code ? bad : { message: '跟小程式連不上，確認它還開著。' };
+  problem = !bad || bad.code === 'library_loading' ? null : bad.code ? bad : { message: tr`跟小程式連不上，確認它還開著。` };
   if (all) langList();
   drawAll({ stay: true });
 }
@@ -374,7 +375,7 @@ async function settings(open = openProgram) {
   if (opening || document.querySelector('dialog[open]')) return;
   opening = true;
   const onClose = () => { program = null; };
-  try { program = open === openLan ? await openLan(onClose) : await open({ onLibrary: loadAll, engine: () => engine, prep: () => prep, onClose }); } catch (e) { toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。'); }
+  try { program = open === openLan ? await openLan(onClose) : await open({ onLibrary: loadAll, engine: () => engine, prep: () => prep, onClose }); } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); }
   opening = false;
 }
 
@@ -391,7 +392,7 @@ async function settings(open = openProgram) {
   } catch (e) {
     console.error('[gr]', e);
     head.hidden = rest.sec.hidden = true;
-    mine.note.replaceChildren(el('p', 'gr-is-bad', e.code ? e.message : '小程式沒有在執行，開啟後重新整理。'));
+    mine.note.replaceChildren(el('p', 'gr-is-bad', e.code ? e.message : tr`小程式沒有在執行，開啟後重新整理。`));
     return;
   }
   loadAll();

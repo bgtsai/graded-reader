@@ -10,6 +10,7 @@ import traceback
 from . import __version__, desktop, place
 from .paths import data_dir, program_dir, resource_dir, user_dir
 from .server import App, make_server, serve_in_background
+from .text import tr
 
 LOG_MAX = 1 << 20
 WINDOWS = os.name == "nt"
@@ -175,7 +176,7 @@ def start():
         if not (WINDOWS and frozen):
             sys.exit(str(e))
         from .tray import alert
-        alert(str(e) if isinstance(e, (desktop.Another, place.PlaceError)) else f"程式開不起來：{type(e).__name__}: {e}\n\n紀錄在 {data_dir() / 'logs'}")
+        alert(str(e) if isinstance(e, (desktop.Another, place.PlaceError)) else tr("程式開不起來：{0}: {1}\n\n紀錄在 {2}", type(e).__name__, e, data_dir() / 'logs'))
         sys.exit(1)
 
 

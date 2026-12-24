@@ -1,18 +1,19 @@
 // 複習：一次一張。〔認字〕看書裡那一句想意思，〔拼字〕看中文把字打出來；答完自己評忘了、有點難、記得。
 import { btn, el, seg, stepper, toaster } from '/ui/gr-ui.js';
+import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { dressed, speaker, voice } from './say.js';
 import { followScheme } from './theme.js';
 
 const MORE_NEW = 10; // 〔再學新字〕一次加幾個
-const GRADES = ['忘了', '有點難', '記得'];
+const GRADES = [tr`忘了`, tr`有點難`, tr`記得`];
 const app = document.getElementById('app'), toast = toaster();
 let way = 'read', queue = [], later = [], now = null, open = false, busy = false, answered = 0, last = null, typed = '', hinted = false, waiting = 0;
 
 const flat = (s) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
-const gap = (days) => (days ? `${days} 天` : '10 分鐘');
-const sorry = (e) => toast.say(e.code ? e.message : '跟小程式連不上，確認它還開著再試一次。');
+const gap = (days) => (days ? tr`${days} 天` : tr`10 分鐘`);
+const sorry = (e) => toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`);
 
 followScheme(document.body);
 voice();
@@ -20,11 +21,11 @@ voice();
 // ---- 上方 ----
 const head = el('header'), top = el('div', 'v-line'), tools = el('div', 'v-line'), left = el('span', 'gr-sm'), body = el('div');
 left.setAttribute('role', 'status');
-const back = btn('上一題', undo);
+const back = btn(tr`上一題`, undo);
 back.classList.add('v-end');
-top.append(btn('書架', () => { location.href = '/'; }), btn('單詞本', () => { location.href = '/words'; }), el('h1', 'gr-t-page gr-side', '複習'), left, back);
-const ways = seg([['read', '認字'], ['type', '拼字']], way, (v) => { way = v; api('PUT', '/api/settings', { review_way: v }).catch(sorry); if (now) { open = false; draw(); } });
-ways.node.setAttribute('aria-label', '練習方式');
+top.append(btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = '/words'; }), el('h1', 'gr-t-page gr-side', tr`複習`), left, back);
+const ways = seg([['read', tr`認字`], ['type', tr`拼字`]], way, (v) => { way = v; api('PUT', '/api/settings', { review_way: v }).catch(sorry); if (now) { open = false; draw(); } });
+ways.node.setAttribute('aria-label', tr`練習方式`);
 const fresh = el('div', 'v-new');
 tools.append(ways.node, fresh);
 head.append(top, tools);
@@ -33,7 +34,7 @@ document.body.append(toast.node);
 
 function count() {
   const n = queue.length + later.length + (now ? 1 : 0);
-  left.textContent = n ? `還有 ${n} 個` : '';
+  left.textContent = n ? tr`還有 ${n} 個` : '';
   back.hidden = !last;
 }
 
@@ -42,7 +43,7 @@ async function load(extra = 0) {
   let got;
   try { got = await api('GET', `/api/review?extra=${extra}`); } catch (e) {
     now = null;
-    say('讀不到單字', e.code ? e.message : '小程式沒有在執行，開啟後重新整理。');
+    say(tr`讀不到單字`, e.code ? e.message : tr`小程式沒有在執行，開啟後重新整理。`);
     return;
   }
   queue = got.cards;
@@ -77,7 +78,7 @@ async function undo() {
   try {
     const { card } = await api('POST', '/api/review/undo', { log: last });
     last = null;
-    if (!card) { count(); toast.say('這一題收不回來了'); return; }
+    if (!card) { count(); toast.say(tr`這一題收不回來了`); return; }
     answered -= 1;
     later = later.filter((c) => c.id !== card.id);
     queue = queue.filter((c) => c.id !== card.id);
@@ -95,7 +96,7 @@ async function drop(card, how, text, undoing) {
   try {
     await api('POST', '/api/words/state', { ids: [card.id], do: how });
     next();
-    toast.say(text, { button: btn('復原', async () => {
+    toast.say(text, { button: btn(tr`復原`, async () => {
       try {
         await api('POST', '/api/words/state', { ids: [card.id], do: undoing });
         toast.hide();
@@ -115,7 +116,7 @@ const right = () => answers(now).includes(flat(typed));
 function draw() {
   count();
   const c = now, s = c.seen, box = el('section', 'gr-box v-card'), acts = el('div', 'v-acts'), type = way === 'type';
-  const zh = c.zh || '中文等模型有空時補上';
+  const zh = c.zh || tr`中文等模型有空時補上`;
   const name = () => {
     const line = el('div', 'v-word'), sound = speaker(c.word, c.say);
     line.append(el('span', 'gr-t-page', c.word), ...(c.ipa ? [el('span', 'gr-sm', `[${c.ipa}]`)] : []), ...(sound ? [sound] : []));
@@ -125,7 +126,7 @@ function draw() {
     const en = el('div', 'v-en');
     en.lang = 'en';
     // 挖空時同一個字每一處都要挖，不然答案就在旁邊
-    dressed(en, s.shown, s.surface, (w) => { if (!hide) return el('mark', '', w); const h = el('span', 'v-hole'); h.setAttribute('aria-label', '空格'); return h; }, hide);
+    dressed(en, s.shown, s.surface, (w) => { if (!hide) return el('mark', '', w); const h = el('span', 'v-hole'); h.setAttribute('aria-label', tr`空格`); return h; }, hide);
     return en;
   };
   let field = null, main;
@@ -138,28 +139,28 @@ function draw() {
     field.autocomplete = field.autocapitalize = 'off';
     field.spellcheck = false;
     field.setAttribute('autocorrect', 'off');
-    field.setAttribute('aria-label', '把這個字打出來');
-    field.placeholder = '把這個字打出來';
+    field.setAttribute('aria-label', tr`把這個字打出來`);
+    field.placeholder = tr`把這個字打出來`;
     field.value = typed;
     field.addEventListener('input', () => { typed = field.value; });
     form.addEventListener('submit', (e) => { e.preventDefault(); show(); });
-    const hint = btn('提示', () => { hinted = true; toast.say(`${c.word[0]} 開頭，${c.word.length} 個字母`); field.focus(); });
+    const hint = btn(tr`提示`, () => { hinted = true; toast.say(tr`${c.word[0]} 開頭，${c.word.length} 個字母`); field.focus(); });
     form.append(field, hint);
     box.append(form);
   } else {
-    if (type) box.append(el('div', right() ? 'v-ok' : 'gr-is-bad', right() ? '對了' : typed.trim() ? `你寫的是 ${typed.trim()}` : '沒有寫'));
+    if (type) box.append(el('div', right() ? 'v-ok' : 'gr-is-bad', right() ? tr`對了` : typed.trim() ? tr`你寫的是 ${typed.trim()}` : tr`沒有寫`));
     box.append(name());
     if (s) box.append(sentence(false));
   }
   if (!open) {
-    main = btn(type ? '檢查' : '看答案', show, { wide: true });
+    main = btn(type ? tr`檢查` : tr`看答案`, show, { wide: true });
     acts.append(main);
   } else {
     const more = el('div', 'v-back');
     more.append(el('div', 'gr-t-sec', zh));
-    if (s?.sense && s.sense !== c.zh) more.append(el('div', 'v-zh', `這裡的意思：${s.sense}`));
+    if (s?.sense && s.sense !== c.zh) more.append(el('div', 'v-zh', tr`這裡的意思：${s.sense}`));
     if (s?.zh) more.append(el('div', 'v-zh', s.zh));
-    if (s) more.append(el('div', 'gr-sm v-from', [s.title, s.chapter, `點過 ${c.clicks} 次`].filter(Boolean).join('　')));
+    if (s) more.append(el('div', 'gr-sm v-from', [s.title, s.chapter, tr`點過 ${c.clicks} 次`].filter(Boolean).join('　')));
     box.append(more);
     const best = type ? (!right() ? 0 : hinted ? 1 : 2) : 2;
     GRADES.forEach((text, g) => {
@@ -171,10 +172,10 @@ function draw() {
   }
   const other = el('div', 'v-more');
   if (open) {
-    if (s?.on_shelf && s.cfi) other.append(btn('到書裡看', () => { location.href = `/read/${s.book_id}#cfi=${encodeURIComponent(s.cfi)}`; }));
-    other.append(btn('已經會了', () => drop(c, 'known', `不再考 ${c.word}`, 'learn')), btn('移除', () => drop(c, 'remove', `已移除 ${c.word}`, 'restore')));
+    if (s?.on_shelf && s.cfi) other.append(btn(tr`到書裡看`, () => { location.href = `/read/${s.book_id}#cfi=${encodeURIComponent(s.cfi)}`; }));
+    other.append(btn(tr`已經會了`, () => drop(c, 'known', tr`不再考 ${c.word}`, 'learn')), btn(tr`移除`, () => drop(c, 'remove', tr`已移除 ${c.word}`, 'restore')));
   }
-  const keys = el('div', 'gr-sm v-keys', open ? '1 忘了　2 有點難　3 記得　空白鍵＝藍框那一個' : type ? 'Enter 檢查' : '空白鍵 看答案');
+  const keys = el('div', 'gr-sm v-keys', open ? tr`1 忘了　2 有點難　3 記得　空白鍵＝藍框那一個` : type ? tr`Enter 檢查` : tr`空白鍵 看答案`);
   body.replaceChildren(box, acts, other, keys);
   (field ?? main).focus({ preventScroll: true });
 }
@@ -188,15 +189,15 @@ function say(title, ...lines) {
 }
 function finish({ words, next: soon }) {
   now = null;
-  if (!words) { say('還沒有單字', '讀書時點一下不懂的字，就會加進單詞本，也就能在這裡複習。'); return; }
-  const lines = [answered ? `這次答了 ${answered} 題。` : '現在沒有要複習的字。'];
-  if (soon.at) lines.push(`下次：${new Date(soon.at * 1000).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric', weekday: 'short' })}，${soon.count} 個。`);
+  if (!words) { say(tr`還沒有單字`, tr`讀書時點一下不懂的字，就會加進單詞本，也就能在這裡複習。`); return; }
+  const lines = [answered ? tr`這次答了 ${answered} 題。` : tr`現在沒有要複習的字。`];
+  if (soon.at) lines.push(tr`下次：${new Date(soon.at * 1000).toLocaleDateString(locale, { month: 'numeric', day: 'numeric', weekday: 'short' })}，${soon.count} 個。`);
   if (waiting) {
     const acts = el('div', 'v-acts');
-    acts.append(btn('再學新字', () => load(MORE_NEW)));
-    lines.push(`還有 ${waiting} 個字沒開始學。`, acts);
+    acts.append(btn(tr`再學新字`, () => load(MORE_NEW)));
+    lines.push(tr`還有 ${waiting} 個字沒開始學。`, acts);
   }
-  say(answered ? '複習完了' : '都複習過了', ...lines);
+  say(answered ? tr`複習完了` : tr`都複習過了`, ...lines);
 }
 
 // 數字鍵在哪裡都能按；空白鍵與 Enter 交給有焦點的按鈕，焦點不在按鈕上時才自己處理
@@ -216,8 +217,8 @@ async function start() {
     ways.set(way);
     const step = stepper({ ...spec.review_new, step: 5 }, values.review_new, async (v) => {
       try { await api('PUT', '/api/settings', { review_new: v }); if (!open) load(); } catch (e) { sorry(e); }
-    }, '每天新字');
-    fresh.append(el('span', '', '每天新字'), step.node);
+    }, tr`每天新字`);
+    fresh.append(el('span', '', tr`每天新字`), step.node);
   } catch (e) { console.error('[gr]', e); }
   await load();
 }

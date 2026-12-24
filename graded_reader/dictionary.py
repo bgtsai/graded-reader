@@ -5,10 +5,11 @@ import threading
 import unicodedata
 
 from .calibre import ro_uri
+from .text import mark, tr
 
 FORMAT = 2
 
-KIND = {"p": "過去式", "d": "過去分詞", "i": "現在分詞", "3": "第三人稱單數", "r": "比較級", "t": "最高級", "s": "複數"}
+KIND = {"p": mark("過去式"), "d": mark("過去分詞"), "i": mark("現在分詞"), "3": mark("第三人稱單數"), "r": mark("比較級"), "t": mark("最高級"), "s": mark("複數")}
 SHORT = {"can't": "can", "cannot": "can", "won't": "will", "shan't": "shall", "ain't": "be", "'tis": "it", "'twas": "it", "'twill": "it",
          "'em": "them", "o'er": "over", "e'er": "ever", "ne'er": "never", "ma'am": "madam", "let's": "let", "'cause": "because", "o'clock": "o'clock"}
 PARTS_MAX = 4
@@ -52,7 +53,7 @@ class Dictionary:
         v = self._con.execute("PRAGMA user_version").fetchone()[0]
         if v != FORMAT:
             self._con.close()
-            raise ValueError(f"詞典檔版本不對（{v}，要 {FORMAT}）")
+            raise ValueError(tr("詞典檔版本不對（{0}，要 {1}）", v, FORMAT))
 
         table = self._con.execute("SELECT s, t, sure FROM s2t").fetchall()
         self._sure, self._all = {ord(s): t for s, t, sure in table if sure}, {ord(s): t for s, t, _ in table}
@@ -83,8 +84,8 @@ class Dictionary:
         found = [dict(e, form="") for e in self._entries(w, shown)]
         for lemma, kind in self._lemmas(w):
             for e in self._entries(lemma)[:1]:
-                label = "、".join(KIND[k] for k in kind if k in KIND)
-                found.append(dict(e, form=label or "變化形", zh=_pos_first(e["zh"], kind)))
+                label = tr("、").join(tr(KIND[k]) for k in kind if k in KIND)
+                found.append(dict(e, form=label or tr("變化形"), zh=_pos_first(e["zh"], kind)))
         if any(e["form"] for e in found):
             # 只寫著「X 的過去式」的條目沒有自己的意思，排到最後
             found.sort(key=lambda e: (_only_form(e), e["rank"] or 10**9))
@@ -105,7 +106,7 @@ class Dictionary:
             for b in dict.fromkeys(b for t in tries for b in _bases(t)):
                 hit = self._direct(b, "")
                 if hit:
-                    result["entries"] = [dict(e, form=e["form"] or "變化形") for e in hit]
+                    result["entries"] = [dict(e, form=e["form"] or tr("變化形")) for e in hit]
                     break
         if not result["entries"] and re.search(r"[- ]", w):
             pieces = [p for p in re.split(r"[- ]+", w) if p][:PARTS_MAX]

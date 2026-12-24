@@ -1,5 +1,6 @@
 // 程式設定（在選書頁）：書庫、模型、匯出紀錄、關於。
 import { btn, dialog, el, stepper, toggle } from '/ui/gr-ui.js';
+import { tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { prepRows } from './prep.js';
 import { carryModel } from './carry.js';
@@ -15,8 +16,8 @@ const REPO = 'https://github.com/bgtsai/graded-reader';
 export async function openProgram({ onLibrary, engine, prep, onClose }) {
   const [from, { spec, here }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from;
   const live = {}, models = el('div');
-  const put = (d, said) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = `沒有存到：${e.message}`; said.hidden = false; });
-  const box = dialog('設定', () => { live.event = null; onClose?.(); });
+  const put = (d, said) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = tr`沒有存到：${e.message}`; said.hidden = false; });
+  const box = dialog(tr`設定`, () => { live.event = null; onClose?.(); });
   box.node.classList.add('s-set');
   const part = (title, note) => {
     const sec = el('div', 'gr-sec');
@@ -29,22 +30,22 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
   // ---- 書庫、模型 ----
   // 電腦上的路徑、小程式本身的設定，只有在電腦上才看得到、改得了
   if (here) {
-    const books = part('書放在哪裡', '兩種可以只選一種。裡面的書列在「全部書籍」。只讀取，不會改動你的檔案。');
+    const books = part(tr`書放在哪裡`, tr`兩種可以只選一種。裡面的書列在「全部書籍」。只讀取，不會改動你的檔案。`);
     from.library(books, { onLibrary });
     from.folder(books, { onLibrary });
-    const model = part('模型');
+    const model = part(tr`模型`);
     const local = el('div', 'gr-sec m-local'), foot = el('div');
     live.carry = carryModel(() => { fields.again().catch((e) => console.error('[gr]', e)); live.place?.again(); });
     const fields = from.model(local, foot, models, () => live.place?.again(), live.carry);
     models.append(live.carry.node);
-    local.append(el('div', 'gr-sm', '暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。'));
+    local.append(el('div', 'gr-sm', tr`暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。`));
     // 換了來源，背景準備的說明也不一樣（外部 API 要錢，逐本選了才做）
     await modelSources(model, local, values, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
     model.append(local, foot);
-    const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', '當機或模型停住時，把這份紀錄貼給 Claude。裡面沒有書的內文。');
+    const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', tr`當機或模型停住時，把這份紀錄貼給 Claude。裡面沒有書的內文。`);
     told.setAttribute('role', 'status');
-    row.append(told, btn('複製紀錄', async () => {
-      try { await navigator.clipboard.writeText((await api('GET', '/api/journal')).text); told.textContent = '已複製，可以貼上了。'; } catch (e) { told.textContent = `沒有複製到：${e.message}`; }
+    row.append(told, btn(tr`複製紀錄`, async () => {
+      try { await navigator.clipboard.writeText((await api('GET', '/api/journal')).text); told.textContent = tr`已複製，可以貼上了。`; } catch (e) { told.textContent = tr`沒有複製到：${e.message}`; }
     }));
     model.append(row);
     from.event({ type: 'engine', ...engine() });
@@ -52,17 +53,17 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
 
   // ---- 提示詞 ----
   if (here) {
-    const say = part('提示詞'), line = el('div', 'gr-row'), edit = btn('編輯', () => openPrompts());
-    edit.setAttribute('aria-label', '編輯提示詞');
-    line.append(el('div', 'gr-sm', '寫給模型的說明：每一級要多簡單、中文怎麼翻、單字怎麼解釋。存之前可以先拿一段試。'), edit);
+    const say = part(tr`提示詞`), line = el('div', 'gr-row'), edit = btn(tr`編輯`, () => openPrompts());
+    edit.setAttribute('aria-label', tr`編輯提示詞`);
+    line.append(el('div', 'gr-sm', tr`寫給模型的說明：每一級要多簡單、中文怎麼翻、單字怎麼解釋。存之前可以先拿一段試。`), edit);
     say.append(line);
   }
 
   // ---- 背景準備 ----
-  const ahead = part('背景準備', '模型閒著時，從正在讀的地方開始，把整本接著做完。翻頁和查字永遠優先。'), wrong = el('div', 'gr-sm gr-is-bad');
+  const ahead = part(tr`背景準備`, tr`模型閒著時，從正在讀的地方開始，把整本接著做完。翻頁和查字永遠優先。`), wrong = el('div', 'gr-sm gr-is-bad');
   const rows = prepRows(ahead, values, (d) => put(d, wrong)), awake = el('div', 'gr-row');
   live.again = () => rows.set(values);
-  awake.append(el('div', '', '還沒做完時不讓電腦睡著'), toggle(values.prep_awake, (v) => put({ prep_awake: v }, wrong), '還沒做完時不讓電腦睡著').node);
+  awake.append(el('div', '', tr`還沒做完時不讓電腦睡著`), toggle(values.prep_awake, (v) => put({ prep_awake: v }, wrong), tr`還沒做完時不讓電腦睡著`).node);
   wrong.hidden = true;
   awake.hidden = !here;
   ahead.append(awake, wrong);
@@ -75,29 +76,29 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
   };
 
   // ---- 資料放在哪裡 ----
-  if (here) live.place = dataPlace(part('資料放在哪裡', '換位置時先複製、核對過才改用新的，原本的不會刪。'), models, status.can_pick, status.run, (d) => live.carry.paint(d));
+  if (here) live.place = dataPlace(part(tr`資料放在哪裡`, tr`換位置時先複製、核對過才改用新的，原本的不會刪。`), models, status.can_pick, status.run, (d) => live.carry.paint(d));
 
   // ---- 小程式 ----
-  const run = part('小程式'), said = el('div', 'gr-sm gr-is-bad');
+  const run = part(tr`小程式`), said = el('div', 'gr-sm gr-is-bad');
   const row = (text, control) => { const r = el('div', 'gr-row'); r.append(el('div', '', text), control); run.append(r); };
-  row('模型準備好時通知', toggle(values.notify_ready, (v) => put({ notify_ready: v }, said), '模型準備好時通知').node);
+  row(tr`模型準備好時通知`, toggle(values.notify_ready, (v) => put({ notify_ready: v }, said), tr`模型準備好時通知`).node);
   const { min, max } = spec.idle_quit_min;
-  row('頁面全關幾分鐘後結束', stepper({ min, max, step: 5 }, values.idle_quit_min, (v) => put({ idle_quit_min: v }, said), '頁面全關幾分鐘後結束').node);
+  row(tr`頁面全關幾分鐘後結束`, stepper({ min, max, step: 5 }, values.idle_quit_min, (v) => put({ idle_quit_min: v }, said), tr`頁面全關幾分鐘後結束`).node);
   said.hidden = true;
-  run.append(said, el('div', 'gr-sm', '0＝不自動結束，要自己從右下角的小圖示按〔結束〕。背景準備還沒做完、或讓其他裝置連著時不會結束。'));
+  run.append(said, el('div', 'gr-sm', tr`0＝不自動結束，要自己從右下角的小圖示按〔結束〕。背景準備還沒做完、或讓其他裝置連著時不會結束。`));
 
   // ---- 匯出 ----
-  const out = part('改寫紀錄'), exp = el('div', 'gr-row');
-  const dump = btn('匯出', () => { const a = el('a'); a.href = '/api/export/records.zip'; a.download = ''; a.click(); });
-  exp.append(el('div', 'gr-sm', '一個 zip，給 Claude 比較不同模型與提示詞的效果。裡面有書的內文，不要公開。'), dump);
+  const out = part(tr`改寫紀錄`), exp = el('div', 'gr-row');
+  const dump = btn(tr`匯出`, () => { const a = el('a'); a.href = '/api/export/records.zip'; a.download = ''; a.click(); });
+  exp.append(el('div', 'gr-sm', tr`一個 zip，給 Claude 比較不同模型與提示詞的效果。裡面有書的內文，不要公開。`), dump);
   out.append(exp);
   run.hidden = out.hidden = !here;
 
   // ---- 關於 ----
-  const about = part('關於'), link = (text, href) => { const a = el('a', 'gr-link', text); a.href = href; a.target = '_blank'; a.rel = 'noreferrer'; return a; };
-  const line = el('div', 'gr-row'), text = el('div', 'gr-sm', `graded-reader ${status.version}（${status.released}）　MIT 授權　`);
-  text.append(link('原始碼', REPO), '　', link('用到的套件', `${REPO}/blob/main/THIRD_PARTY.md`));
-  line.append(text, btn('操作說明', () => { box.close(); showTips(values); }));
+  const about = part(tr`關於`), link = (text, href) => { const a = el('a', 'gr-link', text); a.href = href; a.target = '_blank'; a.rel = 'noreferrer'; return a; };
+  const line = el('div', 'gr-row'), text = el('div', 'gr-sm', tr`graded-reader ${status.version}（${status.released}）　MIT 授權　`);
+  text.append(link(tr`原始碼`, REPO), '　', link(tr`用到的套件`, `${REPO}/blob/main/THIRD_PARTY.md`));
+  line.append(text, btn(tr`操作說明`, () => { box.close(); showTips(values); }));
   about.append(line);
   if (status.dictionary_error) about.append(el('div', 'gr-sm gr-is-bad', status.dictionary_error));
 

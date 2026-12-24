@@ -8,6 +8,7 @@ import time
 import webbrowser
 
 from . import __version__
+from .text import tr
 
 TAKE_LIMIT_S = 20      # 另一份正在啟動或正在結束時最多等多久
 TICK_S = 5
@@ -71,11 +72,11 @@ class Instance:
             other = self.other()
             if other:
                 if other["version"] != __version__:
-                    raise Another(f"另一個版本（{other['version']}）還在執行。先從右下角的小圖示按〔結束〕，再開一次。")
+                    raise Another(tr("另一個版本（{0}）還在執行。先從右下角的小圖示按〔結束〕，再開一次。", other['version']))
                 show(url(other["port"]))
                 return False
             if time.monotonic() > end:
-                raise Another("程式已經在執行，但是沒有回應。從工作管理員結束 graded-reader，再開一次。")
+                raise Another(tr("程式已經在執行，但是沒有回應。從工作管理員結束 graded-reader，再開一次。"))
             time.sleep(0.3)
 
 
@@ -134,14 +135,14 @@ def menu(app, port, quit_, logs):
     """小圖示的選單：[(文字, 能不能按, 做什麼)]，None＝分隔線。每次打開都重新問。"""
     state = app.engine.state
     if state in OFF:
-        engine = ("啟動模型", True, app.start_engine)
+        engine = (tr("啟動模型"), True, app.start_engine)
     else:
-        engine = ("暫停模型", state != "none", app.engine.pause)
+        engine = (tr("暫停模型"), state != "none", app.engine.pause)
     on = app.prep.on
-    return [("開啟", True, lambda: show_page(url(port))), engine, (f"背景準備（開／關）：{'開' if on else '關'}", True, lambda: app.set_prep(not on)), ("開啟紀錄資料夾", True, lambda: show_folder(logs)), None, ("結束", True, quit_)]
+    return [(tr("開啟"), True, lambda: show_page(url(port))), engine, (tr("背景準備（開／關）：{0}", tr("開") if on else tr("關")), True, lambda: app.set_prep(not on)), (tr("開啟紀錄資料夾"), True, lambda: show_folder(logs)), None, (tr("結束"), True, quit_)]
 
 
 def tip(app):
     p = app.prep.status() if app.engine.ready else {}
-    more = f"\n背景準備 {p['percent']}%　{p['title']}" if p.get("state") == "work" else ""
-    return (f"graded-reader：{app.engine.message}".rstrip("。") + more)[:120]
+    more = tr("\n背景準備 {0}%　{1}", p['percent'], p['title']) if p.get("state") == "work" else ""
+    return (tr("graded-reader：{0}", app.engine.message).rstrip(tr("。")) + more)[:120]

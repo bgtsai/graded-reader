@@ -6,6 +6,8 @@ import select
 import socket
 import time
 
+from .text import tr
+
 QUIET_S = 180  # 這麼久沒有新的字，當成當住了
 LOOK_S = 0.05  # 等字的時候多久看一次有沒有被中斷
 
@@ -82,11 +84,11 @@ class Call:
                     if text:
                         yield text
             if self.finish is None:
-                raise ModelError("模型講到一半斷線")
+                raise ModelError(tr("模型講到一半斷線"))
         except TimeoutError as e:
             if self.cancelled:
                 raise Cancelled from e
-            raise Hung(f"模型 {self.quiet_s} 秒沒有回應") from e
+            raise Hung(tr("模型 {0} 秒沒有回應", self.quiet_s)) from e
         except (OSError, http.client.HTTPException, ValueError) as e:
             if self.cancelled:
                 raise Cancelled from e
@@ -121,10 +123,10 @@ class Call:
 
     def _refused(self, status, raw, headers=None):
         """raw＝回應的內容，看得懂就是物件，看不懂就是文字。"""
-        return ModelError(f"模型回應 {status}：{said(raw)}")
+        return ModelError(tr("模型回應 {0}：{1}", status, said(raw)))
 
     def _broken(self, e):
-        return ModelError(f"跟模型的連線斷了：{e}")
+        return ModelError(tr("跟模型的連線斷了：{0}", e))
 
     def text(self):
         return "".join(self.stream())

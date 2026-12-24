@@ -9,6 +9,8 @@ import time
 import urllib.request
 import zipfile
 
+from .text import tr
+
 LLAMA_DIR = "llama-b13418"
 ITEMS = [  # 2026-12-22 查；跟 model-test/model_test.ps1 測過的是同一份
     {"id": "llama", "label": "llama.cpp", "file": "llama-b13418-bin-win-vulkan-x64.zip", "size": 30913214,
@@ -63,28 +65,28 @@ class Downloader:
         try:
             free = shutil.disk_usage(_existing(folder)).free
         except OSError as e:
-            raise DownloadError(f"這個資料夾不能用：{folder}") from e
+            raise DownloadError(tr("這個資料夾不能用：{0}", folder)) from e
         return {"folder": str(folder), "free": free, "left": left, "fits": not left or free >= left + SPARE}
 
     def where(self, folder):
         p = pathlib.Path(folder) if folder else self.default
         if not p.is_absolute():
-            raise DownloadError("資料夾要寫完整的路徑，例如 D:\\models。")
+            raise DownloadError(tr("資料夾要寫完整的路徑，例如 D:\\models。"))
         return p
 
     def start(self, folder, ids):
         room = self.look(folder, ids)
         if not room["fits"]:
-            raise DownloadError(f"空間不夠：還要 {gb(room['left'] + SPARE)}，這個磁碟只剩 {gb(room['free'])}。")
+            raise DownloadError(tr("空間不夠：還要 {0}，這個磁碟只剩 {1}。", gb(room['left'] + SPARE), gb(room['free'])))
         with self._lock:
             if self.busy:
                 if self._stop.is_set():
-                    raise DownloadError("還在停止上一次的下載，等幾秒再按一次。")
+                    raise DownloadError(tr("還在停止上一次的下載，等幾秒再按一次。"))
                 return
             items = [i for i in ITEMS if i["id"] in ids]
             self._stop.clear()
             self.done, self.total, self.speed = 0, sum(i["size"] for i in items), 0.0
-            self._set("running", "準備下載")
+            self._set("running", tr("準備下載"))
             self._thread = threading.Thread(target=self._run, args=(pathlib.Path(room["folder"]), items), daemon=True)
             self._thread.start()
 
@@ -115,10 +117,10 @@ class Downloader:
             if self._stop.is_set():
                 raise Stopped
         except Stopped:
-            return self._set("idle", "停下來了，下次會接著下載。")
+            return self._set("idle", tr("停下來了，下次會接著下載。"))
         except (OSError, DownloadError, zipfile.BadZipFile) as e:
-            return self._set("error", str(e) if isinstance(e, DownloadError) else f"下載沒有完成：{e}")
-        self._set("done", "下載好了")
+            return self._set("error", str(e) if isinstance(e, DownloadError) else tr("下載沒有完成：{0}", e))
+        self._set("done", tr("下載好了"))
         self.on_done(paths)
         return None
 
@@ -137,7 +139,7 @@ class Downloader:
         archive.unlink()
         got = _server_in(target)
         if not got:
-            raise DownloadError("下載的 llama.cpp 裡沒有 llama-server。")
+            raise DownloadError(tr("下載的 llama.cpp 裡沒有 llama-server。"))
         return got
 
     def _file(self, folder, item, before):
@@ -156,7 +158,7 @@ class Downloader:
                 break
             try:
                 self._fetch(item, part, have, before)
-                why = "連線斷了"
+                why = tr("連線斷了")
             except OSError as e:  # urllib 的錯誤都是 OSError
                 why = str(getattr(e, "reason", "") or e)
             now = part.stat().st_size if part.exists() else 0
@@ -164,13 +166,13 @@ class Downloader:
                 continue
             empty = empty + 1 if now <= have else 0
             if empty >= TRIES:
-                raise DownloadError(f"下載不下來（{item['label']}）：{why}")
-            self._set("running", f"連線斷了，重新連線中（{item['label']}）")
+                raise DownloadError(tr("下載不下來（{0}）：{1}", item['label'], why))
+            self._set("running", tr("連線斷了，重新連線中（{0}）", item['label']))
             if self._stop.wait(RETRY_S):
                 raise Stopped
         if not self._good(part, item, before):
             part.unlink()
-            raise DownloadError(f"下載到的 {item['label']} 內容不對，已經刪掉，請再按一次下載。")
+            raise DownloadError(tr("下載到的 {0} 內容不對，已經刪掉，請再按一次下載。", item['label']))
         os.replace(part, path)
         return path
 
@@ -181,7 +183,7 @@ class Downloader:
                 have = 0  # 伺服器不接受續傳，從頭來
             self.done = before + have
             marks = [(time.monotonic(), have)]
-            self._set("running", f"下載 {item['label']}")
+            self._set("running", tr("下載 {0}", item['label']))
             with open(part, "ab" if have else "wb") as f:
                 while chunk := r.read(CHUNK):
                     if self._stop.is_set():
@@ -193,11 +195,11 @@ class Downloader:
                     if now - self._told >= EVERY_S:
                         marks = [m for m in marks if now - m[0] < 20] + [(now, have)]
                         self.speed = (have - marks[0][1]) / max(0.1, now - marks[0][0])
-                        self._set("running", f"下載 {item['label']}")
+                        self._set("running", tr("下載 {0}", item['label']))
 
     def _good(self, path, item, before):
         """算雜湊。7 GB 要一分鐘左右，也顯示進度。"""
-        self._set("checking", f"檢查 {item['label']}")
+        self._set("checking", tr("檢查 {0}", item['label']))
         h, n = hashlib.sha256(), 0
         with open(path, "rb") as f:
             while chunk := f.read(4 * CHUNK):
@@ -207,7 +209,7 @@ class Downloader:
                 n += len(chunk)
                 self.done = before + n
                 if time.monotonic() - self._told >= EVERY_S:
-                    self._set("checking", f"檢查 {item['label']}")
+                    self._set("checking", tr("檢查 {0}", item['label']))
         return h.hexdigest() == item["sha256"]
 
 

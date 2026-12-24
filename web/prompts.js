@@ -1,21 +1,22 @@
 // 提示詞：每一種分開看、可以改、存之前拿一段試、新舊並排。
 import { btn, dialog, el, setOff } from '/ui/gr-ui.js';
+import { native, tr } from '/ui/text.js';
 import { cost, money, tokens, tryCost } from './cost.js';
 import { api } from './reader/store.js';
 import { span } from './prep.js';
 import { langName, langSelect } from './ready.js';
 import { tell } from './sources.js';
 
-const ASKS = { SENSE: '查單字', SENTENCE: '查整句' };
-const ABOUT = { SENSE: '點一個字時，問它在這句話裡的意思。', SENTENCE: '點兩下查整句時用的。對照頁已經翻好的句子會直接拿來用。' };
+const ASKS = { SENSE: tr`查單字`, SENTENCE: tr`查整句` };
+const ABOUT = { SENSE: tr`點一個字時，問它在這句話裡的意思。`, SENTENCE: tr`點兩下查整句時用的。對照頁已經翻好的句子會直接拿來用。` };
 /** 改到一半關掉對話框，再打開還在；整頁重新整理才沒有。 */
 const drafts = {};
 
 export async function openPrompts(lang = 'en') {
   let got = await api('GET', `/api/prompts?lang=${lang}`);
-  const { pack } = got, nameOf = (k) => ASKS[k] ?? (k === pack.tag ? '中文翻譯' : `改寫 ${k}`), draft = (k) => `${lang}/${k}`;
+  const { pack } = got, nameOf = (k) => ASKS[k] ?? (k === pack.tag ? tr`${native}翻譯` : tr`改寫 ${k}`), draft = (k) => `${lang}/${k}`;
   const { sources, now } = await api('GET', '/api/sources'), source = sources.find((s) => s.id === now);
-  const d = dialog('提示詞', () => {}), box = d.node, made = new Map(); // made：現在這份試過的，同一段不用再試一次
+  const d = dialog(tr`提示詞`, () => {}), box = d.node, made = new Map(); // made：現在這份試過的，同一段不用再試一次
   let kind = pack.level, busy = false;
   box.classList.add('s-set', 'gr-wide', 'q-edit');
   const field = (label, node, id) => {
@@ -28,39 +29,39 @@ export async function openPrompts(lang = 'en') {
 
   // ---- 哪一種、內容 ----
   const pick = el('select', 'gr-input'), about = el('div', 'gr-sm'), text = area(11), locked = el('div', 'gr-fixed');
-  const which = field('哪一種', pick, 'q-kind');
+  const which = field(tr`哪一種`, pick, 'q-kind');
   which.append(about);
   if (got.langs.length > 1) { // 每種語言的書各有一份
     const say = langSelect(got.langs.map((code) => ({ code, name: langName(code) })), lang);
     say.addEventListener('change', () => { d.close(); openPrompts(say.value); });
-    box.append(field('哪種語言的書', say, 'q-lang'));
+    box.append(field(tr`哪種語言的書`, say, 'q-lang'));
   }
-  const mine = field('可以改的部分', text, 'q-text');
-  mine.append(el('div', 'gr-sm', '中文、英文都可以寫。改完先試一段，看起來對了再存。'));
-  box.append(which, mine, el('div', 'gr-sm', '後面固定接這一段，不能改：程式靠它把每一句對回原文。'), locked);
+  const mine = field(tr`可以改的部分`, text, 'q-text');
+  mine.append(el('div', 'gr-sm', tr`中文、英文都可以寫。改完先試一段，看起來對了再存。`));
+  box.append(which, mine, el('div', 'gr-sm', tr`後面固定接這一段，不能改：程式靠它把每一句對回原文。`), locked);
 
   // ---- 試 ----
   const sec = el('div', 'gr-sec'), passage = area(4), word = el('input', 'gr-input'), note = el('div', 'gr-sm'), line = el('div', 'gr-row'), out = el('div', 'gr-versus');
-  const wordRow = field('查哪個字', word, 'q-word'), sayRow = field('', passage, 'q-passage'), go = btn('試改', attempt);
+  const wordRow = field(tr`查哪個字`, word, 'q-word'), sayRow = field('', passage, 'q-passage'), go = btn(tr`試改`, attempt);
   word.autocomplete = 'off';
   out.hidden = true;
   line.append(note, go);
-  sec.append(el('h3', 'gr-t-sec', '拿一段試試'), sayRow, wordRow, line, out);
+  sec.append(el('h3', 'gr-t-sec', tr`拿一段試試`), sayRow, wordRow, line, out);
   passage.value = got.sample.text;
   word.value = got.sample.word;
   let sentence = got.sample.sentence, para = got.sample.text;
 
-  const told = el('div', 'gr-sm m-told'), acts = el('div', 'gr-acts'), save = btn('儲存', () => keep());
+  const told = el('div', 'gr-sm m-told'), acts = el('div', 'gr-acts'), save = btn(tr`儲存`, () => keep());
   told.setAttribute('role', 'status');
   told.hidden = true;
-  const back = btn('還原', () => { text.value = got.prompts[kind].default; typed(); tell(told, '已經填回原本的，按〔儲存〕才會用。'); text.focus(); });
-  acts.append(save, back, btn('取消', () => { delete drafts[draft(kind)]; d.close(); }));
+  const back = btn(tr`還原`, () => { text.value = got.prompts[kind].default; typed(); tell(told, tr`已經填回原本的，按〔儲存〕才會用。`); text.focus(); });
+  acts.append(save, back, btn(tr`取消`, () => { delete drafts[draft(kind)]; d.close(); }));
   box.append(sec, told, acts);
 
   const isWord = () => kind === 'SENSE' || kind === 'SENTENCE';
   const changed = () => text.value.trim() !== got.prompts[kind].text;
   const names = () => {
-    pick.replaceChildren(...Object.keys(got.prompts).map((k) => Object.assign(el('option', '', nameOf(k) + (draft(k) in drafts ? '（還沒存）' : got.prompts[k].text !== got.prompts[k].default ? '（改過）' : '')), { value: k })));
+    pick.replaceChildren(...Object.keys(got.prompts).map((k) => Object.assign(el('option', '', nameOf(k) + (draft(k) in drafts ? tr`（還沒存）` : got.prompts[k].text !== got.prompts[k].default ? tr`（改過）` : '')), { value: k })));
     pick.value = kind;
   };
   /** 內容變了：記住草稿、按鈕能不能按、會用多少。 */
@@ -68,14 +69,14 @@ export async function openPrompts(lang = 'en') {
     const had = draft(kind) in drafts;
     if (changed()) drafts[draft(kind)] = text.value; else delete drafts[draft(kind)];
     if (had !== draft(kind) in drafts) names();
-    setOff(save, busy || !changed(), busy ? '正在做' : '還沒改');
-    setOff(back, text.value.trim() === got.prompts[kind].default, '已經是原本的');
+    setOff(save, busy || !changed(), busy ? tr`正在做` : tr`還沒改`);
+    setOff(back, text.value.trim() === got.prompts[kind].default, tr`已經是原本的`);
     price();
   }
   function price() {
-    const n = (passage.value.match(/\p{L}+/gu) ?? []).length, times = changed() ? 2 : 1, how = changed() ? '現在的和改過的各做一次' : '還沒改，只試現在的';
+    const n = (passage.value.match(/\p{L}+/gu) ?? []).length, times = changed() ? 2 : 1, how = changed() ? tr`現在的和改過的各做一次` : tr`還沒改，只試現在的`;
     const about2 = source ? tryCost(source, text.value + got.prompts[kind].locked + passage.value, isWord() ? 15 : n, times) : '';
-    note.textContent = source ? `${how}，會送到「${source.name}」，${about2}。` : `${how}。最多 ${got.words} 個字。`;
+    note.textContent = source ? tr`${how}，會送到「${source.name}」，${about2}。` : tr`${how}。最多 ${got.words} 個字。`;
   }
   function show(k) {
     if (isWord()) sentence = passage.value; else para = passage.value;
@@ -83,9 +84,9 @@ export async function openPrompts(lang = 'en') {
     const p = got.prompts[k];
     text.value = drafts[draft(k)] ?? p.text;
     locked.textContent = p.locked;
-    about.textContent = ABOUT[k] ?? (k === pack.tag ? '對照、單頁看中文時用的。' : '這一級的改寫要多簡單、保留什麼。每個難度各有一份，改一份不影響別的。');
+    about.textContent = ABOUT[k] ?? (k === pack.tag ? tr`對照、單頁看中文時用的。` : tr`這一級的改寫要多簡單、保留什麼。每個難度各有一份，改一份不影響別的。`);
     passage.value = isWord() ? sentence : para;
-    sayRow.firstChild.textContent = isWord() ? '句子' : '原文（先放你最近讀的一段，可以換成別的）';
+    sayRow.firstChild.textContent = isWord() ? tr`句子` : tr`原文（先放你最近讀的一段，可以換成別的）`;
     wordRow.hidden = k !== 'SENSE';
     out.hidden = true;
     tell(told, '');
@@ -97,15 +98,15 @@ export async function openPrompts(lang = 'en') {
     const k = kind, p = got.prompts[k], both = changed(), ask = (t) => api('POST', '/api/prompts/try', { lang, kind: k, text: t, passage: passage.value, word: word.value });
     const same = JSON.stringify([k, p.text, passage.value, word.value]), next = text.value;
     busy = true;
-    setOff(go, true, '正在做');
+    setOff(go, true, tr`正在做`);
     pick.disabled = true;
-    tell(told, both ? '正在用現在的做，等一下換改過的' : '正在做');
+    tell(told, both ? tr`正在用現在的做，等一下換改過的` : tr`正在做`);
     typed();
     try {
       const old = made.get(same) ?? await ask(p.text);
       made.set(same, old);
       draw(old, null, both);
-      if (both) { tell(told, '正在用改過的做'); draw(old, await ask(next), true); }
+      if (both) { tell(told, tr`正在用改過的做`); draw(old, await ask(next), true); }
       tell(told, '');
     } catch (e) { tell(told, e.message, true); }
     busy = pick.disabled = false;
@@ -114,15 +115,15 @@ export async function openPrompts(lang = 'en') {
   }
   function draw(old, fresh, both) {
     const cell = (r, i, side) => {
-      const c = el('div', '', !r ? '…' : r.out[i] ?? (r.raw ? `沒有照格式回答：${r.raw}` : '漏了這一句，書上會顯示原文'));
+      const c = el('div', '', !r ? '…' : r.out[i] ?? (r.raw ? tr`沒有照格式回答：${r.raw}` : tr`漏了這一句，書上會顯示原文`));
       if (r && !r.out[i]) c.classList.add('gr-is-warn');
       c.dataset.side = side;
       if (!both) c.style.gridColumn = '1/-1';
       return c;
     };
-    const head = (name, r) => el('div', 'gr-sm gr-versus-head', r ? `${name}（${r.seconds} 秒）` : name);
-    out.replaceChildren(...(both ? [head('現在的', old), head('改過的', fresh)] : []),
-      ...old.source.flatMap((s, i) => [el('div', 'gr-sm gr-all', s), cell(old, i, '現在的'), ...(both ? [cell(fresh, i, '改過的')] : [])]));
+    const head = (name, r) => el('div', 'gr-sm gr-versus-head', r ? tr`${name}（${r.seconds} 秒）` : name);
+    out.replaceChildren(...(both ? [head(tr`現在的`, old), head(tr`改過的`, fresh)] : []),
+      ...old.source.flatMap((s, i) => [el('div', 'gr-sm gr-all', s), cell(old, i, tr`現在的`), ...(both ? [cell(fresh, i, tr`改過的`)] : [])]));
     out.hidden = false;
   }
 
@@ -135,25 +136,25 @@ export async function openPrompts(lang = 'en') {
       text.value = got.prompts[kind].text;
       typed();
       names();
-      tell(told, redo ? '存好了，以前做的會重做。' : '存好了，之後新做的都用這一份。');
+      tell(told, redo ? tr`存好了，以前做的會重做。` : tr`存好了，之後新做的都用這一份。`);
     } catch (e) { tell(told, e.message, true); }
     return null;
   }
   /** 以前用別的提示詞做好的，要不要重做。舊的一定留著，重做好以前照樣看得到。 */
   function ask({ old, words, seconds }) {
-    const q = dialog('以前做好的要重做嗎？', () => {}), row = el('div', 'gr-acts'), n = old.toLocaleString();
+    const q = dialog(tr`以前做好的要重做嗎？`, () => {}), row = el('div', 'gr-acts'), n = old.toLocaleString();
     const lines = kind in ABOUT
-      ? [`用以前的提示詞查過 ${n} 個。`, '重做：下次再查到同一個時重新問模型。', '留著：查過的照舊，只有新查的用新的。']
-      : [`「${nameOf(kind)}」已經用以前的提示詞做好 ${n} 段。`, `重做：從正在讀的地方開始，背景準備也會跟著做。新的做好以前先看舊的。${much(words, seconds)}`, '留著：做好的照舊，只有還沒做的用新的。單獨想換的，在閱讀頁按〔重新改寫〕。'];
+      ? [tr`用以前的提示詞查過 ${n} 個。`, tr`重做：下次再查到同一個時重新問模型。`, tr`留著：查過的照舊，只有新查的用新的。`]
+      : [tr`「${nameOf(kind)}」已經用以前的提示詞做好 ${n} 段。`, tr`重做：從正在讀的地方開始，背景準備也會跟著做。新的做好以前先看舊的。${much(words, seconds)}`, tr`留著：做好的照舊，只有還沒做的用新的。單獨想換的，在閱讀頁按〔重新改寫〕。`];
     q.node.append(...lines.map((t) => el('p', '', t)), row);
-    row.append(btn('留著', () => { q.close(); keep(false); }), btn('重做', () => { q.close(); keep(true); }), btn('取消', () => q.close()));
+    row.append(btn(tr`留著`, () => { q.close(); keep(false); }), btn(tr`重做`, () => { q.close(); keep(true); }), btn(tr`取消`, () => q.close()));
     q.open();
   }
   const much = (words, seconds) => {
     if (!words) return '';
-    if (!source) return `書架上的全部重做約 ${span(seconds)}。`;
+    if (!source) return tr`書架上的全部重做約 ${span(seconds)}。`;
     const c = cost(source, kind, words);
-    return `書架上的全部重做約 ${tokens(Math.round(c.tokens))} token${c.cost === null ? '' : `，${money(c.cost, source.currency)}`}；用外部 API 時只做正在讀的幾頁，和你按過〔開始準備〕的書。`;
+    return tr`書架上的全部重做約 ${tokens(Math.round(c.tokens))} token${c.cost === null ? '' : tr`，${money(c.cost, source.currency)}`}；用外部 API 時只做正在讀的幾頁，和你按過〔開始準備〕的書。`;
   };
 
   pick.addEventListener('change', () => show(pick.value));
@@ -161,6 +162,6 @@ export async function openPrompts(lang = 'en') {
   passage.addEventListener('input', price);
   names();
   show(kind);
-  if (Object.keys(drafts).some((k) => k.startsWith(`${lang}/`))) tell(told, '上次改到一半的還在。');
+  if (Object.keys(drafts).some((k) => k.startsWith(`${lang}/`))) tell(told, tr`上次改到一半的還在。`);
   d.open();
 }

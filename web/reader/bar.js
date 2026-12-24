@@ -1,5 +1,6 @@
 // 閱讀頁自己的介面：工具列中間那一組、狀態面板、光圈、提示。只負責畫，事情交給 Flow。
 import { btn, el, icon, pill, ring, seg, setOff } from '/ui/gr-ui.js';
+import { native, tr } from '/ui/text.js';
 import { rememberScheme } from '../theme.js';
 import { api } from './store.js';
 
@@ -8,13 +9,13 @@ const SHELF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 const WORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-1.5A2 2 0 0 1 6 17h14"/><path d="m9 13 3-7 3 7"/><path d="M10 11h4"/></svg>';
 const FLIP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg>';
-const SIDES = [['simple', '改寫'], ['zh', '中文'], ['original', '原文']];
+const SIDES = [['simple', tr`改寫`], ['zh', native], ['original', tr`原文`]];
 const MODE = { simple: 'rewrite', zh: 'zh', original: 'original' }; // 單頁時選的內容 → 模式
 const nameOf = (what) => SIDES.find(([v]) => v === what)?.[1] ?? '';
 const NOTICE_MS = 6000;
 const NEAR_PX = 8; // 自己的幾組之間至少隔這麼遠
 const GAP_PX = 16; // 跟左右圖示至少隔這麼遠
-const TOO_NARROW = '視窗太窄，放不下左右兩邊';
+const TOO_NARROW = tr`視窗太窄，放不下左右兩邊`;
 
 /** 書頁底色是深是淺：透明就往外找，都沒有就是白色。 */
 function paperIsDark(doc) {
@@ -31,12 +32,12 @@ export class Bar {
     this.paper = document.documentElement;
     this.paper.classList.add('gr-paper');
     const go = (d) => () => this.flow?.step(d);
-    this.easier = icon('minus', '更簡單', go(-1));
-    this.harder = icon('plus', '更難', go(1));
+    this.easier = icon('minus', tr`更簡單`, go(-1));
+    this.harder = icon('plus', tr`更難`, go(1));
     this.pill = pill(() => this.togglePanel());
     this.pill.node.setAttribute('aria-expanded', 'false');
     this.pill.set('idle', 'B1');
-    const modes = () => seg([['single', '單頁'], ['compare', '對照']], 'single', (m) => { this.flow?.setMode(m === 'single' ? this.flow.other : m); });
+    const modes = () => seg([['single', tr`單頁`], ['compare', tr`對照`]], 'single', (m) => { this.flow?.setMode(m === 'single' ? this.flow.other : m); });
     this.seg = modes();
     this.seg.node.classList.add('gr-seg-s');
     this.segInPanel = modes();
@@ -52,7 +53,7 @@ export class Bar {
     this.gap = el('div', 'gr gr-panel read-pop');
     this.gap.hidden = true;
     const acts = el('div', 'gr-acts');
-    acts.append(btn('重試', () => { this.closePops(); this.flow.redo({ [this.gapKind]: [this.gapKey] }, 'retry'); }));
+    acts.append(btn(tr`重試`, () => { this.closePops(); this.flow.redo({ [this.gapKind]: [this.gapKey] }, 'retry'); }));
     this.gapText = el('div');
     this.gap.append(this.gapText, acts);
     // 用滑鼠按過之後不要留著焦點，不然接著按 Enter 會變成再按一次那顆按鈕
@@ -77,12 +78,12 @@ export class Bar {
       b.dataset.side = which;
       return { node: b, name };
     };
-    this.page = { one: one('one', ''), left: one('left', '左邊'), right: one('right', '右邊') };
+    this.page = { one: one('one', ''), left: one('left', tr`左邊`), right: one('right', tr`右邊`) };
     const flip = this.flipper = el('button', 'gr-icon gr-raised');
     flip.type = 'button';
     flip.innerHTML = FLIP;
-    flip.title = '左右對調';
-    flip.setAttribute('aria-label', '左右對調');
+    flip.title = tr`左右對調`;
+    flip.setAttribute('aria-label', tr`左右對調`);
     flip.addEventListener('click', () => { this.closePops(); this.flow.flip(); });
     this.pages.append(this.page.one.node, this.page.left.node, flip, this.page.right.node);
     this.menu.addEventListener('keydown', (e) => {
@@ -98,14 +99,14 @@ export class Bar {
     this.closePops();
     if (same) return;
     this.menuFor = which;
-    const { node, name } = this.page[which], single = which === 'one', now = this.last[which], other = single ? '' : this.last[which === 'left' ? 'right' : 'left'], title = single ? '看哪一種' : `${name}放什麼`;
+    const { node, name } = this.page[which], single = which === 'one', now = this.last[which], other = single ? '' : this.last[which === 'left' ? 'right' : 'left'], title = single ? tr`看哪一種` : tr`${name}放什麼`;
     this.menu.setAttribute('aria-label', title);
     this.menu.replaceChildren(el('div', 'gr-sm gr-pad', title), ...SIDES.map(([v, text]) => {
       const b = el('button', 'read-item');
       b.type = 'button';
       b.setAttribute('role', 'menuitemradio');
       b.setAttribute('aria-checked', String(v === now));
-      b.append(el('span', '', text), el('span', 'gr-sm', v === now ? '現在' : v === other ? '兩邊對調' : ''));
+      b.append(el('span', '', text), el('span', 'gr-sm', v === now ? tr`現在` : v === other ? tr`兩邊對調` : ''));
       b.addEventListener('click', () => { this.closePops(); if (v === now) return; if (single) this.flow.setMode(MODE[v]); else this.flow.setSide(which, v); });
       return b;
     }));
@@ -119,7 +120,7 @@ export class Bar {
   buildPanel() {
     this.panel = el('div', 'gr gr-panel read-pop');
     this.panel.setAttribute('role', 'dialog');
-    this.panel.setAttribute('aria-label', '改寫狀態');
+    this.panel.setAttribute('aria-label', tr`改寫狀態`);
     this.panel.hidden = true;
     const line = () => el('div', 'gr-sm');
     this.title = el('div', 'gr-t-sec');
@@ -131,27 +132,27 @@ export class Bar {
     this.timeLine = line();
     this.modeRow = el('div', 'gr-acts');
     this.modeRow.append(this.segInPanel.node);
-    this.easier2 = btn('更簡單', () => this.flow.step(-1));
-    this.harder2 = btn('更難', () => this.flow.step(1));
-    this.again = btn('重新改寫', () => this.flow.redo());
-    this.retry = btn('重試', () => this.doRetry());
+    this.easier2 = btn(tr`更簡單`, () => this.flow.step(-1));
+    this.harder2 = btn(tr`更難`, () => this.flow.step(1));
+    this.again = btn(tr`重新改寫`, () => this.flow.redo());
+    this.retry = btn(tr`重試`, () => this.doRetry());
     this.sides = el('div', 'gr-sec');
     const side = (name, which) => {
       const row = el('div', 'gr-row'), s = seg(SIDES, '', (v) => this.flow.setSide(which, v));
-      s.node.setAttribute('aria-label', `${name}放什麼`);
+      s.node.setAttribute('aria-label', tr`${name}放什麼`);
       row.append(el('span', '', name), s.node);
       this.sides.append(row);
       return s;
     };
-    this.sideSegs = { left: side('左邊', 'left'), right: side('右邊', 'right') };
+    this.sideSegs = { left: side(tr`左邊`, 'left'), right: side(tr`右邊`, 'right') };
     this.oneRow = el('div', 'gr-sec');
     const which = el('div', 'gr-row');
     this.oneSeg = seg(SIDES, 'simple', (v) => this.flow.setMode(MODE[v]));
-    this.oneSeg.node.setAttribute('aria-label', '看哪一種');
-    which.append(el('span', '', '看哪一種'), this.oneSeg.node);
+    this.oneSeg.node.setAttribute('aria-label', tr`看哪一種`);
+    which.append(el('span', '', tr`看哪一種`), this.oneSeg.node);
     this.oneRow.append(which);
     const flip = el('div', 'gr-acts');
-    flip.append(btn('左右對調', () => this.flow.flip()));
+    flip.append(btn(tr`左右對調`, () => this.flow.flip()));
     this.sides.append(flip);
     const acts = el('div', 'gr-acts');
     acts.append(this.easier2, this.harder2, this.again, this.retry);
@@ -169,9 +170,9 @@ export class Bar {
       b.addEventListener('click', go);
       return b;
     };
-    bar.prepend(icon(SHELF, '書架', () => { location.href = '/'; }));
+    bar.prepend(icon(SHELF, tr`書架`, () => { location.href = '/'; }));
     // 右邊的順序：返回前進、書籤、單詞本、設定、全螢幕
-    this.words = icon(WORDS, '單詞本', () => { location.href = `/words?book=${this.flow?.bookId ?? ''}`; });
+    this.words = icon(WORDS, tr`單詞本`, () => { location.href = `/words?book=${this.flow?.bookId ?? ''}`; });
     bar.children[bar.children.length - 2].before(this.words);
     spacer.after(this.center);
     this.spacer = spacer;
@@ -261,12 +262,12 @@ export class Bar {
     this.last = s;
     const { levels, notes } = s.pack, i = levels.indexOf(s.level);
     const simple = s.kinds.includes('simple') || !s.kinds.length;
-    this.pill.set(s.kind, simple ? s.level : '翻譯');
+    this.pill.set(s.kind, simple ? s.level : tr`翻譯`);
     this.pill.node.classList.toggle('read-wide', !simple);
     this.pill.node.title = s.text;
-    this.pill.node.setAttribute('aria-label', `${simple ? s.level : '翻譯'}，${s.text}`);
-    for (const b of [this.easier, this.easier2]) setOff(b, s.blocked || i === 0, s.blocked || '已經是最簡單的一級');
-    for (const b of [this.harder, this.harder2]) setOff(b, s.blocked || i === levels.length - 1, s.blocked || '已經是最難的一級');
+    this.pill.node.setAttribute('aria-label', tr`${simple ? s.level : tr`翻譯`}，${s.text}`);
+    for (const b of [this.easier, this.easier2]) setOff(b, s.blocked || i === 0, s.blocked || tr`已經是最簡單的一級`);
+    for (const b of [this.harder, this.harder2]) setOff(b, s.blocked || i === levels.length - 1, s.blocked || tr`已經是最難的一級`);
     for (const g of [this.seg, this.segInPanel]) {
       g.set(s.mode === 'compare' ? 'compare' : 'single');
       setOff(g.button('compare'), s.blocked || s.narrow, s.blocked || TOO_NARROW);
@@ -275,33 +276,33 @@ export class Bar {
     this.ring.set(s.ring === null ? 'off' : s.green ? 'ok' : 'busy', s.ring ?? 0);
 
     const line = (n, text) => { n.textContent = text ?? ''; n.hidden = !text; };
-    line(this.title, simple ? s.level + (notes[s.level] ? `（${notes[s.level]}）` : '') : '中文翻譯');
+    line(this.title, simple ? s.level + (notes[s.level] ? tr`（${notes[s.level]}）` : '') : tr`${native}翻譯`);
     this.easier2.hidden = this.harder2.hidden = !s.kinds.includes('simple');
     line(this.now, s.text);
     this.now.classList.toggle('gr-is-bad', s.kind === 'bad');
     const e = s.engineState;
     line(this.engineLine, !s.engine && !s.blocked && s.mode !== 'original' && e.state !== 'ready' ? e.message : '');
-    line(this.aheadLine, s.ahead === null ? '' : `往後備好 ${s.ahead} 頁`);
-    line(this.gapLine, s.gaps ? `這一頁有 ${s.gaps} 句沒成功，顯示原文` : '');
+    line(this.aheadLine, s.ahead === null ? '' : tr`往後備好 ${s.ahead} 頁`);
+    line(this.gapLine, s.gaps ? tr`這一頁有 ${s.gaps} 句沒成功，顯示原文` : '');
     if (moved) this.fit();
     for (const which of ['left', 'right']) {
       const { node, name } = this.page[which];
       node.firstElementChild.textContent = nameOf(s[which]);
-      node.title = `${name}放什麼`;
-      node.setAttribute('aria-label', `${name}：${nameOf(s[which])}`);
+      node.title = tr`${name}放什麼`;
+      node.setAttribute('aria-label', tr`${name}：${nameOf(s[which])}`);
     }
     if (s.one) {
       const { node } = this.page.one;
       node.firstElementChild.textContent = nameOf(s.one);
-      node.title = '看哪一種';
-      node.setAttribute('aria-label', `看哪一種：${nameOf(s.one)}`);
+      node.title = tr`看哪一種`;
+      node.setAttribute('aria-label', tr`看哪一種：${nameOf(s.one)}`);
       setOff(node, s.blocked, s.blocked);
       this.oneSeg.set(s.one);
     }
     this.sideSegs.left.set(s.left);
     this.sideSegs.right.set(s.right);
-    this.again.textContent = simple ? '重新改寫' : '重新翻譯';
-    setOff(this.again, s.blocked || !s.kinds.length, s.blocked || '現在看的是原文');
+    this.again.textContent = simple ? tr`重新改寫` : tr`重新翻譯`;
+    setOff(this.again, s.blocked || !s.kinds.length, s.blocked || tr`現在看的是原文`);
     this.retry.hidden = !(s.failed || s.gaps || e.state === 'error' || e.state === 'stopped' || e.state === 'paused') || !!s.blocked;
 
     // 模型沒好、眼前又是原文時講一聲；同一件事只講一次
@@ -310,7 +311,7 @@ export class Bar {
       this.told = why;
       clearTimeout(this.noticeTimer);
       if (why) {
-        this.say(`目前顯示原文：${why}`);
+        this.say(tr`目前顯示原文：${why}`);
       } else this.notice.dataset.off = '';
     }
   }
@@ -338,7 +339,7 @@ export class Bar {
     this.place(this.panel, p.left + p.width / 2, p.bottom + GAP_PX);
     this.timeLine.hidden = true;
     api('GET', '/api/rewrite/stats').then(({ batch_s: s }) => {
-      if (s) { this.timeLine.textContent = `最近每批約 ${Math.round(s)} 秒`; this.timeLine.hidden = false; }
+      if (s) { this.timeLine.textContent = tr`最近每批約 ${Math.round(s)} 秒`; this.timeLine.hidden = false; }
     }).catch((e) => console.error('[gr]', e));
   }
 
@@ -346,7 +347,7 @@ export class Bar {
   openGap(key, kind, rect) {
     this.closePops();
     this.gapKind = kind;
-    this.gapText.textContent = `這一句沒有${kind === 'zh' ? '翻譯' : '改寫'}成功，先顯示原文。`;
+    this.gapText.textContent = tr`這一句沒有${kind === 'zh' ? tr`翻譯` : tr`改寫`}成功，先顯示原文。`;
     this.gapKey = key;
     this.gap.hidden = false;
     this.place(this.gap, rect.left + rect.width / 2, rect.bottom + 8, rect.top - 8);

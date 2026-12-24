@@ -42,6 +42,7 @@ from .llm import ModelError, Numbered
 from .remote import models
 from .review import WAYS, Review
 from .sources import CURRENCIES, BadSource, Sources
+from .text import tr, use
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
 
 DEFAULT_PORT = 43117
@@ -77,13 +78,14 @@ class App:
         self.settings.split(self.db)
         self.settings.renew()
         self.packs = Packs(self.settings, folder / "packs")
+        use(self.packs.words)
         self.place.follow(self.base, self.settings)
         self.books = Books(self.db, self.settings, self.place.data, self.packs)
         self.dict, self.dict_error = None, ""
         try:
             self.dict = Dictionary(dictionary or dict_path())
         except Exception as e:  # noqa: BLE001 — 沒有詞典照樣能看書，原因留在狀態裡
-            self.dict_error = f"詞典打不開：{e}"
+            self.dict_error = tr("詞典打不開：{0}", e)
             print(self.dict_error, file=sys.stderr)
         self.pick, self.can_pick = pick.pick, pick.available()
         self.hub = Hub()
@@ -136,8 +138,8 @@ class App:
         prep = self.settings.get("prep")
         if prep:
             self.set_prep(False)
-        self.engine.hold(f"上次沒有正常結束{'（電腦重新開過機）' if last['rebooted'] else ''}，" + (f"停在「{last['step']}」" if last["step"] else "當時模型閒著")
-                         + f"。這次先不載入模型{'，背景準備也先關掉' if prep else ''}。沒問題的話再啟動模型。")
+        self.engine.hold(tr("上次沒有正常結束{0}，", tr("（電腦重新開過機）") if last['rebooted'] else '') + (tr("停在「{0}」", last['step']) if last["step"] else tr("當時模型閒著"))
+                         + tr("。這次先不載入模型{0}。沒問題的話再啟動模型。", tr("，背景準備也先關掉") if prep else ''))
         return None
 
     def set_prep(self, on):
@@ -150,13 +152,13 @@ class App:
         if d["state"] == "error" and d["message"] != self._told_error:
             self.notice.say(d["message"])
         self._told_error = d["message"] if d["state"] == "error" else ""
-        self.engine.say_none(*([f"模型下載中，{100 * d['done'] // max(1, d['total'])}%"] if self.download.busy else []))
+        self.engine.say_none(*([tr("模型下載中，{0}%", 100 * d['done'] // max(1, d['total']))] if self.download.busy else []))
 
     def _downloaded(self, paths):
         self.settings.update(paths)
         if self.engine.outside:
             return
-        self.notice.say("模型下載好了，正在載入。")
+        self.notice.say(tr("模型下載好了，正在載入。"))
         self.start_engine()
 
     def _engine_changed(self):
@@ -226,6 +228,7 @@ def put_settings(app, req):
     d = {k: v.strip().strip('"').strip() if k.endswith("_path") and isinstance(v, str) else v for k, v in req.json_object().items()}
     fits(app, d)
     values = app.settings.update(d)
+    use(app.packs.words)
     app.rewriter.wake()  # 要備幾頁可能變了
     app.prep.changed()
     return {"values": values}
@@ -234,17 +237,17 @@ def put_settings(app, req):
 def fits(app, d):
     """母語、各語言的難度要對得到語言包。"""
     if "native" in d and d["native"] not in app.packs.natives:
-        raise BadSetting("沒有這種母語。")
+        raise BadSetting(tr("沒有這種母語。"))
     for code, level in (check("levels", d["levels"]) if "levels" in d else {}).items():
         if code in app.packs.books and level not in app.packs.books[code].levels:
-            raise BadSetting("沒有這個難度。")
+            raise BadSetting(tr("沒有這個難度。"))
 
 
 def device_settings(app, device, d):
     """其他裝置改設定：閱讀器排版這些記在那台自己的份，共用的改主要那份，其他的不行。"""
     bad, mine, shared = app.lan.split(d)
     if bad:
-        raise HttpError(403, "這個設定要在電腦上改。", "forbidden")
+        raise HttpError(403, tr("這個設定要在電腦上改。"), "forbidden")
     for k in mine:
         check(k, d[k])
     fits(app, d)
@@ -260,11 +263,11 @@ def device_settings(app, device, d):
 def reset_settings(app, req):
     keys = req.json_object().get("keys")
     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
-        raise HttpError(400, "keys 要是設定名稱的清單")
+        raise HttpError(400, tr("keys 要是設定名稱的清單"))
     if req.device:
         bad, mine, shared = app.lan.split(keys)
         if bad:
-            raise HttpError(403, "這個設定要在電腦上改。", "forbidden")
+            raise HttpError(403, tr("這個設定要在電腦上改。"), "forbidden")
         app.lan.reset(req.device, mine)
         app.settings.reset(shared)
         values = app.lan.settings(req.device)
@@ -295,7 +298,7 @@ def place_do(app, req, what):
     d = req.json_object()
     path = d.get("path", "")
     if not isinstance(path, str):
-        raise HttpError(400, "path 要是文字")
+        raise HttpError(400, tr("path 要是文字"))
     path = path.strip().strip('"').strip()
     if what == "look":
         return app.place.look(path)
@@ -313,7 +316,7 @@ def carry_do(app, req, what):
         return app.carry.snapshot()
     folder = req.json_object().get("folder", "")
     if not isinstance(folder, str):
-        raise HttpError(400, "folder 要是文字")
+        raise HttpError(400, tr("folder 要是文字"))
     folder = folder.strip().strip('"').strip()
     if what == "look":
         return app.carry.look(folder)
@@ -348,7 +351,7 @@ def shelf(app, req):
 def shelf_add(app, req):
     cid = req.json_object().get("calibre_id")
     if isinstance(cid, bool) or not isinstance(cid, int):
-        raise HttpError(400, "少了 calibre_id")
+        raise HttpError(400, tr("少了 calibre_id"))
     out = app.books.add_folder(cid) if cid >= ID_FROM else app.books.add_calibre(cid)
     app.prep.changed()
     app.grades.changed()
@@ -408,13 +411,13 @@ def book_state(app, req, book_id):
     for k in ("prep", "prep_hold", "prep_first"):
         d.pop(k, None)  # 要不要準備走下面那個網址，外部 API 要錢，不能從別的地方改
     if "lang" in d and d["lang"] is not None and d["lang"] not in app.packs.books:
-        raise HttpError(400, "沒有這種語言。")
+        raise HttpError(400, tr("沒有這種語言。"))
     if "lang" in d:  # 先換語言，級數才照新的檢查
         app.books.set_state(int(book_id), {"lang": d.pop("lang")})
         app.prep.changed()
         app.grades.changed()
     if d.get("level") not in (None, *app.books.pair(int(book_id)).levels) or d.get("view") not in (None, "original", "rewrite"):
-        raise HttpError(400, "沒有這個難度。")
+        raise HttpError(400, tr("沒有這個難度。"))
     app.books.set_state(int(book_id), d)
     if "level" in d or "view" in d:
         app.prep.changed()
@@ -433,7 +436,7 @@ def book_prep(app, req, book_id):
         app.prep.first(int(book_id))
         return app.prep.tell()
     if req.device and app.engine.outside and d.get("mode") != "off":
-        raise HttpError(403, "現在用外部 API，要花錢的事只能在電腦上決定。", "forbidden")
+        raise HttpError(403, tr("現在用外部 API，要花錢的事只能在電腦上決定。"), "forbidden")
     app.prep.choose(int(book_id), d.get("mode"), d.get("kinds", []))
     return app.prep.tell()
 
@@ -471,7 +474,7 @@ def reader_book(app, req, book_id):
 def reader_bookmark(app, req, book_id, mark):
     d = req.json_object()
     if not isinstance(d.get("cfi"), str):
-        raise HttpError(400, "書籤少了位置")
+        raise HttpError(400, tr("書籤少了位置"))
     app.books.set_bookmark(int(book_id), mark, {**d, "id": mark})
     return {}
 
@@ -488,10 +491,26 @@ def reader_navhist(app, req, book_id):
     return {}
 
 
+def in_native(app, page):
+    """頁面檔裡的字換成使用者的母語，並且在程式之前先載入對照表。母語是繁體中文就原封不動。"""
+    if not app.packs.words:
+        return page
+    page = re.sub(r">([^<>]*[\u4e00-\u9fff][^<>]*)<", lambda m: f">{html.escape(tr(m[1]))}<", page)
+    page = page.replace('<html lang="zh-Hant">', f'<html lang="{app.packs.native.code}">', 1)
+    return page.replace("<script ", '<script src="/text.js"></script>\n<script ', 1)
+
+
+@route("GET", r"/text\.js")
+def words_js(app, req):
+    """ui/text.js 用的對照表。"""
+    native = app.packs.native
+    return req.script("window.grText = " + json.dumps({"lang": native.code, "native": native.short, "words": app.packs.words}, ensure_ascii=False) + ";\n")
+
+
 @route("GET", r"/read/(\d+)")
 def read_page(app, req, book_id):
     """名稱與圖示要一開始就在頁面裡：放到 iPad 主畫面時，Safari 看的是這裡。"""
-    page = (resource_dir() / "web" / "read.html").read_text(encoding="utf-8")
+    page = in_native(app, (resource_dir() / "web" / "read.html").read_text(encoding="utf-8"))
     row = app.db.one("SELECT title FROM book WHERE id=?", (int(book_id),))
     if row:
         title = html.escape(re.split(r"\s*[:：(（]", row["title"])[0].strip() or row["title"], quote=True)
@@ -525,7 +544,7 @@ def texts(req, *names):
     d = req.json_object()
     for n in names:
         if not isinstance(d.get(n, ""), str) or len(d.get(n, "")) > TEXT_MAX * 2:
-            raise HttpError(400, f"{n} 不對")
+            raise HttpError(400, tr("{0} 不對", n))
     req.book = d.get("book_id") if type(d.get("book_id")) is int else None  # 記用量用
     return [segment.normal(d.get(n, "")) for n in names]
 
@@ -534,7 +553,7 @@ def texts(req, *names):
 def ask_sense(app, req):
     word, sentence, simpler = texts(req, "word", "sentence", "simpler")
     if not word or len(word) > WORD_MAX:
-        raise HttpError(400, "要查的字是空的，或太長了。")
+        raise HttpError(400, tr("要查的字是空的，或太長了。"))
     return app.words.sense(word, sentence, simpler, app.rewriter, app.books.pair(req.book), req.book)
 
 
@@ -542,10 +561,10 @@ def ask_sense(app, req):
 def ask_sentence(app, req):
     text, before = texts(req, "text", "before")
     if not text or len(text) > TEXT_MAX:
-        raise HttpError(400, "要翻譯的內容是空的，或太長了。")
+        raise HttpError(400, tr("要翻譯的內容是空的，或太長了。"))
     pair = app.books.pair(req.book)
     if pair.same:
-        raise HttpError(400, "這本書就是你的母語，不用翻譯。")
+        raise HttpError(400, tr("這本書就是你的母語，不用翻譯。"))
     return app.words.translate(text, before, app.rewriter, pair, req.book)
 
 
@@ -580,7 +599,7 @@ def words_remove(app, req, word_id):
 @route("POST", r"/api/words/(\d+)/restore")
 def words_restore(app, req, word_id):
     if not app.words.restore(int(word_id)):
-        raise HttpError(404, "這個字已經刪掉了。", "not_found")
+        raise HttpError(404, tr("這個字已經刪掉了。"), "not_found")
     return {}
 
 
@@ -590,7 +609,7 @@ def words_state(app, req):
     d = req.json_object()
     ids, do = d.get("ids"), d.get("do")
     if not isinstance(ids, list) or not all(type(i) is int for i in ids) or do not in ("remove", "restore", "purge", "known", "learn"):
-        raise HttpError(400, "ids、do 不對")
+        raise HttpError(400, tr("ids、do 不對"))
     if do == "remove":
         app.words.remove(*ids)
     elif do == "restore":
@@ -617,10 +636,10 @@ def review_count(app, req):
 def review_grade(app, req):
     d = req.json_object()
     if type(d.get("id")) is not int or d.get("grade") not in (0, 1, 2) or type(d["grade"]) is not int or d.get("way") not in WAYS:
-        raise HttpError(400, "id、grade、way 不對")
+        raise HttpError(400, tr("id、grade、way 不對"))
     out = app.review.grade(d["id"], d["grade"], d["way"])
     if not out:
-        raise HttpError(404, "這個字已經移除了。", "not_found")
+        raise HttpError(404, tr("這個字已經移除了。"), "not_found")
     return out
 
 
@@ -628,18 +647,18 @@ def review_grade(app, req):
 def review_undo(app, req):
     log = req.json_object().get("log")
     if type(log) is not int:
-        raise HttpError(400, "log 不對")
+        raise HttpError(400, tr("log 不對"))
     return {"card": app.review.undo(log)}
 
 
 @route("GET", r"/review")
 def review_page(app, req):
-    return req.file(resource_dir() / "web" / "review.html", cache=True)
+    return req.page("review")
 
 
 @route("GET", r"/words")
 def words_page(app, req):
-    return req.file(resource_dir() / "web" / "words.html", cache=True)
+    return req.page("words")
 
 
 @route("POST", r"/api/engine/(start|pause)")
@@ -673,7 +692,7 @@ def source_remove(app, req, number):
 @route("POST", r"/api/sources/(\d+)/use")
 def source_use(app, req, number):
     if int(number) and not app.sources.row(int(number)):
-        raise HttpError(404, "這一組已經不在了。", "not_found")
+        raise HttpError(404, tr("這一組已經不在了。"), "not_found")
     app.use_source(int(number))
     return {**sources_list(app, req), "engine": app.engine.snapshot()}
 
@@ -705,7 +724,7 @@ def source_try(app, req):
     lines = {**got.feed(text), **got.finish(True)}
     tok_in, tok_out, _ = call.tokens()
     if len(lines) < len(TRY):
-        raise HttpError(502, f"連得上，但這個模型沒有照編號回答，可能不適合：{text[:120]}", "source")
+        raise HttpError(502, tr("連得上，但這個模型沒有照編號回答，可能不適合：{0}", text[:120]), "source")
     return {"text": " ".join(lines.values()), "seconds": round(time.monotonic() - begin, 1), "tok_in": tok_in, "tok_out": tok_out}
 
 
@@ -715,7 +734,7 @@ TRY_WORDS, TRY_S = 200, 180  # 試改一次最多幾個字、等多久
 
 def asked_pair(app, code):
     if code and code not in app.packs.books:
-        raise HttpError(400, "沒有這種語言。")
+        raise HttpError(400, tr("沒有這種語言。"))
     return app.packs.pair(code)
 
 
@@ -757,7 +776,7 @@ def prompts_save(app, req):
     pair = asked_pair(app, d.get("lang"))
     text, redo = app.prompts.check(kind, pair, d.get("text")), d.get("redo")
     if redo is not None and not isinstance(redo, bool):
-        raise HttpError(400, "redo 不對")
+        raise HttpError(400, tr("redo 不對"))
     if redo is None:
         version = app.prompts.version(kind, pair, text)
         if kind in pair.work:
@@ -782,13 +801,13 @@ def prompts_try(app, req):
     pair = asked_pair(app, d.get("lang"))
     system = app.prompts.system(kind, pair, app.prompts.check(kind, pair, d.get("text")))
     if not isinstance(passage, str) or not isinstance(word, str) or not passage.strip():
-        raise HttpError(400, "還沒填要試的那一段。")
+        raise HttpError(400, tr("還沒填要試的那一段。"))
     passage, word = segment.normal(passage), segment.normal(word)
     count = segment.words(passage, pair.book)
     if count > TRY_WORDS or len(passage) > TEXT_MAX:
-        raise HttpError(400, f"太長了，最多 {TRY_WORDS} 個字，現在 {count} 個。")
+        raise HttpError(400, tr("太長了，最多 {0} 個字，現在 {1} 個。", TRY_WORDS, count))
     if kind == SENSE and (not word or len(word) > WORD_MAX):
-        raise HttpError(400, "還沒填要查的字，或太長了。")
+        raise HttpError(400, tr("還沒填要查的字，或太長了。"))
     sents, begin = segment.sentences(passage, pair.book) if kind in pair.work else [passage], time.monotonic()
     ask = (prompts.sense(system, word, passage) if kind == SENSE else prompts.translate(system, passage) if kind == SENTENCE
            else prompts.messages(kind, sents, pair, system=system))
@@ -827,7 +846,7 @@ def download_do(app, req, what):
     if what == "stop":
         app.download.stop()
     elif app.carry.busy:
-        raise HttpError(409, "正在搬模型，等它搬好。", "busy")
+        raise HttpError(409, tr("正在搬模型，等它搬好。"), "busy")
     elif ids := missing(app):
         app.download.start(app.settings.get("download_path"), ids)
     return app.download.snapshot()
@@ -843,7 +862,7 @@ def notice_seen(app, req, number):
 @route("GET", r"/")
 def home(app, req):
     if app.settings.get("setup_done"):
-        return req.file(resource_dir() / "web" / "index.html", cache=True)
+        return req.page("index")
     # 由伺服器轉，不由頁面轉：頁面還在載入時自己換頁，WebKit 偶爾會停在原地
     req._head(302, TYPES[".html"], 0, [("Location", "/setup"), ("Cache-Control", "no-store")])
     return SENT
@@ -851,7 +870,7 @@ def home(app, req):
 
 @route("GET", r"/setup")
 def setup_page(app, req):
-    return req.file(resource_dir() / "web" / "setup.html", cache=True)
+    return req.page("setup")
 
 
 @route("POST", r"/api/text/split")
@@ -859,14 +878,14 @@ def split(app, req):
     d = req.json_object()
     texts = d.get("texts")
     if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
-        raise HttpError(400, "texts 要是文字的清單")
+        raise HttpError(400, tr("texts 要是文字的清單"))
     return {"paras": [segment.analyse(t, app.books.pair(d.get("book_id")).book) for t in texts]}
 
 
 def keys_level(app, d):
     keys, level, pair = d.get("keys"), d.get("level"), app.books.pair(d.get("book_id"))
     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys) or level not in pair.work:
-        raise HttpError(400, "keys 或 level 不對")
+        raise HttpError(400, tr("keys 或 level 不對"))
     return keys, level, pair
 
 
@@ -900,7 +919,7 @@ def prep_status(app, req):
 def prep_all(app, req):
     do = req.json_object().get("do")
     if do not in ("stop", "resume", "start"):
-        raise HttpError(400, "do 不對")
+        raise HttpError(400, tr("do 不對"))
     app.prep.run_all(do)
     return app.prep.tell()
 
@@ -915,7 +934,7 @@ def add_feedback(app, d):
     number, book = d.get("sentence"), d.get("book_id")
     pair = app.books.pair(book)
     if kind not in ("redo", "retry", "level", "report") or level not in pair.work or not isinstance(key, str):
-        raise HttpError(400, "回報的內容不對")
+        raise HttpError(400, tr("回報的內容不對"))
     # 記的是畫面上那一份改寫用的模型與提示詞，不一定是目前設定的
     shown = app.rewriter.store.get([key], level, app.engine.model, app.prompts.version(level, pair)).get(key, {})
     app.db.run("INSERT INTO feedback(at,kind,book_id,level,model,prompt,key,sentence,note,text,zh) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -949,7 +968,7 @@ def newbook_info(app, req, book_id):
 def newbook_file(app, req, book_id, kind):
     pair = app.books.pair(int(book_id))
     if kind not in (*pair.work, *([] if pair.same else [newbook.BOTH])):
-        raise HttpError(400, "沒有這一種。")
+        raise HttpError(400, tr("沒有這一種。"))
     book, level = app.books.public(int(book_id)), pair.tag if kind == newbook.BOTH else kind
     fd, path = tempfile.mkstemp(suffix=".part", dir=app.folder)
     os.close(fd)
@@ -958,7 +977,7 @@ def newbook_file(app, req, book_id, kind):
         return {k: r["out"] for k, r in app.rewriter.store.get(keys, level, app.engine.model, app.prompts.version(level, pair)).items()}
     try:
         newbook.write(app.books.file(int(book_id)), path, kind, get, pair)
-        name = export.file_name(f"{book['title']}（{newbook.label(kind, pair)}）") + ".epub"
+        name = export.file_name(tr("{0}（{1}）", book['title'], newbook.label(kind, pair))) + ".epub"
         return req.file(path, extra=[("Content-Disposition", f"attachment; filename=\"book-{book_id}-{kind}.epub\"; filename*=UTF-8''{urllib.parse.quote(name)}")])
     finally:
         os.unlink(path)
@@ -986,7 +1005,7 @@ def lan_info(app, req):
 def lan_set(app, req):
     on = req.json_object().get("on")
     if not isinstance(on, bool):
-        raise HttpError(400, "on 要是 true 或 false")
+        raise HttpError(400, tr("on 要是 true 或 false"))
     app.lan.set(on)
     return app.lan.info()
 
@@ -996,7 +1015,7 @@ def lan_invite(app, req):
     """現在的配對碼，以及每個網址的 QR code。對話框開著時才有。"""
     i = app.lan.invite()
     if not i:
-        raise HttpError(409, "還沒有打開。")
+        raise HttpError(409, tr("還沒有打開。"))
     import segno
     urls = [f"{u}pair#{i['key']}" for u in app.lan.info()["urls"]]
     return {"code": i["code"], "until": i["until"], "qr": [segno.make(u, error="m", micro=False).svg_inline(scale=1, border=4, omitsize=True, dark="#000", light="#fff") for u in urls]}
@@ -1016,16 +1035,16 @@ def lan_remove(app, req, device):
 
 @route("GET", r"/pair")
 def pair_page(app, req):
-    return req.file(resource_dir() / "web" / "pair.html", cache=True)
+    return req.page("pair")
 
 
 @route("POST", r"/api/pair")
 def pair(app, req):
     if not req.lan:
-        raise HttpError(404, "沒有這個頁面", "not_found")
+        raise HttpError(404, tr("沒有這個頁面"), "not_found")
     d = req.json_object()
     if not all(isinstance(d.get(k, ""), str) and len(d.get(k, "")) < 100 for k in ("key", "code")):
-        raise HttpError(400, "內容不對")
+        raise HttpError(400, tr("內容不對"))
     got = app.lan.pair(d.get("key", ""), d.get("code", ""), req.headers.get("User-Agent", ""), d.get("touch") is True)
     if isinstance(got, str):
         raise HttpError(403, got, "pair_failed")
@@ -1085,15 +1104,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
     # ---- 讀請求 ----
     def length(self, limit):
         if self.headers.get("Transfer-Encoding"):
-            raise HttpError(411, "請求要有長度")
+            raise HttpError(411, tr("請求要有長度"))
         try:
             n = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             n = -1
         if n < 0:
-            raise HttpError(400, "請求長度不對")
+            raise HttpError(400, tr("請求長度不對"))
         if n > limit:
-            raise HttpError(413, "檔案太大")
+            raise HttpError(413, tr("檔案太大"))
         return n
 
     def json_object(self):
@@ -1104,7 +1123,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             data = None
         if not isinstance(data, dict):
-            raise HttpError(400, "內容要是 JSON 物件")
+            raise HttpError(400, tr("內容要是 JSON 物件"))
         return data
 
     def _token(self):
@@ -1124,7 +1143,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         """其他裝置：先認裝置，再看這個網址給不給。回傳 False＝已經回應過了。"""
         if self.app.lan.server is not self.server:
             self.close_connection = True  # 已經關掉了，舊的連線不能再用
-            raise HttpError(403, "電腦那邊關掉了。", "lan_off")
+            raise HttpError(403, tr("電腦那邊關掉了。"), "lan_off")
         self.device = self.app.lan.known(self._token())
         if OPEN.fullmatch(path):
             return True
@@ -1132,10 +1151,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if self.command == "GET" and not path.startswith("/api/"):
                 self._head(302, TYPES[".html"], 0, [("Location", "/pair"), ("Cache-Control", "no-store")])
                 return False
-            raise HttpError(401, "這台裝置還沒配對。", "pair")
+            raise HttpError(401, tr("這台裝置還沒配對。"), "pair")
         method = "GET" if self.command == "HEAD" else self.command
         if not any(m == method and p.fullmatch(path) for m, p in ALLOW):
-            raise HttpError(403, "這個要在電腦上做。", "forbidden")
+            raise HttpError(403, tr("這個要在電腦上做。"), "forbidden")
         return True
 
     def _guard(self):
@@ -1144,22 +1163,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # 只收同一個網路的，而且網址一定是這台電腦的位址（改 DNS 指過來的不算）
             if not near(self.client_address[0]):
                 self.close_connection = True
-                raise HttpError(403, "只收同一個網路的裝置", "forbidden")
+                raise HttpError(403, tr("只收同一個網路的裝置"), "forbidden")
             hosts = {f"{self.connection.getsockname()[0]}:{port}"}
         else:
             hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         host = self.headers.get("Host", "")
         if host not in hosts:
-            raise HttpError(403, "網址不對", "forbidden")
+            raise HttpError(403, tr("網址不對"), "forbidden")
         origin = self.headers.get("Origin")
         if origin is not None and origin != f"http://{host}":
-            raise HttpError(403, "不接受別的網站", "forbidden")
+            raise HttpError(403, tr("不接受別的網站"), "forbidden")
         # 不帶 Origin 的跨站請求（<img>、<script>）。使用者自己打網址或點書籤是 none；
         # 從別的網頁點連結進來只放行開頁面，不放行 API
         site = self.headers.get("Sec-Fetch-Site")
         opening = self.headers.get("Sec-Fetch-Mode") == "navigate" and self.command == "GET" and not self.path.startswith("/api/")
         if site not in (None, "same-origin", "none") and not opening:
-            raise HttpError(403, "不接受別的網站", "forbidden")
+            raise HttpError(403, tr("不接受別的網站"), "forbidden")
 
     # ---- 回應 ----
     def _head(self, status, kind, size, extra=()):
@@ -1192,9 +1211,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(raw)
 
-    def html(self, text):
+    def page(self, name):
+        """web/ 裡的一頁。"""
+        path = resource_dir() / "web" / f"{name}.html"
+        return self.html(in_native(self.app, path.read_text(encoding="utf-8"))) if self.app.packs.words else self.file(path, cache=True)
+
+    def script(self, text):
+        return self.html(text, ".js")
+
+    def html(self, text, kind=".html"):
         raw = text.encode()
-        self._head(200, TYPES[".html"], len(raw), [("Cache-Control", "no-store")])
+        self._head(200, TYPES[kind], len(raw), [("Cache-Control", "no-store")])
         if self.command != "HEAD":
             self.wfile.write(raw)
         return SENT
@@ -1246,7 +1273,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             # 磁碟代號、NAS 路徑、.. 都會讓結果跑到 root 外面
             if full.startswith(root + os.sep) and os.path.isfile(full):
                 return self.file(full, cache=True)
-        raise HttpError(404, "沒有這個頁面", "not_found")
+        raise HttpError(404, tr("沒有這個頁面"), "not_found")
 
     def _handle(self):
         self.body_read, self.device, self.cookie = False, None, None  # 同一條連線會處理好幾個請求
@@ -1268,9 +1295,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     out = fn(self.app, self, *hit.groups())
                     return None if out is SENT else self._reply(out)
             if known:
-                raise HttpError(405, "不支援這個動作")
+                raise HttpError(405, tr("不支援這個動作"))
             if method != "GET" or path.startswith("/api/"):
-                raise HttpError(404, "沒有這個頁面", "not_found")
+                raise HttpError(404, tr("沒有這個頁面"), "not_found")
             self._static(path)
         except HttpError as e:
             self._fail(e.status, str(e), e.code)
@@ -1306,7 +1333,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.close_connection = True  # 頁面關了或換頁，正常
         except Exception as e:  # noqa: BLE001 — 一個請求出錯不影響其他的，原因印出來
             traceback.print_exc()
-            self._fail(500, f"程式出錯：{type(e).__name__}: {e}", "crash")
+            self._fail(500, tr("程式出錯：{0}: {1}", type(e).__name__, e), "crash")
         return None
 
     def _reply(self, out):

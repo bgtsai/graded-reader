@@ -4,6 +4,7 @@ import hashlib
 
 from .packs import PAIR, TEXT_MAX
 from .segment import normal
+from .text import tr
 
 SENSE, SENTENCE = "SENSE", "SENTENCE"   # 查字、整句翻譯
 CONTEXT_WORDS = 80
@@ -71,12 +72,12 @@ class Prompts:
 
     def check(self, kind, pair, text):
         if kind not in kinds(pair) or not isinstance(text, str):
-            raise BadPrompt("提示詞的種類或內容不對")
+            raise BadPrompt(tr("提示詞的種類或內容不對"))
         text = "\n".join(line.rstrip() for line in text.splitlines()).strip()
         if not text:
-            raise BadPrompt("提示詞是空的。要用原本的就按〔還原〕。")
+            raise BadPrompt(tr("提示詞是空的。要用原本的就按〔還原〕。"))
         if len(text) > TEXT_MAX:
-            raise BadPrompt(f"太長了，最多 {TEXT_MAX} 個字，現在 {len(text)} 個。")
+            raise BadPrompt(tr("太長了，最多 {0} 個字，現在 {1} 個。", TEXT_MAX, len(text)))
         return text
 
     def save(self, kind, pair, text, redo):

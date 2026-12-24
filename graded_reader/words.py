@@ -9,6 +9,7 @@ import time
 from . import prompts, segment
 from .db import dumps
 from .review import STEPS
+from .text import tr
 
 KEEP_S = 30 * 86400  # 移除的字在回收桶放這麼久，之後才真的刪掉
 ANSWER = {prompts.SENSE: "sense", prompts.SENTENCE: "zh"}  # 提示詞的種類 → answer 表的 kind
@@ -163,13 +164,13 @@ class Words:
         def text(name, size=TEXT_MAX):
             v = d.get(name, "")
             if not isinstance(v, str):
-                raise BadWord(f"{name} 要是文字")
+                raise BadWord(tr("{0} 要是文字", name))
             return segment.normal(v)[:size]
         surface, book = text("word", 1000), d.get("book_id")
         if not surface or len(surface) > WORD_MAX:
-            raise BadWord("要加入的字是空的，或太長了。")
+            raise BadWord(tr("要加入的字是空的，或太長了。"))
         if book is not None and (isinstance(book, bool) or not isinstance(book, int)):
-            raise BadWord("book_id 不對")
+            raise BadWord(tr("book_id 不對"))
         pair = self.pair_of(book)
         found = self.lookup(surface, pair)
         hit = found["entries"][0] if found["entries"] else None

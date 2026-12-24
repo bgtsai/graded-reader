@@ -9,6 +9,7 @@ import time
 
 from .engine import server_exe
 from .place import EVERY_S, PARTS, PlaceError, Stopped, _digest, _size, copy_file, inside, room, same, why
+from .text import tr
 
 SPARE = 500 << 20
 BUSY_S = 10            # 檔案正在被別的程式讀（掃毒、算雜湊）時等多久
@@ -61,11 +62,11 @@ class Carry:
         """換到這個資料夾的話，要搬什麼。"""
         to = self.app.download.where(text)
         if to.exists() and not to.is_dir():
-            raise PlaceError("這是檔案，請選資料夾。")
+            raise PlaceError(tr("這是檔案，請選資料夾。"))
         place = self.app.place
         own = [place.data / x for x in PARTS] + [place.home / "logs"] + ([place.program / "_internal"] if place.program else [])
         if any(inside(to, x) for x in own):
-            raise PlaceError("不能放在這裡，這是程式自己在用的資料夾。換一個。")
+            raise PlaceError(tr("不能放在這裡，這是程式自己在用的資料夾。換一個。"))
         items, left = self._items(to)
         pairs = [f for i in items for f in i.files]
         clash = next((b.name for a, b in pairs if b.exists() and (not b.is_file() or _size(a) != _size(b))), "")
@@ -81,19 +82,19 @@ class Carry:
             if self.busy:
                 return
             if self.app.download.busy:
-                raise PlaceError("正在下載模型，等它下載好再搬。")
+                raise PlaceError(tr("正在下載模型，等它下載好再搬。"))
             d = self.look(text)
             if d["clash"]:
-                raise PlaceError(f"那裡已經有一個不一樣的 {d['clash']}，換一個資料夾。")
+                raise PlaceError(tr("那裡已經有一個不一樣的 {0}，換一個資料夾。", d['clash']))
             if not d["fits"]:
-                raise PlaceError(f"空間不夠：要 {(d['need'] + SPARE) >> 20} MB，那個磁碟只剩 {d['free'] >> 20} MB。")
+                raise PlaceError(tr("空間不夠：要 {0} MB，那個磁碟只剩 {1} MB。", (d['need'] + SPARE) >> 20, d['free'] >> 20))
             to = pathlib.Path(d["folder"])
             items = self._items(to)[0]
             if not items:
-                raise PlaceError("沒有要搬的模型。")
+                raise PlaceError(tr("沒有要搬的模型。"))
             self._stop.clear()
             self.done, self.total = 0, max(1, 2 * d["need"])  # 寫一遍、讀回來核對一遍
-            self._set("running", "準備搬")
+            self._set("running", tr("準備搬"))
             self._thread = threading.Thread(target=self._run, args=(to, items, text), daemon=True)
             self._thread.start()
 
@@ -112,7 +113,7 @@ class Carry:
             raise Stopped
         self.done = min(self.total, self.done + n)
         if time.monotonic() - self._told > EVERY_S:
-            self._set("running", "正在複製，可以照常看書")
+            self._set("running", tr("正在複製，可以照常看書"))
 
     def _run(self, to, items, text):
         made, moved, resume, engine = [], [], False, self.app.local
@@ -125,15 +126,15 @@ class Carry:
             for a, b in copied:
                 fresh = not b.exists()
                 if not fresh and _digest(a, alive) != _digest(b, alive):
-                    raise PlaceError(f"那裡已經有一個不一樣的 {b.name}")
+                    raise PlaceError(tr("那裡已經有一個不一樣的 {0}", b.name))
                 if fresh:
                     made.append(b)
                     copy_file(a, b, self._tick)
             self._tick(0)
-            self._set("running", "換到新的位置")
+            self._set("running", tr("換到新的位置"))
             s = self.app.settings.all()
             if any(s[i.key] != i.was for i in items):
-                raise PlaceError("搬的時候換了模型")
+                raise PlaceError(tr("搬的時候換了模型"))
             resume = engine.state in LOADED
             if resume:
                 engine.pause()  # Windows 開著的檔案搬不動也刪不掉
@@ -148,8 +149,8 @@ class Carry:
             if resume and self.app.engine is engine:
                 self.app.start_engine()
             if isinstance(e, Stopped):
-                return self._set("idle", "停下來了，模型還在原本的位置。")
-            return self._set("error", f"沒有搬成：{why(e)}。" + (f"有檔案放不回去，在 {to}。" if stuck else "模型還在原本的位置。"))
+                return self._set("idle", tr("停下來了，模型還在原本的位置。"))
+            return self._set("error", tr("沒有搬成：{0}。", why(e)) + (tr("有檔案放不回去，在 {0}。", to) if stuck else tr("模型還在原本的位置。")))
         rest = [a for a, b in copied if not _gone(a)]
         for i in items:
             if i.folder:
@@ -157,7 +158,7 @@ class Carry:
         if resume and self.app.engine is engine:
             self.app.start_engine()
         self.done = self.total
-        return self._set("done", "搬好了" + ("，正在重新載入模型。" if resume else "。") + (f"原本的刪不掉，可以自己刪：{rest[0].parent}" if rest else ""))
+        return self._set("done", tr("搬好了") + (tr("，正在重新載入模型。") if resume else tr("。")) + (tr("原本的刪不掉，可以自己刪：{0}", rest[0].parent) if rest else ""))
 
     @staticmethod
     def _undo(made, moved, items):

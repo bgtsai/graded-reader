@@ -1,9 +1,11 @@
 // 跟小程式存取資料。同一項資料還在存時又變了，只留最新的一份，等前一份存完再送，不會後到的蓋掉先到的。
+import { tr } from '/ui/text.js';
+
 export async function api(method, url, body, opts = {}) {
   const r = await fetch(url, { method, body: body === undefined ? undefined : JSON.stringify(body), ...opts });
   const data = await r.json().catch(() => null);
   if (r.status === 401) location.href = '/pair'; // 這台裝置在電腦上被移除了
-  if (!r.ok) throw Object.assign(new Error(data?.message || `小程式回應 ${r.status}`), { code: data?.error, status: r.status });
+  if (!r.ok) throw Object.assign(new Error(data?.message || tr`小程式回應 ${r.status}`), { code: data?.error, status: r.status });
   return data;
 }
 

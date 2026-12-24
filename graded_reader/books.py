@@ -13,6 +13,7 @@ from . import calibre as cal
 from .db import dumps
 from .epub import BadEpub, Epub
 from .folder import ID_FROM, Folder
+from .text import tr
 
 COVER_SIZE = (308, 448)  # 畫面上 154×224，兩倍給高解析度螢幕
 ICON = 180                 # iPad 主畫面圖示的邊長
@@ -130,7 +131,7 @@ class Books:
     def get(self, book_id):
         r = self.db.one("SELECT b.*, s.value AS position, g.value AS lang FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE b.id=?", (book_id,))
         if not r:
-            raise NotFound("沒有這本書。")
+            raise NotFound(tr("沒有這本書。"))
         return r
 
     def public(self, book_id):
@@ -140,7 +141,7 @@ class Books:
     def add_calibre(self, calibre_id):
         b = self.calibre.books(self.library).get(calibre_id)
         if not b:
-            raise NotFound("Calibre 書庫裡沒有這本書，或它沒有 EPUB。")
+            raise NotFound(tr("Calibre 書庫裡沒有這本書，或它沒有 EPUB。"))
         src = self.calibre.file_of(self.library, b)
         with self._lock:
             old = self.db.one("SELECT id, file_stamp FROM book WHERE source='calibre' AND source_key=?", (self._key(b),))
@@ -151,14 +152,14 @@ class Books:
                 else:
                     part = None
             except OSError as e:
-                raise NotFound("讀不到這本書的檔案。書庫的硬碟或 NAS 沒有開的話，開了再試一次。") from e
+                raise NotFound(tr("讀不到這本書的檔案。書庫的硬碟或 NAS 沒有開的話，開了再試一次。")) from e
             return self._store("calibre", self._key(b), b["id"], b["title"], b["author"], stamp, part)
 
     def add_folder(self, number):
         """一般資料夾裡的一本。身分跟自己開啟的檔案一樣是檔案內容，所以以前開過同一個檔就會接上。"""
         b = self.folder.books(self.settings.get("folder_path")).get(number)
         if not b:
-            raise NotFound("資料夾裡沒有這本書了。")
+            raise NotFound(tr("資料夾裡沒有這本書了。"))
         with self._lock:
             old = self.db.one("SELECT b.id, b.source, b.source_key, b.file_stamp FROM scan s JOIN book b ON b.id=s.book_id WHERE s.path=?", (b["path"],))
             return self._from_path(b["path"], old)
@@ -169,7 +170,7 @@ class Books:
             stamp = _stamp(path)
             part = None if old and old["file_stamp"] == stamp and self._file(old["id"]).exists() else self._copy(path)
         except OSError as e:
-            raise NotFound("讀不到這本書的檔案。硬碟或 NAS 沒有開的話，開了再試一次。") from e
+            raise NotFound(tr("讀不到這本書的檔案。硬碟或 NAS 沒有開的話，開了再試一次。")) from e
         key = old["source_key"] if old else _sha(part)
         out = self._store(old["source"] if old else "file", key, None, None, None, stamp, part, os.path.splitext(os.path.basename(path))[0])
         self.folder.link(path, out["id"])
@@ -184,7 +185,7 @@ class Books:
                 while left:
                     chunk = stream.read(min(COPY_CHUNK, left))
                     if not chunk:
-                        raise BadEpub("檔案沒有傳完，請再試一次。")
+                        raise BadEpub(tr("檔案沒有傳完，請再試一次。"))
                     digest.update(chunk)
                     f.write(chunk)
                     left -= len(chunk)
@@ -205,7 +206,7 @@ class Books:
             if part:
                 with Epub(part) as e:
                     info = e.info(self.packs.books.values())
-                    title = title or e.title or fallback or "沒有書名"
+                    title = title or e.title or fallback or tr("沒有書名")
                     author = e.author if author is None else author
             with self.db.tx():
                 old = self.db.one("SELECT id FROM book WHERE source=? AND source_key=?", (source, key))
@@ -266,7 +267,7 @@ class Books:
             if not r["on_shelf"] and not self._file(book_id).exists():
                 self._refresh(r)  # 書檔已經刪了，書庫裡還有就再抄一份
                 if not self._file(book_id).exists():
-                    raise NotFound("這本書的檔案已經刪掉了，再加入一次就會接回原本的位置。")
+                    raise NotFound(tr("這本書的檔案已經刪掉了，再加入一次就會接回原本的位置。"))
             self.db.run("UPDATE book SET on_shelf=1, removed_at=NULL WHERE id=?", (book_id,))
         return self.public(book_id)
 
@@ -298,7 +299,7 @@ class Books:
             except (cal.LibraryError, NotFound, BadEpub, OSError):
                 pass
         if not self._file(book_id).exists():
-            raise NotFound("這本書的檔案不在了。書庫的硬碟或 NAS 沒有開的話，開了再試一次。")
+            raise NotFound(tr("這本書的檔案不在了。書庫的硬碟或 NAS 沒有開的話，開了再試一次。"))
         self.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), book_id))
         return self.public(book_id)
 
@@ -318,7 +319,7 @@ class Books:
         self.get(book_id)
         p = self._file(book_id)
         if not p.exists():
-            raise NotFound("這本書的檔案不在了。")
+            raise NotFound(tr("這本書的檔案不在了。"))
         return p
 
     # ---- 每本書的狀態 ----
@@ -373,7 +374,7 @@ class Books:
     def icon(self, book_id, sign):
         """正方形的封面：整張封面放中間，兩側用同一張放大、模糊、壓暗墊著，書名才不會被裁掉。"""
         if not hmac.compare_digest(sign, self.icon_sign(book_id)):
-            raise NotFound("沒有這個圖示。")
+            raise NotFound(tr("沒有這個圖示。"))
         out = self.covers / f"b{book_id}.icon.png"
         cover = self.cover(book_id)
         if out.exists() and out.stat().st_mtime_ns >= cover.stat().st_mtime_ns:
@@ -393,7 +394,7 @@ class Books:
     def folder_cover(self, number):
         b = self.folder.books(self.settings.get("folder_path")).get(number)
         if not b:
-            raise NotFound("沒有封面。")
+            raise NotFound(tr("沒有封面。"))
         stem = f"f{number}"
         out = self.covers / f"{stem}_{b['modified']}.jpg"
         if not out.exists():
@@ -410,7 +411,7 @@ class Books:
             return self.folder_cover(calibre_id)
         b = self.calibre.books(self.library).get(calibre_id)
         if not b or not b["has_cover"]:
-            raise NotFound("沒有封面。")
+            raise NotFound(tr("沒有封面。"))
         # 檔名帶修改時間：在 Calibre 換了封面就自動重做。換過的舊檔在這裡順手清掉
         stem = "c" + hashlib.sha256(self._key(b).encode()).hexdigest()[:16]
         out = self.covers / f"{stem}_{b['modified']}.jpg"
@@ -423,7 +424,7 @@ class Books:
                 with open(self.calibre.cover_of(self.library, b), "rb") as f:
                     return f.read()
             except OSError:
-                raise NotFound("讀不到封面。") from None
+                raise NotFound(tr("讀不到封面。")) from None
         return self._thumb(out, make)
 
     def _thumb(self, out, make):
@@ -431,7 +432,7 @@ class Books:
             return out
         raw = make()
         if not raw:
-            raise NotFound("沒有封面。")
+            raise NotFound(tr("沒有封面。"))
         from PIL import Image  # 要用才載入，啟動快一點
         try:
             with Image.open(io.BytesIO(raw)) as im:
@@ -441,7 +442,7 @@ class Books:
                 buf = io.BytesIO()
                 im.save(buf, "JPEG", quality=85)
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as e:
-            raise NotFound("封面圖讀不出來。") from e
+            raise NotFound(tr("封面圖讀不出來。")) from e
         fd, tmp = tempfile.mkstemp(suffix=".part", dir=out.parent)
         with os.fdopen(fd, "wb") as f:
             f.write(buf.getvalue())

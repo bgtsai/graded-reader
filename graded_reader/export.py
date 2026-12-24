@@ -3,14 +3,16 @@ import json
 import re
 import zipfile
 
+from .text import mark, tr
 
-NOTE = """batches.jsonl　一行一批：原文（段落, 第幾句, 文字）、每次送出後模型的原始輸出、檢查結果、秒數、模型、提示詞版本
+
+NOTE = mark("""batches.jsonl　一行一批：原文（段落, 第幾句, 文字）、每次送出後模型的原始輸出、檢查結果、秒數、模型、提示詞版本
 feedback.jsonl 使用者按過的重新改寫、換難度、回報
 prompts.json　 提示詞版本 → 全文
 models.json　　模型 → 檔案的 SHA-256
 summary.json　 各難度（ZH＝中文對照）、各模型、各提示詞的批數、漏句率、超字率、平均秒數、回報數
 裡面有書的內文，請不要放到公開的地方。
-"""
+""")
 
 
 def rows(db, sql, last=0, size=200):
@@ -73,7 +75,7 @@ def write(db, path):
     def line(r):
         return (json.dumps(r, ensure_ascii=False) + "\n").encode()
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("說明.txt", NOTE)
+        z.writestr(tr("說明.txt"), tr(NOTE))
         with z.open("batches.jsonl", "w", force_zip64=True) as f:
             for r in batches(db):
                 f.write(line(r))

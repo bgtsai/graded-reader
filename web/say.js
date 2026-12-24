@@ -1,5 +1,6 @@
 // 單字的共用小東西：唸出來、在句子裡標出那個字。查字卡片、單詞本、複習共用。
 import { el } from '/ui/gr-ui.js';
+import { tr } from '/ui/text.js';
 
 const SPEAKER = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
@@ -20,8 +21,8 @@ export function speaker(word, lang) {
   const b = el('button', 'gr-icon gr-raised');
   b.type = 'button';
   b.innerHTML = SPEAKER;
-  b.title = '唸出來';
-  b.setAttribute('aria-label', '唸出來');
+  b.title = tr`唸出來`;
+  b.setAttribute('aria-label', tr`唸出來`);
   b.addEventListener('click', () => {
     const u = new SpeechSynthesisUtterance(word);
     u.voice = said;

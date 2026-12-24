@@ -8,6 +8,7 @@ import threading
 import time
 
 from . import quotes
+from .text import tr
 
 BACKUPS_KEPT = 5
 
@@ -209,7 +210,7 @@ class Database:
     def _migrate(self):
         now, target = self.version, len(self.migrations)
         if now > target:
-            raise TooNew(f"資料是較新版的程式建立的（資料版本 {now}，這個程式只認得到 {target}），請用新版程式開啟。")
+            raise TooNew(tr("資料是較新版的程式建立的（資料版本 {0}，這個程式只認得到 {1}），請用新版程式開啟。", now, target))
         if now == target:
             return
         if now > 0:
@@ -298,7 +299,7 @@ def copy_db(con, path):
         con.backup(dst)
         dst.execute("PRAGMA journal_mode=DELETE")
         if dst.execute("PRAGMA quick_check").fetchone()[0] != "ok" or _count(dst) != _count(con):
-            raise sqlite3.DatabaseError("抄過去的資料庫跟原本的不一樣，那個磁碟可能有問題")
+            raise sqlite3.DatabaseError(tr("抄過去的資料庫跟原本的不一樣，那個磁碟可能有問題"))
     finally:
         dst.close()
     with open(part, "r+b") as f:

@@ -136,8 +136,10 @@ class Book:
 class Native:
     """母語。"""
     def __init__(self, d):
-        _known(d, ("format", "kind", "code", "name", "self", "tag", "translate", "sense", "sentence", "sense_only", "sentence_only", "script", "quotes", "post", "languages", "levels", "tested", "by"))
+        _known(d, ("format", "kind", "code", "name", "self", "short", "tag", "translate", "sense", "sentence", "sense_only", "sentence_only", "script", "quotes", "post", "languages", "levels", "tested", "by"))
         self.code, self.name, self.own = _code(d), _text(d, "name", 40), _text(d, "self", 40)
+        self.words = {}                                       # 介面文字（ui.json），load() 讀的
+        self.short = _text(d, "short", 12) if "short" in d else self.own   # 按鈕、清單上寫的
         self.tag = d.get("tag") or f"T-{self.code}"          # 存檔時的種類。繁中一直是 ZH，改了就找不到以前做好的
         _need(self.tag == "ZH" if self.code == "zh-Hant" else self.tag == f"T-{self.code}", "tag", "不用寫，程式自己會取")
         self.prompts = {"translate": _text(d, "translate", must=("{BOOK}",)), "sense": _text(d, "sense"), "sentence": _text(d, "sentence")}
@@ -193,6 +195,13 @@ class Packs:
                     except (BadPack, OSError) as e:  # 寫壞的不能讓程式開不起來；記下來給〔設定〕寫
                         wrong[f"{kind}/{f.parent.name}"] = str(e)
         self.books, self.natives, self.wrong, self._pairs = books, natives, wrong, {}
+
+    @property
+    def words(self):
+        """介面文字的對照表：這個母語有的用它，沒有的用英文，再沒有就是程式裡的繁體中文。"""
+        if self.native.code == "zh-Hant":
+            return self.native.words
+        return {**(self.natives["en"].words if "en" in self.natives else {}), **self.native.words}
 
     @property
     def native(self):
@@ -268,7 +277,34 @@ def parse(raw):
 
 
 def load(folder):
-    return parse((folder / "pack.json").read_bytes())
+    pack, ui = parse((folder / "pack.json").read_bytes()), folder / "ui.json"
+    if isinstance(pack, Native) and ui.exists():
+        pack.words = words(ui.read_bytes())
+    return pack
+
+
+SLOT = re.compile(r"\{(\w+)(\|[^{}|]*\|[^{}|]*)?\}")
+TAGS = re.compile(r"<[^<>]*>|[<>&\"`]")
+
+
+def words(raw):
+    """介面文字：原句 → 這個語言的寫法。原句有的 {0} 一個都不能少、不能多；< > & \" ` 要跟原句一模一樣，不然裝一個包就能在頁面上夾帶標籤。"""
+    _need(len(raw) <= FILE_MAX, "ui.json", f"太大了，最多 {FILE_MAX // 1024} KB")
+    try:
+        d = json.loads(raw.decode("utf-8-sig"))
+    except UnicodeDecodeError:
+        raise BadPack("ui.json：不是 UTF-8 的文字檔") from None
+    except (json.JSONDecodeError, RecursionError) as e:
+        raise BadPack(f"ui.json：第 {getattr(e, 'lineno', '?')} 行的格式不對") from None
+    _need(isinstance(d, dict) and len(d) <= 5000, "ui.json", "要是「原句：這個語言的寫法」，最多 5000 句")
+    for key, to in d.items():
+        where = f"ui.json 的「{key[:40]}」"
+        _need(isinstance(to, str) and 0 < len(to.strip()) and len(to) <= max(200, 6 * len(key)), where, "要是文字，不能空白、不能長太多")
+        _need({m[1] for m in SLOT.finditer(to)} == {m[1] for m in SLOT.finditer(key)}, where, "{0} 這種格子要跟原句一樣")
+        rest = SLOT.sub("", to)
+        _need("{" not in rest and "}" not in rest or "{" in SLOT.sub("", key), where, "大括號只能用在 {0} 或 {0|單數|複數}")
+        _need(TAGS.findall(to) == TAGS.findall(key), where, '< > & " ` 要跟原句一樣；引號請用 “ ”')
+    return d
 
 
 @functools.cache
