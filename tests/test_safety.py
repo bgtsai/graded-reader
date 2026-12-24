@@ -332,6 +332,7 @@ def page_test(tmp):
                 pg.set_default_timeout(6000)
                 pg.goto(url)
                 pg.get_by_role("button", name="設定", exact=True).click()
+                pg.locator(".gr-sides-item[data-at=model]").click()
                 pg.wait_for_selector(".s-engine")
                 state = pg.locator(".s-engine").first
                 check(f"{name} 整段原因都看得到", long in state.inner_text() and state.evaluate("e=>{const r=e.firstChild.getBoundingClientRect(),b=e.lastChild.getBoundingClientRect();return r.right<=b.left&&e.scrollWidth<=e.clientWidth}"), state.inner_text())
