@@ -6,6 +6,7 @@ import re
 import sqlite3
 
 from . import paths, segment
+from .text import tr
 
 FORMAT = 1
 FILE_MAX = 512 * 1024
@@ -26,49 +27,55 @@ class BadPack(ValueError):
 
 def _need(ok, where, why):
     if not ok:
-        raise BadPack(f"{where}：{why}")
+        raise BadPack(tr("{0}：{1}", where, why))
 
 
 def _text(d, key, most=TEXT_MAX, must=(), where=""):
     v = d.get(key)
-    _need(isinstance(v, str) and 0 < len(v.strip()) and len(v) <= most, where + key, f"要是 1～{most} 個字的文字")
+    _need(isinstance(v, str) and 0 < len(v.strip()) and len(v) <= most, where + key, tr("要是 1～{0} 個字的文字", most))
     for m in must:
-        _need(m in v, where + key, f"裡面要有 {m}")
+        _need(m in v, where + key, tr("裡面要有 {0}", m))
     return v
 
 
 def _list(d, key, where="", most=LIST_MAX, each=60):
     v = d.get(key, [])
-    _need(isinstance(v, list) and len(v) <= most and all(isinstance(x, str) and 0 < len(x) <= each for x in v), where + key, f"要是文字的清單，最多 {most} 個、每個最多 {each} 個字")
+    _need(isinstance(v, list) and len(v) <= most and all(isinstance(x, str) and 0 < len(x) <= each for x in v), where + key, tr("要是文字的清單，最多 {0} 個、每個最多 {1} 個字", most, each))
     return v
 
 
 def _number(d, key, lo, hi, where="", default=None):
     v = d.get(key, default)
-    _need(isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi, where + key, f"要是 {lo}～{hi} 的數字")
+    _need(isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi, where + key, tr("要是 {0}～{1} 的數字", lo, hi))
     return v
 
 
 def _part(d, key, known):
     v = d.get(key, {})
-    _need(isinstance(v, dict), key, "要是物件")
-    _known(v, known, f"{key} 的 ")
+    _need(isinstance(v, dict), key, tr("要是物件"))
+    _known(v, known, f"{key}.")
     return v
 
 
 def _known(d, known, where=""):
     more = sorted(set(d) - set(known))
-    _need(not more, where + "、".join(more), "不認得這個欄位")
+    _need(not more, where + ", ".join(more), tr("不認得這個欄位"))
 
 
 def _quotes(d):
     q = _part(d, "quotes", ("pairs", "straight", "elided"))
     pairs = q.get("pairs", [])
     _need(isinstance(pairs, list) and len(pairs) <= 6 and all(isinstance(p, list) and len(p) == 2 and all(isinstance(c, str) and len(c) == 1 for c in p) and p[0] != p[1] for p in pairs),
-          "quotes 的 pairs", "每一對是開頭、收尾兩個不同的字，最多 6 對")
-    _need(all(len(c) == 1 for c in _list(q, "straight", "quotes 的 ", 4)), "quotes 的 straight", "每個只能一個字")
-    _list(q, "elided", "quotes 的 ", 60, 12)
+          "quotes.pairs", tr("每一對是開頭、收尾兩個不同的字，最多 6 對"))
+    _need(all(len(c) == 1 for c in _list(q, "straight", "quotes.", 4)), "quotes.straight", tr("每個只能一個字"))
+    _list(q, "elided", "quotes.", 60, 12)
     return segment.Quotes(q)
+
+
+def _credit(pack, d):
+    """誰做的、用哪個模型試過、結果怎樣。可以不寫，沒寫就顯示「還沒有人試過」。"""
+    pack.by = _text(d, "by", 100) if "by" in d else ""
+    pack.tested = _text(d, "tested", 300) if "tested" in d else ""
 
 
 class Book:
@@ -77,60 +84,61 @@ class Book:
         _known(d, ("format", "kind", "code", "name", "self", "say", "levels", "level", "rewrite", "split", "words", "quotes", "detect", "grade", "dictionary", "tested", "by"))
         self.code, self.name, self.own = _code(d), _text(d, "name", 40), _text(d, "self", 40)
         self.say = d.get("say") or self.code
-        _need(isinstance(self.say, str) and CODE.fullmatch(self.say), "say", "要是語言代碼，例如 en-US")
+        _need(isinstance(self.say, str) and CODE.fullmatch(self.say), "say", tr("要是語言代碼，例如 en-US"))
         levels = d.get("levels")
-        _need(isinstance(levels, list) and 2 <= len(levels) <= 8 and all(isinstance(x, dict) for x in levels), "levels", "要有 2～8 級，由簡單到難")
+        _need(isinstance(levels, list) and 2 <= len(levels) <= 8 and all(isinstance(x, dict) for x in levels), "levels", tr("要有 2～8 級，由簡單到難"))
         self.levels, self.rules, self.ranks = [], {}, {}
         for i, lv in enumerate(levels, 1):
-            where = f"第 {i} 級的 "
+            where = tr("第 {0} 級的 ", i)
             _known(lv, ("id", "rules", "rank"), where)
             name = lv.get("id")
-            _need(isinstance(name, str) and LEVEL.fullmatch(name) and name not in RESERVED and not TAG.fullmatch(name), where + "id", "要是 1～12 個英文字母或數字，例如 B1、N3")
-            _need(name not in self.rules, where + "id", "跟前面的重複")
+            _need(isinstance(name, str) and LEVEL.fullmatch(name) and name not in RESERVED and not TAG.fullmatch(name), where + "id", tr("要是 1～12 個英文字母或數字，例如 B1、N3"))
+            _need(name not in self.rules, where + "id", tr("跟前面的重複"))
             self.levels.append(name)
             self.rules[name] = _text(lv, "rules", where=where)
             if "rank" in lv:
                 self.ranks[name] = _number(lv, "rank", 100, 100_000, where)
         self.level = d.get("level", self.levels[len(self.levels) // 2])
-        _need(self.level in self.levels, "level", "要是上面其中一級")
+        _need(self.level in self.levels, "level", tr("要是上面其中一級"))
         rewrite = _text(d, "rewrite", must=("{LEVEL}", "{RULES}"))
         self.prompts = {lv: rewrite.replace("{LEVEL}", lv).replace("{RULES}", self.rules[lv]) for lv in self.levels}
 
         s = _part(d, "split", ("end", "space", "gap", "open", "close", "abbr", "soft", "alone", "glue", "said"))
         for key in ("end", "open", "close"):
-            _text(s, key, 40, where="split 的 ")
+            _text(s, key, 40, where="split.")
         for key in ("space", "gap"):
-            _need(isinstance(s.get(key, True), bool), f"split 的 {key}", "要是 true 或 false")
+            _need(isinstance(s.get(key, True), bool), f"split.{key}", tr("要是 true 或 false"))
         for key in ("abbr", "soft", "alone", "glue"):
-            _list(s, key, "split 的 ")
+            _list(s, key, "split.")
         said = _part(s, "said", ("verbs", "names", "pronouns", "adverb"))
-        _list(said, "verbs", "said 的 ", 200)
-        _list(said, "pronouns", "said 的 ", 40)
-        _need(isinstance(said.get("names", False), bool), "said 的 names", "要是 true 或 false")
-        _need(isinstance(said.get("adverb", ""), str) and len(said.get("adverb", "")) <= 12, "said 的 adverb", "要是文字")
+        _list(said, "verbs", "said.", 200)
+        _list(said, "pronouns", "said.", 40)
+        _need(isinstance(said.get("names", False), bool), "said.names", tr("要是 true 或 false"))
+        _need(isinstance(said.get("adverb", ""), str) and len(said.get("adverb", "")) <= 12, "said.adverb", tr("要是文字"))
         w = _part(d, "words", ("letters", "known", "titles", "elide"))
-        self.elide = _list(w, "elide", "words 的 ", 60, 12)  # 黏在字前面的（法文 l’homme 的 l），查字時去掉
-        _need(w.get("letters") in LETTERS, "words 的 letters", f"只能是 {'、'.join(LETTERS)}")
-        self.letters, self.titles = w["letters"], set(_list(w, "titles", "words 的 ", 200))
-        self.known = _number(w, "known", 0, 100_000, "words 的 ", 0)   # 排名在這之前的，單詞本當成可能早就會的
+        self.elide = _list(w, "elide", "words.", 60, 12)  # 黏在字前面的（法文 l’homme 的 l），查字時去掉
+        _need(w.get("letters") in LETTERS, "words.letters", tr("只能是 {0}", ", ".join(LETTERS)))
+        self.letters, self.titles = w["letters"], set(_list(w, "titles", "words.", 200))
+        self.known = _number(w, "known", 0, 100_000, "words.", 0)   # 排名在這之前的，單詞本當成可能早就會的
         self.quotes = _quotes(d)
         self.cut = segment.Rules(s, self.quotes)
 
         seen = _part(d, "detect", ("letters", "common", "share"))
-        self.common, self.share = frozenset(_list(seen, "common", "detect 的 ")), _number(seen, "share", 0, 1, "detect 的 ", 0.25)
+        self.common, self.share = frozenset(_list(seen, "common", "detect.")), _number(seen, "share", 0, 1, "detect.", 0.25)
         self.look = seen.get("letters", "latin")
-        _need(self.look in ("ascii", *SCRIPTS), "detect 的 letters", f"只能是 {'、'.join(('ascii', *SCRIPTS))}")
+        _need(self.look in ("ascii", *SCRIPTS), "detect.letters", tr("只能是 {0}", ", ".join(('ascii', *SCRIPTS))))
         self.grade = None
         if "grade" in d:
             g = _part(d, "grade", ("easy_rank", "easy_words", "long_step", "edges", "ends"))
             for key, lo, hi in (("easy_rank", 100, 100_000), ("easy_words", 1, 100), ("long_step", 1, 100)):
-                _number(g, key, lo, hi, "grade 的 ")
+                _number(g, key, lo, hi, "grade.")
             stops = [*g.get("ends", [])[:1], *g.get("edges", []), *g.get("ends", [])[1:]]
             _need(len(g.get("ends", [])) == 2 and len(stops) == len(self.levels) + 1 and all(isinstance(x, (int, float)) for x in stops) and stops == sorted(set(stops)),
-                  "grade 的 edges", "界線要比級數少一個，由小到大，而且在 ends 兩頭中間")
+                  "grade.edges", tr("界線要比級數少一個，由小到大，而且在 ends 兩頭中間"))
             self.grade = {**g, "stops": stops}
+        _credit(self, d)
         self.dictionary = d.get("dictionary")
-        _need(self.dictionary in (None, *DICTIONARIES), "dictionary", "沒有這種詞典")
+        _need(self.dictionary in (None, *DICTIONARIES), "dictionary", tr("沒有這種詞典"))
 
     def __repr__(self):
         return f"<書的語言 {self.code}>"
@@ -141,23 +149,24 @@ class Native:
     def __init__(self, d):
         _known(d, ("format", "kind", "code", "name", "self", "short", "wide", "tag", "translate", "sense", "sentence", "sense_only", "sentence_only", "script", "quotes", "post", "languages", "levels", "tested", "by"))
         self.code, self.name, self.own = _code(d), _text(d, "name", 40), _text(d, "self", 40)
+        _credit(self, d)
         self.words = {}                                       # 介面文字（ui.json），load() 讀的
         self.short = _text(d, "short", 12) if "short" in d else self.own   # 按鈕、清單上寫的
         self.wide = d.get("wide", False)                     # 字比中文長：按鈕、選項照字變寬（gr-ui.css 的 data-wide）
-        _need(isinstance(self.wide, bool), "wide", "要是 true 或 false")
+        _need(isinstance(self.wide, bool), "wide", tr("要是 true 或 false"))
         self.tag = d.get("tag") or f"T-{self.code}"          # 存檔時的種類。繁中一直是 ZH，改了就找不到以前做好的
-        _need(self.tag == "ZH" if self.code == "zh-Hant" else self.tag == f"T-{self.code}", "tag", "不用寫，程式自己會取")
+        _need(self.tag == "ZH" if self.code == "zh-Hant" else self.tag == f"T-{self.code}", "tag", tr("不用寫，程式自己會取"))
         self.prompts = {"translate": _text(d, "translate", must=("{BOOK}",)), "sense": _text(d, "sense"), "sentence": _text(d, "sentence")}
         self.only = {k: _text(d, k + "_only", 600) for k in ("sense", "sentence")}
         self.script = d.get("script")
-        _need(self.script in SCRIPTS, "script", f"只能是 {'、'.join(SCRIPTS)}")
+        _need(self.script in SCRIPTS, "script", tr("只能是 {0}", ", ".join(SCRIPTS)))
         self.quotes = _quotes(d)
         self.post = d.get("post")
-        _need(self.post in (None, *POSTS), "post", f"只能是 {'、'.join(POSTS)}")
+        _need(self.post in (None, *POSTS), "post", tr("只能是 {0}", ", ".join(POSTS)))
         self.languages = d.get("languages", {})
-        _need(isinstance(self.languages, dict) and all(isinstance(v, str) and 0 < len(v) <= 40 for v in self.languages.values()), "languages", "要是「代碼：名稱」")
+        _need(isinstance(self.languages, dict) and all(isinstance(v, str) and 0 < len(v) <= 40 for v in self.languages.values()), "languages", tr("要是「代碼：名稱」"))
         self.notes = d.get("levels", {})                      # 替某種書的級數加註：{"en": {"A2": "英檢初級"}}
-        _need(isinstance(self.notes, dict) and all(isinstance(v, dict) and all(isinstance(x, str) and len(x) <= 40 for x in v.values()) for v in self.notes.values()), "levels", "要是「語言：級數：說明」")
+        _need(isinstance(self.notes, dict) and all(isinstance(v, dict) and all(isinstance(x, str) and len(x) <= 40 for x in v.values()) for v in self.notes.values()), "levels", tr("要是「語言：級數：說明」"))
 
     def __repr__(self):
         return f"<母語 {self.code}>"
@@ -185,21 +194,23 @@ class Packs:
     """有哪些語言包、每本書用哪一個。程式自帶的在 packs/，使用者裝的在 folder（同一種語言用使用者的）。"""
     def __init__(self, settings, folder):
         self.settings, self.folder = settings, folder
-        self.books, self.natives, self.wrong, self._pairs = {}, {}, {}, {}
+        self.books, self.natives, self.wrong, self.mine, self._pairs = {}, {}, {}, {}, {}
         self.look()
 
     def look(self):
-        books, natives, wrong = {}, {}, {}
+        books, natives, wrong, mine = {}, {}, {}, {}
         for root in (paths.resource_dir() / "packs", self.folder):
             for kind, found in (("book", books), ("native", natives)):
                 for f in sorted((root / kind).glob("*/pack.json")):
                     try:
                         p = load(f.parent)
-                        _need(isinstance(p, Book if kind == "book" else Native) and p.code == f.parent.name, "code", "跟資料夾的名字不一樣")
+                        _need(isinstance(p, Book if kind == "book" else Native) and p.code == f.parent.name, "code", tr("跟資料夾的名字不一樣"))
                         found[p.code] = p
+                        if root == self.folder:
+                            mine[f"{kind}/{p.code}"] = _from(f.parent)
                     except (BadPack, OSError) as e:  # 寫壞的不能讓程式開不起來；記下來給〔設定〕寫
                         wrong[f"{kind}/{f.parent.name}"] = str(e)
-        self.books, self.natives, self.wrong, self._pairs = books, natives, wrong, {}
+        self.books, self.natives, self.wrong, self.mine, self._pairs = books, natives, wrong, mine, {}   # mine：使用者裝的 → 從哪裡來
 
     @property
     def words(self):
@@ -251,6 +262,13 @@ class Packs:
                 "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char", "elide": pair.book.elide}
 
 
+def _from(folder):
+    try:
+        return str(json.loads((folder / "from.json").read_text(encoding="utf-8"))["source"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+
+
 # 三個字母的代碼（Calibre 用的）→ 兩個字母的
 SHORT = {"eng": "en", "fra": "fr", "fre": "fr", "deu": "de", "ger": "de", "spa": "es", "ita": "it", "por": "pt", "jpn": "ja", "zho": "zh", "chi": "zh", "kor": "ko", "nld": "nl", "dut": "nl",
          "rus": "ru", "pol": "pl", "swe": "sv", "dan": "da", "nor": "no", "nob": "nb", "fin": "fi", "ces": "cs", "cze": "cs", "tur": "tr", "ell": "el", "gre": "el", "ukr": "uk", "vie": "vi",
@@ -262,30 +280,41 @@ RESERVED = {"SENSE", "SENTENCE", "BOTH", "original", "simple", "zh"}   # 程式�
 
 def _code(d):
     v = d.get("code")
-    _need(isinstance(v, str) and CODE.fullmatch(v), "code", "要是語言代碼，例如 fr、zh-Hant")
+    _need(isinstance(v, str) and CODE.fullmatch(v), "code", tr("要是語言代碼，例如 fr、zh-Hant"))
     return v
 
 
 def parse(raw):
     """raw＝pack.json 的 bytes。"""
-    _need(len(raw) <= FILE_MAX, "pack.json", f"太大了，最多 {FILE_MAX // 1024} KB")
+    _need(len(raw) <= FILE_MAX, "pack.json", tr("太大了，最多 {0} KB", FILE_MAX // 1024))
     try:
         d = json.loads(raw.decode("utf-8-sig"))
     except UnicodeDecodeError:
-        raise BadPack("pack.json：不是 UTF-8 的文字檔") from None
+        raise BadPack(tr("{0}：{1}", "pack.json", tr("不是 UTF-8 的文字檔"))) from None
     except (json.JSONDecodeError, RecursionError) as e:
-        raise BadPack(f"pack.json：第 {getattr(e, 'lineno', '?')} 行的格式不對") from None
-    _need(isinstance(d, dict), "pack.json", "最外層要是物件")
-    _need(d.get("format") == FORMAT, "format", f"要是 {FORMAT}；數字比較大的話，是給新版程式用的")
-    _need(d.get("kind") in ("book", "native"), "kind", "要是 book 或 native")
+        raise BadPack(tr("{0}：{1}", "pack.json", tr("第 {0} 行的格式不對", getattr(e, "lineno", "?")))) from None
+    _need(isinstance(d, dict), "pack.json", tr("最外層要是物件"))
+    _need(d.get("format") == FORMAT, "format", tr("要是 {0}；數字比較大的話，是給新版程式用的", FORMAT))
+    _need(d.get("kind") in ("book", "native"), "kind", tr("要是 book 或 native"))
     return (Book if d["kind"] == "book" else Native)(d)
 
 
-def load(folder):
-    pack, ui = parse((folder / "pack.json").read_bytes()), folder / "ui.json"
-    if isinstance(pack, Native) and ui.exists():
-        pack.words = words(ui.read_bytes())
+def read(raw, ui=None):
+    """pack.json、ui.json 的 bytes → 包。"""
+    pack = parse(raw)
+    if isinstance(pack, Native) and ui is not None:
+        pack.words = words(ui)
     return pack
+
+
+def load(folder):
+    ui = folder / "ui.json"
+    return read((folder / "pack.json").read_bytes(), ui.read_bytes() if ui.exists() else None)
+
+
+def built(kind, code):
+    """程式自帶的有沒有這一種。"""
+    return (paths.resource_dir() / "packs" / kind / code / "pack.json").exists()
 
 
 SLOT = re.compile(r"\{(\w+)(\|[^{}|]*\|[^{}|]*)?\}")
@@ -294,21 +323,21 @@ TAGS = re.compile(r"<[^<>]*>|[<>&\"`]")
 
 def words(raw):
     """介面文字：原句 → 這個語言的寫法。原句有的 {0} 一個都不能少、不能多；< > & \" ` 要跟原句一模一樣，不然裝一個包就能在頁面上夾帶標籤。"""
-    _need(len(raw) <= FILE_MAX, "ui.json", f"太大了，最多 {FILE_MAX // 1024} KB")
+    _need(len(raw) <= FILE_MAX, "ui.json", tr("太大了，最多 {0} KB", FILE_MAX // 1024))
     try:
         d = json.loads(raw.decode("utf-8-sig"))
     except UnicodeDecodeError:
-        raise BadPack("ui.json：不是 UTF-8 的文字檔") from None
+        raise BadPack(tr("{0}：{1}", "ui.json", tr("不是 UTF-8 的文字檔"))) from None
     except (json.JSONDecodeError, RecursionError) as e:
-        raise BadPack(f"ui.json：第 {getattr(e, 'lineno', '?')} 行的格式不對") from None
-    _need(isinstance(d, dict) and len(d) <= 5000, "ui.json", "要是「原句：這個語言的寫法」，最多 5000 句")
+        raise BadPack(tr("{0}：{1}", "ui.json", tr("第 {0} 行的格式不對", getattr(e, "lineno", "?")))) from None
+    _need(isinstance(d, dict) and len(d) <= 5000, "ui.json", tr("要是「原句：這個語言的寫法」，最多 {0} 句", 5000))
     for key, to in d.items():
-        where = f"ui.json 的「{key[:40]}」"
-        _need(isinstance(to, str) and 0 < len(to.strip()) and len(to) <= max(200, 6 * len(key)), where, "要是文字，不能空白、不能長太多")
-        _need({m[1] for m in SLOT.finditer(to)} == {m[1] for m in SLOT.finditer(key)}, where, "{0} 這種格子要跟原句一樣")
+        where = tr("{0} 的 ", "ui.json") + key[:40]
+        _need(isinstance(to, str) and 0 < len(to.strip()) and len(to) <= max(200, 6 * len(key)), where, tr("要是文字，不能空白、不能長太多"))
+        _need({m[1] for m in SLOT.finditer(to)} == {m[1] for m in SLOT.finditer(key)}, where, tr("數字格子（大括號裡的）要跟原句一樣"))
         rest = SLOT.sub("", to)
-        _need("{" not in rest and "}" not in rest or "{" in SLOT.sub("", key), where, "大括號只能用在 {0} 或 {0|單數|複數}")
-        _need(TAGS.findall(to) == TAGS.findall(key), where, '< > & " ` 要跟原句一樣；引號請用 “ ”')
+        _need("{" not in rest and "}" not in rest or "{" in SLOT.sub("", key), where, tr("大括號只能用在數字格子"))
+        _need(TAGS.findall(to) == TAGS.findall(key), where, tr("角括號、直的雙引號、反引號、& 要跟原句一樣；引號請用 “ ”"))
     return d
 
 

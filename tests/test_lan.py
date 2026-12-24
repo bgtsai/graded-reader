@@ -29,7 +29,8 @@ def rules():
     expect = {"DELETE /api/shelf/removed", r"GET /api/books/(\d+)/newbook", r"GET /api/books/(\d+)/newbook/([A-Za-z0-9+.-]+)\.epub", "GET /api/place", "POST /api/place/(look|move|use|stop)", "POST /api/carry/(look|move|stop)", "GET /api/calibre/libraries", "POST /api/pick/(library|folder|model|llama|download|data)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
               "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "GET /text\\.js", "POST /api/pair", "GET /api/journal", "GET /icon/(\\d+)-([0-9a-f]{24})\\.png",
               "GET /api/sources", "POST /api/sources(?:/(\\d+))?", "DELETE /api/sources/(\\d+)", "POST /api/sources/(\\d+)/use", "POST /api/sources/models", "POST /api/sources/try",
-              "GET /api/prompts", "POST /api/prompts", "POST /api/prompts/try"}
+              "GET /api/prompts", "POST /api/prompts", "POST /api/prompts/try",
+              "POST /api/packs/look", "POST /api/packs/install", "DELETE /api/packs/(book|native)/([A-Za-z0-9-]+)", "POST /api/packs/(book|native)/([A-Za-z0-9-]+)/restore"}
     check("只能在電腦上用的網址", {x for x in local if "download" not in x} == {x for x in expect if "download" not in x}, local ^ expect)
 
 

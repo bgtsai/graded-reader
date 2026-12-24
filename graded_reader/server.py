@@ -27,6 +27,7 @@ from .engine import Engine, sha256_of
 from .epub import BadEpub
 from .events import Hub
 from .folder import ID_FROM
+from .getpack import ZIP_MAX, BadZip, GetPack, fetch, found
 from .grade import Grades
 from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
@@ -78,6 +79,7 @@ class App:
         self.settings.split(self.db)
         self.settings.renew()
         self.packs = Packs(self.settings, folder / "packs")
+        self.get_pack = GetPack(folder / "packs", folder)
         use(self.packs.words)
         self.place.follow(self.base, self.settings)
         self.books = Books(self.db, self.settings, self.place.data, self.packs)
@@ -758,8 +760,71 @@ def sample(app, pair):
 @route("GET", r"/api/packs")
 def packs_all(app, req):
     """有哪些書的語言、哪些母語；寫壞的也列出來，說明原因。"""
-    return {"books": [{**app.packs.public(c), "own": b.own} for c, b in app.packs.books.items()], "natives": [{"code": c, "own": n.own} for c, n in app.packs.natives.items()],
-            "native": app.packs.native.code, "wrong": app.packs.wrong}
+    return {"books": [{**app.packs.public(c), "own": b.own, "tested": b.tested} for c, b in app.packs.books.items()], "natives": [{"code": c, "own": n.own} for c, n in app.packs.natives.items()],
+            "native": app.packs.native.code, "wrong": app.packs.wrong, "mine": app.packs.mine}
+
+
+def packs_changed(app):
+    """語言包多了、少了、換了：介面文字、每本書用哪一個都要重看。提示詞不一樣的，做好的照舊、之後新做的用新的。"""
+    app.packs.look()
+    use(app.packs.words)
+    for pair in {app.packs.pair(c) for c in app.packs.books}:
+        for level in pair.work:
+            app.rewriter.edited(level, pair)
+    app.rewriter.wake()
+    app.prep.changed()
+    app.hub.send("packs")
+
+
+def pack_wrong(e):
+    return HttpError(400, str(e), "bad_pack")
+
+
+@route("POST", r"/api/packs/look")
+def packs_look(app, req):
+    """先看裡面有什麼，還不裝。送來的是 zip，或 {url: GitHub 的網址}。"""
+    try:
+        if req.headers.get("Content-Type", "").startswith("application/zip"):
+            n, name = req.length(ZIP_MAX), urllib.parse.unquote(req.headers.get("X-Filename", ""))[:200]
+            raw = req.rfile.read(n)
+            req.body_read = True
+            return app.get_pack.look(found(raw), name)
+        url = req.json_object().get("url")
+        if not isinstance(url, str):
+            raise HttpError(400, tr("url 要是文字"))
+        return app.get_pack.look(fetch(url), url.strip())
+    except BadZip as e:
+        raise pack_wrong(e) from e
+
+
+@route("POST", r"/api/packs/install")
+def packs_install(app, req):
+    try:
+        done = app.get_pack.install(req.json_object().get("ticket"))
+    except BadZip as e:
+        raise pack_wrong(e) from e
+    packs_changed(app)
+    return {"done": done}
+
+
+@route("DELETE", r"/api/packs/(book|native)/([A-Za-z0-9-]+)")
+def packs_remove(app, req, kind, code):
+    try:
+        app.get_pack.remove(kind, code)
+    except BadZip as e:
+        raise pack_wrong(e) from e
+    packs_changed(app)
+    return {}
+
+
+@route("POST", r"/api/packs/(book|native)/([A-Za-z0-9-]+)/restore")
+def packs_restore(app, req, kind, code):
+    try:
+        app.get_pack.restore(kind, code)
+    except BadZip as e:
+        raise pack_wrong(e) from e
+    packs_changed(app)
+    return {}
 
 
 @route("GET", r"/api/prompts")

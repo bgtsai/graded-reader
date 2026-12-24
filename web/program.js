@@ -6,6 +6,7 @@ import { prepRows } from './prep.js';
 import { carryModel } from './carry.js';
 import { modelSources } from './models.js';
 import { dataPlace } from './place.js';
+import { languages } from './packs.js';
 import { openPrompts } from './prompts.js';
 import { Sources } from './sources.js';
 import { showTips } from './tips.js';
@@ -26,6 +27,9 @@ export async function openProgram({ onLibrary, engine, prep, onClose }) {
     box.node.append(sec);
     return sec;
   };
+
+  // ---- 語言 ----
+  if (here) await languages(part(tr`語言`));
 
   // ---- 書庫、模型 ----
   // 電腦上的路徑、小程式本身的設定，只有在電腦上才看得到、改得了

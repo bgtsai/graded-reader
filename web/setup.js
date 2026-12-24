@@ -1,6 +1,7 @@
 // 第一次使用：書庫、模型、難度。每一步都可以直接下一步，之後在〔設定〕都改得到。
 import { btn, el, toaster } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
+import { nativeSelect } from './packs.js';
 import { live } from './live.js';
 import { api } from './reader/store.js';
 import { Sources } from './sources.js';
@@ -79,7 +80,9 @@ try {
     page(1, tr`模型`, tr`改寫、翻譯都在這台電腦上做，需要一個模型檔和 llama.cpp。下載可以在背景進行，不用在這裡等。不想下載的話直接按〔下一步〕，之後可以在〔設定〕的「模型」改用外部 API（照用量付錢）；都沒有也能讀原文、查詞典。`, model),
     page(2, tr`難度`, tr`挑一個讀起來順、偶爾有幾個生字的。閱讀時隨時可以換。`, source, levels(level, (v) => { level = v; })),
   ];
-  app.append(el('h1', 'gr-t-page', 'graded-reader'), step, ...pages);
+  const head = el('div', 'gr-row');
+  head.append(el('h1', 'gr-t-page', 'graded-reader'), nativeSelect(await api('GET', '/api/packs'), (e) => toast.say(e.message))); // 看不懂這個語言的人，第一眼就要找得到
+  app.append(head, step, ...pages);
   show(0);
 } catch (e) {
   console.error('[gr]', e);

@@ -124,13 +124,12 @@ def run():
 # (檔案, 原文, 改壞, 應該抓到的檢查)；第一條沒有改壞
 MUTANTS = [
     ("segment.py", "import hashlib\n", "import hashlib  # 對照\n", None),
-    ("segment.py", "rest.lstrip(rules.open)", "rest", "跟以前一模一樣"),
+    ("segment.py", "else rules.open)", "else \"\")", "跟以前一模一樣"),
     ("segment.py", "and word[1] not in rules.alone", "", "跟以前一模一樣"),
     ("segment.py", "if w not in rules.soft or", "if", "跟以前一模一樣"),
     ("segment.py", '"[" + "".join(map(re.escape, chars)) + "]"', '"[" + chars[0] + "".join(chars[1:]) + "]"', "正規表示式"),
-    ("segment.py", "if not rules.space or _is_end", "if _is_end", "沒有空格也切得開"),
-    ("quotes.py", "or before in quotes.openers", "", "跟以前一模一樣"),
-    ("packs.py", '    _need(not more, where + "、".join(more), "不認得這個欄位")', "    pass", "多出來的欄位"),
+    ("segment.py", "if rules.space else not (rules.glue", "if True else not (rules.glue", "沒有空格也切得開"),
+    ("packs.py", '    _need(not more, where + ", ".join(more), tr("不認得這個欄位"))', "    pass", "多出來的欄位"),
     ("packs.py", "name not in RESERVED and ", "", "保留的"),
     ("packs.py", "and stops == sorted(set(stops))", "", "由小到大"),
     ("packs.py", '    _need(isinstance(v, str) and CODE.fullmatch(v), "code"', '    _need(isinstance(v, str), "code"', "別的資料夾"),

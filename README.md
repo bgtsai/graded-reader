@@ -10,6 +10,12 @@ Windows 10 以上。目前還沒有正式發布；[Actions](https://github.com/b
 
 Windows 10 or later. No release yet; the `graded-reader-windows` artifact of each [Actions](https://github.com/bgtsai/graded-reader/actions/workflows/build.yml) run can be tried out (GitHub sign-in required).
 
+## 語言
+
+自帶：英文、法文、日文的書；繁體中文、英文的介面與翻譯，在書架〔設定〕最上面切換。法文、日文的改寫還沒有人試過效果。別的語言可以裝別人做的語言包，或請你的 AI 做一個：[docs/語言包.md](docs/語言包.md)。
+
+Books in English, French and Japanese; menus and translation in Traditional Chinese or English (switch at the top of Settings). Other languages can be added with [language packs](docs/語言包.md).
+
 ## 要不要模型
 
 不下載模型也能用。改寫與翻譯需要模型，可以用這台電腦的顯示卡跑，也可以接外部 API，兩種選一種就好。

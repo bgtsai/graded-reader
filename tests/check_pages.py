@@ -15,6 +15,7 @@ from graded_reader import db as dbm  # noqa: E402
 from graded_reader import text  # noqa: E402
 from graded_reader.text import tr  # noqa: E402
 from check_strings import pretend_pack  # noqa: E402
+from test_getpack import pack, zipped  # noqa: E402
 from test_flow import SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
 
@@ -22,7 +23,7 @@ LANG = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else ""
 WIDE = """() => { const out = [], han = /[\u3400-\u9fff\uff01-\uff5e\u3001-\u3011]/, top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1) ?? document;
   for (const e of top.querySelectorAll('*')) {
     if (e.closest('script,style,[data-user]') || !e.checkVisibility?.()) continue;
-    for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|霞鶩文楷|臺灣繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
+    for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|霞鶩文楷|日本語|臺灣繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
   }
   return [...new Set(out)]; }"""
 
@@ -168,6 +169,7 @@ def pages(c, book):
         "書架 滑鼠在封面上": lambda: (go("/"), c.pg.locator(".gr-book").first.hover(), c.rest(200)),
         "書架 回收桶": lambda: (go("/"), click(tr("回收桶")), c.rest(300)),
         "設定": lambda: (source(0), go("/"), click(tr("設定"))),
+        "設定 看語言包": lambda: (go("/"), click(tr("設定")), c.pg.locator("#s-pack-file").set_input_files(str(PACKS)), c.pg.get_by_role("button", name=tr("安裝"), exact=True).wait_for(), c.rest(300)),
         "設定 資料放在哪裡": lambda: (go("/"), click(tr("設定")), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), go("/"), click(tr("設定")), c.rest(800), c.app.settings.update({"folder_path": ""})),
         "設定 換位置": lambda: (go("/"), click(tr("設定")), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
@@ -190,7 +192,11 @@ def pages(c, book):
     }
 
 
+PACKS = pathlib.Path(tempfile.gettempdir()) / "some-packs.zip"
+
+
 def fill(c):
+    PACKS.write_bytes(zipped({"a/pack.json": pack(by="Someone"), "b/pack.json": "{", "c/pack.json": pack(code="fr", tested="gemma-3-12b: good at B1, sometimes too literal at A2")}))
     if LANG:
         if LANG == "long":
             pretend_pack(c.tmp / "data/packs/native/eo")

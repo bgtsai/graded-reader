@@ -20,7 +20,6 @@ import make_strings as ms  # noqa: E402
 LOGS = re.compile(r"(^|\.)(console\.\w+|print|journal\.\w+|step\.end|_interrupt|_begin|_line|_write|Journal)$")
 FILES = {
     "graded_reader/journal.py": "當機記錄",
-    "graded_reader/packs.py": "語言包哪裡寫錯：現在只有寫包的人看得到，第 5 批（可以自己裝包）再包",
 }
 # (檔案, 句子裡有這個, 為什麼不翻)
 ALLOW = [
@@ -43,6 +42,7 @@ ALLOW = [
     ("graded_reader/dictionary.py", "男子名|女子名", "詞典裡的字"),
     ("graded_reader/dictionary.py", "的(過去|現在", "詞典裡的字"),
     ("graded_reader/newbook.py", "{0}＋{1}", "兩邊各自翻過了"),
+    ("graded_reader/packs.py", "<", "主控台印出來的"),
     ("graded_reader/place.py", "換掉的 ", "資料夾的名字，要認得出以前建的"),
     ("graded_reader/rewrite.py", "{0}\u3000書 {1} 第 {2} 段起", "寫進當機記錄的"),
     ("graded_reader/rewrite.py", "翻譯", "同上"),
