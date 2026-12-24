@@ -50,6 +50,8 @@ CHINESE = [
     ("中文：最後一句", "I have seen her.’", "「我見過她。」", "我見過她。」"),
     ("中文：完整的不動", "‘Come here,’ he said, ‘now.’", "「過來，」他說，「現在。」", "「過來，」他說，「現在。」"),
     ("中文：兩段話不當成一對", "Come here, he said, now.", "「過來，」他說，「現在。」", "「過來，」他說，「現在。」"),
+    ("大括號拿掉", "Le proviseur entra.", "{校長}走了進來，轉向{學務主任}。", "校長走了進來，轉向學務主任。"),
+    ("大括號是原文就有的不動", "Set {x} here.", "把{x}放這裡。", "把{x}放這裡。"),
     ("中文：裡面還有一層", "She called it ‘big’ then.", "「她說它『大』。」", "她說它『大』。"),
 ]
 
@@ -243,6 +245,7 @@ MUTANTS = [
     ("quotes.py", "return tidy_other(source, out, book.quotes, native.quotes) if level == native.tag else tidy(source, out, book.quotes)", "return tidy(source, out, book.quotes)", "中文：說話的中間"),
     ("quotes.py", "whole = first and close == len(out) - 1", "whole = first and last", "兩段話不當成一對"),
     ("db.py", "    quotes.repair,\n", "    'SELECT 1',\n", "以前做好的也整理"),
+    ("quotes.py", 'if out and "{" in out and "{" not in source:', "if False:", "大括號"),
     ("rewrite.py", "quotes.fix(level, s, part.get(j), plan.pair.book, plan.pair.native)", "part.get(j)", "新做的存檔前就整理好"),
     ("prep.py", "if not back and kind in self.kinds(b):", "if False:", "不會馬上又重做"),
     # r["dropped"] 防的是「刪掉的那一刻剛好有一句正在收」，時間太短造不出來，沒有反證

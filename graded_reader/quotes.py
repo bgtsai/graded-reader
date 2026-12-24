@@ -2,6 +2,7 @@
 
 看原句是從說話中間開始、還是停在說話中間：原句沒有的那一個引號，改寫也不留。只拿掉，不補、不換樣式。"""
 import json
+import re
 
 BEFORE = set(" \t\n([{—–-")          # 直的引號：前面是這些或另一個開頭的引號、後面接著字，就是開頭的那個
 APOSTROPHE = "’'"                      # 這兩個也是撇號
@@ -84,7 +85,12 @@ def tidy_other(source, out, quotes, theirs):
     return cut or out
 
 
+BRACED = re.compile(r"\{([^{}]*)\}")
+
+
 def fix(level, source, out, book, native):
+    if out and "{" in out and "{" not in source:   # 模型有時把名詞寫成 {校長}（法文翻中文時看過），原句沒有大括號就拿掉
+        out = BRACED.sub(r"\1", out)
     return tidy_other(source, out, book.quotes, native.quotes) if level == native.tag else tidy(source, out, book.quotes)
 
 
