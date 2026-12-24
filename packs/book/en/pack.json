@@ -8,12 +8,12 @@
   "levels": [
     {
       "id": "A2",
-      "rules": "Use only very common words (about the 2,000 most common English words). Average sentence length 8-10 words; split any sentence longer than about 18 words. Use mostly simple sentences; avoid relative clauses and passive voice.",
+      "rules": "Use only very common words (about the 2,000 most common English words). If a source sentence has 15 words or fewer, keep it as one sentence. Split only longer sentences, into as few sentences as possible, each about 8-12 words and never more than about 18 words. Join ideas with and, but, so, because, when. Never write a string of very short sentences. Avoid relative clauses and passive voice. If the author only hints at something, keep it a hint.",
       "rank": 2000
     },
     {
       "id": "B1",
-      "rules": "Use common words (about the 3,500 most common English words). Average sentence length 12-14 words; split any sentence longer than about 25 words. At most one level of subordinate clause per sentence.",
+      "rules": "Use common words (about the 3,500 most common English words). If a source sentence has 25 words or fewer, keep it as one sentence. Split only longer sentences, into as few sentences as possible, so that no sentence has more than about 25 words. Aim for an average of 12-14 words. Join ideas with simple connecting words (and, but, so, because, when, while, who) instead of writing a string of short sentences. At most one level of subordinate clause per sentence. If the author only hints at something, keep it a hint.",
       "rank": 3500
     },
     {

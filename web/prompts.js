@@ -38,7 +38,9 @@ export async function openPrompts(lang = 'en') {
   }
   const mine = field(tr`可以改的部分`, text, 'q-text');
   mine.append(el('div', 'gr-sm', tr`中文、英文都可以寫。改完先試一段，看起來對了再存。`));
-  box.append(which, mine, el('div', 'gr-sm', tr`後面固定接這一段，不能改：程式靠它把每一句對回原文。`), locked);
+  const past = el('div', 'gr-row'), pastSays = el('div', 'gr-sm'); // 舊的提示詞做的：不改內容也能重做（程式更新換了原本的提示詞時用）
+  past.append(pastSays, btn(tr`重做舊的`, () => keep()));
+  box.append(which, mine, past, el('div', 'gr-sm', tr`後面固定接這一段，不能改：程式靠它把每一句對回原文。`), locked);
 
   // ---- 試 ----
   const sec = el('div', 'gr-sec'), passage = area(4), word = el('input', 'gr-input'), note = el('div', 'gr-sm'), line = el('div', 'gr-row'), out = el('div', 'gr-versus');
@@ -71,6 +73,8 @@ export async function openPrompts(lang = 'en') {
     if (had !== draft(kind) in drafts) names();
     setOff(save, busy || !changed(), busy ? tr`正在做` : tr`還沒改`);
     setOff(back, text.value.trim() === got.prompts[kind].default, tr`已經是原本的`);
+    past.hidden = busy || changed() || !got.prompts[kind].old;
+    pastSays.textContent = tr`有 ${(got.prompts[kind].old ?? 0).toLocaleString()} 段是用以前的提示詞做的。`;
     price();
   }
   function price() {

@@ -15,8 +15,9 @@ from test_sources import BAD, check, until  # noqa: E402
 from graded_reader.packs import EN, PAIR  # noqa: E402
 
 TEXTS = [f"The {w} man number {n} walked slowly along the river and looked at the grey water. He did not say much to the {w} woman." for n, w in enumerate("old young tall short poor rich".split())]
-# 還沒有這個功能的版本（a95a683）算出來的，改寫法時一個字都不能差，不然使用者以前做好的全部變成「舊的提示詞」
-WAS = {"A2": "b03ff06407", "B1": "09936445bd", "B2": "a33dbdc2fb", "C1": "03ad7bdb92", "ZH": "d6b4457b73"}
+# 還沒有這個功能的版本（a95a683）算出來的，改寫法時一個字都不能差，不然使用者以前做好的全部變成「舊的提示詞」。
+# A2、B1 在 2026-12-24 換過（切得太碎：B1 原句 15～25 字有八成被切開），真的要換時才改這裡
+WAS = {"A2": "4baf11c340", "B1": "710fe32fb6", "B2": "a33dbdc2fb", "C1": "03ad7bdb92", "ZH": "d6b4457b73"}
 
 
 def run(tmp):
@@ -225,6 +226,22 @@ def pages(pw, name, tmp):
         until(lambda: c.app.prompts.text("B1", PAIR) == old or "以前做好的" in js(text), 3)
         if "以前做好的" in js(text):
             button("留著").click()
+        again = pg.get_by_role("button", name="重做舊的", exact=True)
+        ok("沒有舊的就不出現", not again.is_visible())
+        c.app.db.run("UPDATE rewrite SET prompt='old' || rowid WHERE level='B1'")  # 程式更新、原本的提示詞換了新版的樣子
+        pg.keyboard.press("Escape")
+        until_("document.querySelectorAll('dialog').length === 1")
+        pg.get_by_role("button", name="編輯提示詞").click()
+        until_("document.querySelector('#q-text')")
+        ok("沒改內容也能重做舊的", until_(f"/有 [\\d,]+ 段是用以前的提示詞做的/.test({text})") and again.is_visible(), js(text))
+        pg.locator("#q-text").fill(old + "\nMARK9")
+        ok("改了內容就不出現：存的時候會問", not again.is_visible())
+        pg.locator("#q-text").fill(old)
+        shot("again")
+        again.click()
+        ok("重做舊的：照樣先問", until_(f"/以前做好的要重做嗎/.test({text})"), js(text))
+        button("重做").click()
+        ok("說要重做就不再出現", until_(f"/存好了/.test({text})") and not again.is_visible() and c.app.prompts.only("B1", PAIR), js(text))
         ok("還原好了", until(lambda: c.app.prompts.text("B1", PAIR) == old) and until_("!/改過|還沒存/.test(document.querySelector('#q-kind').textContent)"), js(text))
         ok("沒有錯誤訊息", not c.errs, c.errs[:4])
     except Exception as e:  # noqa: BLE001 — 前面找到的問題要留著

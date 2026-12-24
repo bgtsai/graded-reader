@@ -765,7 +765,10 @@ def packs_all(app, req):
 @route("GET", r"/api/prompts")
 def prompts_look(app, req, code=None):
     pair = asked_pair(app, code or req.query.get("lang"))
-    return {"prompts": app.prompts.public(pair), "sample": sample(app, pair), "words": TRY_WORDS, "pack": app.packs.public(pair.book.code), "langs": sorted(app.packs.books)}
+    all_ = app.prompts.public(pair)
+    for k in pair.work:  # 還有幾段是以前的提示詞做的；已經說要重做的不算。更新程式換了原本的提示詞時，靠這個才按得到〔重做舊的〕
+        all_[k]["old"] = 0 if app.prompts.only(k, pair) else len(app.rewriter.store.older(k, app.prompts.version(k, pair)))
+    return {"prompts": all_, "sample": sample(app, pair), "words": TRY_WORDS, "pack": app.packs.public(pair.book.code), "langs": sorted(app.packs.books)}
 
 
 @route("POST", r"/api/prompts")
