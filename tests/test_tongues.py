@@ -79,9 +79,11 @@ def pages(c):
     app.start_engine()
 
     def click(word, skip=0):
+        c.until("window.__gr?.card && F.ch?.paras && F.pages[0].length", 10)   # Windows 上剛開書那一下還沒接好點擊
+        c.rest(300)
         x, y = js(PLACE, [word, skip])
         c.pg.mouse.click(x, y)
-        c.until("document.querySelector('.read-card:not([hidden]) .gr-head')", 3)
+        c.until("document.querySelector('.read-card:not([hidden]) .gr-head')", 8)
         got = js("document.querySelector('.read-card:not([hidden]) .gr-head')?.textContent ?? ''")
         c.pg.keyboard.press("Escape")
         c.rest(600)
@@ -95,7 +97,8 @@ def pages(c):
         ok(f"{code}：頁面跟小程式切出一樣的段落", js("F.ch.els.map((p) => T.P.paraText(p))") == paras.of_book(c.tmp / f"{code}.epub")[0], js("F.ch.els.map((p) => T.P.paraText(p))"))
         ok(f"{code}：可以改寫", js("F.pack.code") == code and not js("F.blocked"))
     c.open(fr)
-    ok("法文：點 l’homme 查的是 homme", click("l’homme", 3) == "homme", click("l’homme", 3))
+    got = click("l’homme", 3)
+    ok("法文：點 l’homme 查的是 homme", got == "homme", got)
     ok("法文：有音標記號的整個字", click("étions") == "étions")
     c.open(ja)
     got = click("記憶")
