@@ -12,6 +12,7 @@
 | [calibre-web-foliate-mod](https://github.com/bgtsai/calibre-web-foliate-mod) | 閱讀器的介面（同一個作者） | MIT | `licenses/calibre-web-foliate-mod.txt` |
 | [Feather](https://github.com/feathericons/feather) | 閱讀器工具列的圖示 | MIT | `licenses/Feather.txt` |
 | [Lucide](https://github.com/lucide-icons/lucide) | 閱讀器設定面板的圖示 | ISC | `licenses/Lucide.txt` |
+| [flag-icons](https://github.com/lipis/flag-icons) | 語言旁邊的國旗（`ui/flags/`，西班牙那一面是自己畫的） | MIT | `licenses/flag-icons.txt` |
 | [foliate-js](https://github.com/johnfactotum/foliate-js) | 閱讀器的排版引擎 | MIT | `licenses/foliate-js.txt` |
 | [zip.js](https://github.com/gildas-lormeau/zip.js) | foliate-js 用來讀 EPUB | BSD 3-Clause | `licenses/zip.js.txt` |
 | [fflate](https://github.com/101arrowz/fflate) | foliate-js 附的解壓縮 | MIT | `licenses/fflate.txt` |

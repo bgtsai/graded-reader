@@ -13,17 +13,19 @@ import zipfile
 
 ROOT, HERE = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1]), pathlib.Path(__file__).parent
 sys.path[:0] = [str(ROOT), str(HERE)]
+import fixtures as fx  # noqa: E402
 from graded_reader import getpack, packs, quotes, server as srv  # noqa: E402
 from graded_reader.getpack import BadZip  # noqa: E402
 from test_flow import BAD, ENGINES, Case, check  # noqa: E402
 
 
-def pack(kind="book", code="de", **more):
-    d = json.loads((ROOT / ("packs/book/fr" if kind == "book" else "packs/native/en") / "pack.json").read_text(encoding="utf-8"))
+def pack(kind="book", code="de", old=False, **more):
+    """old＝以前的格式（一種語言分成兩個包）。"""
+    d = fx.part("fr" if kind == "book" else "en", kind)
     d.pop("say", None)
     d.pop("tested", None)
     d.update(code=code, name="German", self="Deutsch", **more)
-    return json.dumps(d)
+    return json.dumps({"format": 1, "kind": kind, **d} if old else fx.whole(**{kind: d}))
 
 
 def zipped(files):
@@ -56,10 +58,10 @@ def backend(tmp):
         refused("轉到別的網站就停", lambda: jump.redirect_request(None, None, 302, "", {}, "http://127.0.0.1/x"), "別的網站")
 
         # zip
-        repo = zipped({"r-main/README.md": "x", "r-main/packs/book/de/pack.json": pack(), "r-main/packs/native/ko/pack.json": pack("native", "ko", short="한국어"), "r-main/packs/native/ko/ui.json": json.dumps({"設定": "설정"})})
-        check("整包裡找得到兩個", [f for f, _ in getpack.found(repo)] == ["r-main/packs/book/de", "r-main/packs/native/ko"])
-        check("只要那個資料夾的", [f for f, _ in getpack.found(repo, "packs/book")] == ["r-main/packs/book/de"])
-        refused("資料夾名稱只對到一半不算", lambda: getpack.found(repo, "packs/bo"), "沒有語言包")
+        repo = zipped({"r-main/README.md": "x", "r-main/packs/de/pack.json": pack(), "r-main/packs/ko/pack.json": pack("native", "ko", short="한국어"), "r-main/packs/ko/ui.json": json.dumps({"設定": "설정"})})
+        check("整包裡找得到兩個", [f for f, _ in getpack.found(repo)] == ["r-main/packs/de", "r-main/packs/ko"])
+        check("只要那個資料夾的", [f for f, _ in getpack.found(repo, "packs/de")] == ["r-main/packs/de"])
+        refused("資料夾名稱只對到一半不算", lambda: getpack.found(repo, "packs/d"), "沒有語言包")
         refused("不是 zip", lambda: getpack.found(b"hello"), "zip")
         refused("裡面沒有", lambda: getpack.found(zipped({"a.txt": "x"})), "沒有語言包")
         refused("解開會很大的", lambda: getpack.found(zipped({"pack.json": b" " * (packs.FILE_MAX + 1)})), "太大")
@@ -67,13 +69,13 @@ def backend(tmp):
 
         # 先看，不裝
         seen = g.look(getpack.found(repo), "https://github.com/a/b")
-        check("看得到是什麼", [(p["kind"], p["code"], p["built"], p["have"]) for p in seen["packs"]] == [("book", "de", False, False), ("native", "ko", False, False)] and seen["packs"][1]["words"] == 1, seen)
+        check("看得到是什麼", [(bool(p["levels"]), p["native"], p["code"], p["built"], p["have"]) for p in seen["packs"]] == [(True, False, "de", False, False), (False, True, "ko", False, False)] and seen["packs"][1]["words"] == 1, seen)
         check("看的時候還沒裝", not folder.exists() and "de" not in app.packs.books)
         g.install(seen["ticket"])
         srv.packs_changed(app)
         check("裝好就能用", app.packs.books["de"].own == "Deutsch" and app.packs.natives["ko"].words == {"設定": "설정"}, app.packs.wrong)
-        check("記得從哪裡來", app.packs.mine == {"book/de": "https://github.com/a/b", "native/ko": "https://github.com/a/b"}, app.packs.mine)
-        check("沒翻的用英文", (app.settings.update({"native": "ko"}), app.packs.words["設定"], app.packs.words["書架"])[1:] == ("설정", "Bookshelf"))
+        check("記得從哪裡來", app.packs.mine == {"de": "https://github.com/a/b", "ko": "https://github.com/a/b"}, app.packs.mine)
+        check("沒翻的用英文", (app.settings.update({"native": "ko"}), app.packs.words["設定"], app.packs.words["書架"])[1:] == ("설정", "Shelf"))
         app.settings.update({"native": "zh-Hant"})
         srv.packs_changed(app)
         refused("同一張票不能用兩次", lambda: g.install(seen["ticket"]), "過期")
@@ -87,30 +89,32 @@ def backend(tmp):
         # 寫錯的
         d = g.look(getpack.found(zipped({"a/pack.json": '{"format": 1', "b/pack.json": pack(code="sv"), "c/pack.json": pack(code="sv")})), "z")
         check("寫錯的講得出原因，好的照樣能裝", ["wrong" in p for p in d["packs"]] == [True, False, True] and "第 1 行" in d["packs"][0]["wrong"], d["packs"])
-        check("裝的只有好的", g.install(d["ticket"]) == [["book", "sv"]])
+        check("裝的只有好的", g.install(d["ticket"]) == ["sv"])
+        two = g.look(getpack.found(zipped({"r/book/nb/pack.json": pack(code="nb", old=True), "r/native/nb/pack.json": pack("native", "nb", old=True), "r/native/nb/ui.json": json.dumps({"設定": "X"})})), "old")
+        check("以前的格式：同一種語言的兩個合成一個", [(p["code"], bool(p["levels"]), p["native"], p["words"]) for p in two["packs"]] == [("nb", True, True, 1)], two["packs"])
 
         # 換新、移除、復原
         g.install(g.look(getpack.found(zipped({"pack.json": pack(by="me")})), "v2")["ticket"])
         srv.packs_changed(app)
-        check("換成新的", app.packs.books["de"].by == "me" and app.packs.mine["book/de"] == "v2")
+        check("換成新的", app.packs.books["de"].by == "me" and app.packs.mine["de"] == "v2")
         d = g.look(getpack.found(zipped({"pack.json": pack(code="fr", tested="ok with X")})), "mine")
         check("跟自帶的一樣會說", d["packs"][0]["built"] and d["packs"][0]["tested"] == "ok with X")
         g.install(d["ticket"])
         srv.packs_changed(app)
         check("用裝的這一個", app.packs.books["fr"].own == "Deutsch")
-        g.remove("book", "fr")
+        g.remove("fr")
         srv.packs_changed(app)
         check("移除就變回自帶的", app.packs.books["fr"].own == "Français")
-        g.restore("book", "fr")
+        g.restore("fr")
         srv.packs_changed(app)
-        check("復原", app.packs.books["fr"].own == "Deutsch" and app.packs.mine["book/fr"] == "mine")
-        refused("已經裝著就不蓋掉", lambda: (g.remove("book", "de"), g.install(g.look(getpack.found(zipped({"pack.json": pack()})), "v3")["ticket"]), g.restore("book", "de")), "已經裝著")
-        refused("自帶的不能移除", lambda: g.remove("book", "en"), "不是你裝的")
-        os.utime(tmp / "data/packs-removed/book-de", (time.time() - 31 * 86400,) * 2)
-        g.remove("book", "sv")
-        check("過了 30 天才真的刪", not (tmp / "data/packs-removed/book-de").exists() and (tmp / "data/packs-removed/book-sv").exists())
+        check("復原", app.packs.books["fr"].own == "Deutsch" and app.packs.mine["fr"] == "mine")
+        refused("已經裝著就不蓋掉", lambda: (g.remove("de"), g.install(g.look(getpack.found(zipped({"pack.json": pack()})), "v3")["ticket"]), g.restore("de")), "已經裝著")
+        refused("自帶的不能移除", lambda: g.remove("en"), "不是你裝的")
+        os.utime(tmp / "data/packs-removed/de", (time.time() - 31 * 86400,) * 2)
+        g.remove("sv")
+        check("過了 30 天才真的刪", not (tmp / "data/packs-removed/de").exists() and (tmp / "data/packs-removed/sv").exists())
         app.settings.update({"native": "ko"})
-        g.remove("native", "ko")
+        g.remove("ko")
         srv.packs_changed(app)
         check("正在用的母語被移除：回到繁體中文", app.packs.native.code == "zh-Hant" and app.packs.words == {})
         # 直的引號緊接在另一個引號後面
@@ -140,7 +144,7 @@ def pages(c):
     ok("還沒按就沒裝", "de" not in app.packs.books)
     c.shot("1_look")
     box.get_by_role("button", name="安裝", exact=True).click()
-    ok("裝好出現在清單", c.until("[...document.querySelectorAll('dialog .m-name')].some((e) => /Deutsch/.test(e.textContent) && /mine.zip/.test(e.textContent))", 5) and "de" in app.packs.books)
+    ok("裝好出現在清單", c.until("[...document.querySelectorAll('dialog .gr-tell')].some((e) => /Deutsch/.test(e.textContent) && /mine.zip/.test(e.textContent))", 5) and "de" in app.packs.books)
     c.shot("2_done")
     box.get_by_role("button", name="移除 Deutsch", exact=True).first.click()
     box.get_by_role("button", name="復原", exact=True).click()
@@ -152,23 +156,23 @@ def pages(c):
 
     # 換母語
     with pg.expect_navigation():
-        box.get_by_role("combobox", name="介面和翻譯的語言").select_option("en")
+        box.get_by_role("combobox", name="我的語言").select_option("en")
     c.until("document.querySelector('.s-head')", 5)
     c.rest(500)
-    ok("換成英文：整頁都是英文", pg.locator("h1").inner_text() == "Bookshelf" and app.settings.get("native") == "en", pg.locator("h1").inner_text())
+    ok("換成英文：整頁都是英文", pg.locator("h1").inner_text() == "Shelf" and app.settings.get("native") == "en", pg.locator("h1").inner_text())
     settings()
     c.shot("3_english")
     with pg.expect_navigation():
-        box.get_by_role("combobox", name="Language for menus and translation").select_option("zh-Hant")
+        box.get_by_role("combobox", name="My language").select_option("zh-Hant")
     c.rest(500)
     ok("換回來", pg.locator("h1").inner_text() == "書架")
     pg.goto(c.base + "/setup")
-    pick = pg.get_by_role("combobox", name="介面和翻譯的語言")
+    pick = pg.get_by_role("combobox", name="我的語言")
     pick.wait_for()
     with pg.expect_navigation():
         pick.select_option("en")
     c.rest(600)
-    ok("第一次使用就能換", "Step 1 of 3" in pg.locator("#app").inner_text(), pg.locator("#app").inner_text()[:80])
+    ok("第一次使用就能換", "Step 1 of 4" in pg.locator("#app").inner_text(), pg.locator("#app").inner_text()[:80])
     app.settings.update({"native": "zh-Hant"})
 
 

@@ -36,6 +36,12 @@ class NOTIFYICONDATA(ctypes.Structure):
                 ("szInfoTitle", w.WCHAR * 64), ("dwInfoFlags", w.DWORD), ("guidItem", ctypes.c_byte * 16), ("hBalloonIcon", w.HANDLE)]
 
 
+def ui_language():
+    """使用者的 Windows 介面是哪種語言（zh_TW、en_US）；不是格式、地區那個設定。"""
+    import locale
+    return locale.windows_locale.get(kernel32.GetUserDefaultUILanguage(), "")
+
+
 def _sign(dll, name, result, *args):
     f = getattr(dll, name)
     f.restype, f.argtypes = result, args

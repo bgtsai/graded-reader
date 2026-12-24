@@ -268,8 +268,9 @@ def run(tmp):
     time.sleep(0.2)
     check("停下來才送最後一頁", all(h[1] == ["Dwell2"] for h in heads(requests()[n0:])), heads(requests()[n0:]))
     n0 = len(requests())
+    c("PUT", "/api/settings", {"dwell_ms": 5000})  # 等的時間拉長，慢的電腦也分得出「有等」與「沒等」
     plan(["Dwell3"], now=True, level="A2")
-    time.sleep(0.2)
+    until(lambda: len(requests()) > n0, 3)
     check("換難度不用等", len(requests()) > n0 and heads(requests())[n0] == ("A2", ["Dwell3"]))
     c("PUT", "/api/settings", {"dwell_ms": 0})
     idle()

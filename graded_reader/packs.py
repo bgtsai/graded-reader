@@ -1,17 +1,22 @@
-"""語言包：書的語言（怎麼切句、怎麼改簡單、有哪幾級）與母語（怎麼翻譯、查字）。包裡只有資料，不能有程式，也不收正規表示式：
-包可能是從網路裝來的，寫壞或故意寫的都不能讓小程式卡住或執行別的東西。格式見 docs/語言包.md。"""
+"""語言包：一種語言一個包。裡面兩部分可以只做一個：book＝那種語言的書（怎麼切句、怎麼改簡單、有哪幾級），native＝看那種語言的人（怎麼翻譯、查字，介面文字在 ui.json）。
+包裡只有資料，不能有程式，也不收正規表示式：包可能是從網路裝來的，寫壞或故意寫的都不能讓小程式卡住或執行別的東西。格式見 docs/語言包.md。"""
 import functools
 import json
+import os
 import re
+import shutil
 import sqlite3
+import sys
 
 from . import paths, segment
 from .text import tr
 
-FORMAT = 1
+FORMAT = 2
 FILE_MAX = 512 * 1024
 TEXT_MAX = 3000          # 一段提示詞，跟使用者自己改的一樣長
 LIST_MAX = 2000
+FLAG = re.compile(r"[a-z]{2}")
+ISO3 = re.compile(r"[a-z]{3}")
 CODE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}")
 LEVEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9+.-]{0,11}")
 TAG = re.compile(r"ZH|T-[A-Za-z0-9-]{2,20}")
@@ -78,10 +83,13 @@ def _credit(pack, d):
     pack.tested = _text(d, "tested", 300) if "tested" in d else ""
 
 
+COMMON = ("code", "name", "self", "tested", "by")   # 兩部分都用得到的，寫在最外層
+
+
 class Book:
     """書的語言。"""
     def __init__(self, d):
-        _known(d, ("format", "kind", "code", "name", "self", "say", "levels", "level", "rewrite", "split", "words", "quotes", "detect", "grade", "dictionary", "tested", "by"))
+        _known(d, (*COMMON, "say", "levels", "level", "rewrite", "split", "words", "quotes", "detect", "grade", "dictionary"))
         self.code, self.name, self.own = _code(d), _text(d, "name", 40), _text(d, "self", 40)
         self.say = d.get("say") or self.code
         _need(isinstance(self.say, str) and CODE.fullmatch(self.say), "say", tr("要是語言代碼，例如 en-US"))
@@ -147,7 +155,7 @@ class Book:
 class Native:
     """母語。"""
     def __init__(self, d):
-        _known(d, ("format", "kind", "code", "name", "self", "short", "wide", "tag", "translate", "sense", "sentence", "sense_only", "sentence_only", "script", "quotes", "post", "languages", "levels", "tested", "by"))
+        _known(d, (*COMMON, "short", "wide", "tag", "translate", "sense", "sentence", "sense_only", "sentence_only", "script", "quotes", "post", "languages", "levels"))
         self.code, self.name, self.own = _code(d), _text(d, "name", 40), _text(d, "self", 40)
         _credit(self, d)
         self.words = {}                                       # 介面文字（ui.json），load() 讀的
@@ -172,6 +180,41 @@ class Native:
         return f"<母語 {self.code}>"
 
 
+class Language:
+    """一個語言包。book、native 沒有做的是 None。"""
+    def __init__(self, d):
+        _known(d, ("format", "flag", "iso3", "book", "native", *COMMON))
+        self.code, self.name, self.own = _code(d), _text(d, "name", 40), _text(d, "self", 40)
+        _credit(self, d)
+        self.flag = d.get("flag", "")                        # 哪一國的旗（ui/flags/ 裡有的才畫得出來）
+        _need(isinstance(self.flag, str) and (not self.flag or FLAG.fullmatch(self.flag)), "flag", tr("要是兩個小寫字母的國碼，例如 fr"))
+        self.iso3 = _list(d, "iso3", most=4, each=3)         # 三個字母的代碼：Calibre 用這個標書的語言
+        _need(all(ISO3.fullmatch(x) for x in self.iso3), "iso3", tr("要是三個小寫字母的代碼，例如 fra"))
+        _need("book" in d or "native" in d, "book, native", tr("至少要有一個"))
+        both = {k: d[k] for k in COMMON if k in d}
+        part = lambda key, make: make({**_inner(d, key), **both}) if key in d else None
+        self.book, self.native = part("book", Book), part("native", Native)
+
+    def __repr__(self):
+        return f"<語言 {self.code}>"
+
+
+def _inner(d, key):
+    v = d[key]
+    _need(isinstance(v, dict), key, tr("要是物件"))
+    _known({k: 0 for k in v if k in COMMON}, (), f"{key}.")  # 名稱、代碼寫在最外層
+    return v
+
+
+def upgrade(*parts):
+    """以前書的語言、介面與翻譯分成兩個包（format 1）。parts＝同一種語言的一個或兩個 → 現在的一個。"""
+    out = {"format": FORMAT}
+    for d in parts:
+        out.update({k: d[k] for k in COMMON if k in d and k not in out})
+        out[d["kind"]] = {k: v for k, v in d.items() if k not in (*COMMON, "format", "kind")}
+    return out
+
+
 class Pair:
     """一本書要怎麼處理：書的語言＋母語。levels＝可以改寫成的，work＝排程與存檔的種類（加上翻譯）。"""
     def __init__(self, book, native):
@@ -191,26 +234,42 @@ def translated(level):
 
 
 class Packs:
-    """有哪些語言包、每本書用哪一個。程式自帶的在 packs/，使用者裝的在 folder（同一種語言用使用者的）。"""
+    """有哪些語言包、每本書用哪一個。程式自帶的在 packs/，使用者裝的在 folder。同一種語言用使用者的；他那一包只做了一部分時，另一部分照樣用自帶的。"""
     def __init__(self, settings, folder):
         self.settings, self.folder = settings, folder
-        self.books, self.natives, self.wrong, self.mine, self._pairs = {}, {}, {}, {}, {}
+        self.all, self.books, self.natives, self.wrong, self.mine, self._pairs = {}, {}, {}, {}, {}, {}
+        _merge_old(folder)
         self.look()
 
     def look(self):
-        books, natives, wrong, mine = {}, {}, {}, {}
+        all_, books, natives, wrong, mine = {}, {}, {}, {}, {}
         for root in (paths.resource_dir() / "packs", self.folder):
-            for kind, found in (("book", books), ("native", natives)):
-                for f in sorted((root / kind).glob("*/pack.json")):
-                    try:
-                        p = load(f.parent)
-                        _need(isinstance(p, Book if kind == "book" else Native) and p.code == f.parent.name, "code", tr("跟資料夾的名字不一樣"))
-                        found[p.code] = p
-                        if root == self.folder:
-                            mine[f"{kind}/{p.code}"] = _from(f.parent)
-                    except (BadPack, OSError) as e:  # 寫壞的不能讓程式開不起來；記下來給〔設定〕寫
-                        wrong[f"{kind}/{f.parent.name}"] = str(e)
-        self.books, self.natives, self.wrong, self.mine, self._pairs = books, natives, wrong, mine, {}   # mine：使用者裝的 → 從哪裡來
+            for f in sorted(root.glob("[!.]*/pack.json")):   # 點開頭的是裝到一半的
+                try:
+                    p = load(f.parent)
+                    _need(p.code == f.parent.name, "code", tr("跟資料夾的名字不一樣"))
+                except (BadPack, OSError) as e:  # 寫壞的不能讓程式開不起來；記下來給〔設定〕寫
+                    wrong[f.parent.name] = str(e)
+                    continue
+                all_[p.code] = p
+                if p.book:
+                    books[p.code] = p.book
+                if p.native:
+                    natives[p.code] = p.native
+                if root == self.folder:
+                    mine[p.code] = _from(f.parent)
+        self.all, self.books, self.natives, self.wrong, self.mine, self._pairs = all_, books, natives, wrong, mine, {}   # mine：使用者裝的 → 從哪裡來
+
+    # ---- 使用者勾選要用的 ----
+    @property
+    def chosen(self):
+        """勾選的語言，一定包含現在的母語。書架的篩選、預設難度、提示詞…都從這裡拿，頁面不寫死。"""
+        got = {*(self.settings.get("languages") or ["en"]), self.native.code}
+        return [c for c in self.all if c in got]
+
+    def choose(self, codes):
+        """改勾選的。留著現在還沒有的（包被移除了，裝回來要記得）。"""
+        return list(dict.fromkeys([*codes, self.native.code]))
 
     @property
     def words(self):
@@ -231,13 +290,19 @@ class Packs:
         return self._pairs[book.code, native.code]
 
     def of_tag(self, tag):
-        """書上標的語言（en-US、eng、fr）→ 哪一個包。沒標、標「不確定」是空字串，標了別的語言是 None。"""
+        """書上標的語言（en-US、eng、fr）→ 哪一個包。沒標、標「不確定」是空字串，沒有那種語言的包是 None。"""
         tag = (tag or "").lower().replace("_", "-")
         if not tag or tag in ("und", "zxx", "mul"):
             return ""
         first = tag.split("-")[0]
-        first = SHORT.get(first, first)
-        return next((c for c in self.books if c.lower() == tag), None) or next((c for c in self.books if c.split("-")[0] == first), None)
+        three = next((c.split("-")[0] for c, p in self.all.items() if first in p.iso3), None)   # 小眾語言的三個字母由包自己寫
+        first = three or SHORT.get(first, first)
+        return next((c for c in self.all if c.lower() == tag), None) or next((c for c in self.all if c.split("-")[0] == first), None)
+
+    def of_tags(self, tags):
+        """書庫裡的一本標了好幾種語言：給頁面篩選用。都沒標是空字串，標的都沒有包是 None。"""
+        got = [self.of_tag(t) for t in tags]
+        return next((c for c in got if c), None if got and None in got else "")
 
     def language(self, info, chosen=None):
         """這本書用哪一個包，None＝沒有合的。chosen＝使用者在書架上選的；info＝epub.py 看出來的。"""
@@ -258,7 +323,7 @@ class Packs:
         if not code:
             return None
         pair = self.pair(code)
-        return {"code": pair.book.code, "levels": pair.levels, "level": self.level(pair.book), "tag": pair.tag, "same": pair.same, "say": pair.book.say,
+        return {"code": pair.book.code, "own": pair.book.own, "levels": pair.levels, "level": self.level(pair.book), "tag": pair.tag, "same": pair.same, "say": pair.book.say,
                 "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char", "elide": pair.book.elide}
 
 
@@ -284,8 +349,8 @@ def _code(d):
     return v
 
 
-def parse(raw):
-    """raw＝pack.json 的 bytes。"""
+def data(raw):
+    """pack.json 的 bytes → 現在格式的物件（還沒檢查內容）。以前的格式也收。"""
     _need(len(raw) <= FILE_MAX, "pack.json", tr("太大了，最多 {0} KB", FILE_MAX // 1024))
     try:
         d = json.loads(raw.decode("utf-8-sig"))
@@ -294,16 +359,23 @@ def parse(raw):
     except (json.JSONDecodeError, RecursionError) as e:
         raise BadPack(tr("{0}：{1}", "pack.json", tr("第 {0} 行的格式不對", getattr(e, "lineno", "?")))) from None
     _need(isinstance(d, dict), "pack.json", tr("最外層要是物件"))
+    if d.get("format") == 1:
+        _need(d.get("kind") in ("book", "native"), "kind", tr("要是 book 或 native"))
+        return upgrade(d)
     _need(d.get("format") == FORMAT, "format", tr("要是 {0}；數字比較大的話，是給新版程式用的", FORMAT))
-    _need(d.get("kind") in ("book", "native"), "kind", tr("要是 book 或 native"))
-    return (Book if d["kind"] == "book" else Native)(d)
+    return d
+
+
+def parse(raw):
+    """raw＝pack.json 的 bytes。"""
+    return Language(data(raw))
 
 
 def read(raw, ui=None):
     """pack.json、ui.json 的 bytes → 包。"""
     pack = parse(raw)
-    if isinstance(pack, Native) and ui is not None:
-        pack.words = words(ui)
+    if pack.native and ui is not None:
+        pack.native.words = words(ui)
     return pack
 
 
@@ -312,9 +384,38 @@ def load(folder):
     return read((folder / "pack.json").read_bytes(), ui.read_bytes() if ui.exists() else None)
 
 
-def built(kind, code):
+def built(code):
     """程式自帶的有沒有這一種。"""
-    return (paths.resource_dir() / "packs" / kind / code / "pack.json").exists()
+    return (paths.resource_dir() / "packs" / code / "pack.json").exists()
+
+
+def _merge_old(folder):
+    """以前裝的：packs/book/<代碼>、packs/native/<代碼> → packs/<代碼>。舊的搬到 packs/.old，不刪。"""
+    old = {}
+    for kind in ("book", "native"):
+        for f in sorted((folder / kind).glob("*/pack.json")):
+            old.setdefault(f.parent.name, []).append(f.parent)
+    for code, parts in old.items():
+        to, new = folder / code, folder / f".{code}.new"
+        try:
+            if not to.exists():
+                got = [json.loads((p / "pack.json").read_text(encoding="utf-8-sig")) for p in parts]
+                shutil.rmtree(new, ignore_errors=True)
+                new.mkdir()
+                (new / "pack.json").write_text(json.dumps(upgrade(*got), ensure_ascii=False), encoding="utf-8")
+                for p in parts:
+                    for name in ("ui.json", "from.json"):
+                        if (p / name).exists():
+                            shutil.copyfile(p / name, new / name)
+                os.replace(new, to)
+            for p in parts:
+                away = folder / ".old" / f"{p.parent.name}-{code}"
+                shutil.rmtree(away, ignore_errors=True)
+                away.parent.mkdir(exist_ok=True)
+                os.replace(p, away)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:  # 寫壞的：留在原地，不擋開機
+            shutil.rmtree(new, ignore_errors=True)
+            print(f"以前裝的語言包 {code} 搬不過來：{type(e).__name__}: {e}", flush=True)
 
 
 SLOT = re.compile(r"\{(\w+)(\|[^{}|]*\|[^{}|]*)?\}")
@@ -342,11 +443,11 @@ def words(raw):
 
 
 def early(home):
-    """小程式建好之前要用的介面文字：直接看設定檔裡的母語。讀不到就是繁體中文，正式的錯誤由後面講。"""
+    """小程式建好之前要用的介面文字：直接看設定檔裡的母語，第一次使用看作業系統的。讀不到就是繁體中文，正式的錯誤由後面講。"""
     from .place import SETTINGS
     path = home / SETTINGS
     if not path.exists():
-        return {}
+        return Packs({"native": system_native(Packs({"native": ""}, home / "packs").natives) or "zh-Hant"}, home / "packs").words
     try:
         con = sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=2)
         try:
@@ -358,10 +459,30 @@ def early(home):
         return {}
 
 
+def system_language():
+    """作業系統的介面是哪種語言（zh-TW、en-US）。只有 Windows 問得到，別的系統是空字串。"""
+    if sys.platform != "win32":
+        return ""
+    from .tray import ui_language
+    return ui_language()
+
+
+def system_native(natives):
+    """第一次使用時的母語：作業系統的語言，沒有那種就用英文。問不到是空字串。"""
+    tag = system_language().lower().replace("_", "-")
+    if not tag:
+        return ""
+    first, *more = tag.split("-")
+    if first == "zh":
+        tag = "zh-hant" if {"tw", "hk", "mo", "hant"} & set(more) else "zh-hans"
+        return next((c for c in natives if c.lower() == tag), "en")
+    return next((c for c in natives if c.lower() == tag), None) or next((c for c in natives if c.split("-")[0] == first), "en")
+
+
 @functools.cache
 def own(kind, code):
-    """程式自帶的。"""
-    return load(paths.resource_dir() / "packs" / kind / code)
+    """程式自帶的。kind＝book 或 native。"""
+    return getattr(load(paths.resource_dir() / "packs" / code), kind)
 
 
 EN, ZH_HANT = own("book", "en"), own("native", "zh-Hant")

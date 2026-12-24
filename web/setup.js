@@ -1,7 +1,8 @@
-// 第一次使用：書庫、模型、難度。每一步都可以直接下一步，之後在〔設定〕都改得到。
-import { btn, el, toaster } from '/ui/gr-ui.js';
+// 第一次使用：語言、書庫、模型、難度。每一步都可以直接下一步，之後在〔設定〕都改得到。
+import { btn, el, flag, seg, toaster } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
-import { nativeSelect } from './packs.js';
+import { langRows, nativeSelect } from './packs.js';
+import { langName } from './ready.js';
 import { live } from './live.js';
 import { api } from './reader/store.js';
 import { Sources } from './sources.js';
@@ -25,15 +26,17 @@ live((e) => { if (e.type === 'hello') last = e; from?.event(e); }, (text) => toa
 function page(n, title, note, ...body) {
   const box = el('section', 'gr-box u-box'), acts = el('div', 'gr-acts gr-far');
   box.append(el('h2', 'gr-t-sec', title), el('p', 'gr-sm', note), ...body, acts);
-  acts.append(n < 2 ? btn(tr`下一步`, () => show(n + 1)) : btn(tr`開始使用`, finish));
+  acts.append(n < 3 ? btn(tr`下一步`, () => show(n + 1)) : btn(tr`開始使用`, finish));
   if (n) acts.append(btn(tr`上一步`, () => show(n - 1)));
   box.hidden = true;
   return box;
 }
+let draw = null;
 const step = el('div', 'gr-sm');
 function show(n) {
   pages.forEach((p, i) => { p.hidden = i !== n; });
-  step.textContent = tr`第 ${n + 1} 步，共 3 步`;
+  step.textContent = tr`第 ${n + 1} 步，共 4 步`;
+  if (n === 3) draw?.();
   scrollTo(0, 0);
   pages[n].querySelector('.gr-acts button').focus({ preventScroll: true });
 }
@@ -56,32 +59,51 @@ function levels(value, set) {
   return box;
 }
 
-let level = 'B1';
+let picked = () => [];
+let chosen = {}; // 每種語言的書選了哪一級
 async function finish() {
   try {
-    await api('PUT', '/api/settings', { levels: { en: level }, setup_done: true });
+    await api('PUT', '/api/settings', { levels: chosen, languages: picked(), setup_done: true });
     location.href = '/';
   } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); }
 }
 
 try {
   from = await Sources.load();
-  level = from.values.levels.en ?? 'B1';
-  const library = el('div'), model = el('div'), source = el('div', 'u-from'), quote = el('div', 'u-text', ORIGINAL);
+  let packs = await api('GET', '/api/packs');
+  chosen = { ...from.values.levels };
+  picked = () => packs.languages.filter((l) => l.chosen).map((l) => l.code);
+  const library = el('div'), model = el('div'), hard = el('div');
+  const again = async () => { packs = await api('GET', '/api/packs'); tongues.draw(packs); };
+  const tongues = langRows(packs, { books: true, onChange: () => again().catch((e) => toast.say(e.message)), onWrong: (e) => toast.say(e.message) });
   from.library(library, { first: true });
   from.folder(library);
   from.model(model);
   if (last) from.event(last);
-  quote.lang = 'en';
-  source.append(el('div', 'gr-sm', tr`原文，《傲慢與偏見》開頭`), quote);
+  /** 要讀的每一種語言各挑一級。英文有現成的示範可以看，別的語言只列級數。 */
+  draw = () => {
+    const books = packs.books, many = books.length > 1;
+    hard.replaceChildren(...books.flatMap((b) => {
+      const name = el('div', 'gr-row gr-start'), set = (v) => { chosen[b.code] = v; };
+      chosen[b.code] ??= b.level;
+      name.append(flag(packs.languages.find((l) => l.code === b.code).flag, b.code), el('h3', 'gr-t-sec', langName(b.code, b.own)));
+      const title = many ? [name] : [];
+      if (b.code !== 'en') { const pick = seg(b.levels.map((l) => [l, l]), chosen[b.code], set); pick.node.setAttribute('aria-label', tr`${langName(b.code, b.own)}書的難度`); return [...title, pick.node]; }
+      const source = el('div', 'u-from'), quote = el('div', 'u-text', ORIGINAL);
+      quote.lang = 'en';
+      source.append(el('div', 'gr-sm', tr`原文，《傲慢與偏見》開頭`), quote);
+      return [...title, source, levels(chosen.en, set)];
+    }), ...(books.length ? [] : [el('p', 'gr-sm', tr`沒有選要讀哪一種語言的書，回到第 1 步可以選。`)]));
+  };
   pages = [
-    page(0, tr`書放在哪裡`, tr`選擇你存放 EPUB 的資料夾，裡面的英文書會直接列出來。有用 Calibre 就選 Calibre 的書庫資料夾；沒有的話，選一般放 EPUB 的資料夾就好。只選一種也可以。只讀取，不會改動你的檔案。`,
+    page(0, tr`想讀哪些語言的書`, tr`打開的語言，之後會出現在書架的篩選這些地方。之後在〔設定〕的「語言」可以改，也可以加入清單裡沒有的語言。右上角是介面和翻譯用的語言。`, tongues.node),
+    page(1, tr`書放在哪裡`, tr`選擇你存放 EPUB 的資料夾，裡面的書會直接列出來。有用 Calibre 就選 Calibre 的書庫資料夾；沒有的話，選一般放 EPUB 的資料夾就好。只選一種也可以。只讀取，不會改動你的檔案。`,
       el('p', 'gr-sm', tr`兩種都不選也沒關係：之後把 EPUB 檔直接拖進書架那一頁，或按〔加入書籍〕，就會加進書架。`), library),
-    page(1, tr`模型`, tr`改寫、翻譯都在這台電腦上做，需要一個模型檔和 llama.cpp。下載可以在背景進行，不用在這裡等。不想下載的話直接按〔下一步〕，之後可以在〔設定〕的「模型」改用外部 API（照用量付錢）；都沒有也能讀原文、查詞典。`, model),
-    page(2, tr`難度`, tr`挑一個讀起來順、偶爾有幾個生字的。閱讀時隨時可以換。`, source, levels(level, (v) => { level = v; })),
+    page(2, tr`模型`, tr`改寫、翻譯都在這台電腦上做，需要一個模型檔和 llama.cpp。下載可以在背景進行，不用在這裡等。不想下載的話直接按〔下一步〕，之後可以在〔設定〕的「模型」改用外部 API（照用量付錢）；都沒有也能讀原文、查詞典。`, model),
+    page(3, tr`難度`, tr`挑一個讀起來順、偶爾有幾個生字的。閱讀時隨時可以換。`, hard),
   ];
   const head = el('div', 'gr-row');
-  head.append(el('h1', 'gr-t-page', 'graded-reader'), nativeSelect(await api('GET', '/api/packs'), (e) => toast.say(e.message))); // 看不懂這個語言的人，第一眼就要找得到
+  head.append(el('h1', 'gr-t-page', 'graded-reader'), nativeSelect(packs, (e) => toast.say(e.message), true)); // 看不懂這個語言的人，第一眼就要找得到
   app.append(head, step, ...pages);
   show(0);
 } catch (e) {

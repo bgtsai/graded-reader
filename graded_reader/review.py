@@ -53,16 +53,16 @@ class Review:
                            " (SELECT count(*) FROM click c WHERE c.word_id=w.id) AS clicks FROM word w LEFT JOIN review r ON r.word_id=w.id"
                            f" WHERE w.removed_at IS NULL AND {where} ORDER BY {order}", args)
 
-    def _due(self, now):
-        return self._rows("r.known=0 AND (r.due<=? OR r.days=0)", (now,), "r.days=0, r.due, w.id")
+    def _due(self, now, lang=""):
+        return self._rows("r.known=0 AND (r.due<=? OR r.days=0) AND ? IN ('',w.lang)", (now, lang), "r.days=0, r.due, w.id")
 
     def _new_today(self, now):
         return self.db.one("SELECT count(DISTINCT word_id) n FROM review_log WHERE before='null' AND way<>'book' AND at>=?", (day_start(now),))["n"]
 
-    def _fresh(self, now, extra=0):
+    def _fresh(self, now, extra=0, lang=""):
         """今天還能學的新字：點最多次的先。"""
         room = max(0, self.settings.get("review_new") - self._new_today(now)) + extra
-        rows = self._rows("r.word_id IS NULL", (), "clicks DESC, w.added_at DESC, w.id DESC")
+        rows = self._rows("r.word_id IS NULL AND ? IN ('',w.lang)", (lang,), "clicks DESC, w.added_at DESC, w.id DESC")
         return rows[:room], len(rows)
 
     def counts(self, now=None):
@@ -70,18 +70,19 @@ class Review:
         fresh, _ = self._fresh(now)
         return {"due": len(self._due(now)), "new": len(fresh)}
 
-    def queue(self, extra=0, now=None):
-        """這一輪要考的，照順序：到期的、新的，剛剛忘了的在最後。"""
+    def queue(self, extra=0, lang="", now=None):
+        """這一輪要考的，照順序：到期的、新的，剛剛忘了的在最後。lang＝只考這種語言的字；langs＝單詞本裡有哪幾種。"""
         now = now or time.time()
-        due, (fresh, waiting) = self._due(now), self._fresh(now, extra)
+        due, (fresh, waiting) = self._due(now, lang), self._fresh(now, extra, lang)
         ripe = [r for r in due if r["days"]]
-        later = self.db.one("SELECT min(r.due) t FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>?", (now,))["t"]
+        later = self.db.one("SELECT min(r.due) t FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND ? IN ('',w.lang)", (now, lang))["t"]
         soon = 0
         if later is not None:
-            soon = self.db.one("SELECT count(*) n FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND r.due<?",
-                               (now, day_start(later) + DAY_S))["n"]
+            soon = self.db.one("SELECT count(*) n FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND r.due<? AND ? IN ('',w.lang)",
+                               (now, day_start(later) + DAY_S, lang))["n"]
         return {"cards": [self.card(r) for r in ripe + fresh + [r for r in due if not r["days"]]],
                 "words": self.db.one("SELECT count(*) n FROM word WHERE removed_at IS NULL")["n"],
+                "langs": [r["lang"] for r in self.db.all("SELECT DISTINCT lang FROM word WHERE removed_at IS NULL ORDER BY lang")],
                 "waiting": waiting - len(fresh), "next": {"at": later, "count": soon}}
 
     def card(self, r):
@@ -91,7 +92,7 @@ class Review:
         c = said[seen % len(said)] if said else {}
         zh = r["zh"] or next((x["sense"] for x in said if x["sense"]), "")
         book = self.words.packs.books.get(r["lang"])
-        return {"id": r["id"], "word": r["word"], "say": book.say if book else r["lang"], "ipa": r["ipa"], "zh": zh, "clicks": r["clicks"], "new": r["started"] is None, "due": r["due"], "days": r["days"] or 0,
+        return {"id": r["id"], "word": r["word"], "lang": r["lang"], "say": book.say if book else r["lang"], "ipa": r["ipa"], "zh": zh, "clicks": r["clicks"], "new": r["started"] is None, "due": r["due"], "days": r["days"] or 0,
                 "next": [step(r["days"] or 0, seen, r["id"], g) for g in (FORGOT, HARD, GOOD)],
                 "seen": {k: c.get(k) for k in ("surface", "shown", "zh", "sense", "title", "chapter", "book_id", "cfi", "on_shelf")} if c else None}
 

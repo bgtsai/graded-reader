@@ -158,11 +158,12 @@ def longer(key):
 
 def pretend_pack(folder, how=longer):
     """假的母語包。"""
-    d = json.loads((ROOT / "packs/native/zh-Hant/pack.json").read_text(encoding="utf-8"))
+    import fixtures as fx
+    d = fx.part("zh-Hant", "native")
     d.update(code="eo", name="Testish", self="Testiŝ", short="Testio", levels={}, wide=True)
     d.pop("tag")
     folder.mkdir(parents=True)
-    (folder / "pack.json").write_text(json.dumps(d), encoding="utf-8")
+    (folder / "pack.json").write_text(json.dumps(fx.whole(native=d)), encoding="utf-8")
     out, used = {}, set()
     for k in ms.keys(ms.scan()):
         out[k] = how(k)
@@ -175,7 +176,7 @@ def pretend_pack(folder, how=longer):
 def opened(found, tmp):
     from graded_reader import server as srv, text
     from graded_reader.packs import early
-    pretend_pack(tmp / "data/packs/native/eo", pretend)
+    pretend_pack(tmp / "data/packs/eo", pretend)
     app = srv.App(tmp / "data")
     server = srv.make_server(app, 0)
     srv.serve_in_background(server)
@@ -212,7 +213,7 @@ def opened(found, tmp):
 
 def english(found):
     """自帶的英文：一句都不能漏，也不能留著已經沒有的。"""
-    have = json.loads((ROOT / "packs/native/en/ui.json").read_text(encoding="utf-8"))
+    have = json.loads((ROOT / "packs/en/ui.json").read_text(encoding="utf-8"))
     missing, more = ms.compare(ms.keys(found), have)
     check("英文漏了句子（build/make_strings.py --missing en）", not missing, missing[:5])
     check("英文有用不到的句子", not more, more[:5])
@@ -241,7 +242,7 @@ MUTANTS = [
     ("graded_reader/server.py", "html.escape(tr(m[1]))", "html.escape(m[1])", "頁面檔裡的字沒有換"),
     ("graded_reader/server.py", """'<script src="/text.js"></script>\\n<script '""", "'<script '", "頁面的語言、對照表"),
     ("graded_reader/server.py", '"native": native.short, "words"', '"native": native.own, "words"', "對照表"),
-    ("packs/native/en/ui.json", ' "回收桶":', ' "回收筒":', "英文漏了句子"),
+    ("packs/en/ui.json", ' "回收桶":', ' "回收筒":', "英文漏了句子"),
     ("web/index.html", "</main>", "</main><p>忘了</p>", None),
 ]
 
@@ -251,7 +252,7 @@ def mutate():
     for file, old, new, want in MUTANTS:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
             home = pathlib.Path(t) / "r"
-            for d in ("graded_reader", "packs", "ui", "tests", "build", "web"):
+            for d in ("graded_reader", "packs", "ui", "tests", "build", "web", "model-test"):
                 shutil.copytree(ROOT / d, home / d, ignore=shutil.ignore_patterns("__pycache__", "vendor", "fonts", "out", "work"))
             p = home / file
             s = p.read_text(encoding="utf-8")

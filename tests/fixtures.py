@@ -6,6 +6,25 @@ import sqlite3
 import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def part(code, kind):
+    """自帶的語言包的一部分，攤平成 packs.Book、packs.Native 吃的樣子。"""
+    d = json.loads((ROOT / "packs" / code / "pack.json").read_text(encoding="utf-8"))
+    return {**{k: d[k] for k in ("code", "name", "self", "tested", "by") if k in d}, **d[kind]}
+
+
+def whole(book=None, native=None, **more):
+    """攤平的一或兩部分 → pack.json 的內容。"""
+    from graded_reader import packs
+    return {**packs.upgrade(*({**d, "kind": k} for k, d in (("book", book), ("native", native)) if d)), **more}
+
+
+try:  # 作業系統是別的語言時，測試照樣從繁體中文開始
+    from graded_reader import packs as _packs
+    _packs.system_language = lambda: ""
+except ImportError:
+    pass
 _texts = json.loads((ROOT / "model-test/test_texts.json").read_text(encoding="utf-8"))["passages"]
 ENGLISH = [" ".join(s["t"] for s in p["sentences"]) for p in _texts]
 FRENCH = "Il était une fois une petite fille de village, la plus jolie qu'on eût su voir : sa mère en était folle, et sa mère-grand plus folle encore. " * 8

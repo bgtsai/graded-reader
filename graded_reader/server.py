@@ -32,7 +32,7 @@ from .grade import Grades
 from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
-from .packs import Packs
+from .packs import Packs, system_native
 from .paths import DB, dict_path, resource_dir
 from .place import SETTINGS, Place, PlaceError
 from .prep import BadChoice, Prep
@@ -53,7 +53,7 @@ MAX_EPUB = 1 << 30
 
 # 不用 mimetypes：Windows 會去讀登錄檔，.js 常被別的程式改成 text/plain，module script 就載不進來
 TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-         ".json": "application/json; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
+         ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
          ".zip": "application/zip", ".ico": "image/x-icon", ".woff2": "font/woff2", ".epub": "application/epub+zip"}
 STATIC = {"ui": "ui", "web": "web", "old": "web-old"}  # 網址第一段 → 程式資料夾裡的位置
 
@@ -80,9 +80,17 @@ class App:
         self.settings.renew()
         self.packs = Packs(self.settings, folder / "packs")
         self.get_pack = GetPack(folder / "packs", folder)
+        if not self.settings.get("setup_done") and not self.settings.has("native"):  # 第一次使用：跟作業系統一樣的語言。已經在用的人不動
+            native = system_native(self.packs.natives)
+            if native:
+                self.settings.update({"native": native})
         use(self.packs.words)
         self.place.follow(self.base, self.settings)
         self.books = Books(self.db, self.settings, self.place.data, self.packs)
+        self.books.settle()
+        if not self.settings.has("languages") and self.settings.get("setup_done"):  # 以前沒有勾選這回事：英文、書架上的書、自己裝的都算
+            shelf = [r["pack"]["code"] for r in self.books.shelf() if r["pack"]]
+            self.settings.update({"languages": self.packs.choose(["en", *shelf, *self.packs.mine])})
         self.dict, self.dict_error = None, ""
         try:
             self.dict = Dictionary(dictionary or dict_path())
@@ -230,8 +238,13 @@ def put_settings(app, req):
     # Windows 的「複製路徑」前後有引號
     d = {k: v.strip().strip('"').strip() if k.endswith("_path") and isinstance(v, str) else v for k, v in req.json_object().items()}
     fits(app, d)
+    app.books.settle()  # 預設難度可能要變了：書架上的先記下來
+    if "native" in d or "languages" in d:
+        d["languages"] = list(dict.fromkeys([*d.get("languages", app.packs.chosen), d.get("native", app.packs.native.code)]))
     values = app.settings.update(d)
     use(app.packs.words)
+    if "languages" in d:
+        app.hub.send("packs")
     app.rewriter.wake()  # 要備幾頁可能變了
     app.prep.changed()
     return {"values": values}
@@ -241,6 +254,8 @@ def fits(app, d):
     """母語、各語言的難度要對得到語言包。"""
     if "native" in d and d["native"] not in app.packs.natives:
         raise BadSetting(tr("沒有這種母語。"))
+    if any(c not in app.packs.all for c in (check("languages", d["languages"]) if "languages" in d else [])):
+        raise BadSetting(tr("沒有這種語言。"))
     for code, level in (check("levels", d["levels"]) if "levels" in d else {}).items():
         if code in app.packs.books and level not in app.packs.books[code].levels:
             raise BadSetting(tr("沒有這個難度。"))
@@ -255,6 +270,7 @@ def device_settings(app, device, d):
         check(k, d[k])
     fits(app, d)
     if shared:
+        app.books.settle()
         app.settings.update({k: d[k] for k in shared})
         app.rewriter.wake()
         app.prep.changed()
@@ -416,7 +432,7 @@ def book_state(app, req, book_id):
     if "lang" in d and d["lang"] is not None and d["lang"] not in app.packs.books:
         raise HttpError(400, tr("沒有這種語言。"))
     if "lang" in d:  # 先換語言，級數才照新的檢查
-        app.books.set_state(int(book_id), {"lang": d.pop("lang")})
+        app.books.speak(int(book_id), d.pop("lang"))
         app.prep.changed()
         app.grades.changed()
     if d.get("level") not in (None, *app.books.pair(int(book_id)).levels) or d.get("view") not in (None, "original", "rewrite"):
@@ -627,7 +643,7 @@ def words_state(app, req):
 @route("GET", r"/api/review")
 def review_queue(app, req):
     extra = req.query.get("extra", "0")
-    return app.review.queue(min(1000, int(extra)) if extra.isdecimal() else 0)
+    return app.review.queue(min(1000, int(extra)) if extra.isdecimal() else 0, req.query.get("lang", ""))
 
 
 @route("GET", r"/api/review/count")
@@ -760,14 +776,18 @@ def sample(app, pair):
 
 @route("GET", r"/api/packs")
 def packs_all(app, req):
-    """有哪些書的語言、哪些母語；寫壞的也列出來，說明原因。"""
-    return {"books": [{**app.packs.public(c), "own": b.own, "tested": b.tested} for c, b in app.packs.books.items()], "natives": [{"code": c, "own": n.own} for c, n in app.packs.natives.items()],
-            "native": app.packs.native.code, "wrong": app.packs.wrong, "mine": app.packs.mine}
+    """有哪些語言。languages＝全部的包（給語言頁）；books＝勾選的、看得了書的；natives＝可以當母語的。寫壞的列在 wrong，說明原因。"""
+    p = app.packs
+    return {"languages": [{"code": c, "own": x.own, "name": x.name, "flag": x.flag if (resource_dir() / "ui/flags" / f"{x.flag}.svg").exists() else "", "by": x.by, "tested": x.tested, "chosen": c in p.chosen,
+                           "book": p.public(c) if c in p.books else None, "native": c in p.natives, "words": len(p.natives[c].words) if c in p.natives else 0, "source": p.mine.get(c)} for c, x in p.all.items()],
+            "books": [p.public(c) for c in p.chosen if c in p.books], "natives": [{"code": c, "own": n.own, "chosen": c in p.chosen} for c, n in p.natives.items()],
+            "native": p.native.code, "wrong": p.wrong}
 
 
 def packs_changed(app):
     """語言包多了、少了、換了：介面文字、每本書用哪一個都要重看。提示詞不一樣的，做好的照舊、之後新做的用新的。"""
     app.packs.look()
+    app.books.settle()
     use(app.packs.words)
     for pair in {app.packs.pair(c) for c in app.packs.books}:
         for level in pair.work:
@@ -804,24 +824,26 @@ def packs_install(app, req):
         done = app.get_pack.install(req.json_object().get("ticket"))
     except BadZip as e:
         raise pack_wrong(e) from e
+    app.packs.look()
+    app.settings.update({"languages": list(dict.fromkeys([*app.packs.chosen, *done]))})  # 裝了就是要用
     packs_changed(app)
     return {"done": done}
 
 
-@route("DELETE", r"/api/packs/(book|native)/([A-Za-z0-9-]+)")
-def packs_remove(app, req, kind, code):
+@route("DELETE", r"/api/packs/([A-Za-z0-9-]+)")
+def packs_remove(app, req, code):
     try:
-        app.get_pack.remove(kind, code)
+        app.get_pack.remove(code)
     except BadZip as e:
         raise pack_wrong(e) from e
     packs_changed(app)
     return {}
 
 
-@route("POST", r"/api/packs/(book|native)/([A-Za-z0-9-]+)/restore")
-def packs_restore(app, req, kind, code):
+@route("POST", r"/api/packs/([A-Za-z0-9-]+)/restore")
+def packs_restore(app, req, code):
     try:
-        app.get_pack.restore(kind, code)
+        app.get_pack.restore(code)
     except BadZip as e:
         raise pack_wrong(e) from e
     packs_changed(app)
@@ -834,7 +856,7 @@ def prompts_look(app, req, code=None):
     all_ = app.prompts.public(pair)
     for k in pair.work:  # 還有幾段是以前的提示詞做的；已經說要重做的不算。更新程式換了原本的提示詞時，靠這個才按得到〔重做舊的〕
         all_[k]["old"] = 0 if app.prompts.only(k, pair) else len(app.rewriter.store.older(k, app.prompts.version(k, pair)))
-    return {"prompts": all_, "sample": sample(app, pair), "words": TRY_WORDS, "pack": app.packs.public(pair.book.code), "langs": sorted(app.packs.books)}
+    return {"prompts": all_, "sample": sample(app, pair), "words": TRY_WORDS, "pack": app.packs.public(pair.book.code), "langs": [c for c in app.packs.chosen if c in app.packs.books]}
 
 
 @route("POST", r"/api/prompts")

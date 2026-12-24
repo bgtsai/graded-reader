@@ -55,7 +55,8 @@
 .gr :focus-visible{outline:2px solid var(--gr-accent);outline-offset:2px}
 /* 層次只用大小與顏色，不用字重：很多字型沒有粗體，差別看不出來 */
 .gr-t-page{font-size:var(--gr-fs-page);line-height:var(--gr-lh-page);font-weight:400;margin:0}
-.gr-t-sec{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);font-weight:400;margin:0}
+.gr-t-sec{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);font-weight:400}
+:where(.gr-t-sec){margin:0} /* 上面要留多少由下面「上下排的間距」決定 */
 .gr-sm{font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .gr mark{background:var(--gr-word);color:inherit;border-radius:var(--gr-s1)}
 .gr-is-on{color:var(--gr-accent)}
@@ -112,6 +113,7 @@
 
 .gr .gr-sw{position:relative;flex:0 0 auto;width:48px;height:var(--gr-h);padding:0;border:0;border-radius:14px;cursor:pointer;background:var(--gr-off)}
 .gr .gr-sw>span{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--gr-knob);box-shadow:var(--gr-knob-sh);transition:left .12s}
+.gr .gr-sw[aria-disabled="true"]{opacity:.45;cursor:default}
 .gr .gr-sw[aria-checked="true"]{background:var(--gr-accent)}.gr .gr-sw[aria-checked="true"]>span{left:24px}
 
 /* 數字：− 數值 ＋，寬 2 格，跟分段選項同高 */
@@ -189,6 +191,37 @@
 .gr-level[data-full]>i.gr-on{background:var(--gr-ok)}
 .gr-level>i~span{margin-left:4px}
 
+/* 頁面的格線：一欄＝一本書寬，欄數跟著視窗變，左右兩緣貼齊。同一頁每一列都用它，上下才對得齊；從右邊數第幾欄用 grid-column:-2、-3… */
+.gr-cols{display:grid;grid-template-columns:repeat(auto-fill,var(--gr-book));justify-content:space-between;gap:var(--gr-s2) var(--gr-s4);align-items:center}
+/* 一欄放兩格：一本書剛好放兩顆按鈕。只有一顆時在右邊那一格 */
+.gr-half{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gr-s2);align-items:center;min-width:0}
+.gr-half>:only-child{grid-column:2}
+.gr .gr-half>.gr-btn,.gr .gr-half>.gr-input{width:100%;min-width:0}
+/* 字比中文長的母語：格子不能變寬，真的放不下就用「…」（翻譯時盡量挑短的說法） */
+[data-wide] .gr :is(.gr-half,.gr-cells)>.gr-btn{display:block;padding:0 var(--gr-s1);overflow:hidden;text-overflow:ellipsis}
+.gr-cols+.gr-cols{margin-top:var(--gr-s3)}
+/* 一排一排的書 */
+.gr-cols.gr-books{margin-top:var(--gr-s3);align-items:start;gap:var(--gr-s6) var(--gr-s4)}
+/* 手機：固定兩本書寬。放按鈕的那幾列加 gr-four，變成四格（1、3、5、7 欄，中間是間隔），頁面決定哪顆在哪一格 */
+@media (max-width:560px){
+ .gr-cols{grid-template-columns:repeat(2,minmax(0,var(--gr-book)))}
+ .gr-cols.gr-four{grid-template-columns:var(--gr-col) var(--gr-s2) var(--gr-col) 1fr var(--gr-col) var(--gr-s2) var(--gr-col);column-gap:0}
+ .gr-four>.gr-half{display:contents}
+}
+/* 沒有書的頁面用的格線：一格＝一顆按鈕，電腦 12 格、平板 8 格、手機 4 格。東西占幾格用 gr-c1～gr-c4，從右邊數用 grid-column:-2、-3… */
+.gr-cells{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--gr-s2);align-items:center}
+@media (max-width:995px){.gr-cells{grid-template-columns:repeat(8,minmax(0,1fr))}}
+@media (max-width:560px){.gr-cells{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.gr .gr-cells>:is(.gr-btn,.gr-input){width:100%;min-width:0}
+.gr-cells+.gr-cells{margin-top:var(--gr-s3)}
+/* 占滿整格的分段選項：外框跟著格線，每個選項一樣寬 */
+.gr .gr-seg.gr-full,[data-wide] .gr .gr-seg.gr-full{display:grid;width:100%;grid-auto-flow:column;grid-auto-columns:1fr}
+.gr .gr-seg.gr-full>button,[data-wide] .gr .gr-seg.gr-full>button{width:100%;min-width:0;padding:0}
+[data-wide] .gr .gr-seg.gr-full>button{overflow:hidden;text-overflow:ellipsis}
+/* 國旗：語言名稱前面那一個 */
+.gr-flag{display:inline-flex;align-items:center;justify-content:center;width:24px;height:18px;border-radius:3px;object-fit:cover;box-shadow:0 0 0 1px var(--gr-line);font-size:11px;line-height:1;color:var(--gr-dim)}
+.gr-open .gr-item>.gr-flag:first-child{flex:0 0 auto}
+.gr-open .gr-item>.gr-tell{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
 /* 面板：內容寬＝4 格 316；左右內距 16 */
 .gr-panel{width:calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2);padding:var(--gr-s4);border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
 .gr-row{display:flex;align-items:center;justify-content:space-between;gap:var(--gr-s2);min-height:var(--gr-h)}
@@ -217,6 +250,7 @@
 /* 框起來的一塊（下載進度…） */
 .gr-inset{padding:var(--gr-s3);border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 /* 固定寬度的欄位：幾格 */
+.gr .gr-w1{flex:0 0 var(--gr-col)}
 .gr .gr-w2{flex:0 1 calc(var(--gr-col)*2 + var(--gr-s2))}
 .gr .gr-w3{flex:0 1 calc(var(--gr-col)*3 + var(--gr-s2)*2)}
 .gr .gr-w5{flex:0 1 calc(var(--gr-col)*5 + var(--gr-s2)*4)}
@@ -297,6 +331,7 @@
    名稱對著內容的正中央；內容是刻度表的那一列加 gr-band，對著色帶（色帶在 8～12，字的行高 18，往下 1） */
 .gr-facts{display:grid;grid-template:30px/minmax(var(--gr-name),max-content) minmax(0,1fr);gap:var(--gr-s1) var(--gr-s2);align-items:center;margin-top:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .gr-facts[data-rows="3"]{grid-template-rows:30px var(--gr-lh-sm) var(--gr-h)}
+.gr-facts[data-rows="2"]{grid-template-rows:var(--gr-lh-sm) var(--gr-h)}
 .gr-fact{display:contents}
 .gr-fact:nth-child(1)>*{grid-row:1}.gr-fact:nth-child(2)>*{grid-row:2}.gr-fact:nth-child(3)>*{grid-row:3}
 .gr-fact>:only-child{grid-column:1/-1}

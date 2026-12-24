@@ -1,53 +1,82 @@
-// 〔設定〕的「語言」：介面與翻譯用哪一種、裝別人做的語言包。第一次使用的語言選單也在這裡。
-import { btn, el, icon, setOff } from '/ui/gr-ui.js';
+// 〔設定〕的「語言」：勾選要用的、選我的語言、每種的預設難度、裝別人做的語言包。第一次使用也用這裡的清單。
+import { btn, el, flag, icon, setOff, toggle } from '/ui/gr-ui.js';
 import { joined, tr } from '/ui/text.js';
+import { langName } from './ready.js';
 import { api } from './reader/store.js';
 import { tell } from './sources.js';
 
 const HOW = 'https://github.com/bgtsai/graded-reader/blob/main/docs/%E8%AA%9E%E8%A8%80%E5%8C%85.md';
 
-/** 選介面與翻譯的語言，換了就重新整理：畫面上的字是跟著頁面一起來的。 */
-export function nativeSelect(got, failed) {
+/** 選介面與翻譯的語言，換了就重新整理：畫面上的字是跟著頁面一起來的。all：沒勾選的也列（第一次使用），選了就會一起勾選。 */
+export function nativeSelect(got, failed, all = false) {
   const pick = el('select', 'gr-input gr-w3');
-  pick.append(...got.natives.map((n) => new Option(n.own, n.code)));
+  pick.append(...got.natives.filter((n) => all || n.chosen).map((n) => new Option(n.own, n.code)));
   pick.value = got.native;
-  pick.setAttribute('aria-label', tr`介面和翻譯的語言`);
+  pick.setAttribute('aria-label', tr`我的語言`);
   pick.addEventListener('change', () => api('PUT', '/api/settings', { native: pick.value }).then(() => location.reload()).catch((e) => { pick.value = got.native; failed(e); }));
   return pick;
 }
 
+/** 語言的清單：國旗、名稱、做得到什麼、預設難度、要不要用。got＝/api/packs；books＝只列看得了書的（第一次使用）；onWrong(錯誤)。回傳 { node, draw(got) }。 */
+export function langRows(got, { books = false, onChange, onWrong, onRemove }) {
+  const list = el('ul', 'gr-list gr-open');
+  const keep = (d) => api('PUT', '/api/settings', d).then(onChange).catch((e) => { onWrong(e); onChange(); });
+  function row(l) {
+    const li = el('li'), item = el('div', 'gr-item'), text = el('div', 'gr-tell'), name = langName(l.code, l.own), chosen = () => got.languages.filter((x) => x.chosen).map((x) => x.code);
+    const can = books ? '' : l.book && l.native ? tr`改寫這種語言的書、介面和翻譯` : l.book ? tr`改寫這種語言的書；還沒有介面和翻譯` : tr`介面和翻譯；還不能改寫這種語言的書`;
+    const more = l.source === null || books ? '' : tr`來源：${l.source}`, untold = l.book && !l.tested && l.code !== 'en' ? tr`還沒有人試過效果` : '';
+    text.append(el('div', '', name === l.own ? name : `${l.own}　${name}`), ...[can, untold, more].filter(Boolean).map((t) => el('div', 'gr-sm', t)));
+    item.append(flag(l.flag, l.code), text);
+    if (l.source !== null && onRemove) item.append(icon('trash', tr`移除 ${l.own}`, () => onRemove(l)));
+    if (!books && l.book && l.chosen) {
+      const pick = el('select', 'gr-input gr-w1');
+      pick.append(...l.book.levels.map((x) => new Option(x, x)));
+      pick.value = l.book.level;
+      pick.setAttribute('aria-label', tr`${name}書預設用哪個難度打開`);
+      pick.addEventListener('change', () => keep({ levels: Object.fromEntries(got.books.map((b) => [b.code, b.code === l.code ? pick.value : b.level])) }));
+      item.append(pick);
+    }
+    const use = toggle(l.chosen, (v) => keep({ languages: v ? [...chosen(), l.code] : chosen().filter((c) => c !== l.code) }), tr`使用${name}`);
+    if (l.code === got.native && !books) setOff(use.node, true, tr`這是你現在的語言，要先換別的才能取消`);
+    item.append(use.node);
+    li.append(item);
+    return li;
+  }
+  const draw = (now) => { got = now; list.replaceChildren(...got.languages.filter((l) => !books || l.book).map(row)); };
+  draw(got);
+  return { node: list, draw };
+}
+
 export async function languages(sec) {
   let got = await api('GET', '/api/packs');
-  const said = el('div', 'gr-sm'), row = el('div', 'gr-row'), have = el('div', 'gr-sm'), list = el('ul', 'gr-list gr-open'), undo = el('div', 'gr-row'), box = el('div', 'gr-inset');
+  const said = el('div', 'gr-sm'), row = el('div', 'gr-row'), bad = el('ul', 'gr-list gr-open'), undo = el('div', 'gr-row'), box = el('div', 'gr-inset');
   const wrong = (e) => tell(said, e.message, true);
-  const kind = (k) => (k === 'book' ? tr`書的語言` : tr`介面和翻譯`);
   said.setAttribute('role', 'status');
   undo.hidden = box.hidden = said.hidden = true;
 
   const again = async () => { got = await api('GET', '/api/packs'); paint(); };
+  const rows = langRows(got, { onChange: () => again().catch(wrong), onWrong: wrong, onRemove: (l) => remove(l.code, l.own) });
   const paint = () => {
-    row.replaceChildren(el('div', '', tr`介面和翻譯的語言`), nativeSelect(got, wrong));
-    have.textContent = tr`可以改寫的書：${got.books.map((b) => (b.tested || b.code === 'en' ? b.own : tr`${b.own}（還沒有人試過）`)).join(tr`、`)}`;
-    const mine = Object.entries(got.mine), names = Object.fromEntries([...got.books.map((b) => [`book/${b.code}`, b.own]), ...got.natives.map((n) => [`native/${n.code}`, n.own])]);
-    list.replaceChildren(...mine.map(([id, from]) => line(names[id], `${kind(id.split('/')[0])}　${from}`, id)), ...Object.entries(got.wrong).map(([id, why]) => line(id, why, id, true)));
-    list.hidden = !list.children.length;
-  };
-  const line = (name, note, id, bad) => {
-    const li = el('li'), item = el('div', 'gr-item'), text = el('div', 'm-name');
-    text.append(el('div', '', name), el('div', `gr-sm${bad ? ' gr-is-bad' : ''}`, note));
-    text.title = note;
-    item.append(text, icon('trash', tr`移除 ${name}`, async () => {
-      try {
-        await api('DELETE', `/api/packs/${id}`);
-        if (id === `native/${got.native}`) { location.reload(); return; }
-        undo.replaceChildren(el('div', 'gr-sm', tr`已移除 ${name}`), btn(tr`復原`, async () => { undo.hidden = true; try { await api('POST', `/api/packs/${id}/restore`, {}); await again(); } catch (e) { wrong(e); } }));
-        undo.hidden = false;
-        await again();
-      } catch (e) { wrong(e); }
+    row.replaceChildren(el('div', '', tr`我的語言`), nativeSelect(got, wrong));
+    rows.draw(got);
+    bad.replaceChildren(...Object.entries(got.wrong).map(([code, why]) => {
+      const li = el('li'), item = el('div', 'gr-item'), text = el('div', 'gr-tell');
+      text.append(el('div', '', code), el('div', 'gr-sm gr-is-bad', why));
+      item.append(flag('', code), text, icon('trash', tr`移除 ${code}`, () => remove(code, code)));
+      li.append(item);
+      return li;
     }));
-    li.append(item);
-    return li;
+    bad.hidden = !bad.children.length;
   };
+  async function remove(code, name) {
+    try {
+      await api('DELETE', `/api/packs/${code}`);
+      if (code === got.native) { location.reload(); return; }
+      undo.replaceChildren(el('div', 'gr-sm', tr`已移除 ${name}`), btn(tr`復原`, async () => { undo.hidden = true; try { await api('POST', `/api/packs/${code}/restore`, {}); await again(); } catch (e) { wrong(e); } }));
+      undo.hidden = false;
+      await again();
+    } catch (e) { wrong(e); }
+  }
 
   // ---- 裝別人做的 ----
   const field = el('div', 'gr-field'), name = el('label', '', tr`安裝語言包`), ask = el('div', 'gr-row'), url = el('input', 'gr-input'), note = el('div', 'gr-sm');
@@ -73,13 +102,33 @@ export async function languages(sec) {
       return d;
     });
   });
-  const how = el('a', 'gr-link', tr`怎麼自己做一個`);
+  note.append(tr`貼 GitHub 的網址，或選一個 zip。先給你看裡面有什麼，按〔安裝〕才會裝。`);
+  ask.append(url, look, choose, file);
+  field.append(name, ask, note);
+
+  // ---- 自己做 ----
+  const make = el('div', 'gr-field'), makeName = el('label', '', tr`清單裡沒有的語言，可以請 AI 做一個`), makeRow = el('div', 'gr-row'), want = el('input', 'gr-input'), makeNote = el('div', 'gr-sm'), how = el('a', 'gr-link', tr`詳細說明`);
+  want.id = 's-make';
+  want.placeholder = tr`哪一種語言，例如：義大利文`;
+  makeName.htmlFor = want.id;
   how.href = HOW;
   how.target = '_blank';
   how.rel = 'noreferrer';
-  note.append(tr`貼 GitHub 的網址，或選一個 zip。先給你看裡面有什麼，按〔安裝〕才會裝。`, ' ', how);
-  ask.append(url, look, choose, file);
-  field.append(name, ask, note);
+  const copy = btn(tr`複製說明`, async () => {
+    try {
+      const r = await fetch('/web/make-pack.txt');
+      if (!r.ok) throw new Error(r.status);
+      await navigator.clipboard.writeText((await r.text()).replaceAll('<LANGUAGE>', want.value.trim()));
+      told.textContent = tr`已複製。貼給你的 AI，把它做好的檔案壓成 zip，再從上面〔選 zip〕裝進來。`;
+    } catch (e) { told.textContent = tr`沒有複製到：${e.message}`; }
+  }), told = el('span', '', tr`先寫語言，按〔複製說明〕，貼給你常用的 AI。`);
+  const askable = () => setOff(copy, !want.value.trim(), tr`先寫是哪一種語言`);
+  want.addEventListener('input', askable);
+  askable();
+  makeNote.setAttribute('role', 'status');
+  makeNote.append(told, ' ', how);
+  makeRow.append(want, copy);
+  make.append(makeName, makeRow, makeNote);
 
   const close = () => { box.hidden = true; };
   async function see(what) {
@@ -100,22 +149,25 @@ export async function languages(sec) {
         close();
         url.value = '';
         ready();
-        if (done.some(([k, c]) => k === 'native' && c === got.native)) { location.reload(); return; }
+        if (done.includes(got.native)) { location.reload(); return; }
         await again();
-        tell(said, tr`裝好了。`);
+        tell(said, tr`裝好了，已經勾選。`);
       } catch (e) { close(); wrong(e); }
     });
     setOff(install, !good.length, tr`裡面沒有可以裝的`);
     acts.append(install, btn(tr`取消`, close));
     box.replaceChildren(el('div', 'gr-sm s-path', tr`來源：${d.source}`), ...d.packs.map((p) => {
       if (p.wrong) return one(p.where, el('div', 'gr-sm gr-is-bad', tr`不能裝：${p.wrong}`));
-      const what = p.kind === 'book' ? tr`級數：${p.levels.join(' ')}` : p.words ? tr`介面文字 ${p.words}／${p.all} 句，沒有的用英文` : tr`沒有介面文字，用英文`;
-      return one(tr`${p.own}（${kind(p.kind)}）`,
-        el('div', 'gr-sm', joined(tr`${what}。`, p.by ? tr`作者：${p.by}。` : tr`沒有寫作者。`, p.tested ? tr`試過的結果：${p.tested}` : tr`還沒有人試過效果。`)),
+      const book = p.levels.length ? tr`可以改寫這種語言的書，級數：${p.levels.join(' ')}` : tr`還不能改寫這種語言的書`;
+      const native = !p.native ? tr`沒有介面和翻譯` : p.words ? tr`介面文字 ${p.words}／${p.all} 句，沒有的用英文` : tr`沒有介面文字，用英文`;
+      return one(p.own, el('div', 'gr-sm', tr`${book}。`), el('div', 'gr-sm', tr`${native}。`),
+        el('div', 'gr-sm', joined(p.by ? tr`作者：${p.by}。` : tr`沒有寫作者。`, p.tested ? tr`試過的結果：${p.tested}` : tr`還沒有人試過效果。`)),
         ...(p.have ? [el('div', 'gr-sm gr-is-warn', tr`會換掉你現在裝的那一個。`)] : p.built ? [el('div', 'gr-sm gr-is-warn', tr`會代替程式自帶的。切句或提示詞不一樣時，以前做好的可能要重做；移除就變回來。`)] : []));
     }), acts);
   }
   ready();
   paint();
-  sec.append(row, el('div', 'gr-sm', tr`單字的解釋、整句翻譯也用這一種。書是哪種語言，在書架上每本各自選。`), have, list, undo, field, box, said);
+  sec.append(row, el('div', 'gr-sm', tr`介面、整句翻譯、單字的解釋都用這一種。要選清單裡別的語言，先把它打開。`),
+    el('h3', 'gr-t-sec', tr`要用的語言`), el('div', 'gr-sm', tr`打開的才會出現在書架的篩選、提示詞這些地方。右邊的級數是之後加入的書預設用哪個難度。`), rows.node, bad, undo,
+    el('h3', 'gr-t-sec', tr`加入別的語言`), field, box, said, make);
 }

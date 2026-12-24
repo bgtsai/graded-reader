@@ -17,15 +17,15 @@ from test_flow import BAD, ENGINES, Case, check, fx  # noqa: E402
 
 
 def fake(folder, code="eo", levels=("L1", "L2", "L3")):
-    d = json.loads((ROOT / "packs/book/en/pack.json").read_text(encoding="utf-8"))
+    d = fx.part("en", "book")
     d.update(code=code, name="Testish", self="Testiŝ", say="eo", level=levels[1])
     d["levels"] = [{"id": x, "rules": f"Rules of {x}."} for x in levels]
     d["detect"] = {"letters": "latin", "common": ["zorp", "blick"], "share": 0.1}
     for k in ("grade", "dictionary"):
         d.pop(k)
-    p = folder / "packs/book" / code
+    p = folder / "packs" / code
     p.mkdir(parents=True)
-    (p / "pack.json").write_text(json.dumps(d), encoding="utf-8")
+    (p / "pack.json").write_text(json.dumps(fx.whole(d, iso3=["epo"])), encoding="utf-8")
 
 
 def until(f, seconds=8):
@@ -67,12 +67,12 @@ def wrong_pack(tmp):
     from graded_reader import server as srv
     home = tmp / "wrong"
     fake(home)
-    (home / "packs/book/eo/pack.json").write_text("{", encoding="utf-8")
-    (home / "packs/book/xx").mkdir()
-    shutil.copy(ROOT / "packs/book/en/pack.json", home / "packs/book/xx/pack.json")
+    (home / "packs/eo/pack.json").write_text("{", encoding="utf-8")
+    (home / "packs/xx").mkdir()
+    shutil.copy(ROOT / "packs/en/pack.json", home / "packs/xx/pack.json")
     app = srv.App(home)
     try:
-        check("寫壞的不收，其他照用，說得出原因", list(app.packs.books) == [p.name for p in sorted((ROOT / "packs/book").iterdir())] and "行" in app.packs.wrong["book/eo"] and "資料夾" in app.packs.wrong["book/xx"], app.packs.wrong)
+        check("寫壞的不收，其他照用，說得出原因", list(app.packs.all) == [p.name for p in sorted((ROOT / "packs").iterdir())] and "行" in app.packs.wrong["eo"] and "資料夾" in app.packs.wrong["xx"], app.packs.wrong)
     finally:
         app.close()
 
@@ -136,6 +136,43 @@ def two(c):
     return en, eo
 
 
+def everywhere(c, eo):
+    """勾選一種語言，該出現的每一處都要有；取消、移除就都不見。頁面開著就跟著變。"""
+    app, pg, js, ok = c.app, c.pg, c.js, c.ok
+    put = lambda codes: js("(l) => fetch('/api/settings', { method: 'PUT', body: JSON.stringify({ languages: l }) })", codes)
+    filters = lambda: js("[...document.querySelector('.s-lang').options].map((o) => o.value).join()")
+    api = lambda p: pg.request.get(c.base + p).json()
+    ok("還沒勾選：篩選、提示詞都沒有它", "eo" not in filters() and "eo" not in api("/api/prompts")["langs"] and "eo" not in [b["code"] for b in api("/api/packs")["books"]], filters())
+    # 打開它的書：問要不要加
+    pg.get_by_role("button", name="閱讀 " + app.books.public(eo)["title"], exact=True).nth(0 if app.books.shelf()[0]["id"] == eo else 1).click()
+    ok("打開沒勾選的語言的書：先問", c.until("/要加入世界文嗎/.test(document.querySelector('dialog')?.innerText)", 3))
+    with pg.expect_navigation():
+        pg.get_by_role("button", name="加入", exact=True).click()
+    ok("加入就勾選，書照樣打開", until(lambda: "eo" in app.packs.chosen) and f"/read/{eo}" in pg.url, (app.packs.chosen, pg.url))
+    c.until("window.__gr?.flow?.ch?.paras", 15)
+    pg.goto(c.base + "/")
+    c.until("document.querySelectorAll('.gr-ready').length === 2")
+    ok("勾選了：篩選、提示詞、單詞本、複習都有", "eo" in filters() and "eo" in api("/api/prompts")["langs"] and api("/api/review")["langs"] == ["en", "eo"], filters())
+    pg.goto(c.base + "/words")
+    c.until("document.querySelectorAll('.w-row').length === 2")
+    pg.get_by_label("依語言篩選").select_option("eo")
+    ok("單詞本照語言篩選", js("document.querySelectorAll('.w-row').length") == 1)
+    pg.goto(c.base + "/review")
+    c.until("/還有 2 個/.test(document.body.innerText)")
+    pg.get_by_label("依語言篩選").select_option("eo")
+    ok("複習照語言篩選", c.until("/還有 1 個/.test(document.body.innerText)", 3))
+    pg.goto(c.base + "/")
+    c.until("document.querySelectorAll('.gr-ready').length === 2")
+    put(["en"])
+    ok("取消勾選：開著的書架馬上少一項", c.until("![...document.querySelector('.s-lang').options].some((o) => o.value === 'eo')", 5), filters())
+    put(["en", "eo"])
+    c.until("[...document.querySelector('.s-lang').options].some((o) => o.value === 'eo')", 5)
+    pg.locator(".s-lang").select_option("eo")
+    c.rest(200)
+    ok("篩選也管我的書架", js("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length") == 1)
+    ok("沒有分級的語言不留那一列", js("document.querySelector('.gr-facts').children.length") == 2)
+
+
 def shelf(c, en, eo):
     app, pg, js, ok = c.app, c.pg, c.js, c.ok
     app.settings.update({"prep": True})
@@ -144,20 +181,25 @@ def shelf(c, en, eo):
     c.until("document.querySelectorAll('.gr-ready').length === 2")
     rows = lambda b: js(f"[...document.querySelectorAll('[data-book=\"{b}\"] .gr-ready-row > :first-child')].map((x) => x.textContent)")
     ok("書架上各列各的級數", rows(en) == ["A2", "B1", "B2", "C1", "中文"] and rows(eo) == ["L1", "L2", "L3", "中文"], (rows(en), rows(eo)))
-    ok("每種語言各一個預設難度", js("[...document.querySelectorAll('.s-usual')].map((s) => s.selectedOptions[0].textContent)") == ["英文 B1", "世界文 L2"], js("[...document.querySelectorAll('.s-usual')].map((s) => s.selectedOptions[0].textContent)"))
-    pg.locator(".s-usual").nth(1).select_option("L1")
+    everywhere(c, eo)
+    usual = pg.locator("#s-usual")
+    ok("預設難度只有一格，管現在篩選的那一種", js("document.querySelector('.s-mine label').textContent") == "世界文預設" and js("[...document.querySelector('#s-usual').options].map((o) => o.text).join()") == "L1,L2,L3", js("document.querySelector('.s-mine').innerText"))
+    usual.select_option("L1")
     ok("改了只動那一種", until(lambda: (lambda d: d["eo"] == "L1" and d["en"] == "B1")({"eo": "", "en": "", **app.settings.get("levels")})), app.settings.get("levels"))
     c.shot("2_shelf")
     ok("背景準備照那本書的級數做", until(lambda: app.prep.status()["detail"].get(eo, {}).get("level") == "L3" and app.prep.status()["detail"][eo]["share"]["L3"][0] > 0, 10), app.prep.status()["detail"].get(eo))
+    pg.locator(".s-lang").select_option("")
     # 改語言：做好的都留著，改回來就在
     pg.locator(f'[data-book="{eo}"] .gr-ready-rows').click()
     pg.locator("#r-lang").select_option("en")
     ok("把一本改成英文", until(lambda: app.books.public(eo)["pack"]["code"] == "en") and c.until(f"document.querySelectorAll('[data-book=\"{eo}\"] .gr-ready-row').length === 5"), rows(eo))
-    ok("以前選的級數不在裡面：用英文預設的", app.books.shelf()[0]["level"] is None or app.books.pair(eo).levels == EN.levels and [b for b in app.books.shelf() if b["id"] == eo][0]["level"] is None)
+    ok("以前選的級數不在裡面：用英文預設的", app.books.state(eo)["level"] == "B1", app.books.state(eo))
     js(f"fetch('/api/books/{eo}/state', {{ method: 'PUT', body: JSON.stringify({{ lang: null }}) }})")
     ok("改回來：以前做好的又在了", until(lambda: app.prep.status()["detail"].get(eo, {}).get("share", {}).get("L3", [0])[0] > 0), app.prep.status()["detail"].get(eo))
     # 在別的地方改了語言、這一頁還不知道：打開對話框不能出錯
-    c.until(f"document.querySelectorAll('[data-book=\"{eo}\"] .gr-ready-row').length === 5")
+    ok("改回來：原本那一級也接上", app.books.state(eo)["level"] == "L3", app.books.state(eo))
+    js("document.querySelector('.s-lang').value = ''; document.querySelector('.s-lang').dispatchEvent(new Event('change'))")
+    c.rest(300)
     pg.reload()
     c.until("document.querySelectorAll('.gr-ready').length === 2")
     app.books.set_state(eo, {"lang": "en"})
@@ -201,7 +243,7 @@ MUTANTS = [
     ("graded_reader/books.py", "return level if code and level in self.packs.books[code].levels else None", "return level", "以前選的級數"),
     ("graded_reader/settings.py", "            if r:\n", "            if False:\n", "以前的難度"),
     ("graded_reader/prompts.py", 'if any("/" not in k for k in old):', "if False:", "以前改過的提示詞"),
-    ("graded_reader/packs.py", "                        wrong[f\"{kind}/{f.parent.name}\"] = str(e)", "                        raise", "中斷"),
+    ("graded_reader/packs.py", "                    wrong[f.parent.name] = str(e)", "                    raise", "中斷"),
     ("graded_reader/words.py", 'if not self.dict or pair.book.dictionary != "en":', "if not self.dict:", "不拿英文詞典"),
     ("web/ready.js", "(kinds[k] ? kinds[k][1] - kinds[k][0] : 0)", "(kinds[k][1] - kinds[k][0])", "照樣打得開"),
     ("web/read.js", "if (panel.same) untranslated(settings.values);", "", "書就是母語寫的"),

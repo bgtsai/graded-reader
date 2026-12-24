@@ -1,9 +1,11 @@
 {
-  "format": 1,
-  "kind": "native",
-  "code": "zh-Hant",
-  "name": "Traditional Chinese",
-  "self": "繁體中文",
+ "format": 2,
+ "code": "zh-Hant",
+ "name": "Traditional Chinese",
+ "self": "繁體中文",
+ "flag": "tw",
+ "iso3": ["zho", "chi"],
+ "native": {
   "short": "中文",
   "tag": "ZH",
   "translate": "You translate passages of {BOOK} fiction into Traditional Chinese as written in Taiwan (臺灣繁體中文), never Simplified Chinese.\nTranslate the full meaning, tone and every detail into natural, fluent Chinese, like a published novel. Do not summarize, explain or add anything. Keep names of people and places in {BOOK}. Put dialogue inside 「」.",
@@ -12,23 +14,9 @@
   "sense_only": "Output only the meaning: no {BOOK}, no pinyin, no explanation, no quotation marks.",
   "sentence_only": "Output only the translation.",
   "script": "han",
-  "quotes": {
-    "pairs": [
-      ["「", "」"],
-      ["『", "』"],
-      ["“", "”"]
-    ]
-  },
+  "quotes": {"pairs": [["「", "」"], ["『", "』"], ["“", "”"]]},
   "post": "zh-hant",
-  "levels": {
-    "en": {
-      "A2": "英檢初級",
-      "B1": "英檢中級",
-      "B2": "英檢中高級",
-      "C1": "英檢高級"
-    }
-  },
-  "languages": {
-    "en": "英文"
-  }
+  "levels": {"en": {"A2": "英檢初級", "B1": "英檢中級", "B2": "英檢中高級", "C1": "英檢高級"}},
+  "languages": {"en": "英文"}
+ }
 }

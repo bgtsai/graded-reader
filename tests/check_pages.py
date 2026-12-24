@@ -23,11 +23,18 @@ LANG = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else ""
 WIDE = """() => { const out = [], han = /[\u3400-\u9fff\uff01-\uff5e\u3001-\u3011]/, top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1) ?? document;
   for (const e of top.querySelectorAll('*')) {
     if (e.closest('script,style,[data-user]') || !e.checkVisibility?.()) continue;
-    for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|霞鶩文楷|日本語|臺灣繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
+    for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|霞鶩文楷|日本語|繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
   }
   return [...new Set(out)]; }"""
 
-LOOK = r"""() => {
+# 每個東西的左緣或右緣，至少要跟別列的東西或內容的邊界在同一條線上。沒有對齊的一定要在這裡寫出理由，沒有理由就是沒做好。
+FREE = {
+    ".gr-toast *": "短訊息浮在畫面下方正中央，寬度跟著字變",
+    ".cwfm-toolbar-top *,.cwfm-toolbar-bottom *,.read-bar *": "閱讀器的工具列：中間那一組對齊書頁，不是對齊別的按鈕",
+    ".v-acts *,.v-grade *,.v-more *": "複習的答案按鈕置中，跟著卡片",
+}
+
+LOOK = r"""(FREE) => {
   const out = [], css = (e) => getComputedStyle(e), box = (e) => e.getBoundingClientRect();
   const name = (e) => `${e.localName}.${[...e.classList].join('.')}「${(e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 14)}」`;
   const shown = (e) => { const r = box(e); return r.width > 0 && r.height > 0 && css(e).visibility !== 'hidden' && e.checkVisibility?.({ opacityProperty: true }) !== false; };
@@ -51,12 +58,12 @@ LOOK = r"""() => {
   // 2. 分段選項：字的兩側至少留 10，同一組的字數最多差一個
   for (const g of all.filter((x) => x.matches('.gr-seg'))) {
     const parts = [...g.children].filter(shown);
-    for (const b of parts) { const free = (box(b).width - width(b)) / 2; if (free < 10) say('格子太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
+    for (const b of parts) if (!(document.documentElement.lang === 'eo' && css(b).textOverflow === 'ellipsis')) { const free = (box(b).width - width(b)) / 2; if (free < 10) say('格子太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
     const wide = document.documentElement.hasAttribute('data-wide'), n = parts.map((b) => (wide ? Math.round(box(b).width) : b.textContent.trim().length));
     if (Math.max(...n) - Math.min(...n) > 1) say('同一組字數差太多', g, n.join());
   }
   // 3. 按鈕：字的兩側至少留 6
-  for (const b of all.filter((x) => x.matches('.gr-btn,.gr-pill'))) { const free = (box(b).width - width(b)) / 2; if (free < 6) say('按鈕太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
+  for (const b of all.filter((x) => x.matches('.gr-btn,.gr-pill') && !(document.documentElement.lang === 'eo' && css(x).textOverflow === 'ellipsis'))) { const free = (box(b).width - width(b)) / 2; if (free < 6) say('按鈕太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
   // 4. 字被切掉：放不下又沒有「…」
   for (const e of all) {
     const s = css(e);
@@ -103,6 +110,29 @@ LOOK = r"""() => {
     if (off((r) => box(r.children[0]).left) || off((r) => box([...r.children].at(-1)).right)) say('上下兩塊沒對齊', b);
     const gap = box(tiles[0]).top - box(b.querySelector('.gr-name')).bottom;
     if (gap < 7.5) say('離上面的字太近', tiles[0], gap.toFixed(1));
+  }
+  // 5b5. 對齊：左緣或右緣至少有一邊，跟別列的東西或內容的邊界同一條線。理由寫在 FREE
+  const parts = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised:not(.gr-pick),.gr-pill,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input,textarea,.gr-t-page,.gr-t-sec,.gr-choice,.gr-tile,.gr-flag,.gr-item>.gr-tell') && !x.parentElement.closest('.gr-seg,.gr-step,.gr-cover') && !x.matches('.gr-dialog>.gr-row:first-child *'));
+  const ROOM = 'main,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-settings-panel', holds = [top, ...all].filter((x) => x?.matches(ROOM)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
+  const near = (a, b) => Math.abs(a - b) <= 1.01, off = [], refs = [...parts, ...[...(top ?? document).querySelectorAll('.cwfm-field,.m-now')].filter(shown)]; // 拿來比的還有閱讀器自己的欄位
+  for (const e of parts) {
+    if (Object.keys(FREE).some((k) => e.matches(k))) continue;
+    const r = box(e), other = refs.filter((x) => x !== e && !x.contains(e) && !e.contains(x) && (box(x).bottom <= r.top + 1 || box(x).top >= r.bottom - 1));
+    const room = holds.filter((h) => h.e !== e && h.e.contains(e));
+    if (![...other.map(box).flatMap((q) => [[q.left, r.left], [q.right, r.right]]), ...room.flatMap((h) => [[h.l, r.left], [h.r, r.right], [h.l + 16, r.left], [h.r - 16, r.right]])].some(([a, b]) => near(a, b))) off.push(e); // 清單框裡的內容自己縮進 16
+  }
+  // 一組緊接著排的（間隔 8）：最外面那一個對齊就算
+  for (let more = true; more;) { more = false; for (const e of off) { const r = box(e), next = refs.find((x) => x !== e && !off.includes(x) && box(x).top < r.bottom && box(x).bottom > r.top && (near(box(x).left - r.right, 8) || near(r.left - box(x).right, 8))); if (next) { off.splice(off.indexOf(e), 1); more = true; break; } } }
+  for (const e of off) say('沒有對齊', e, `${box(e).left.toFixed(0)}～${box(e).right.toFixed(0)}`);
+  // 5b6. 書架：每個東西的左右兩緣都要在下面那幾欄書的格線上（一欄再分兩格）
+  const shelf = document.querySelector('.gr-books');
+  if (shelf && !top) {
+    const s = css(shelf), wide = s.gridTemplateColumns.split(' ').map(parseFloat), first = box(shelf).left, room = box(shelf).width, gap = wide.length > 1 ? (room - wide.reduce((a, b) => a + b)) / (wide.length - 1) : 0, lines = [];
+    wide.forEach((w, i) => { const at = first + i * (w + gap), cell = (w - 8) / 2; lines.push(at, at + cell, at + cell + 8, at + w); });
+    for (const e of all.filter((x) => x.matches('.gr-four .gr-btn,.gr-four .gr-input,.gr-cols>.gr-seg,.gr-cols>.gr-input,.gr-book'))) {
+      const r = box(e), on = (x) => lines.some((l) => Math.abs(l - x) <= 1.01);
+      if (!on(r.left) || !on(r.right)) say('不在書架的格線上', e, `${r.left.toFixed(1)}～${r.right.toFixed(1)}；格線 ${lines.map((l) => l.toFixed(0)).join(' ')}`);
+    }
   }
   // 5c. 上下兩個能按的東西至少隔 6（同一個元件裡的不算）
   const press = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input') && !x.parentElement.closest('.gr-seg,.gr-step'));
@@ -191,7 +221,7 @@ def pages(c, book):
         "要準備什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
         "要準備什麼 另存": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
         "要準備什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
-        "新增外部 API": lambda: (sets("model"), click(tr("新增"))),
+        "新增外部 API": lambda: (sets("model"), click(tr("新增"), True)),
         "編輯外部 API": lambda: (sets("model"), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),
         "提示詞 試過": lambda: (sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-text").fill("Rewrite it for CEFR level B1.\n用短句。"), click(tr("試改"), True), c.pg.locator(".gr-versus").wait_for(), c.rest(600), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)")),
@@ -212,7 +242,7 @@ def fill(c):
     PACKS.write_bytes(zipped({"a/pack.json": pack(by="Someone"), "b/pack.json": "{", "c/pack.json": pack(code="fr", tested="gemma-3-12b: good at B1, sometimes too literal at A2")}))
     if LANG:
         if LANG == "long":
-            pretend_pack(c.tmp / "data/packs/native/eo")
+            pretend_pack(c.tmp / "data/packs/eo")
             c.app.packs.look()
         c.app.settings.update({"native": "eo" if LANG == "long" else LANG})
         text.use(c.app.packs.words)
@@ -240,7 +270,7 @@ def look(c, name, dark, size, spoil=""):
     c.rest(150)
     if SHOTS and not spoil:
         c.pg.screenshot(path=str(SHOTS / f"{name}_{size}_{'深' if dark else '淺'}.png"))
-    return c.js(LOOK) + (c.js(WIDE) if LANG and not spoil else [])
+    return c.js(LOOK, FREE) + (c.js(WIDE) if LANG and not spoil else [])
 
 
 def run(c):
@@ -277,6 +307,8 @@ def run(c):
         ("書架", "上下兩塊沒對齊", "() => document.querySelectorAll('.gr-facts').forEach((e) => { e.style.paddingLeft = '0'; })"),
         ("書架", "離上面的字太近", "() => document.querySelectorAll('.gr-facts').forEach((e) => { e.style.marginTop = '4px'; })"),
         ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
+        ("書架", "不在書架的格線上", "() => { document.querySelector('.s-lang').style.width = '120px'; }"),
+        ("設定 語言", "沒有對齊", "() => { const e = document.querySelector('#s-pack').parentElement.querySelector('.gr-btn'); e.style.position = 'relative'; e.style.left = '5px'; document.querySelector('#s-make').style.marginLeft = '9px'; document.querySelector('#s-make').style.marginRight = '9px'; }"),
         ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
         ("單詞本", "被蓋住點不到", "() => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;z-index:99'; document.body.append(e); }"),

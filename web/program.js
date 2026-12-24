@@ -54,7 +54,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
     // 換了來源，背景準備的說明也不一樣（外部 API 要錢，逐本選了才做）
     await modelSources(model, local, values, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
     model.append(local, foot);
-    const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', tr`當機或模型停住時，把這份紀錄貼給 Claude。裡面沒有書的內文。`);
+    const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', tr`當機或模型停住時，把這份紀錄貼給幫你查問題的人或 AI。裡面沒有書的內文。`);
     told.setAttribute('role', 'status');
     row.append(told, btn(tr`複製紀錄`, async () => {
       try { await navigator.clipboard.writeText((await api('GET', '/api/journal')).text); told.textContent = tr`已複製，可以貼上了。`; } catch (e) { told.textContent = tr`沒有複製到：${e.message}`; }
@@ -102,7 +102,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   // ---- 匯出 ----
   const out = part('data', tr`改寫紀錄`), exp = el('div', 'gr-row');
   const dump = btn(tr`匯出`, () => { const a = el('a'); a.href = '/api/export/records.zip'; a.download = ''; a.click(); });
-  exp.append(el('div', 'gr-sm', tr`一個 zip，給 Claude 比較不同模型與提示詞的效果。裡面有書的內文，不要公開。`), dump);
+  exp.append(el('div', 'gr-sm', tr`一個 zip，用來比較不同模型與提示詞的效果。裡面有書的內文，不要公開。`), dump);
   out.append(exp);
   run.hidden = out.hidden = !here;
 

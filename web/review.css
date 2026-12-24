@@ -3,7 +3,7 @@ html,body{margin:0;min-height:100%}
 #app{max-width:640px;margin:0 auto;padding:var(--gr-s4) var(--gr-s4) calc(var(--gr-s6)*3)}
 .v-line{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2)}
 .v-line+.v-line{margin-top:var(--gr-s3)}
-.v-line .v-end{margin-left:auto}
+.v-line>.v-count{flex:1 1 auto}
 .v-new{display:flex;align-items:center;gap:var(--gr-s2);margin-left:auto}
 /* 卡片高度固定下限：看答案前後，下面的按鈕不跳 */
 .v-card{margin-top:var(--gr-s4);padding:var(--gr-s6);min-height:324px;overflow-wrap:anywhere}

@@ -3,7 +3,7 @@ Check a language pack without installing the program (Python 3.10+).
 
 python3 tools/pack_check.py <資料夾 folder> [一段那種語言的文字 a passage]
 
-資料夾裡要有 pack.json（母語包可以再加 ui.json）。書的語言包會把那段文字切成句子印出來，看切得對不對。"""
+資料夾裡要有 pack.json（可以再加 ui.json）。有 book 的會把那段文字切成句子印出來，看切得對不對。"""
 import pathlib
 import sys
 
@@ -30,20 +30,26 @@ def main(args):
             print("✗", again)
         return 1
     print(f"✓ {p.own}（{p.name}、{p.code}）")
-    if isinstance(p, packs.Book):
-        print("  levels:", " < ".join(p.levels), "　default:", p.level)
+    if p.book:
+        print("  book  levels:", " < ".join(p.book.levels), "　default:", p.book.level)
         for s in args[1:]:
-            print(f"  words: {segment.words(s, p)}　rewritten: {segment.analyse(s, p)['rewrite']}")
-            for n, (a, b) in enumerate(segment.split(s, p), 1):
+            print(f"  words: {segment.words(s, p.book)}　rewritten: {segment.analyse(s, p.book)['rewrite']}")
+            for n, (a, b) in enumerate(segment.split(s, p.book), 1):
                 print(f"  [{n}] {segment.normal(s[a:b])}")
     else:
-        want = packs.own("native", "en").words
-        missing, more = [k for k in want if k not in p.words], [k for k in p.words if k not in want]
-        print(f"  ui.json: {len(want) - len(missing)} / {len(want)}")
+        print("  – 沒有 book：不能改寫這種語言的書　no book part")
+    if p.native and p.code == "zh-Hant":
+        print("  native  程式裡寫的就是繁體中文，不用 ui.json　the program itself is written in it")
+    elif p.native:
+        want, have = packs.own("native", "en").words, p.native.words
+        missing, more = [k for k in want if k not in have], [k for k in have if k not in want]
+        print(f"  native  ui.json: {len(want) - len(missing)} / {len(want)}")
         for k in missing[:10]:
             print("  – 還沒翻 missing:", k[:60].replace("\n", " "))
         for k in more[:10]:
             print("  – 用不到（原句改過了）unused:", k[:60].replace("\n", " "))
+    else:
+        print("  – 沒有 native：沒有介面和翻譯　no native part")
     if folder.resolve().name != p.code:
         print(f"  ! 資料夾名稱請用代碼 folder name should be: {p.code}")
     return 0

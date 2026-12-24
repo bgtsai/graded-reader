@@ -14,19 +14,16 @@ export function prepText(p) {
   return tr`${p.state === 'work' ? tr`正在準備` : tr`等模型：`}《${p.title}》${p.percent}%，約剩 ${span(p.eta_s)}${more}`;
 }
 
-/** 書架上控制全部的那一列：現在在做什麼，右邊三顆按鈕。onPrep(狀態)＝按了之後；onWrong(訊息)。 */
+/** 書架上控制全部的：said 現在在做什麼、acts 三顆按鈕，放哪裡由書架頁決定。onPrep(狀態)＝按了之後；onWrong(訊息)。 */
 export function prepAll(onPrep, onWrong) {
-  const node = el('div', 'gr-row s-prep'), said = el('div', 'gr-sm gr-line1'), acts = el('div', 'gr-row');
+  const said = el('div', 'gr-sm gr-line1');
   const send = (go) => async () => { try { onPrep(await api('PUT', '/api/prep', { do: go })); } catch (e) { onWrong(e.message); } };
   const stop = btn(tr`全部暫停`, send('stop')), resume = btn(tr`接續之前`, send('resume')), start = btn(tr`全部開始`, send('start'));
-  acts.setAttribute('role', 'group');
-  acts.setAttribute('aria-label', tr`背景準備`);
+  const acts = [stop, resume, start];
   said.setAttribute('role', 'status');
-  acts.append(stop, resume, start);
-  node.append(said, acts);
-  return { node, show(p, any) { // any＝書架上有可以準備的書：先把位置留好，資料來了才不會往下跳
+  return { said, acts, show(p, any) { // any＝書架上有可以準備的書：先把位置留好，資料來了才不會往下跳
     const books = Object.values(p.detail ?? {}), off = p.state === 'off', held = (...how) => books.some((d) => how.includes(d.hold));
-    node.hidden = !any;
+    for (const x of [said, ...acts]) x.hidden = !any;
     said.textContent = said.title = !books.length ? '' : off ? tr`準備全部暫停著` : prepText(p);
     const set = (b, bad, why, hint) => { setOff(b, bad, why); if (!bad) b.title = hint; };
     set(stop, off || !['work', 'wait'].includes(p.state), off ? tr`已經全部暫停了` : tr`現在沒有在準備`, tr`每一本都停下來，記得哪幾本原本在做`);

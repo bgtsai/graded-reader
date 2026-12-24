@@ -1,6 +1,7 @@
 """安裝別人做的語言包：GitHub 網址或 zip。先看裡面有什麼，使用者按了才裝；只認得 pack.json 與 ui.json，其他檔案一律不拿出來。
-裝在程式資料夾的 data/packs/<book|native>/<代碼>/，跟自帶的同一種語言時用裝的這一個。"""
+裝在程式資料夾的 data/packs/<代碼>/，跟自帶的同一種語言時用裝的這一個。"""
 import io
+import json
 import os
 import re
 import secrets
@@ -93,9 +94,8 @@ def found(raw, path=""):
 
 def about(pack):
     """給人看的：這個包是什麼。"""
-    book = isinstance(pack, packs.Book)
-    return {"kind": "book" if book else "native", "code": pack.code, "name": pack.name, "own": pack.own, "by": pack.by, "tested": pack.tested,
-            **({"levels": pack.levels} if book else {"words": len(pack.words), "all": len(packs.own("native", "en").words)})}
+    return {"code": pack.code, "name": pack.name, "own": pack.own, "flag": pack.flag, "by": pack.by, "tested": pack.tested, "levels": pack.book.levels if pack.book else [],
+            "native": bool(pack.native), "words": len(pack.native.words) if pack.native else 0, "all": len(packs.own("native", "en").words)}
 
 
 class GetPack:
@@ -103,22 +103,45 @@ class GetPack:
         self.folder, self.old = folder, home / "packs-removed"
         self._lock, self._look = threading.Lock(), {}
 
+    @staticmethod
+    def _merged(got):
+        """以前的格式一種語言分成兩個資料夾：合成一個。讀不懂的原樣留著，等一下講得出哪裡錯。"""
+        out, first = [], {}
+        for folder, files in got:
+            try:
+                d = json.loads(files["pack.json"].decode("utf-8-sig"))
+                old = d["format"] == 1 and d["kind"] in ("book", "native") and isinstance(d["code"], str)
+            except (ValueError, KeyError, TypeError, RecursionError):
+                old = False
+            if not old:
+                out.append((folder, files))
+                continue
+            if d["code"] in first and d["kind"] not in first[d["code"]][0]:
+                kinds, at = first[d["code"]]
+                kinds[d["kind"]] = d
+                files = {**out[at][1], **files}
+            else:
+                kinds, at = {d["kind"]: d}, len(out)
+                first.setdefault(d["code"], (kinds, at))
+                out.append((folder, files))
+            out[at] = (out[at][0], {**files, "pack.json": dumps(packs.upgrade(*kinds.values())).encode()})
+        return out
+
     def look(self, got, source):
         """先看，不裝。回傳每一個是什麼、哪裡寫錯；寫錯的不能裝。"""
         out, good = [], {}
-        for folder, files in got:
+        for folder, files in self._merged(got):
             where = folder.partition("/")[2] or folder or "."
             try:
                 p = packs.read(files["pack.json"], files.get("ui.json"))
             except packs.BadPack as e:
                 out.append({"where": where, "wrong": str(e)})
                 continue
-            d = about(p)
-            if (d["kind"], d["code"]) in good:
+            if p.code in good:
                 out.append({"where": where, "wrong": tr("跟前面的是同一種語言")})
                 continue
-            good[d["kind"], d["code"]] = files
-            out.append({"where": where, **d, "built": packs.built(d["kind"], d["code"]), "have": (self.folder / d["kind"] / d["code"]).exists()})
+            good[p.code] = files
+            out.append({"where": where, **about(p), "built": packs.built(p.code), "have": (self.folder / p.code).exists()})
         ticket = secrets.token_urlsafe(9)
         with self._lock:
             self._look = {ticket: (good, source)}      # 只留最後看的那一次
@@ -129,25 +152,25 @@ class GetPack:
             good, source = self._look.pop(ticket, (None, ""))
         if not good:
             raise BadZip(tr("過期了，再看一次。"))
-        for (kind, code), files in good.items():
-            to = self.folder / kind / code
+        for code, files in good.items():
+            to = self.folder / code
             new = to.with_name(f".{code}.new")
             shutil.rmtree(new, ignore_errors=True)
             new.mkdir(parents=True)
             for name, raw in files.items():
                 (new / name).write_bytes(raw)
             (new / "from.json").write_text(dumps({"source": source, "at": time.time()}), encoding="utf-8")
-            self._away(kind, code)
+            self._away(code)
             os.replace(new, to)
-        return [list(k) for k in good]
+        return list(good)
 
-    def remove(self, kind, code):
+    def remove(self, code):
         """移到旁邊留 30 天，可以復原。"""
-        if not self._away(kind, code):
+        if not self._away(code):
             raise BadZip(tr("這個語言包不是你裝的。"))
 
-    def restore(self, kind, code):
-        old, to = self.old / f"{kind}-{code}", self.folder / kind / code
+    def restore(self, code):
+        old, to = self.old / code, self.folder / code
         if not old.exists():
             raise BadZip(tr("已經沒有可以復原的了。"))
         if to.exists():
@@ -155,9 +178,9 @@ class GetPack:
         to.parent.mkdir(parents=True, exist_ok=True)
         os.replace(old, to)
 
-    def _away(self, kind, code):
+    def _away(self, code):
         self._purge()
-        at, old = self.folder / kind / code, self.old / f"{kind}-{code}"
+        at, old = self.folder / code, self.old / code
         if not at.exists():
             return False
         shutil.rmtree(old, ignore_errors=True)

@@ -71,8 +71,9 @@ export function readyBox(title, pack, onOpen, onRun, onFirst) {
   } };
 }
 
-const names = new Intl.DisplayNames([locale], { type: 'language', fallback: 'none' });
-export const langName = (code) => { try { return names.of(code) || code; } catch { return code; } };
+const names = new Intl.DisplayNames([locale, 'en'], { type: 'language', fallback: 'none' });
+/** 語言的名稱：瀏覽器知道的用使用者的語言寫，不知道的（小眾語言）用語言包自己寫的。 */
+export const langName = (code, own = code) => { try { return names.of(code) || own; } catch { return own; } };
 export function langSelect(langs, value) {
   const s = el('select', 'gr-input gr-w3');
   s.append(...langs.map((l) => new Option(l.name, l.code)));

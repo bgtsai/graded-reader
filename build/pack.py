@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT))
 from graded_reader import __version__  # noqa: E402
 
 NAME = "graded-reader"
-DATA = [("web", "web"), ("packs", "packs"), ("web-old", "web-old"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/text.js", "ui"), ("ui/icon.ico", "ui"), ("ui/touch.png", "ui"), ("build/out/dict.db", "build/out")]
+DATA = [("web", "web"), ("packs", "packs"), ("web-old", "web-old"), ("ui/gr-ui.css", "ui"), ("ui/gr-ui.js", "ui"), ("ui/text.js", "ui"), ("ui/icon.ico", "ui"), ("ui/touch.png", "ui"), ("ui/flags", "ui/flags"), ("build/out/dict.db", "build/out")]
 NEEDED = ["web/vendor/reader.js", "web/fonts/LXGWWenKaiTC-Regular.woff2", *(f"web/fonts/{f}-{k}.woff2" for f in ("TeXGyreSchola", "SourceSerif4") for k in ("Regular", "Italic", "Bold", "BoldItalic")), *(f"web/fonts/JetBrainsMapleMono-{k}.woff2" for k in ("Regular", "Bold", "Italic-Latin", "BoldItalic-Latin")), "web-old/web/vendor/reader.js", "build/out/dict.db"]
 README = """graded-reader {version}
 

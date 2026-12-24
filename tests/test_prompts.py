@@ -254,7 +254,7 @@ def pages(pw, name, tmp):
 
 MUTANTS = [
     ("", "", "", "什麼都沒改壞"),
-    ("../packs/book/en/pack.json", "never drop it.\\n", "never drop it. \\n", "原本的提示詞一個字都沒變"),
+    ("../packs/en/pack.json", "never drop it.\\n", "never drop it. \\n", "原本的提示詞一個字都沒變"),
     ("prompts.py", "if v and v == self.version(kind, pair) else None", "or None", "對不上版本就不算"),
     ("prompts.py", "if len(text) > TEXT_MAX:", "if False:", "太長：不存"),
     ("rewrite.py", "return {r[\"key\"] for r in rows if not only or r[\"prompt\"] == only}", "return {r[\"key\"] for r in rows}", "翻到別的舊段落也重做"),

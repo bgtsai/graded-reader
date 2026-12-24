@@ -92,14 +92,20 @@ def shelf(c):
     pg.set_viewport_size({"width": 1100, "height": 800})
     ok("後畫的封面還沒載入", js("[...document.querySelectorAll('.gr-cover img')].every((i) => i.loading === 'lazy')"))
     js("scrollTo(0, 0)")
-    ok("預設只列英文與沒標語言的", str(MANY + 4) in js("document.querySelectorAll('.s-part')[1].querySelector('.gr-row').innerText"), js("document.querySelectorAll('.s-part')[1].querySelector('.gr-row').innerText"))
+    ok("先列全部的語言", str(MANY + 5) in js("document.querySelectorAll('.s-part')[1].querySelector('.gr-cols').innerText"), js("document.querySelectorAll('.s-part')[1].querySelector('.gr-cols').innerText"))
     find = pg.get_by_label("搜尋書名、作者、系列")
+    tongues = lambda: js("[...document.querySelector('.s-lang').options].map((o) => o.text).join()")
+    ok("篩選只列勾選的語言，附幾本", tongues().startswith(f"全部語言,英文　{MANY + 3}") and "沒標語言的　1" in tongues() and "法文" not in tongues(), tongues())
+    pg.get_by_label("語言", exact=True).select_option("none")
+    ok("沒標語言的自己一項", rest() == ["Alice's Adventures"], rest())
+    pg.get_by_label("語言", exact=True).select_option("en")
     find.fill("zazie")
-    ok("英文以外的先藏起來、有說明", rest() == [] and "全部語言" in js("document.querySelectorAll('.s-part')[1].innerText"))
-    ok("語言名稱是中文", "法文" in js("[...document.querySelector('.gr-w3').options].map((o) => o.text).join()"))
-    pg.get_by_label("語言").select_option(label="法文")
-    ok("選語言", rest() == ["Zazie"], rest())
-    pg.get_by_label("語言").select_option("")
+    ok("別的語言藏起來、有說明", rest() == [] and "全部語言" in js("document.querySelectorAll('.s-part')[1].innerText"))
+    js("fetch('/api/settings', { method: 'PUT', body: JSON.stringify({ languages: ['en', 'fr'] }) })")
+    ok("勾選一種語言：開著的書架馬上多一項", until("/法文/.test(document.querySelector('.s-lang').textContent)"), tongues())
+    pg.get_by_label("語言", exact=True).select_option("fr")
+    ok("選語言", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length === 1") and rest() == ["Zazie"], rest())
+    pg.get_by_label("語言", exact=True).select_option("")
     find.fill("bronte jane")
     ok("搜尋：不分重音、書名作者混著打", rest() == ["Jane Eyre"], rest())
     find.fill("")
@@ -110,7 +116,7 @@ def shelf(c):
     c.rest(200)
     ok("排序與語言記住了", saved("shelf_sort") == "author" and saved("shelf_lang") == "")
     pg.reload()
-    ok("重新整理後照舊", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0") and rest()[0] == "Jane Eyre" and js("document.querySelector('.gr-w3').value") == "")
+    ok("重新整理後照舊", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0") and rest()[0] == "Jane Eyre" and js("document.querySelector('.s-lang').value") == "")
 
     # ---- 上架、下架 ----
     class Pick:
@@ -173,6 +179,8 @@ def shelf(c):
     pg.wait_for_function("window.__gr?.flow?.ch?.paras", timeout=15000)
     pg.goto(c.base + "/")
     until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0")
+    ok("排序也管我的書架", mine() == sorted(mine(), key=lambda t: {"Jane Eyre": "Charlotte"}.get(t, "Jane")), mine())
+    name("最近").click()
     ok("剛讀的排最前面", mine()[0] == "My Own File", mine())
     own = next(b["id"] for b in c.app.books.shelf() if b["title"] == "My Own File")
     out("My Own File").click()
@@ -561,7 +569,8 @@ MUTANTS = [
     (SHELF, "const CHUNK = 60;", "const CHUNK = 60 ;", None),
     (SHELF, "if (e.isIntersecting) more();", "", "捲到底再畫"),
     (SHELF, "if (drawn < shown.length) near.observe(end);", "", "螢幕很大、一批畫不滿"),
-    (SHELF, "|| (lang === 'eng' && !b.langs.length)", "", "預設只列英文與沒標語言的"),
+    (SHELF, "lang === NONE ? code === '' : code === lang", "code === lang", "沒標語言的自己一項"),
+    (SHELF, "if (e.type === 'packs') loadPacks()", "if (false) loadPacks()", "馬上多一項"),
     (SHELF, ".normalize('NFD').replace(/\\p{M}/gu, '')", "", "搜尋：不分重音"),
     (SHELF, "if (b.info.kind === 'drm') { toast.say(LOCKED); return; }", "", "加密的書：說打不開"),
     (SHELF, "onPick(e.detail === 0)", "onPick()", "用鍵盤按垃圾桶"),

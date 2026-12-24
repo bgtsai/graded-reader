@@ -60,8 +60,24 @@ class Books:
         code = self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
         return self.grade(f"b{r['id']}") if code == "en" else None
 
+    def settle(self):
+        """書架上還沒有記難度的書，把現在的預設記下來。加入書架的當下就定了，之後改預設不會跟著變；使用者自己選過的本來就有。
+        哪些是使用者選的看 view：他選了難度就會一起記 view，只有 level 的是這裡記的。改預設之前也要先叫這個。"""
+        for r in self.db.all("SELECT b.id, b.info, l.value AS level, g.value AS lang FROM book b LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE b.on_shelf=1"):
+            code = self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
+            if code and not self.level_of(r):
+                self.set_state(r["id"], {"level": self.packs.level(self.packs.books[code])})
+
+    def speak(self, book_id, lang):
+        """改這本書的語言。每種語言看哪一級各自記著，改回來就是原本那一級。"""
+        was, state = self.pair(book_id).book, self.state(book_id)
+        levels = {**state.get("levels", {}), **({was.code: state["level"]} if state.get("level") in was.levels else {})}
+        self.set_state(book_id, {"lang": lang})
+        self.set_state(book_id, {"levels": levels, "level": levels.get(self.pair(book_id).book.code)})
+        self.settle()
+
     def level_of(self, r):
-        """這本選過的級數；換了語言以後沒有那一級，就當成沒選過。"""
+        """這本的級數；換了語言包以後沒有那一級，就當成沒有。"""
         level, code = json.loads(r["level"]) if r["level"] else None, self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
         return level if code and level in self.packs.books[code].levels else None
 
@@ -79,6 +95,7 @@ class Books:
         out["info"] = json.loads(r["info"])
         out["lang"] = json.loads(r["lang"]) if r.get("lang") else None      # 使用者自己選的語言
         out["pack"] = self.packs.public(self.packs.language(out["info"], out["lang"]))
+        out["speaks"] = out["pack"]["code"] if out["pack"] else self.packs.of_tag(out["info"].get("lang"))   # 給書架篩選：沒標語言是空字串，沒有那種語言的包是 None
         out["position"] = json.loads(r["position"]) if r.get("position") else None
         return out
 
@@ -89,6 +106,7 @@ class Books:
         for b in self.calibre.books(self.library).values():
             row = {k: v for k, v in b.items() if k not in ("path", "file", "uuid")}
             row["book_id"] = shelf.get(self._key(b))
+            row["lang"] = self.packs.of_tags(b["langs"])
             row["grade"] = self.grade(self._key(b)) or (self.grade(f"b{row['book_id']}") if row["book_id"] else None)
             out.append(row)
         return out
@@ -102,7 +120,7 @@ class Books:
         out = []
         for b in books.values():
             mine = linked.get(b["path"]) if linked.get(b["path"]) in on else None
-            out.append({**{k: v for k, v in b.items() if k != "path"}, "book_id": mine, "grade": self.grade(f"f{b['id']}") or (self.grade(f"b{mine}") if mine else None)})
+            out.append({**{k: v for k, v in b.items() if k != "path"}, "lang": self.packs.of_tags(b["langs"]), "book_id": mine, "grade": self.grade(f"f{b['id']}") or (self.grade(f"b{mine}") if mine else None)})
         return out
 
     def library_files(self):
@@ -233,6 +251,7 @@ class Books:
                     else:
                         self.db.run("UPDATE book SET info=?, file_stamp=? WHERE id=?", (dumps(info), stamp, book_id))
                         self._forget_cover(book_id)
+            self.settle()
             return self.public(book_id)
         finally:
             if part:
@@ -274,6 +293,7 @@ class Books:
                 if not self._file(book_id).exists():
                     raise NotFound(tr("這本書的檔案已經刪掉了，再加入一次就會接回原本的位置。"))
             self.db.run("UPDATE book SET on_shelf=1, removed_at=NULL WHERE id=?", (book_id,))
+            self.settle()
         return self.public(book_id)
 
     def purge(self):

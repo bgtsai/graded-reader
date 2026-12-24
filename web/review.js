@@ -3,6 +3,7 @@ import { btn, el, seg, stepper, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
+import { langName } from './ready.js';
 import { dressed, speaker, voice } from './say.js';
 import { followScheme } from './theme.js';
 
@@ -22,12 +23,16 @@ voice();
 const head = el('header'), top = el('div', 'v-line'), tools = el('div', 'v-line'), left = el('span', 'gr-sm'), body = el('div');
 left.setAttribute('role', 'status');
 const back = btn(tr`上一題`, undo);
-back.classList.add('v-end');
-top.append(btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = '/words'; }), el('h1', 'gr-t-page gr-side', tr`複習`), left, back);
+left.classList.add('v-count');
+top.append(el('h1', 'gr-t-page', tr`複習`), left, back, btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = '/words'; })); // 〔上一題〕會藏起來，放在最裡面，右邊兩顆才不會動
 const ways = seg([['read', tr`認字`], ['type', tr`拼字`]], way, (v) => { way = v; api('PUT', '/api/settings', { review_way: v }).catch(sorry); if (now) { open = false; draw(); } });
 ways.node.setAttribute('aria-label', tr`練習方式`);
 const fresh = el('div', 'v-new');
-tools.append(ways.node, fresh);
+const tongue = el('select', 'gr-input gr-w2'); // 單詞本裡有兩種以上的語言才需要
+tongue.setAttribute('aria-label', tr`依語言篩選`);
+tongue.hidden = true;
+tongue.addEventListener('change', () => { now = null; load(); });
+tools.append(ways.node, tongue, fresh);
 head.append(top, tools);
 app.append(head, body);
 document.body.append(toast.node);
@@ -41,11 +46,17 @@ function count() {
 // ---- 排隊 ----
 async function load(extra = 0) {
   let got;
-  try { got = await api('GET', `/api/review?extra=${extra}`); } catch (e) {
+  try { got = await api('GET', `/api/review?extra=${extra}&lang=${encodeURIComponent(tongue.value)}`); } catch (e) {
     now = null;
     say(tr`讀不到單字`, e.code ? e.message : tr`小程式沒有在執行，開啟後重新整理。`);
     return;
   }
+  if (got.langs.join() !== [...tongue.options].slice(1).map((o) => o.value).join()) {
+    const was = tongue.value;
+    tongue.replaceChildren(new Option(tr`全部語言`, ''), ...got.langs.map((c) => new Option(langName(c), c)));
+    tongue.value = got.langs.includes(was) ? was : '';
+  }
+  tongue.hidden = got.langs.length < 2;
   queue = got.cards;
   later = [];
   waiting = got.waiting;
@@ -124,7 +135,7 @@ function draw() {
   };
   const sentence = (hide) => {
     const en = el('div', 'v-en');
-    en.lang = 'en';
+    en.lang = c.lang;
     // 挖空時同一個字每一處都要挖，不然答案就在旁邊
     dressed(en, s.shown, s.surface, (w) => { if (!hide) return el('mark', '', w); const h = el('span', 'v-hole'); h.setAttribute('aria-label', tr`空格`); return h; }, hide);
     return en;

@@ -3,6 +3,7 @@ import { btn, dialog, el, icon, level, seg, setOff, toaster } from '/ui/gr-ui.js
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
+import { langName } from './ready.js';
 import { dressed } from './say.js';
 import { followScheme } from './theme.js';
 
@@ -30,32 +31,41 @@ const moment = (t) => new Date(t * 1000).toLocaleString(locale, { month: 'numeri
 followScheme(document.body);
 
 // ---- 上方 ----
-const head = el('header', 'w-head'), top = el('div', 'w-line'), tools = el('div', 'w-line');
+const head = el('header', 'w-head'), top = el('div', 'gr-cells'), tools = el('div', 'gr-cells w-tools');
 const total = el('span', 'gr-sm');
 const review = btn(tr`複習`, () => { location.href = '/review'; }), choose = btn(tr`選取`, () => pick(picked ? null : new Set()));
 const undoer = btn(tr`復原`, () => undo()), bin = btn(tr`回收桶`, () => openBin());
-undoer.classList.add('w-end');
-top.append(btn(tr`書架`, () => { location.href = '/'; }), el('h1', 'gr-t-page gr-side', tr`單詞本`), total, undoer, bin, review, choose);
+const title = el('div', 'gr-row gr-start w-title'), shelf = btn(tr`書架`, () => { location.href = '/'; });
+title.append(el('h1', 'gr-t-page', tr`單詞本`), total);
+top.append(title, shelf, undoer, bin, review, choose);
+[choose, review, bin, undoer, shelf].forEach((b, i) => b.classList.add(`w-r${i + 1}`)); // 從右邊數第幾格，藏起來一顆別的也不會動
 if (from) {
   const back = btn(tr`回到書裡`, () => { location.href = `/read/${from}`; });
+  back.classList.add('w-r6');
+  title.classList.add('w-six');
   top.append(back);
 }
-const find = el('input', 'gr-input gr-w3');
+const find = el('input', 'gr-input w-find');
 find.type = 'search';
 find.placeholder = tr`搜尋單字或中文`;
 find.setAttribute('aria-label', tr`搜尋單字或中文`);
-const books = el('select', 'gr-input gr-w2');
+const books = el('select', 'gr-input');
 books.setAttribute('aria-label', tr`依書篩選`);
-const kind = el('select', 'gr-input gr-w2');
+const kind = el('select', 'gr-input');
 kind.setAttribute('aria-label', tr`依進度篩選`);
 kind.append(...Object.entries(STATES).map(([v, [t]]) => new Option(t, v)));
 kind.addEventListener('change', () => draw());
+// 單詞本裡有兩種以上的語言才需要
+const tongue = el('select', 'gr-input w-tongue');
+tongue.setAttribute('aria-label', tr`依語言篩選`);
+tongue.hidden = true;
+tongue.addEventListener('change', () => draw());
 const order = seg([['recent', tr`最近`], ['most', tr`常查`], ['letter', tr`字母`]], sort, (v) => { sort = v; draw(); });
 order.node.setAttribute('aria-label', tr`排序`);
-order.node.classList.add('w-end');
-tools.append(find, books, kind, order.node);
+order.node.classList.add('gr-full', 'w-order');
+tools.append(find, tongue, books, kind, order.node);
 // 選取時，搜尋與篩選照樣能用：先篩出常見字，再全選、一次處理
-const batch = el('div', 'w-line w-batch'), many = el('span', ''), acts = [
+const batch = el('div', 'gr-cells w-batch'), many = el('span', ''), acts = [
   btn(tr`全選`, () => { const all = shown.every((w) => picked.has(w.id)); for (const w of shown) all ? picked.delete(w.id) : picked.add(w.id); mark(); }),
   btn(tr`已經會了`, () => handle('known', tr`不再考`, 'learn')), btn(tr`還要複習`, () => handle('learn', tr`會再考`, 'known')), btn(tr`移除`, () => handle('remove', tr`已移除`, 'restore'))];
 many.setAttribute('role', 'status');
@@ -78,9 +88,17 @@ function bookList() {
   books.value = seen.has(was) ? was : '';
 }
 
+function tongueList() {
+  const was = tongue.value, seen = [...new Set(words.map((w) => w.lang))];
+  tongue.replaceChildren(new Option(tr`全部語言`, ''), ...seen.map((c) => [langName(c), c]).sort((a, b) => a[0].localeCompare(b[0])).map(([n, c]) => new Option(n, c)));
+  tongue.value = seen.includes(was) ? was : '';
+  tongue.hidden = seen.length < 2;
+  tools.classList.toggle('w-many', !tongue.hidden);
+}
+
 function draw() {
   const q = find.value.trim().toLowerCase(), book = books.value, [, fits] = STATES[kind.value];
-  shown = words.filter((w) => (!q || w.word.toLowerCase().includes(q) || w.zh.toLowerCase().includes(q)) && (!book || w.books.some((b) => String(b.id) === book)) && fits(w)).sort(SORTS[sort]);
+  shown = words.filter((w) => (!q || w.word.toLowerCase().includes(q) || w.zh.toLowerCase().includes(q)) && (!book || w.books.some((b) => String(b.id) === book)) && (!tongue.value || w.lang === tongue.value) && fits(w)).sort(SORTS[sort]);
   total.textContent = shown.length === words.length ? tr`${words.length} 個` : tr`${words.length} 個裡的 ${shown.length} 個`;
   list.replaceChildren();
   drawn = 0;
@@ -293,6 +311,7 @@ async function load() {
   try {
     ({ words } = await api('GET', '/api/words'));
     bookList();
+    tongueList();
     keepScroll(draw);
   } catch (e) {
     console.error('[gr]', e);

@@ -19,6 +19,10 @@ def _enum(default, options):
     return {"default": default, "type": "enum", "options": options}
 
 
+def _codes():
+    return {"default": [], "type": "codes"}
+
+
 def _text(default=""):
     return {"default": default, "type": "text"}
 
@@ -26,7 +30,8 @@ def _text(default=""):
 SPEC = {
     # 閱讀頁
     "native": _text("zh-Hant"),             # 母語：翻譯、查字用哪一種語言回答
-    "levels": {"default": {}, "type": "json"},  # 每種語言的書平常看哪一級：{"en": "B1"}，沒有的用語言包的
+    "languages": _codes(),                  # 勾選要用的語言（語言包的代碼），一定包含母語；要用時一律問 packs.chosen
+    "levels": {"default": {}, "type": "json"},  # 每種語言的書平常看哪一級：{"en": "B1"}，沒有的用語言包的。只有加入書架那一刻用得到
     "mode": _enum("rewrite", ["rewrite", "zh", "original", "compare"]),  # 前三種是單頁
     "single": _enum("rewrite", ["rewrite", "zh", "original"]),  # 從對照回到單頁時看哪一種
     "pages_first": _int(2, 1, 10),          # 目前頁之後先備好幾頁
@@ -55,7 +60,7 @@ SPEC = {
     "auto_add": _bool(True),                # 點單字自動加入單詞本
     # 程式
     "shelf_sort": _enum("added", ["added", "title", "author"]),
-    "shelf_lang": _text("eng"),             # 選書頁只列這種語言的書（沒標的也列），空的＝全部
+    "shelf_lang": _text(),                  # 選書頁只列這種語言的書（語言包的代碼），空的＝全部，none＝沒標語言的
     "library_path": _text(),                # Calibre 書庫
     "folder_path": _text(),                 # 一般的資料夾，裡面的 EPUB 也列在全部書籍
     "model_path": _text(), "llama_path": _text(),
@@ -94,6 +99,8 @@ def check(key, value):
         raise BadSetting(tr("{0} 只能是 {1}", key, tr("、").join(s['options'])))
     elif kind == "text" and not isinstance(value, str):
         raise BadSetting(tr("{0} 要是文字", key))
+    elif kind == "codes" and not (isinstance(value, list) and len(value) <= 200 and all(isinstance(x, str) and 0 < len(x) <= 30 for x in value)):
+        raise BadSetting(tr("{0} 要是語言代碼的清單", key))
     elif kind == "json" and not isinstance(value, dict):
         raise BadSetting(tr("{0} 要是物件", key))
     return value
@@ -119,6 +126,10 @@ class Settings:
             if r:
                 self.db.run("INSERT OR IGNORE INTO setting VALUES('levels',?)", (dumps({"en": json.loads(r["value"])}),))
                 self.db.run("DELETE FROM setting WHERE key='level'")
+            # 書架的語言以前用三個字母的代碼，沒選過就是英文
+            r = self.db.one("SELECT value FROM setting WHERE key='shelf_lang'")
+            if r is None and self.get("setup_done") or r and json.loads(r["value"]) == "eng":
+                self.update_one("shelf_lang", "en")
 
     def all(self):
         out = {k: s["default"] for k, s in SPEC.items()}
@@ -137,8 +148,15 @@ class Settings:
             check(k, v)  # 全部合法才寫，不寫一半
         with self.db.tx():
             for k, v in changes.items():
-                self.db.run("INSERT INTO setting VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, dumps(v)))
+                self.update_one(k, v)
         return self.all()
+
+    def update_one(self, k, v):
+        self.db.run("INSERT INTO setting VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, dumps(v)))
+
+    def has(self, key):
+        """使用者（或程式）定過，不是預設值。"""
+        return self.db.one("SELECT 1 FROM setting WHERE key=?", (key,)) is not None
 
     def reset(self, keys):
         for k in keys:

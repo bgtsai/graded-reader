@@ -1,7 +1,7 @@
 """介面文字：從程式碼找出全部要翻的句子，跟語言包的 ui.json 對。
 python3 build/make_strings.py              每個母語漏了哪幾句、多了哪幾句（改過中文的會列出最像的那一句）
 python3 build/make_strings.py --list       全部句子，一行一句
-python3 build/make_strings.py --missing en 漏的句子印成 JSON，翻好貼回 packs/native/en/ui.json
+python3 build/make_strings.py --missing en 漏的句子印成 JSON，翻好貼回 packs/en/ui.json
 句子怎麼寫看 ui/text.js、graded_reader/text.py；有沒有忘了包由 tests/check_strings.py 擋。"""
 import ast
 import difflib
@@ -165,7 +165,7 @@ def main(args):
     if args[:1] == ["--list"]:
         print("\n".join(k.replace("\n", "\\n") for k in want))
         return 0
-    files = {f.parent.name: json.loads(f.read_text(encoding="utf-8")) for f in sorted((ROOT / "packs/native").glob("*/ui.json"))}
+    files = {f.parent.name: json.loads(f.read_text(encoding="utf-8")) for f in sorted((ROOT / "packs").glob("*/ui.json"))}
     if args[:1] == ["--missing"]:
         print(json.dumps({k: "" for k in compare(want, files.get(args[1], {}))[0]}, ensure_ascii=False, indent=1))
         return 0

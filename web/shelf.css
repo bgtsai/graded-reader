@@ -2,22 +2,50 @@ html,body{margin:0;min-height:100%}
 .shelf{min-height:100vh;box-sizing:border-box;background:var(--gr-page)}
 #app{max-width:1280px;margin:0 auto;padding:var(--gr-s4) var(--gr-s6) calc(var(--gr-s6)*3)}
 .s-head{position:sticky;top:0;z-index:2;padding:var(--gr-s2) 0 var(--gr-s3);background:var(--gr-page)}
-.s-line{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2)}
-.s-line+.s-line{margin-top:var(--gr-s3);min-height:36px}
+/* 標題在最左一欄，按鈕在最右三欄（.s-c3 是右邊數來第三欄）。搜尋到語言之前，語言一欄，排序兩欄 */
+.s-top>h1{grid-row:1;grid-column:1/-4}
+.s-mine>.s-name{grid-row:1;grid-column:1;white-space:nowrap}
+.s-said{grid-row:1;grid-column:2/-4;min-width:0}
+.s-c3{grid-row:1;grid-column:-4}
+.s-c2{grid-row:1;grid-column:-3}
+.s-c1{grid-row:1;grid-column:-2}
+.s-find{grid-column:1/-4}
+.s-lang{grid-column:-4}
+.shelf .s-order{grid-column:-3/-1}
 .s-part{margin-top:var(--gr-s4)}
 .s-part+.s-part{margin-top:var(--gr-s6);padding-top:calc(var(--gr-s6) - 1px);border-top:1px solid var(--gr-line)}
-/* 一格＝一本書寬，左右兩緣都對齊；一列放不滿時照樣靠左 */
-.s-grid{margin-top:var(--gr-s3);display:grid;grid-template-columns:repeat(auto-fill,var(--gr-book));justify-content:space-between;gap:var(--gr-s6) var(--gr-s4)}
 .s-note{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2) var(--gr-s4)}
 .s-note p{margin:0}
 .s-drop{position:fixed;inset:var(--gr-s4);z-index:4;display:flex;align-items:center;justify-content:center;border:2px dashed var(--gr-accent);border-radius:var(--gr-r-panel);background:var(--gr-bg);pointer-events:none}
-/* 控制全部的準備：左邊一句話，右邊三顆按鈕；手機放不下時按鈕自己一列 */
-.s-prep{flex-wrap:wrap}
-.s-prep>:first-child{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-@media (max-width:480px){.s-prep>:first-child{flex-basis:100%}}
-.shelf .s-usuals{flex-wrap:nowrap}
-.shelf .s-usual{flex:0 0 96px}
-[data-wide] .shelf .s-usual{flex-basis:128px}
+/* 四、五欄：現在在準備哪一本那句話放不下，自己一列 */
+@media (max-width:1060px){.s-said{grid-row:2;grid-column:1/-1}}
+/* 三欄：按鈕那一列就占滿了，標題自己一列；〔書架〕兩個字放得進第一格，不用 */
+@media (max-width:720px){
+ .s-top>h1{grid-column:1}
+ .s-mine>.s-name{grid-row:1;grid-column:1/-1}
+ .s-mine>.gr-half{grid-row:2}
+ .s-said{grid-row:3}
+ .s-find{grid-column:1/-2}
+ .s-lang{grid-column:-2}
+ .shelf .s-order{grid-column:1/-1}
+}
+/* 手機：兩本書寬、四格。設定與單詞本這些剛好一列，其他的兩格兩格放 */
+@media (max-width:560px){
+ .shelf :is(.s-top,.s-mine) .gr-btn,.shelf :is(.s-top,.s-mine) .gr-input{width:100%;min-width:0}
+ .s-top>h1{grid-row:1;grid-column:1/6}
+ .s-top>.s-c1>:first-child{grid-area:1/7}
+ .s-top>.s-c3>:only-child{grid-area:2/1}
+ .s-top>.s-c2>:first-child{grid-area:2/3}
+ .s-top>.s-c2>:last-child{grid-area:2/5}
+ .s-top>.s-c1>:last-child{grid-area:2/7}
+ .s-said{grid-row:4}
+ .s-mine>.s-c3>:first-child{grid-area:2/1}
+ .s-mine>.s-c3>:last-child{grid-area:2/3}
+ .shelf .s-mine>.s-c1>:last-child{grid-area:2/5/3/8}
+ .s-mine>.s-c2>:first-child{grid-area:3/1}
+ .s-mine>.s-c2>:last-child{grid-area:3/3}
+ .shelf .s-mine>.s-c1>:first-child{grid-area:3/5/4/8}
+}
 /* 設定對話框 */
 .s-set .gr-row>div:first-child{flex:1 1 0}
 /* 其他裝置：左邊 QR 兩格多，右邊說明 */

@@ -62,7 +62,7 @@ export function toggle(value, onChange, label) {
   b.setAttribute('aria-label', label);
   b.append(el('span'));
   const set = (v) => b.setAttribute('aria-checked', String(!!v));
-  b.addEventListener('click', () => { const v = b.getAttribute('aria-checked') !== 'true'; set(v); onChange(v); });
+  b.addEventListener('click', () => { if (off(b)) return; const v = b.getAttribute('aria-checked') !== 'true'; set(v); onChange(v); });
   set(value);
   return { node: b, set };
 }
@@ -76,6 +76,12 @@ export function icon(name, label, onClick, cls = 'gr-raised') {
   b.title = label;
   b.addEventListener('click', (e) => { if (!off(b)) onClick?.(e); });
   return b;
+}
+/** 國旗，放在語言名稱前面。country＝國碼（ui/flags/ 裡有的），沒有就寫語言代碼。Windows 的 Chrome 不畫國旗表情符號，所以用圖檔。 */
+export function flag(country, code) {
+  const e = country ? el('img', 'gr-flag') : el('span', 'gr-flag', code.slice(0, 2).toUpperCase());
+  if (country) { e.src = `/ui/flags/${country}.svg`; e.alt = ''; }
+  return e;
 }
 /** 熟練程度。left：還要連續記得幾次才算熟，0＝熟了；known＝使用者說已經會了，不畫圓點。 */
 export function level(left, known = false, max = 5) {

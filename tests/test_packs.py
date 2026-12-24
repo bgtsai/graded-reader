@@ -47,12 +47,21 @@ def digest(split, fix):
     return h.hexdigest()[:16]
 
 
+def as_new(d):
+    """改壞的那一處可能在最外層（format、code、flag…），其他的都在 book 或 native 裡。"""
+    out = packs.upgrade({k: v for k, v in d.items() if k not in ("format", "flag", "iso3", "parts")})
+    out.update({k: d[k] for k in ("format", "flag", "iso3") if k in d})
+    for k in d.get("parts", ()):
+        del out[k]
+    return out
+
+
 def wrong(d, where, change):
     """改壞一處，要講得出是哪裡。"""
     d = copy.deepcopy(d)
     change(d)
     try:
-        packs.parse(json.dumps(d).encode())
+        packs.parse(json.dumps(as_new(d)).encode())
     except BadPack as e:
         return where in str(e) or str(e)
     return "收下來了"
@@ -65,14 +74,14 @@ def run():
     check("翻譯的提示詞填上書的語言", all("{" not in prompts.default(k, PAIR) + prompts.locked(k, PAIR) and "English" in prompts.default(k, PAIR) for k in ("ZH", "SENSE", "SENTENCE")))
     check("書就是母語寫的：只有改寫", packs.Pair(EN, type("N", (), {"code": "en", "tag": "T-en"})()).work == EN.levels)
 
-    for f in sorted((ROOT / "packs").glob("*/*")):
+    for f in sorted((ROOT / "packs").glob("*")):
         try:
             p = packs.load(f)
-            check(f"自帶的 {f.parent.name}/{f.name} 讀得進來，代碼跟資料夾一樣", p.code == f.name and isinstance(p, packs.Book if f.parent.name == "book" else packs.Native), p)
+            check(f"自帶的 {f.name} 讀得進來，代碼跟資料夾一樣，有國旗", p.code == f.name and (p.book or p.native) and (ROOT / "ui/flags" / f"{p.flag}.svg").exists(), p)
         except BadPack as e:
-            check(f"自帶的 {f.parent.name}/{f.name} 讀得進來", False, e)
+            check(f"自帶的 {f.name} 讀得進來", False, e)
 
-    book, native = (json.loads((ROOT / "packs" / p / "pack.json").read_text(encoding="utf-8")) for p in ("book/en", "native/zh-Hant"))
+    book, native = {**fx.part("en", "book"), "kind": "book"}, {**fx.part("zh-Hant", "native"), "kind": "native"}
     for label, d, where, change in (
             ("多出來的欄位", book, "script", lambda d: d.update(script="alert(1)")),
             ("級數太多", book, "levels", lambda d: d.update(levels=d["levels"] * 3)),
@@ -88,7 +97,10 @@ def run():
             ("引號不是一對", book, "pairs", lambda d: d["quotes"].update(pairs=[["“"]])),
             ("分級的界線沒有由小到大", book, "edges", lambda d: d["grade"].update(edges=[1.7, .4, 2.4])),
             ("分級的界線跟級數對不上", book, "edges", lambda d: d["grade"].update(edges=[.4, 1.7])),
-            ("格式是新版的", book, "新版", lambda d: d.update(format=2)),
+            ("格式是新版的", book, "新版", lambda d: d.update(format=3)),
+            ("國旗不是國碼", book, "flag", lambda d: d.update(flag="../x")),
+            ("三個字母的代碼寫錯", book, "iso3", lambda d: d.update(iso3=["ENG"])),
+            ("兩部分都沒有", book, "book, native", lambda d: d.update(parts=["book"])),
             ("代碼想跑到別的資料夾", book, "code", lambda d: d.update(code="../en")),
             ("翻譯沒有 {BOOK}", native, "{BOOK}", lambda d: d.update(translate="Translate English.")),
             ("沒有這種處理", native, "post", lambda d: d.update(post="os.system")),
@@ -103,12 +115,41 @@ def run():
         except BadPack as e:
             check(f"擋下來：{label}", word in str(e), e)
 
+    # 以前分成兩種包的：讀得進來，兩個合成一個
+    old = {**fx.part("en", "book"), "format": 1, "kind": "book"}
+    check("以前的格式照樣讀得進來，內容一樣", packs.parse(json.dumps(old).encode()).book.prompts == EN.prompts)
+    with tempfile.TemporaryDirectory() as t:
+        t = pathlib.Path(t)
+        for kind, code, d in (("book", "xx", {**old, "code": "xx"}), ("native", "xx", {**fx.part("en", "native"), "format": 1, "kind": "native", "code": "xx"}), ("book", "yy", {**old, "code": "yy"})):
+            (t / kind / code).mkdir(parents=True)
+            (t / kind / code / "pack.json").write_text(json.dumps(d), encoding="utf-8")
+        (t / "native/xx/ui.json").write_text(json.dumps({"書架": "X"}), encoding="utf-8")
+        (t / "native/xx/from.json").write_text(json.dumps({"source": "here"}), encoding="utf-8")
+        (t / "book/zz").mkdir()
+        (t / "book/zz/pack.json").write_text("{", encoding="utf-8")
+        p = packs.Packs({"native": "zh-Hant", "languages": []}, t)
+        check("以前裝的自動搬成一種語言一個", "xx" in p.books and p.natives["xx"].words == {"書架": "X"} and "yy" in p.books and "yy" not in p.natives and p.mine["xx"] == "here", (p.all, p.wrong))
+        check("舊的沒有刪，寫壞的留在原地", (t / ".old/native-xx/ui.json").exists() and (t / "book/zz/pack.json").exists() and not (t / "book/xx").exists(), sorted(x.name for x in (t / ".old").iterdir()))
+        half = packs.upgrade({**old, "self": "Mine"})
+        (t / "en").mkdir()
+        (t / "en/pack.json").write_text(json.dumps(half), encoding="utf-8")
+        p.look()
+        check("只做了一部分：另一部分用自帶的", p.all["en"].own == "Mine" and p.natives["en"].words and p.books["en"].own == "Mine", p.all)
+        check("三個字母的代碼由包自己寫", (p.of_tag("fre"), p.of_tag("zho"), p.of_tag("en-GB"), p.of_tag("kor"), p.of_tag("und")) == ("fr", "zh-Hant", "en", None, ""))
+
+    # 第一次使用：跟作業系統一樣的語言，沒有就用英文；繁體、簡體不能弄混
+    has, was = {"en": 1, "zh-Hant": 1, "fr": 1, "pt-BR": 1}, packs.system_language
+    for tag, want in (("zh_TW", "zh-Hant"), ("zh_HK", "zh-Hant"), ("zh_CN", "en"), ("fr_CA", "fr"), ("pt_BR", "pt-BR"), ("ko_KR", "en"), ("en_GB", "en"), ("", "")):
+        packs.system_language = lambda tag=tag: tag
+        check(f"作業系統是 {tag or '問不到'}", packs.system_native(has) == want, packs.system_native(has))
+    packs.system_language = was
+
     # 包裡的字當成普通的字：看起來像正規表示式也不會變成規則，更不會卡住
     d = copy.deepcopy(book)
     d["split"].update(end=".^]-", abbr=["(a+)+$"], close="])")
     d["split"]["said"]["verbs"] = ["(\\w+\\s?)+$"]
     d["quotes"] = {"pairs": [["]", "["], ["^", "$"]], "straight": ["-"], "elided": ["(x+x+)+y"]}
-    odd, begin = packs.parse(json.dumps(d).encode()), time.monotonic()
+    odd, begin = packs.parse(json.dumps(as_new(d)).encode()).book, time.monotonic()
     segment.split(("a" * 5000 + ". ") * 20 + "x" * 5000, odd)
     quotes.tidy("]a[ " + "x" * 5000, "]b[ " + "'x" * 2000, odd.quotes)
     check("像正規表示式的字不會變成規則、不會卡住", time.monotonic() - begin < 2, time.monotonic() - begin)
@@ -116,7 +157,7 @@ def run():
     # 沒有空格的語言
     d = copy.deepcopy(book)
     d.update(code="ja", split={"end": "。！？", "close": "」』）", "open": "「『（", "space": False}, words={"letters": "char"}, quotes={"pairs": [["「", "」"], ["『", "』"]]})
-    ja, text = packs.parse(json.dumps(d).encode()), "「行くぞ！」彼は言った。雨だった。本当に？「ああ。」"
+    ja, text = packs.parse(json.dumps(as_new(d)).encode()).book, "「行くぞ！」彼は言った。雨だった。本当に？「ああ。」"
     check("沒有空格也切得開", segment.sentences(text, ja) == ["「行くぞ！」", "彼は言った。", "雨だった。", "本当に？", "「ああ。」"], segment.sentences(text, ja))
     check("兩個字算一個字", segment.words("雨だった。", ja) == 2 and segment.words("雨だ。", ja) == 1)
 
@@ -133,6 +174,8 @@ MUTANTS = [
     ("packs.py", "name not in RESERVED and ", "", "保留的"),
     ("packs.py", "and stops == sorted(set(stops))", "", "由小到大"),
     ("packs.py", '    _need(isinstance(v, str) and CODE.fullmatch(v), "code"', '    _need(isinstance(v, str), "code"', "別的資料夾"),
+    ("packs.py", '{"tw", "hk", "mo", "hant"} & set(more)', "True", "zh_CN"),
+    ("packs.py", "                os.replace(p, away)", "                shutil.rmtree(p)", "舊的沒有刪"),
 ]
 
 
@@ -141,7 +184,7 @@ def mutate():
     for file, old, new, label in MUTANTS:
         with tempfile.TemporaryDirectory() as t:
             home = pathlib.Path(t) / "r"
-            for part in ("graded_reader", "packs"):
+            for part in ("graded_reader", "packs", "ui"):
                 shutil.copytree(ROOT / part, home / part, ignore=shutil.ignore_patterns("__pycache__"))
             p = home / "graded_reader" / file
             s = p.read_text(encoding="utf-8")

@@ -226,7 +226,7 @@ def steps(c):
     both = lambda: (state(a), state(b), {i: want(i)["hold"] for i in (a, b)}, app.settings.get("prep"))
     going = lambda: until(lambda: sorted((state(a), state(b))) == ["排隊第 1,暫停", "正在準備,暫停"], 5)  # 手上那一批會做完，先做哪本不一定
     one = lambda i: pg.locator(f"[data-book='{i}'] .gr-ready>.gr-row:first-child .gr-btn").click()
-    whole = lambda name: pg.locator(".s-prep").get_by_role("button", name=name, exact=True)
+    whole = lambda name: pg.locator(".s-mine").get_by_role("button", name=name, exact=True)
     can = lambda *names: until(lambda: [n for n in ("全部暫停", "接續之前", "全部開始") if whole(n).get_attribute("aria-disabled") == "false"] == list(names), 3)
     working_on = lambda *ids: until(lambda: {x["id"] for x in app.prep._wanted(app.prep._list)} == set(ids) and (r := app.rewriter._running) and r["stage"] == "book" and r["plan"].book_id in ids, 8)
     ok("全部暫停著：兩本都寫暫停中", says(a="暫停中,開始", b="暫停中,開始") and can("接續之前", "全部開始"), both())
