@@ -94,7 +94,7 @@ def main(now, later, fake, tmp):
     data = program / "data"
     data.mkdir()
     os.environ.pop("GRADED_READER_DATA", None)
-    (tmp / "open.cmd").write_text(f'@echo %1>>"{tmp / "opened"}"\n', encoding="mbcs")
+    (tmp / "open.cmd").write_text('@echo %1>>"%~dp0opened"\n', encoding="ascii")  # 路徑有中文，英文的 Windows 寫不進批次檔，由它自己找旁邊
 
     class Mine(Exe):
         """資料就在程式資料夾裡，跟使用者一樣。"""
