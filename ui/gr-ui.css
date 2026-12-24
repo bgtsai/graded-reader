@@ -199,6 +199,7 @@
 .gr .gr-half>.gr-btn,.gr .gr-half>.gr-input{width:100%;min-width:0}
 /* 字比中文長的母語：格子不能變寬，真的放不下就用「…」（翻譯時盡量挑短的說法） */
 [data-wide] .gr :is(.gr-half,.gr-cells)>.gr-btn{display:block;padding:0 var(--gr-s1);overflow:hidden;text-overflow:ellipsis}
+@media (max-width:480px){[data-wide] .gr :is(.gr-half,.gr-cells)>.gr-btn{font-size:var(--gr-fs-sm)}} /* 手機一格只有 73：英文「Pause all」用 14 的字，兩側只剩 5 */
 .gr-cols+.gr-cols{margin-top:var(--gr-s3)}
 /* 一排一排的書 */
 .gr-cols.gr-books{margin-top:var(--gr-s3);align-items:start;gap:var(--gr-s6) var(--gr-s4)}
@@ -375,6 +376,7 @@
 
 /* 閱讀器（calibre-web-foliate-mod）自己做的控制項換上這裡的樣子：.cwfm-panel 加上 gr-dress。
    只改外觀，不改它的結構；跟我們的元件放在同一個面板裡，看起來要是同一套 */
+.gr-dress>.cwfm-panel-header h3{font-size:var(--gr-fs-page);line-height:32px;font-weight:400}
 .gr-dress .cwfm-group-title{font-size:var(--gr-fs-page);line-height:var(--gr-lh-page);font-weight:400;margin-bottom:var(--gr-s3)}
 .gr-dress .cwfm-subhead{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);font-weight:400;color:var(--gr-fg)}
 .gr-dress .cwfm-newbook-title{font-weight:400}

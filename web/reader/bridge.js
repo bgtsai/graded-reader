@@ -1,4 +1,5 @@
 // 接上閱讀器（mod）。閱讀器執行前先裝好 window.__gr，建置時換進去的幾處會呼叫這裡。
+import { convertDoc, convertsBook } from '../hanzi.js';
 import { type } from './type.js';
 import { CSS, Positions, cfiFilter, restore, show, shownText } from './position.js';
 
@@ -11,6 +12,11 @@ export const NARROWEST = 20;
 /** 翻頁時的箭頭多大：scale＝閱讀器照螢幕算的，blank＝內文旁邊的留白多寬（flow.arrowAt），glyph＝箭頭在 scale 1 時多寬。最寬占留白一半，左右各留四分之一。 */
 const ARROW_SHARE = 0.5;
 const arrow = (scale, blank, glyph) => Math.min(scale, blank * ARROW_SHARE / glyph);
+/** 箭頭停在哪裡（螢幕座標）。看起來在正中央的是外框那個三角形的重心，它比箭頭的中間偏平的那一邊，所以往尖角移：
+    外框＝中線的三角形（寬 w、半高 h）往外長線寬的一半 r（圓頭），重心離中間多遠用面積分算出來，r＝0 時剛好是寬度的 1/6。
+    x＝留白的正中央，full＝畫布實際有幾個像素。只在最後對齊像素，而且兩邊都從自己那一側的邊緣算，左右才會剛好對稱。 */
+export const lean = (w, h, r) => w * (w * h / 6 + h * r + r * r * Math.atan2(h, w)) / (w * h + 2 * h * r + 2 * r * Math.hypot(w, h) + Math.PI * r * r);
+const arrowX = (x, dir, full, w, h, r) => { const k = devicePixelRatio || 1, d = Math.round(((dir === 'left' ? x : innerWidth - x) - lean(w, h, r)) * k) / k; return dir === 'left' ? d : full / k - d; };
 const PIN_MS = 300; // 換完後瀏覽器還會再排一次
 /** 對照模式開著時，「這一頁看得到哪裡」由它回答（fn 回傳原文的範圍，沒開就回傳 null）。 */
 export function coverWith(fn) { cover = fn; }
@@ -30,7 +36,7 @@ export { top };
 
 /** onToolbar(工具列, 中間的空位)：閱讀器做好那一塊時呼叫。panel：重新分類設定面板的那個物件。 */
 export function install(onToolbar, panel) {
-  window.__gr = { shownText, attach, toolbar: onToolbar, panel, type, top, room, arrow, NARROWEST };
+  window.__gr = { shownText, attach, toolbar: onToolbar, panel, type, top, room, arrow, arrowX, NARROWEST, script: { on: convertsBook(), doc: convertDoc } };
 }
 
 function attach(m) {

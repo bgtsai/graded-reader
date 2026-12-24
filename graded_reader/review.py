@@ -92,7 +92,7 @@ class Review:
         c = said[seen % len(said)] if said else {}
         zh = r["zh"] or next((x["sense"] for x in said if x["sense"]), "")
         book = self.words.packs.books.get(r["lang"])
-        return {"id": r["id"], "word": r["word"], "lang": r["lang"], "say": book.say if book else r["lang"], "ipa": r["ipa"], "zh": zh, "clicks": r["clicks"], "new": r["started"] is None, "due": r["due"], "days": r["days"] or 0,
+        return {"id": r["id"], "word": r["word"], "lang": r["lang"], "say": book.say if book else r["lang"], "ipa": r["ipa"], "zh": zh, "from_model": not r["zh"], "clicks": r["clicks"], "new": r["started"] is None, "due": r["due"], "days": r["days"] or 0,
                 "next": [step(r["days"] or 0, seen, r["id"], g) for g in (FORGOT, HARD, GOOD)],
                 "seen": {k: c.get(k) for k in ("surface", "shown", "zh", "sense", "title", "chapter", "book_id", "cfi", "on_shelf")} if c else None}
 

@@ -4,6 +4,7 @@ import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { langName } from './ready.js';
+import { dictText, homeText, useScript } from './hanzi.js';
 import { dressed, speaker, voice } from './say.js';
 import { followScheme } from './theme.js';
 
@@ -57,7 +58,7 @@ async function load(extra = 0) {
     tongue.value = got.langs.includes(was) ? was : '';
   }
   tongue.hidden = got.langs.length < 2;
-  queue = got.cards;
+  queue = got.cards.map((c) => ({ ...c, zh: c.from_model ? homeText(c.zh) : dictText(c.zh), seen: c.seen && { ...c.seen, zh: homeText(c.seen.zh), sense: homeText(c.seen.sense) } }));
   later = [];
   waiting = got.waiting;
   if (queue.length) next(); else finish(got);
@@ -225,6 +226,7 @@ async function start() {
   try {
     const { values, spec } = await api('GET', '/api/settings');
     way = values.review_way;
+    await useScript(values.script);
     ways.set(way);
     const step = stepper({ ...spec.review_new, step: 5 }, values.review_new, async (v) => {
       try { await api('PUT', '/api/settings', { review_new: v }); if (!open) load(); } catch (e) { sorry(e); }

@@ -19,6 +19,7 @@ APP = [
     ("設定", '= "__INITIAL_SETTINGS__";', "= window.__cwfmBoot.settings;"),
     ("位置", '= "__INITIAL_POSITION__";', "= window.__cwfmBoot.position;"),
     ("書籤", '= "__INITIAL_BOOKDATA__";', "= null;"),
+    ("介面語言沒有另外選的", "const CWFM_UI_LANG_PREF = INITIAL_SETTINGS && (", "const CWFM_UI_LANG_PREF = false && ("),
     ("介面語言跟著母語", "((navigator.language || '').toLowerCase()", "((document.documentElement.lang || navigator.language || '').toLowerCase()"),
     ("英文介面的冒號", "t('group_new_book') + '：' + labelText", "t('group_new_book') + (CWFM_LOCALE === 'zh' ? '：' : ': ') + labelText"),
     ("診斷紀錄關掉", "const CWFM_DEBUG = true;", "const CWFM_DEBUG = false;"),
@@ -42,9 +43,10 @@ APP = [
     ("箭頭不跟色塊綁在一起 2", "if (tapZone?.classList.contains('cwfm-tap-visible')) return;", "if (!settings.tapZoneEnabled) return;"),
     ("箭頭的畫布跟著視窗換大小", "        if (cwfmPageAnimCanvas) return;\n", "        if (cwfmPageAnimCanvas?.style.width === window.innerWidth + 'px' && cwfmPageAnimCanvas.style.height === window.innerHeight + 'px') return;\n        cwfmPageAnimCanvas?.remove();\n"),
     # 箭頭看的是內文旁邊的留白，跟點擊區多寬無關（使用者定）。原本停在點擊區中央偏外 20 單位（畫布是算上滑動的距離置中的）
-    ("翻頁時的箭頭：放在留白裡", "            let cx, cy;\n            if (tapZone) {", "            let cx, cy;\n            const at = window.__gr.flow?.arrowAt(dir);\n            if (at) {\n                cx = at.x;\n                cy = at.y;\n            } else if (tapZone) {"),
-    ("翻頁時的箭頭：大小跟著留白", "const scale    = CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H;", "const scale    = window.__gr.arrow(CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H, 2 * Math.min(cwfmPageAnimCX, window.innerWidth - cwfmPageAnimCX), CANIM_P2_TIP - CANIM_P2_BACK + CANIM_SVG_H * CANIM_STROKE_W / 24);"),
-    ("翻頁時的箭頭：停在留白正中央", "const cx = cwfmPageAnimCX;", "const cx = cwfmPageAnimCX - (cwfmPageAnimDir === 'right' ? 1 : -1) * ((backTgt + tipTgt) / 2 - bmpW / 2);"),
+    ("翻頁時的箭頭：放在留白裡", "            let cx, cy;\n            if (tapZone) {", "            let cx, cy;\n            const at = window.__gr.flow?.arrowAt(dir);\n            cwfmPageAnimRoom = at?.room;\n            if (at) {\n                cx = at.x;\n                cy = at.y;\n            } else if (tapZone) {"),
+    ("翻頁時的箭頭：大小跟著留白", "const scale    = CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H;", "const scale    = window.__gr.arrow(CWFM_PAGE_ANIM_SIZE / CANIM_SVG_H, cwfmPageAnimRoom ?? 2 * Math.min(cwfmPageAnimCX, window.innerWidth - cwfmPageAnimCX), CANIM_P2_TIP - CANIM_P2_BACK + CANIM_SVG_H * CANIM_STROKE_W / 24);"),
+    ("翻頁時的箭頭：重心停在留白正中央", "const cx = cwfmPageAnimCX;", "const cx = window.__gr.arrowX(cwfmPageAnimCX, cwfmPageAnimDir, cwfmPageAnimCanvas.width, P2tip - P2back, svgH_px / 2, halfSW) - (cwfmPageAnimDir === 'right' ? 1 : -1) * ((backTgt + tipTgt) / 2 - bmpW / 2);"),
+    ("翻頁時的箭頭：比較窄的那一邊有多寬", "    let cwfmPageAnimCX     = 0;", "    let cwfmPageAnimRoom   = null;\n    let cwfmPageAnimCX     = 0;"),
     ("有翻頁時的箭頭就不用固定的箭頭", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);", "zone.classList.toggle('cwfm-tap-visible', visible && enabled);\n            zone.classList.toggle('gr-no-arrow', !!settings.pageFlipAnimEnabled);"),
     # 照螢幕寬算，平板會到 290%，使用者在 iPad 上看是太大
     ("平板的字級", "out.fontSize = Math.max(70,", "out.fontSize = kind === 'tablet' ? 180 : Math.max(70,"),
@@ -57,7 +59,7 @@ APP = [
     ("關於：安裝方式", "row(t('about_install'), isDocker ? 'Docker' : t('about_tm_script'));", ""),
     ("關於：說明頁", "'https://github.com/bgtsai/calibre-web-foliate-docker'", "'https://github.com/bgtsai/graded-reader'"),
     # 字的排版分四組（web/reader/type.js）：設定檔存 grType，套用與存檔之前先把面板正在改的那一組抄回去
-    ("排版四組：設定檔的欄位", "'fontFamily', 'fontSize', 'letterSpacing', 'lineSpacing', 'justify',\n        'hyphenate', 'disableLigatures', 'convertS2T', 'themeName'", "'grType', 'convertS2T', 'themeName'"),
+    ("排版四組：設定檔的欄位", "'fontFamily', 'fontSize', 'letterSpacing', 'lineSpacing', 'justify',\n        'hyphenate', 'disableLigatures', 'convertS2T', 'themeName'", "'grType', 'themeName'"),
     ("排版四組：內建值", "        return cwfmThemeSnapshot(base);\n", "        window.__gr.type.fresh(base);\n        return cwfmThemeSnapshot(base);\n"),
     ("排版四組：搬舊設定", "            cwfmApplyBookSettings(parsed);\n", "            window.__gr.type.migrate(parsed);\n            cwfmApplyBookSettings(parsed);\n"),
     ("排版四組：打開面板", "    function buildSettingsPanel() {\n        const settings = loadSettings();\n", "    function buildSettingsPanel() {\n        const settings = loadSettings();\n        window.__gr.type.load(settings);\n"),
@@ -90,12 +92,20 @@ APP = [
     ("往後找字 1", "const tw0 = " + WALK + ";\n            if (child)", "const tw0 = " + WALK_SHOWN + ";\n            if (child)"),
     ("往後找字 2", "const tw = " + WALK + ";\n        while (n) {", "const tw = " + WALK_SHOWN + ";\n        while (n) {"),
     ("往前找字", "const tw = " + WALK + ";\n        tw.currentNode = node;\n        let p;", "const tw = " + WALK_SHOWN + ";\n        tw.currentNode = node;\n        let p;"),
+    # 簡繁由 web/hanzi.js 換：一個設定管內文、翻譯、詞典，段落身分照原本的字
+    ("簡繁：要不要換", "cwfmS2TOn = !cwfmImg.active && cwfmConvertKey(!!cwfmEarlySetting('convertS2T', 'text'), (INITIAL_SETTINGS || {}).convertMode);\n            if (cwfmS2TOn) {\n                cwfmS2TConverter();\n", "cwfmS2TOn = !cwfmImg.active && window.__gr.script.on;\n            if (cwfmS2TOn) {\n"),
+    ("簡繁：換一章", "    function cwfmConvertDocS2T(doc) {\n", "    function cwfmConvertDocS2T(doc) {\n        return window.__gr.script.doc(doc);\n"),
+    ("簡繁：不看閱讀器自己的開關", "const cwfmConvWant = cwfmConvertKey(!!settings?.convertS2T, settings?.convertMode);", "const cwfmConvWant = cwfmS2TOn;"),
+    ("簡繁：轉換表另外放", '= "__CWFM_OPENCC__";', '= "";'),
     ("交出閱讀器", "    // 使用者主動導覽（目錄、書內連結、進度條、書籤/位置跳轉）：先移除標記，恢復章節原本的排版。\n",
      "    window.__gr.attach({ view, restyle: () => applySettings(window.__cwfm.settings), removeMarker: cwfmMarkerRemove, pageStart: cwfmPageStartCfi, turnLeft: cwfmGoLeft, turnRight: cwfmGoRight,\n"
      "        getLock: () => cwfmLockedAnchorCfi, setLock: (cfi) => { cwfmLockedAnchorCfi = cfi; } });\n"),
 ]
 
 BUNDLE = [
+    # 換過簡繁的書字數會差幾個字：以前存的位置可能比現在的節點長，停在最後就好，不能丟例外（那樣整章載不進來）
+    ("位置超過長度 1", ": l.setStart(a.node, a.offset),", ": l.setStart(a.node, Math.min(a.offset, a.node.data?.length ?? a.node.childNodes.length)),"),
+    ("位置超過長度 2", ": l.setEnd(o.node, o.offset),", ": l.setEnd(o.node, Math.min(o.offset, o.node.data?.length ?? o.node.childNodes.length)),"),
     # 只開 EPUB，不附 PDF 的檔案
     ("PDF 樣式 1", 'await Ac(vc("text_layer_builder.css"))', '""'),
     ("PDF 樣式 2", 'await Ac(vc("annotation_layer_builder.css"))', '""'),
@@ -127,13 +137,14 @@ def build(mod, out=OUT):
         app = replace_once(app, label, old, new)
     app = app.replace("__VIEWER_SELECTOR__", "#viewer")
     app = replace_once(app, "版本", '= "__CWFM_VERSION__";', "= " + json.dumps(version) + ";")
-    left = set(re.findall(r"""= ['"](__[A-Z_]+__)['"];""", app)) - {"__CWFM_OPENCC__"}
+    left = set(re.findall(r"""= ['"](__[A-Z_]+__)['"];""", app))
     if left:
         sys.exit(f"還有沒換到的佔位字串：{left}")
-    opencc = (mod / "vendor/opencc-full.js").read_text(encoding="utf-8")
-    app = replace_once(app, "簡繁轉換", '= "__CWFM_OPENCC__";', "= " + json.dumps(opencc) + ";")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(bundle + "\n" + app, encoding="utf-8", newline="\n")
+    # 簡繁的轉換表（opencc-js）：約 1 MB，要用到才載，包成一般的模組
+    opencc = (mod / "vendor/opencc-full.js").read_text(encoding="utf-8")
+    (out.parent / "opencc.js").write_text(f"const exports = {{}}, module = {{}};\n{opencc}\nexport const {{ Converter }} = exports;\n", encoding="utf-8", newline="\n")
     print(f"閱讀器 v{version} → {out}（{out.stat().st_size / 1e6:.1f} MB）")
 
 

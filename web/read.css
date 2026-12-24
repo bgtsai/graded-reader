@@ -45,7 +45,7 @@ html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 .cwfm-group-body>*+.read-set:not(:empty),.cwfm-group-body>.read-set:not(:empty)+*,.cwfm-group-body>.read-set+div>.cwfm-field:first-child,.read-convert{margin-top:var(--gr-s4)}
 .read-hint{margin-top:var(--gr-s1)}
 .read-ends{margin-top:var(--gr-s2)}
-/* 單頁／對照、英文／中文：捲動時留在最上面 */
+/* 單頁／對照、西文／中日韓：捲動時留在最上面 */
 .read-head{position:sticky;top:calc(var(--gr-s4)*-1);z-index:2;margin:0 calc(var(--gr-s6)*-2) 0 calc(var(--gr-s4)*-1);padding:var(--gr-s2) calc(var(--gr-s6)*2) var(--gr-s2) var(--gr-s4);background:var(--gr-bg);box-shadow:0 1px 0 var(--gr-line)}
 .read-set.read-head>.read-here{min-height:calc(var(--gr-lh-sm)*2)}
 .read-convert{padding-bottom:var(--gr-s3);border-bottom:1px solid var(--gr-line)}

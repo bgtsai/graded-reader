@@ -1,8 +1,9 @@
-// 閱讀頁的設定面板：分類、單頁／對照與英文／中文的切換、搜尋。
+// 閱讀頁的設定面板：分類、單頁／對照與西文／中日韓的切換、搜尋。
 // 閱讀器先照它原本的分組做好全部控制項，arrange() 把它們搬進這裡的分類；我們自己的設定由 setup.js 填進同一批分類。
 // 分類照「使用者想改什麼」分，不照程式分。怎麼決定的、每個想法該去哪一類，寫在 docs/設定分類.md，tests/test_panel.py 照那份檢查。
-import { btn, el, seg, setOff } from '/ui/gr-ui.js';
-import { native, tr } from '/ui/text.js';
+import { btn, el, seg } from '/ui/gr-ui.js';
+import { tr } from '/ui/text.js';
+import { HOME } from '../hanzi.js';
 import { type } from './type.js';
 
 const NAMES = {
@@ -11,14 +12,12 @@ const NAMES = {
   gr_simple: tr`改寫與翻譯`, gr_words: tr`查字`,
   gr_profile: tr`設定檔`, gr_more: tr`其他`,
 };
-const NO_ZH = tr`這本書就是母語寫的，沒有翻譯`;
 export const LINES = ['gr_color', 'gr_keys', 'gr_words'];
-const MODE = { single: tr`單頁`, compare: tr`對照` }, LANG = { en: tr`英文`, zh: native };
+const MODE = { single: tr`單頁`, compare: tr`對照` }, LANG = { en: tr`西文`, zh: tr`中日韓` }; // 字型照文字分，不照哪一種語言分
 /** 閱讀器原本的名稱把說明也塞在裡面、又偏術語：改成短的名稱，說明放在下面。 */
 const RENAME = {
   fontSize: [tr`大小(%)`], letterSpacing: [tr`字距(em)`], lineSpacing: [tr`行距(倍)`], justify: [tr`左右對齊`], hyphenate: [tr`長單字換行時斷開`],
   disableLigatures: [tr`關掉連字`, tr`字型會自動換掉整個詞（簡轉繁字型）的，不要關。`],
-  convertS2T: [tr`簡體書轉成繁體`, tr`只轉書原本的字，單頁和對照都算。`],
   horizontalSizeMode: [tr`左右`], verticalSizeMode: [tr`上下`], columns: [tr`分欄`], maxColumnCount: [tr`最多幾欄`], columnGapPx: [tr`欄與欄的間距(px)`],
   leftRightPadding: [tr`左右留白(px)`], topBottomPadding: [tr`上下留白(px)`], targetContentWidthPx: [tr`文字區寬度(px)`], targetContentHeightPx: [tr`文字區高度(px)`],
   customTextColor: [tr`文字顏色`], customBackgroundColor: [tr`背景顏色`, tr`開關關掉，就用書自己的顏色。`],
@@ -28,14 +27,13 @@ const RENAME = {
   pageFlipAnimColor: [tr`翻頁時閃一下箭頭`, tr`讓你知道往哪邊翻了。`], pageFlipDebounceMs: [tr`防止連翻兩頁(ms)`, tr`翻頁後這段時間內再翻不算。`],
   autoHideToolbar: [tr`工具列自動收起來`, tr`3 秒沒動就收起來；滑鼠移到上下邊緣，或點一下那裡就出現。`],
   cursorAutoHideEnabled: [tr`滑鼠不動時藏起游標`], cursorAutoHideDelaySeconds: [tr`幾秒沒動才藏(秒)`], showBookmarkHighlights: [tr`在書裡標出書籤的摘錄`],
-  uiLanguage: [tr`閱讀器的介面語言`, tr`換了要重新整理才生效。`],
 };
 /** 使用者可能會打的別的說法。左邊是設定的代號，我們自己的設定用畫面上的名稱。 */
 const ALSO = {
   font: tr`字體 上傳字型 楷體 明體`, fontSize: tr`字級 字太小 字太大 放大 縮小`, letterSpacing: tr`間距 太擠 太開`, lineSpacing: tr`間距 太擠 太開 行高`, justify: tr`兩端對齊 靠左 切齊`, hyphenate: tr`連字號 斷字`,
-  disableLigatures: tr`詞彙替換`, convertS2T: tr`簡轉繁 繁體 簡體`, horizontalSizeMode: tr`寬度 太寬 邊距 每行幾個字 留白`, verticalSizeMode: tr`高度 邊距 留白`, maxColumnCount: tr`兩欄 雙欄`, leftRightPadding: tr`邊距`, topBottomPadding: tr`邊距`,
+  disableLigatures: tr`詞彙替換`, horizontalSizeMode: tr`寬度 太寬 邊距 每行幾個字 留白`, verticalSizeMode: tr`高度 邊距 留白`, maxColumnCount: tr`兩欄 雙欄`, leftRightPadding: tr`邊距`, topBottomPadding: tr`邊距`,
   flow: tr`捲動 滾動 分頁`, preferBookDirection: tr`直書`, reverseTapZones: tr`反了 左右相反 反轉`, tapZoneEnabled: tr`點擊區`, tapZoneWidthPx: tr`兩側 太寬 蓋到字 擋住`, tapZoneVisible: tr`提示 隱藏 藏起來 色塊 半透明 翻頁區`, pageFlipAnimColor: tr`動畫 特效`, pageFlipDebounceMs: tr`滾輪 翻太多頁 翻太快`,
-  autoHideToolbar: tr`擋住 上面那一排 隱藏`, cursorAutoHideEnabled: tr`擋住 隱藏`, customTextColor: tr`字色 太黑`, customBackgroundColor: tr`底色 太亮 太白 護眼 夜間 深色`, scheme: tr`主題 深色 暗色 夜間 護眼 太亮`, uiLanguage: tr`英文介面 language`,
+  autoHideToolbar: tr`擋住 上面那一排 隱藏`, cursorAutoHideEnabled: tr`擋住 隱藏`, customTextColor: tr`字色 太黑`, customBackgroundColor: tr`底色 太亮 太白 護眼 夜間 深色`, scheme: tr`主題 深色 暗色 夜間 護眼 太亮`, [tr`簡體或繁體`]: tr`簡轉繁 繁轉簡 轉換 簡中 繁中`,
   [tr`翻頁方向`]: tr`反了 右翻 左翻 直書`, [tr`左邊`]: tr`左頁 交換 原文 中文 改寫`, [tr`右邊`]: tr`右頁 交換 原文 中文 改寫`, [tr`左右對調`]: tr`交換 反了`, [tr`原文調淡`]: tr`太搶眼 變淡 顏色`, [tr`中間空隙`]: tr`欄距 間距 太擠`, [tr`左右邊距`]: tr`留白`, [tr`上下邊距`]: tr`留白`, [tr`左邊佔`]: tr`比例 寬度 一樣寬`,
   [tr`難度`]: tr`太難 太簡單 級數 英檢`, [tr`空閒時`]: tr`背景 整本 先做好`, [tr`點單字`]: tr`生字`, [tr`句子標記`]: tr`藍底 底色`, [tr`換模型`]: tr`顯示卡 下載 記憶體 金鑰 多少錢 價格 token openai gemini`, [tr`模型`]: tr`顯示卡 下載 calibre 費用`, [tr`加入書籤`]: tr`快捷鍵`, [tr`往左`]: tr`快捷鍵 方向鍵`, [tr`往右`]: tr`快捷鍵 方向鍵`, [tr`更簡單`]: tr`快捷鍵`, [tr`更難`]: tr`快捷鍵`, [tr`開關對照`]: tr`快捷鍵`, [tr`換成改寫`]: tr`快捷鍵`, [tr`文字書`]: tr`備份 整套`, [tr`閱讀頁怎麼操作`]: tr`操作說明 教學`,
 };
@@ -47,6 +45,7 @@ const textOf = (e) => e.textContent.replace(/\s+/g, ' ').trim();
 export class Panel {
   LINES = LINES;
   nameOf = nameOf;
+  LANG = LANG;
   boxes = {};     // 分類 → 給 setup.js 放東西的地方
   nodes = [];     // 要跟著深淺色的
   flow = null;    // 改寫接上之後才有
@@ -73,7 +72,9 @@ export class Panel {
     const top = own('gr_text');
     move('gr_text', 'group_font', 'group_typography');
     this.convert = el('div', 'read-convert');
-    this.convert.append(...from.group_convert.childNodes);
+    this.convert.append(this.boxes.convert = el('div', 'gr read-set'));
+    this.nodes.push(this.boxes.convert);
+    for (const gone of ['group_convert', 'group_language']) from[gone].replaceChildren(); // 簡繁是我們自己的設定；介面語言跟著母語，不另外選
     to.gr_text.append(this.convert);
     this.boxes.textEnd = own('gr_text');
 
@@ -101,7 +102,7 @@ export class Panel {
     this.boxes.words = own('gr_words');
     move('gr_profile', 'group_theme');
     this.boxes.moreTop = own('gr_more');
-    move('gr_more', 'group_reading_behavior', 'group_language', 'group_about');
+    move('gr_more', 'group_reading_behavior', 'group_about');
     const left = Object.entries(from).filter(([, b]) => [...b.children].length);
     if (left.length) console.error('[gr] 這些設定沒有搬到新的分類', left.map(([k]) => k));
 
@@ -129,13 +130,12 @@ export class Panel {
     }
   }
 
-  // ---- 單頁／對照、英文／中文 ----
+  // ---- 單頁／對照、西文／中日韓 ----
   heads(top, sheet) {
     const mode = (v) => this.pick([v, this.now[1]]), lang = (v) => this.pick([this.now[0], v]);
     const make = (options, label, on) => { const s = seg(Object.entries(options), Object.keys(options)[0], on); s.node.setAttribute('aria-label', label); return s; };
     this.modes = [make(MODE, tr`單頁還是對照`, mode), make(MODE, tr`單頁還是對照`, mode)];
-    this.langs = make(LANG, tr`內容的語言`, lang);
-    if (this.same) setOff(this.langs.button('zh'), true, NO_ZH);
+    this.langs = make(LANG, tr`哪一種文字`, lang);
     this.notes = [top, sheet].map((box, k) => {
       const row = el('div', 'gr-row read-which'), note = el('div', 'gr-row read-here'), said = el('div', 'gr-sm');
       const go = btn(tr`切過去`, () => this.goThere());
@@ -146,20 +146,20 @@ export class Panel {
       return { said, go };
     });
   }
-  /** 畫面上現在是哪一種：[單頁還是對照, 語言]。 */
+  /** 畫面上現在是哪一種：[單頁還是對照, 哪一種文字]。 */
   seen() {
     const { flow } = this, view = flow ? (flow.mode === 'compare' ? 'compare' : 'single') : type.view;
-    if (!flow || type.chinese) return [view, type.chinese ? 'zh' : 'en'];
-    if (view === 'single') return [view, flow.mode === 'zh' ? 'zh' : 'en'];
-    return [view, this.langsIn(view).includes(this.now?.[1]) ? this.now[1] : this.langsIn(view)[0]];
+    const there = this.langsIn(view);
+    return [view, there.includes(this.now?.[1]) ? this.now[1] : there[0]];
   }
-  /** 畫面上那一種看得到哪些語言。 */
+  /** 畫面上那一種看得到哪些文字。書是 type.book，翻譯是 type.home，兩個可能一樣。 */
   langsIn(view) {
     const { flow } = this;
-    if (!flow || type.chinese) return [this.seen()[1]];
-    if (view === 'single') return [flow.mode === 'zh' ? 'zh' : 'en'];
+    if (!flow) return [type.book];
+    if (view === 'single') return [flow.mode === 'zh' ? type.home : type.book];
     const { compare_left: a, compare_right: b } = flow.settings;
-    return ['en', 'zh'].filter((l) => [a, b].some((x) => (x === 'zh') === (l === 'zh')));
+    const there = [a, b].map((x) => (x === 'zh' ? type.home : type.book));
+    return ['en', 'zh'].filter((l) => there.includes(l));
   }
   pick([view, lang]) {
     this.now = [view, lang];
@@ -169,27 +169,30 @@ export class Panel {
     this.langs.set(lang);
     this.single.hidden = view !== 'single';
     this.boxes.compare.hidden = view !== 'compare';
-    this.convert.hidden = lang !== 'zh';
+    this.convert.hidden = lang !== 'zh' || !this.chinese;
     this.show();
     this.wrap.dispatchEvent(new CustomEvent('gr:pick'));
   }
+  /** 書或翻譯是中文，才有簡體繁體可以選。 */
+  get chinese() { return !!HOME || (type.book === 'zh' && !/^(ja|ko)/i.test(this.flow?.tag ?? '')); }
   /** 說明現在改的看不看得到。 */
   show() {
     const [view, lang] = this.now, there = view === this.seen()[0];
-    const tell = ({ said, go }, ok, what) => {
+    const never = ![type.book, type.home].includes(lang);
+    const tell = ({ said, go }, ok, what, no) => {
       const small = view === 'compare' && this.flow?.narrow, stuck = view === 'compare' && this.flow?.blocked;
-      said.textContent = ok ? tr`正在看的就是這一種，改了馬上看得到。` : small ? tr`視窗要更寬才能對照，可以先在這裡改好。` : stuck ? tr`這本書不能對照，可以先改好給別本用。` : tr`現在畫面上沒有${what}，切過去才看得到。`;
-      go.hidden = ok || !!small || !!stuck || !this.flow;
+      said.textContent = no ? tr`這本書和翻譯都沒有${LANG[lang]}的字，可以先改好給別本用。` : ok ? tr`正在看的就是這一種，改了馬上看得到。` : small ? tr`視窗要更寬才能對照，可以先在這裡改好。` : stuck ? tr`這本書不能對照，可以先改好給別本用。` : tr`現在畫面上沒有${what}，切過去才看得到。`;
+      go.hidden = no || ok || !!small || !!stuck || !this.flow;
     };
-    tell(this.notes[0], there && this.langsIn(view).includes(lang), tr`${MODE[view]}的${LANG[lang]}`);
-    tell(this.notes[1], there, MODE[view]);
+    tell(this.notes[0], there && this.langsIn(view).includes(lang), tr`${MODE[view]}的${LANG[lang]}`, never);
+    tell(this.notes[1], there, MODE[view], false);
   }
   goThere() {
-    const { flow } = this, [view, lang] = this.now;
-    if (view === 'single') flow.setMode(lang === 'zh' ? 'zh' : flow.other === 'zh' ? 'rewrite' : flow.other);
+    const { flow } = this, [view, lang] = this.now, book = lang === type.book;
+    if (view === 'single') flow.setMode(!book ? 'zh' : flow.other === 'zh' ? 'rewrite' : flow.other);
     else {
       flow.setMode('compare');
-      if (!this.langsIn('compare').includes(lang)) flow.setSide('right', lang === 'zh' ? 'zh' : 'original');
+      if (!this.langsIn('compare').includes(lang)) flow.setSide('right', book ? 'original' : 'zh');
     }
     this.show();
   }
@@ -251,7 +254,7 @@ export class Panel {
     for (const { key, group } of this.sections) {
       const seen = new Set();
       for (const row of group.querySelectorAll('.cwfm-field,.gr-row')) {
-        if (row.closest('.read-head') || row.querySelector('button.gr-link') || row.parentElement.closest('.gr-row')) continue;
+        if (row.closest('.read-head') || row.querySelector('button.gr-link') || row.parentElement.closest('.gr-row') || (this.convert.contains(row) && !this.chinese)) continue;
         const own = row.matches('.gr-row') ? row.firstElementChild : row.querySelector('label,.cwfm-keychip');
         const name = own && textOf(own).replace(/\(.*\)$/, '');
         if (!name || seen.has(name)) continue;

@@ -4,6 +4,7 @@ import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { langName } from './ready.js';
+import { dictText, homeText, useScript } from './hanzi.js';
 import { dressed } from './say.js';
 import { followScheme } from './theme.js';
 
@@ -22,6 +23,9 @@ const STATES = {
   easy: [tr`常見字`, (w) => w.easy && w.state !== 'known'], // 排名在 B1 以內，可能早就會，方便一次清掉
 };
 const app = document.getElementById('app');
+/** 中文換成要看的那一種（〔簡體或繁體〕）：詞典的一律是繁體，模型寫的照母語。 */
+const script = api('GET', '/api/settings').then(({ values }) => useScript(values.script)).catch((e) => console.error('[gr] 讀不到設定', e));
+const read = async (url) => { const [got] = await Promise.all([api('GET', url), script]); return got.words.map((w) => ({ ...w, zh: w.from_model ? homeText(w.zh) : dictText(w.zh) })); };
 const from = Number(new URLSearchParams(location.search).get('book')) || null;
 let words = [], shown = [], sort = 'recent', drawn = 0, opened = null, picked = null, anchor = null; // picked＝選取中的字（沒在選取時是 null）
 
@@ -167,8 +171,8 @@ async function fill(w, box) {
     const one = el('div', 'w-seen'), en = el('div', 'w-en');
     marked(en, c.shown, c.surface);
     one.append(en);
-    one.append(c.zh ? el('div', 'w-zh', c.zh) : el('div', 'w-zh gr-sm', tr`中文等模型有空時補上`));
-    if (c.sense) one.append(el('div', 'gr-sm', tr`這裡的意思：${c.sense}`));
+    one.append(c.zh ? el('div', 'w-zh', homeText(c.zh)) : el('div', 'w-zh gr-sm', tr`中文等模型有空時補上`));
+    if (c.sense) one.append(el('div', 'gr-sm', tr`這裡的意思：${homeText(c.sense)}`));
     const line = el('div', 'gr-row'), go = btn(tr`到書裡看`, () => { location.href = `/read/${c.book_id}#cfi=${encodeURIComponent(c.cfi)}`; });
     setOff(go, !c.on_shelf || !c.cfi, c.on_shelf ? tr`沒有記到位置` : tr`這本書不在書架上，加回書架就能看`);
     line.append(el('span', 'gr-sm', [c.title, c.chapter, c.level || tr`原文`, moment(c.at), c.times > 1 ? tr`點過 ${c.times} 次` : ''].filter(Boolean).join('　')), go);
@@ -253,7 +257,7 @@ async function handle(what, text, undoing, which = null) {
 // ---- 回收桶 ----
 async function openBin() {
   let gone;
-  try { ({ words: gone } = await api('GET', '/api/words/removed')); } catch (e) { toast.say(e.message); return; }
+  try { gone = await read('/api/words/removed'); } catch (e) { toast.say(e.message); return; }
   const box = dialog(tr`回收桶`), line = el('div', 'gr-row w-bin'), wrong = el('div', 'gr-sm gr-is-bad'), rows = el('ul', 'gr-box gr-list');
   const clear = btn(tr`清空`, () => sure(true));
   wrong.setAttribute('role', 'status');
@@ -272,7 +276,7 @@ async function openBin() {
     try {
       const { count } = await api('POST', '/api/words/state', { ids, do: what });
       wrong.textContent = what === 'restore' && !count ? tr`這個字已經永久刪除了。` : '';
-      ({ words: gone } = await api('GET', '/api/words/removed'));
+      gone = await read('/api/words/removed');
       // 已經還原或永久刪掉的，〔復原〕不用再退那一步
       for (let i = done.length; i--;) if (done[i].undoing === 'restore' && !done[i].ids.some((id) => gone.some((w) => w.id === id))) done.splice(i, 1);
       remember();
@@ -309,7 +313,7 @@ function keepScroll(fn) {
 
 async function load() {
   try {
-    ({ words } = await api('GET', '/api/words'));
+    words = await read('/api/words');
     bookList();
     tongueList();
     keepScroll(draw);
@@ -329,7 +333,7 @@ live((e) => {
   if (e.type !== 'answer') return;
   clearTimeout(again);
   again = setTimeout(async () => {
-    try { ({ words } = await api('GET', '/api/words')); } catch { return; }
+    try { words = await read('/api/words'); } catch { return; }
     const w = words.find((x) => x.id === opened), box = list.querySelector('.w-more');
     if (w && box) fill(w, box);
     for (const x of words) {

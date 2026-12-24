@@ -1,5 +1,6 @@
 // 設定面板裡我們自己的設定：改寫與翻譯、查字、對照的版面、快速鍵。放在哪一類由 panel.js 決定。改了馬上生效：數值寫進 flow.settings（大家讀同一個物件），再存進小程式。
 import { NARROWEST } from './bridge.js';
+import { HOME } from '../hanzi.js';
 import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
 import { joined, native, tr } from '/ui/text.js';
 import { prepRows } from '../prep.js';
@@ -192,6 +193,13 @@ export function setupGroup(panel, flow, spec) {
 
   reset(boxes.keys, tr`上面這四個回到預設`, Object.keys(KEYS));
 
+  // ---- 簡體或繁體 ----
+  const script = seg([['as', tr`原樣`], ...(HOME === 'hans' ? ['hans', 'hant'] : ['hant', 'hans']).map((k) => [k, { hant: tr`繁體`, hans: tr`簡體` }[k]])], settings.script, (v) => flow.setScript(v).catch(trouble));
+  controls.script = script;
+  script.node.setAttribute('aria-label', tr`簡體或繁體`);
+  row(boxes.convert, tr`簡體或繁體`, script.node);
+  boxes.convert.append(el('div', 'gr-sm', tr`書、改寫、翻譯裡的中文都照這個顯示，存起來的不變。`));
+
   // ---- 文字：四組之間 ----
   const same = el('div', 'gr-row'), sameText = el('span', 'gr-sm'), back = el('div', 'gr-row'), backText = el('span', 'gr-sm');
   const put = (group, values) => { Object.assign(panel.settings.grType[group], values); type.load(panel.settings); panel.reread(); panel.apply(); };
@@ -202,7 +210,7 @@ export function setupGroup(panel, flow, spec) {
   ends.append(same, back);
   boxes.textEnd.append(ends);
   const names = () => {
-    const [view, lang] = panel.now, word = lang === 'zh' ? native : tr`英文`;
+    const [view, lang] = panel.now, word = panel.LANG[lang];
     sameText.textContent = tr`${view === 'single' ? tr`對照` : tr`單頁`}的${word}也用這一組`;
     backText.textContent = tr`${view === 'single' ? tr`單頁` : tr`對照`}的${word}回到預設`;
   };

@@ -415,7 +415,7 @@ def odd(c):
 
 
 def arrow(c):
-    """翻頁時的箭頭停在留白正中央、最寬占一半，跟點擊區多寬無關。對照看左右留白，單頁量內文真正的邊。"""
+    """翻頁時的箭頭：外框三角形的重心停在留白正中央、最寬占一半、左右對稱，跟點擊區多寬無關。對照看左右留白，單頁量內文真正的邊。"""
     c.pg.set_viewport_size({"width": 1100, "height": 800})
     ink = """async () => { const out = [], half = innerWidth / 2, box = (from) => { const a = document.querySelector('.cwfm-page-anim'), k = a.width / innerWidth, w = Math.round(half * k), d = a.getContext('2d').getImageData(from ? a.width - w : 0, 0, w, a.height).data; let l = 1e9, r = -1, top = 1e9, low = -1;
             for (let i = 3; i < d.length; i += 4) if (d[i] > 60) { const p = (i - 3) / 4, x = p % w, y = Math.floor(p / w); l = Math.min(l, x); r = Math.max(r, x); top = Math.min(top, y); low = Math.max(low, y); }
@@ -423,9 +423,19 @@ def arrow(c):
           for (const next of [true, false]) { (next ? F.mod.turnRight : F.mod.turnLeft)(); const end = performance.now() + 560; while (performance.now() < end) { await new Promise(requestAnimationFrame); } out.push(box(next)); await new Promise((d) => setTimeout(d, 900)); }
           return out; }"""
 
+    # 畫布上真的畫出來的像素，重心離那一側的邊緣多遠（用透明度加權，不看程式怎麼算）
+    ink = ink.replace("return r < 0", "let sum = 0, all = 0; for (let i = 3; i < d.length; i += 4) { const x = ((i - 3) / 4) % w; sum += d[i] * (from ? w - 1 - x : x); all += d[i]; } const heart = (sum / all + .5) / k;\n            return r < 0").replace("edge: (from", "heart, edge: (from")
+    # 外框的三角形填滿之後的重心：中線的寬、半高、線寬的一半，用格點積分
+    solid = """(wide) => { const H = 27.5 / 2, W = 12, R = 27.5 * 6 / 24 / 2, unit = wide / (W + 2 * R); let sum = 0, n = 0;
+      const far = (x, y, a, b, c, d) => { const t = Math.max(0, Math.min(1, ((x - a) * (c - a) + (y - b) * (d - b)) / ((c - a) ** 2 + (d - b) ** 2))); return Math.hypot(x - a - t * (c - a), y - b - t * (d - b)); };
+      for (let x = -R; x < W + R; x += .05) for (let y = -H - R; y < H + R; y += .1) { const inside = x >= 0 && x <= W && Math.abs(y) <= H * (1 - x / W);
+        if (inside || far(x, y, 0, -H, W, 0) <= R || far(x, y, 0, H, W, 0) <= R || far(x, y, 0, -H, 0, H) <= R) { sum += x; n++; } } return (W / 2 - sum / n) * unit; }"""
+
     def see(label, blank):
         got = c.js(ink)
-        c.ok(f"翻頁的箭頭在留白正中央（{label}）", all(g and abs(g["edge"] + g["wide"] / 2 - blank[g["side"]] / 2) <= 1.2 for g in got), (got, blank))
+        move = [c.js(solid, g["wide"]) if g else 0 for g in got]
+        c.ok(f"翻頁的箭頭重心在留白正中央（{label}）", all(g and m > .3 and abs(g["edge"] + g["wide"] / 2 - (blank[g["side"]] / 2 - m)) <= 1 for g, m in zip(got, move)), (got, blank, move))
+        c.ok(f"左右對稱（{label}）", all(got) and abs(got[0]["wide"] - got[1]["wide"]) <= .1 and abs(got[0]["edge"] - got[1]["edge"]) <= max(.1, abs(blank["left"] - blank["right"]) / 2 + .6 if blank["left"] != blank["right"] else 0), got)
         c.ok(f"箭頭不超過留白的一半（{label}）", all(g and g["wide"] <= blank[g["side"]] / 2 + 1 and g["tall"] > 7 for g in got), (got, blank))
         return got
     was = c.js("F.settings.compare_margin")
@@ -433,6 +443,21 @@ def arrow(c):
         c.js("([z, m]) => { __cwfm.settings.tapZoneWidthPx = z; __gr.panel.apply(); F.tune({ compare_margin: m }); }", [zone, margin])
         c.rest(700)
         see(f"對照，點擊區 {zone}、留白 {margin}", {"left": margin, "right": margin})
+    # 視窗寬是單數、縮放 125%、150%：左右還是一樣遠，差不到一個像素
+    for scale in (1.25, 1.5):
+        ctx = c.br.new_context(viewport={"width": 1101, "height": 801}, device_scale_factor=scale, locale="zh-TW")
+        c.spoil(ctx)
+        first, c.pg = c.pg, ctx.new_page()
+        try:
+            opened(c, c.last)
+            for margin in (48, 37):
+                c.js("(m) => F.tune({ compare_margin: m })", margin)
+                c.rest(700)
+                got = c.js(ink)
+                c.ok(f"縮放 {scale}、留白 {margin}：左右對稱", all(got) and abs(got[0]["edge"] - got[1]["edge"]) < .05 and got[0]["wide"] == got[1]["wide"] and abs(got[0]["heart"] - got[1]["heart"]) < .05, got)
+        finally:
+            c.pg = first
+            ctx.close()
     c.js("(m) => F.tune({ compare_margin: m })", was)
     c.js("() => { F.setMode('original'); }")
     c.rest(900)
@@ -503,6 +528,8 @@ MUTANTS = [
     ("bridge.js", "Math.min(scale, blank * ARROW_SHARE / glyph)", "scale", "不超過留白的一半"),
     ("flow.js", "if (this.cmp.on) left = right = this.settings.compare_margin;", "if (0) ;", "在留白正中央（對照"),
     ("flow.js", "const blank = out[dir] + this.sides[dir];", "const blank = __cwfm.settings.tapZoneWidthPx;", "箭頭都不動"),
+    ("bridge.js", " - lean(w, h, r)) * k)", ") * k)", "重心在留白正中央"),
+    ("bridge.js", "full / k - d;", "innerWidth - Math.round((innerWidth - x) * k) / k;", "左右對稱"),
     ("bar.js", "const onLeft = last?.mode === 'compare' &&", "const onLeft = false && last?.mode === 'compare' &&", "難度在改寫那一頁上方"),
 ]
 

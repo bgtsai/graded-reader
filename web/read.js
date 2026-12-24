@@ -7,6 +7,7 @@ import { Panel } from './reader/panel.js';
 import { setupGroup } from './reader/setup.js';
 import { Card } from './reader/card.js';
 import { MIN_WIDTH } from './reader/compare.js';
+import { useScript } from './hanzi.js';
 import { opensPlain } from './plain.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
@@ -28,7 +29,8 @@ async function main() {
     const [book, settings] = await Promise.all([api('POST', `/api/books/${id}/open`, {}), api('GET', '/api/settings')]);
     document.title = book.title;
     if (book.info.kind === 'drm') throw Object.assign(new Error(tr`這本書有加密（DRM），打不開。`), { code: 'drm' });
-    const reader = settings.values.reader;
+    const { reader, script } = settings.values, tag = book.lang || book.info.lang || '';
+    await useScript(script, tag);
     window.__cwfmBoot = {
       bookId: id,
       settings: Object.keys(reader).length ? reader : null, // null＝閱讀器照這台裝置算第一次的預設
@@ -44,8 +46,7 @@ async function main() {
     });
     const bar = new Bar();
     const panel = new Panel();
-    panel.same = !!book.pack?.same;
-    if (panel.same) untranslated(settings.values);
+    if (book.pack?.same) untranslated(settings.values);
     const { values } = settings, level = book.pack?.levels.includes(book.state.level) ? book.state.level : book.pack?.level;
     const rewritten = values.mode === 'rewrite' || (values.mode === 'compare' && [values.compare_left, values.compare_right].includes('simple'));
     const plain = rewritten && opensPlain({ pack: book.pack, grade: book.grade, level, view: book.state.view, choice: book.state.prep });
@@ -56,7 +57,7 @@ async function main() {
     install((...a) => bar.toolbar(...a), panel);
     let card = null;
     attached.then((mod) => {
-      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, info: book.info, level, plain, onState: (s) => { bar.show(s); if (hint) { bar.say(hint); hint = ''; } card?.setEngine(s.engineState); } });
+      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, tag, level, plain, onState: (s) => { bar.show(s); if (hint) { bar.say(hint); hint = ''; } card?.setEngine(s.engineState); } });
       card = new Card(flow, mod.view);
       bar.setCard(card);
       bar.flow = flow;

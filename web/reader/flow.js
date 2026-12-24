@@ -1,7 +1,8 @@
 // 改寫的流程：目前頁的狀態、什麼時候換成改寫、告訴小程式接下來要改哪些。
 // 原則：已經在看的頁不會自己換掉。翻頁、跳轉、使用者自己換難度時，準備好的直接就是改寫；
 // 正在看的頁等使用者點一下才換。
-import { locale, native, tr } from '/ui/text.js';
+import { native, tr } from '/ui/text.js';
+import { foreign, homeTag, useScript } from '../hanzi.js';
 import { live } from '../live.js';
 import { change, coverWith, place } from './bridge.js';
 import { Chapters } from './chapters.js';
@@ -10,7 +11,7 @@ import { pagesFrom } from './pages.js';
 import { offsetIn, paraText, paragraphs, pointAt } from './paras.js';
 import { sentenceAt, spansOf } from './position.js';
 import { api } from './store.js';
-import { type } from './type.js';
+import { DENSE_SCRIPT, type } from './type.js';
 
 /** 沒有合的語言包的書也打得開，只是不改寫；這些值只是讓畫面有東西可以算。 */
 const NO_PACK = { code: '', levels: ['A2', 'B1', 'B2', 'C1'], level: 'B1', tag: 'ZH', same: false, say: 'en-US', notes: {}, spaced: true };
@@ -26,7 +27,6 @@ const ENOUGH_LETTERS = 300;
 
 import { use as useTongue } from './tongue.js';
 
-const NATIVE = locale === 'zh-Hant' ? 'zh-Hant-TW' : locale; // 譯文的字型與斷行照這個
 const pick = (x) => (Array.isArray(x) ? x[0] : x);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const words = (s) => s.match(/\p{L}+/gu)?.reduce((n, w) => n + (/[\u3040-\u30ff\u3400-\u9fff\u0e00-\u0e7f]/.test(w) ? Math.ceil(w.length / 2) : 1), 0) ?? 0; // 沒有空格的文字：兩個字算一個，跟 segment.py 一樣
@@ -50,9 +50,9 @@ export function untranslated(settings) {
 }
 
 export class Flow {
-  constructor(mod, { bookId, title, settings, pack, info, level, plain, onState }) {
+  constructor(mod, { bookId, title, settings, pack, tag, level, plain, onState }) {
     this.pack = pack ?? NO_PACK; // 這本書的語言：有哪幾級、翻譯存成什麼代碼（packs.py 的 public）
-    Object.assign(this, { mod, bookId, title, settings, info, level: level ?? this.pack.level, plain, onState });
+    Object.assign(this, { mod, bookId, title, settings, tag, level: level ?? this.pack.level, plain, onState });
     useTongue(this.pack);
     this.view = mod.view;
     this.renderer = mod.view.renderer;
@@ -143,24 +143,25 @@ export class Flow {
     }).catch((e) => this.trouble(e));
   }
 
-  /** 書本來就是中文嗎。書沒有標語言時看內文。 */
+  /** 書是中日韓的文字嗎。書沒有標語言時看內文。 */
   checkLanguage(els) {
     if (this.guessed) return;
-    const tag = this.info?.lang || pick(this.view.book?.metadata?.language);
+    const tag = this.tag || pick(this.view.book?.metadata?.language);
     if (typeof tag === 'string' && tag && !/^(und|mul|zxx)/i.test(tag)) {
       this.guessed = true;
-      this.isChinese(/^(zh|yue)/i.test(tag));
+      this.isEast(DENSE_SCRIPT.test(tag));
       return;
     }
     const text = els.slice(0, 40).map(paraText).join(' ');
     if (text.replace(/[\s\d\p{P}]/gu, '').length < ENOUGH_LETTERS) return; // 書名頁之類，下一章再看
     this.guessed = true;
-    this.isChinese((text.match(/\p{Script=Han}/gu)?.length ?? 0) > text.length / 3 && !/[ぁ-ん]/.test(text));
+    this.isEast((text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0) > text.length / 3);
   }
-  /** 書本來就是中文：原文照中文那一組排。 */
-  isChinese(yes) {
-    if (yes === type.chinese) return;
-    type.chinese = yes;
+  /** 原文照中日韓那一組排，還是西文那一組。 */
+  isEast(yes) {
+    const now = yes ? 'zh' : 'en';
+    if (now === type.book) return;
+    type.book = now;
     this.mod.restyle();
   }
 
@@ -182,7 +183,7 @@ export class Flow {
     return out;
   }
 
-  /** 翻頁的箭頭停在哪裡：螢幕邊緣到內文那一條留白的正中央。跟點擊區多寬無關。
+  /** 翻頁的箭頭看哪一條留白：螢幕邊緣到內文，x 是正中央（最後停在哪裡由 bridge.js 的 arrowX() 算）。跟點擊區多寬無關。
       用整章的段落算，不只看這一頁：每頁縮排不一樣，箭頭才不會跳來跳去；翻頁滑到一半時量也一樣。 */
   arrowAt(dir) {
     const { ch, view, renderer } = this, o = view.getBoundingClientRect(), out = { left: o.left, right: innerWidth - o.right };
@@ -200,7 +201,8 @@ export class Flow {
     if (left < Infinity) this.sides = { left: Math.max(0, left), right: Math.max(0, right) };
     if (!this.sides) return null; // 還沒有看過有字的章節（封面）：閱讀器用原本的位置
     const blank = out[dir] + this.sides[dir];
-    return { x: dir === 'left' ? blank / 2 : innerWidth - blank / 2, y: o.top + o.height / 2, blank };
+    // room＝比較窄的那一邊：兩邊的箭頭用同一個大小，移得才會一樣多
+    return { x: dir === 'left' ? blank / 2 : innerWidth - blank / 2, y: o.top + o.height / 2, blank, room: Math.min(out.left + this.sides.left, out.right + this.sides.right) };
   }
 
   // ---- 哪些段落 ----
@@ -227,7 +229,7 @@ export class Flow {
       const { key, sentences } = this.ch.paras[i], got = this.chapters.get(key, this.pack.tag);
       this.zh.set(p, got);
       this.zhStale.delete(p);
-      out.push({ p, sentences, out: got, lang: NATIVE });
+      out.push({ p, sentences, out: got, lang: homeTag() });
     });
     if (kinds.includes('simple')) this.ch.els.forEach((p, i) => {
       if (!this.wanted(i) || this.fine(i) || !this.ready(i) || !which(i)) return;
@@ -536,6 +538,18 @@ export class Flow {
     if (is('compare_ratio', 'compare_gap', 'compare_margin', 'compare_edge', 'compare_dim')) this.cmp.again();
     if (is('pages_stock')) this.refresh(); // 要告訴小程式的頁數變了
     else if (is('redo_on_back')) this.update();
+  }
+
+  /** 簡繁換一種。書的內文要在排版之前換，所以中文書重新打開；別種語言的書只有翻譯會變，當場換。 */
+  async setScript(choice) {
+    this.settings.script = choice;
+    await api('PUT', '/api/settings', { script: choice });
+    if (!foreign()) { location.reload(); return; }
+    await useScript(choice, this.tag);
+    if (this.cmp.on) { this.cmp.again(true); return; }
+    const list = (this.ch?.els ?? []).flatMap((p, i) => (this.zh.has(p) ? [{ p, sentences: this.ch.paras[i].sentences, out: this.zh.get(p), lang: homeTag() }] : []));
+    if (list.length) change(list, this.pageStart());
+    this.mod.restyle();
   }
 
   /** 這本是看改寫還是看原文，記在書上：書架用它決定下次怎麼打開（enter()）。只看中文時兩種都不是。 */

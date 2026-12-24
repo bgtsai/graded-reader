@@ -1,4 +1,7 @@
 // 哪些是「一段」，以及段落的文字。文字的位置（UTF-16）跟小程式切句的位置是同一套。
+// 簡繁換過的書，畫面上的字跟原本的不一樣：這裡給的文字與位置一律照原本的（hanzi.js）。
+import { rawAt, rawOf, shownAt } from '../hanzi.js';
+
 const PARA = 'p,li,dd,dt,blockquote,div,section,article,body,td';
 export const BLOCK = 'p,li,dd,dt,blockquote,div,section,article,h1,h2,h3,h4,h5,h6,table,ul,ol,dl,pre,figure,hr,aside,header,footer,nav';
 const NEVER = 'table,pre,code,figure,figcaption,nav,h1,h2,h3,h4,h5,h6,caption,header,footer,math,svg,cwfm-ins';
@@ -20,7 +23,7 @@ export const isReading = (el) => /^(rt|rp)$/i.test(el.localName);
 function* pieces(p) {
   const walk = function* (n, note) {
     for (const c of n.childNodes) {
-      if (c.nodeType === 3 || c.nodeType === 4) yield [c, note ? '' : c.data];
+      if (c.nodeType === 3 || c.nodeType === 4) yield [c, note ? '' : rawOf(c)];
       else if (c.nodeType === 1 && !isOurs(c) && !/^(script|style)$/i.test(c.localName)) {
         if (c.localName.toLowerCase() === 'br') yield [c, '\n']; else yield* walk(c, note || isNote(c) || isReading(c));
       }
@@ -40,7 +43,7 @@ export function pointAt(p, offset, end = false) {
   let at = 0, last = null;
   for (const [n, t] of pieces(p)) {
     if (n.nodeType !== 1 && t) {
-      if (end ? offset <= at + t.length : offset < at + t.length) return { node: n, offset: Math.max(0, offset - at) };
+      if (end ? offset <= at + t.length : offset < at + t.length) return { node: n, offset: shownAt(n, Math.max(0, offset - at)) };
       last = n;
     }
     at += t.length;
@@ -55,7 +58,7 @@ export function offsetIn(p, node, offset) {
   r.collapse(true);
   let at = 0;
   for (const [n, t] of pieces(p)) {
-    if (n === node) return at + (t ? offset : 0);
+    if (n === node) return at + (t ? rawAt(n, offset) : 0);
     if (r.comparePoint(n, 0) >= 0) return at; // 這個節點在那一點後面
     at += t.length;
   }

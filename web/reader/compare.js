@@ -2,6 +2,7 @@
 // 閱讀器只會把一份內容排成多欄，所以另外用一個蓋在書上的框自己排頁；下面那本書保持原文，負責章節、樣式與位置（CFI）。
 // 位置一律是 { b 第幾塊, n 第幾句 }；一塊＝一段、一個標題、一張圖或一個表格。
 import { locale, tr } from '/ui/text.js';
+import { bookText, homeTag, homeText } from '../hanzi.js';
 import { between, gapOf } from './tongue.js';
 import { top as clear } from './bridge.js';
 import { BLOCK, offsetIn, paraText, pointAt } from './paras.js';
@@ -381,11 +382,11 @@ export class Compare {
         this.waits.push(w);
       } else {
         const mine = [], text = out && paraText(el), chinese = out && side === 'zh', box = chinese ? doc.createElement('gr-p') : body, runs = out && runsOf(el);
-        if (chinese) { body.lang = locale === 'zh-Hant' ? 'zh-Hant-TW' : locale; body.classList.add('gr-zh'); body.append(box); } // 字型與斷行照中文，排版照中文那一組
+        if (chinese) { body.lang = homeTag(); body.classList.add('gr-zh'); body.append(box); } // 字型與斷行照中文，排版照中文那一組
         for (let n = from; n < sentences.length; n++) {
           const s = doc.createElement('gr-s');
           if (out) {
-            fill(s, out[n] ?? text.slice(...sentences[n]).replace(/\s+/g, ' '), chinese && out[n] != null ? null : runs, text, sentences[n]);
+            fill(s, out[n] ?? text.slice(...sentences[n]).replace(/\s+/g, ' '), chinese && out[n] != null ? null : runs, text, sentences[n], chinese && out[n] != null ? homeText : bookText);
             if (out[n] == null) s.className = 'gr-gap';
           } else s.append(this.original(el, sentences, n));
           if (this.marked?.i === i && this.marked.n === n) s.classList.add('gr-mark');
@@ -402,7 +403,7 @@ export class Compare {
       top.removeAttribute('id');
       // 搬出來之後書的樣式可能認錯（:first-child），所以一律關掉，要放大的自己放
       top.classList.add('gr-plain');
-      if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, top.matches('.gr-zh:not(h1,h2,h3,h4,h5,h6)') ? { ...style.big, line: type.of(window.__cwfm.settings, 'zh').lineSpacing } : style.big, type.of(window.__cwfm.settings, top.matches('.gr-zh') ? 'zh' : 'en').fontFamily);
+      if (style.big && !from && !top.querySelector('gr-wait')) enlarge(top, top.matches('.gr-zh:not(h1,h2,h3,h4,h5,h6)') ? { ...style.big, line: type.of(window.__cwfm.settings, type.home).lineSpacing } : style.big, type.of(window.__cwfm.settings, top.matches('.gr-zh') ? type.home : type.book).fontFamily);
       const put = (k, v) => top.style.setProperty(k, v, 'important');
       put('margin-top', '0');
       put('margin-bottom', '0');

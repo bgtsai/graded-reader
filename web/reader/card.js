@@ -1,6 +1,7 @@
 // 查字卡片：點一下＝單字，點兩下＝整句，拖曳＝選到的範圍。
 import { btn, el, icon, setOff } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
+import { bookText, dictText, homeText } from '../hanzi.js';
 import { madeText } from './marks.js';
 import { spansOf } from './position.js';
 import { speaker, voice } from '../say.js';
@@ -91,7 +92,7 @@ export class Card {
     this.show(hit.range, where, tr`單字`);
     this.both(where, hit.range, hit.word);
     if (source) {
-      this.peek.replaceChildren(el('div', 'gr-sm', tr`原文`), el('div', 'gr-ctx', source.text));
+      this.peek.replaceChildren(el('div', 'gr-sm', tr`原文`), el('div', 'gr-ctx', bookText(source.text)));
       this.peek.hidden = false;
       this.peekSpot = { anchor: source.range, keep: source.range, wide: true };
     }
@@ -124,7 +125,7 @@ export class Card {
     this.zhText = source.zh;
     const acts = el('div', 'gr-acts');
     acts.append(btn(tr`回報`, () => this.report(acts, where)));
-    this.node.append(el('div', 'gr-sm', tr`原文`), el('div', 'gr-ctx', source.text), acts);
+    this.node.append(el('div', 'gr-sm', tr`原文`), el('div', 'gr-ctx', bookText(source.text)), acts);
     this.place();
   }
 
@@ -232,10 +233,10 @@ export class Card {
       for (const [i, x] of found.entries.entries()) {
         if (x.form) lines.push([tr`${x.word} 的${x.form}${x.ipa && !ipa.textContent ? ` [${x.ipa}]` : ''}`, 'gr-sm', i]);
         else if (i) lines.push([x.word, 'gr-sm', i]);
-        for (const z of x.zh) lines.push([z, '', i]);
+        for (const z of x.zh) lines.push([dictText(z), '', i]);
       }
     } else if (parts) {
-      for (const p of found.parts) if (p.entries[0]) lines.push([tr`${p.text}：${p.entries[0].zh[0]}`, '', 0]);
+      for (const p of found.parts) if (p.entries[0]) lines.push([tr`${p.text}：${dictText(p.entries[0].zh[0])}`, '', 0]);
     }
     ipa.hidden = !ipa.textContent;
     if (!lines.length) return false;
@@ -288,7 +289,7 @@ export class Card {
     try {
       const r = await api('POST', url, { ...body, book_id: this.flow.bookId });
       if (this.now !== mine) return null;
-      if (r.zh) { line.textContent = r.zh; delete line.dataset.wait; } else this.wait(line, tr`模型沒有回答`);
+      if (r.zh) { line.textContent = homeText(r.zh); delete line.dataset.wait; } else this.wait(line, tr`模型沒有回答`);
       this.zhText = r.zh;
       this.place();
       return r;

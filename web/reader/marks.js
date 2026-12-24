@@ -1,6 +1,7 @@
 // 改寫後的句子把原文的斜體、粗體這些套回去。做法跟另存成 EPUB 的 newbook.py `_marks()` 一樣：
 // 同一句裡還有同一個字、而且數得出是第幾個才套；字被換掉就不套，不猜。改一邊就看另一邊，tests/test_marks.py 會比。
 // 認的是瀏覽器算出來的樣子，不是標籤名稱：很多書的斜體是 <span class="c3">。只管字的樣子，大小、浮動（首字放大）不碰。
+import { rawOf } from '../hanzi.js';
 import { isNote, isOurs } from './paras.js';
 import { SPACELESS } from './tongue.js';
 
@@ -24,7 +25,7 @@ export function runsOf(p) {
   let at = 0, all = '';
   const walk = (n) => {
     for (const c of n.childNodes) {
-      if (c.nodeType === 3 || c.nodeType === 4) { at += c.data.length; all += c.data; continue; }
+      if (c.nodeType === 3 || c.nodeType === 4) { const t = rawOf(c); at += t.length; all += t; continue; }
       if (c.nodeType !== 1 || isOurs(c) || /^(script|style|rt|rp)$/i.test(c.localName) || isNote(c)) continue;
       if (c.localName.toLowerCase() === 'br') { at += 1; all += '\n'; continue; }
       const from = at, look = c.localName !== 'gr-o' && !c.closest('svg,math') && c.textContent.trim() && lookOf(c, view), run = look && [from, from, look];
@@ -71,10 +72,10 @@ function marks(runs, text, a, b, made) {
 const said = new WeakMap(); // 句子 → 放進去的文字（不含後來加的註腳號碼）
 export const madeText = (s) => said.get(s) ?? s.textContent;
 
-/** 把做好的一句放進 s。runs 沒給＝不套樣式。 */
-export function fill(s, made, runs, text, [a, b]) {
-  said.set(s, made);
-  const doc = s.ownerDocument, order = runs?.length ? marks(runs, text, a, b, made).sort((p, q) => p[0] - q[0] || q[1] - p[1]) : [];
+/** 把做好的一句放進 s。runs 沒給＝不套樣式。look＝換成要看的那一種字（hanzi.js）。 */
+export function fill(s, one, runs, text, [a, b], look) {
+  said.set(s, one);
+  const made = look(one), doc = s.ownerDocument, order = runs?.length && made.length === one.length ? marks(runs, text, a, b, one).sort((p, q) => p[0] - q[0] || q[1] - p[1]) : [];
   const stack = [[made.length, s]];
   let at = 0;
   const put = (to) => { if (to > at) stack[stack.length - 1][1].append(made.slice(at, to)); at = Math.max(at, to); };

@@ -29,6 +29,7 @@ def _text(default=""):
 
 SPEC = {
     # 閱讀頁
+    "script": _enum("as", ["as", "hant", "hans"]),  # 看到的中文：原樣、繁體、簡體；只改顯示（web/hanzi.js）
     "native": _text("zh-Hant"),             # 母語：翻譯、查字用哪一種語言回答
     "languages": _codes(),                  # 勾選要用的語言（語言包的代碼），一定包含母語；要用時一律問 packs.chosen
     "levels": {"default": {}, "type": "json"},  # 每種語言的書平常看哪一級：{"en": "B1"}，沒有的用語言包的。只有加入書架那一刻用得到
@@ -106,6 +107,18 @@ def check(key, value):
     return value
 
 
+def old_script(reader):
+    """以前的〔簡體書轉成繁體〕開關與 5 種方式存在閱讀器的設定檔裡，照方向換成現在的 script；沒開過是 None。"""
+    try:
+        used = str((reader.get("newBookProfile") or {}).get("text") or "").removeprefix("theme:")
+        values = next((t["values"] for t in reader.get("savedThemes") or [] if t["id"] == used), {})
+        if values.get("convertS2T"):
+            return "hans" if str(reader.get("convertMode") or "").startswith("t") else "hant"
+    except (AttributeError, KeyError, TypeError):
+        pass  # 看不懂的舊設定當成沒開過
+    return None
+
+
 class Settings:
     def __init__(self, db):
         self.db = db
@@ -130,6 +143,9 @@ class Settings:
             r = self.db.one("SELECT value FROM setting WHERE key='shelf_lang'")
             if r is None and self.get("setup_done") or r and json.loads(r["value"]) == "eng":
                 self.update_one("shelf_lang", "en")
+            script = None if self.has("script") else old_script(self.get("reader"))
+            if script:
+                self.update_one("script", script)
 
     def all(self):
         out = {k: s["default"] for k, s in SPEC.items()}

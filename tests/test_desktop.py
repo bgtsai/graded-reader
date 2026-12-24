@@ -17,6 +17,7 @@ import zipfile
 
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1])
 sys.path.insert(0, str(ROOT))
+import fixtures  # noqa: E402,F401 — 作業系統是英文時（Actions 的 Windows），測試照樣從繁體中文開始
 WINDOWS = os.name == "nt"
 BAD, ONLY = [], os.environ.get("ONLY", "")  # ONLY="檢查名稱|…" 只跑幾條反證
 
