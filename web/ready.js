@@ -204,14 +204,14 @@ function saveAs(book, prep) {
   pick.addEventListener('change', () => { own = true; busy = 0; say(); });
   row.append(pick, go);
   node.append(el('h3', 'gr-t-sec', '另存成 EPUB'), row, note);
-  const made = (k) => kinds[k][1] - kinds[k][0];
+  const made = (k) => (kinds[k] ? kinds[k][1] - kinds[k][0] : 0); // 在別的地方剛改了這本書的語言：回來的是另一種語言的級數
   function say() {
     const has = !!pick.value;
     setOff(go, !has, '還沒有做好的可以存');
     pick.disabled = !has;
     if (!has) { note.textContent = '還沒有做好的。準備好一種之後，可以存成新的一本 EPUB，放到別的閱讀器看。'; return; }
     if (Date.now() - busy < LOOK_MS) return;
-    const [left, all] = kinds[pick.value === 'BOTH' ? pack.tag : pick.value];
+    const [left, all] = kinds[pick.value === 'BOTH' ? pack.tag : pick.value] ?? [0, 0];
     note.textContent = `${left ? `全部 ${all.toLocaleString()} 段裡有 ${left.toLocaleString()} 段還沒做好，那幾段放原文。` : `${all.toLocaleString()} 段都做好了。`}圖片、目錄、排版照原本的書，${(translated(pick.value) || pick.value === 'BOTH') && !tail[pick.value] ? '書名後面會寫是哪種語言' : `書名後面加（${tail[pick.value] ?? pick.value}）`}。`;
   }
   async function look(now = false) {

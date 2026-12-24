@@ -156,6 +156,17 @@ def shelf(c, en, eo):
     ok("以前選的級數不在裡面：用英文預設的", app.books.shelf()[0]["level"] is None or app.books.pair(eo).levels == EN.levels and [b for b in app.books.shelf() if b["id"] == eo][0]["level"] is None)
     js(f"fetch('/api/books/{eo}/state', {{ method: 'PUT', body: JSON.stringify({{ lang: null }}) }})")
     ok("改回來：以前做好的又在了", until(lambda: app.prep.status()["detail"].get(eo, {}).get("share", {}).get("L3", [0])[0] > 0), app.prep.status()["detail"].get(eo))
+    # 在別的地方改了語言、這一頁還不知道：打開對話框不能出錯
+    c.until(f"document.querySelectorAll('[data-book=\"{eo}\"] .gr-ready-row').length === 5")
+    pg.reload()
+    c.until("document.querySelectorAll('.gr-ready').length === 2")
+    app.books.set_state(eo, {"lang": "en"})
+    app.prep.changed()
+    pg.locator(f'[data-book="{eo}"] .gr-ready-rows').click()
+    c.rest(600)
+    ok("這一頁還不知道換了語言：對話框照樣打得開", not [e for e in c.errs if "calibre/books" not in e] and pg.locator("#r-lang").is_visible(), c.errs[-2:])
+    app.books.set_state(eo, {"lang": None})
+    app.prep.changed()
     # 提示詞的對話框可以換語言
     s, d = (lambda r: (r.status, r.json()))(pg.request.get(f"{c.base}/api/prompts?lang=eo"))
     ok("提示詞：那種語言有自己的幾種", s == 200 and list(d["prompts"]) == ["L1", "L2", "L3", "ZH", "SENSE", "SENTENCE"] and "Testish" in d["prompts"]["SENSE"]["text"], list(d["prompts"]))
@@ -174,6 +185,7 @@ MUTANTS = [
     ("graded_reader/prompts.py", 'if any("/" not in k for k in old):', "if False:", "以前改過的提示詞"),
     ("graded_reader/packs.py", "                        wrong[f\"{kind}/{f.parent.name}\"] = str(e)", "                        raise", "中斷"),
     ("graded_reader/words.py", 'if not self.dict or pair.book.dictionary != "en":', "if not self.dict:", "不拿英文詞典"),
+    ("web/ready.js", "(kinds[k] ? kinds[k][1] - kinds[k][0] : 0)", "(kinds[k][1] - kinds[k][0])", "照樣打得開"),
     ("web/reader/chapters.js", "{ keys: rest, level, book_id: this.bookId }", "{ keys: rest, level }", "測試中斷"),
 ]
 
