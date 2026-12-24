@@ -5,6 +5,7 @@
   "name": "French",
   "self": "Français",
   "say": "fr-FR",
+  "tested": "gemma-4-12b-it (Q4), 2026-12-24: one paragraph only, at A2 and B1. No passé simple left, sentences split well; one small mistake in meaning at A2. Not checked by a native speaker.",
   "levels": [
     {
       "id": "A2",

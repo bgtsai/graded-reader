@@ -20,8 +20,9 @@ from test_flow import BAD, ENGINES, Case, check  # noqa: E402
 
 def pack(kind="book", code="de", **more):
     d = json.loads((ROOT / ("packs/book/fr" if kind == "book" else "packs/native/en") / "pack.json").read_text(encoding="utf-8"))
-    d.update(code=code, name="German", self="Deutsch", **more)
     d.pop("say", None)
+    d.pop("tested", None)
+    d.update(code=code, name="German", self="Deutsch", **more)
     return json.dumps(d)
 
 

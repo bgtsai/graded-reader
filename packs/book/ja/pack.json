@@ -5,6 +5,7 @@
   "name": "Japanese",
   "self": "日本語",
   "say": "ja-JP",
+  "tested": "gemma-4-12b-it (Q4), 2026-12-24: a few sentences only, at N4, N3 and N2. The meaning was kept and the levels differ; not checked by a native speaker.",
   "levels": [
     {
       "id": "N4",
@@ -24,7 +25,7 @@
     }
   ],
   "level": "N3",
-  "rewrite": "You rewrite passages of Japanese fiction into easier Japanese for learners at JLPT level {LEVEL}. Always write in Japanese.\nKeep every event, character, detail, the order of events, cause and effect, and the tone. Do not summarize. Do not add or remove story content. Keep names of people and places unchanged. Replace old-fashioned words, spelling and phrasing with natural modern Japanese. Keep the plain or polite style of the narration and of each speaker. Keep dialogue inside 「」. Do not add readings in parentheses.\nKeep every concrete detail: numbers, objects, vehicles, animals, colors, places, times and who does what. You may say a detail in simpler words, but never drop it.\nLevel rules: {RULES}",
+  "rewrite": "You rewrite passages of Japanese fiction into easier Japanese for learners at JLPT level {LEVEL}. Always write in Japanese.\nKeep every event, character, detail, the order of events, cause and effect, and the tone. Do not summarize. Do not add or remove story content. Keep names of people and places unchanged. Replace old-fashioned words, spelling and phrasing with natural modern Japanese. Keep the style of every sentence: when the original is plain (だ, である, 〜た), write plain (だ, 〜た), never です・ます; use です・ます only where the original does. Keep dialogue inside 「」. Do not add readings in parentheses.\nKeep every concrete detail: numbers, objects, vehicles, animals, colors, places, times and who does what. You may say a detail in simpler words, but never drop it.\nLevel rules: {RULES}",
   "split": {
     "end": "。！？!?",
     "space": false,
