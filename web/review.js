@@ -1,5 +1,5 @@
 // 複習：一次一張。〔認字〕看書裡那一句想意思，〔拼字〕看中文把字打出來；答完自己評忘了、有點難、記得。
-import { btn, el, seg, stepper, toaster } from '/ui/gr-ui.js';
+import { btn, el, ipa, seg, stepper, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -131,7 +131,7 @@ function draw() {
   const zh = c.zh || tr`中文等模型有空時補上`;
   const name = () => {
     const line = el('div', 'v-word'), sound = speaker(c.word, c.say);
-    line.append(el('span', 'gr-t-page', c.word), ...(c.ipa ? [el('span', 'gr-sm', `[${c.ipa}]`)] : []), ...(sound ? [sound] : []));
+    line.append(el('span', 'gr-t-page', c.word), ...(c.ipa ? [ipa(c.ipa)] : []), ...(sound ? [sound] : []));
     return line;
   };
   const sentence = (hide) => {

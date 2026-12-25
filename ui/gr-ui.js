@@ -1,6 +1,9 @@
 // graded-reader 元件函式。頁面只用這些產生元件，不寫 inline 顏色、不寫死間距。
 import { tr } from './text.js';
 
+/** 音標，查字卡片、單詞本、複習都用這一個。 */
+export const ipa = (said) => el('span', 'gr-ipa', said ? `[${said}]` : '');
+
 export function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;

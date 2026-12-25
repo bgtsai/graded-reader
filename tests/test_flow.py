@@ -32,6 +32,10 @@ MORE = """() => {
 }"""
 
 
+# 音標：看得到的那幾個，字多大、是不是內文的顏色
+IPA = "(box) => [...document.querySelectorAll(box + ' .gr-ipa')].filter((e) => e.offsetWidth && e.textContent.length > 2).map((e) => [getComputedStyle(e).fontSize, getComputedStyle(e).color === getComputedStyle(e.closest('.gr')).color].join())"
+
+
 class Case:
     def __init__(self, pw, name, tmp, mutant=None):
         self.name, self.tmp, self.spoil = name, tmp, lambda ctx: None  # 另外開的視窗也要換上改壞的程式

@@ -17,7 +17,7 @@ const a=el('div','gr-acts');a.append(btn('重新改寫'),btn('重試'));panel.ap
 const st=el('div','gr-sec gr-row');st.append(el('span','','模型準備好時通知'),toggle(true,()=>{},'通知').node);panel.append(st);
 const card=el('div','gr-panel gr-card');const h=el('div','gr-row');h.append(el('span','gr-head','reluctant'),btn('移除'));
 const c=el('div','gr-ctx','查詢中');c.dataset.wait='';const u=el('ul','gr-def');u.append(el('li','','adj. 不情願的，勉強的'));const w=el('div','gr-sec');w.append(u);
-card.append(h,el('div','gr-sm','[rɪˈlʌktənt]'),c,w,el('div','gr-sm','簡單說法：not willing'));
+card.append(h,el('span','gr-ipa','[rɪˈlʌktənt]'),c,w,el('div','gr-sm','簡單說法：not willing'));
 sec('3 狀態面板、查字卡片',panel,card);
 const mk=(cls)=>{const d=el('div','paper gr-paper '+cls);d.innerHTML='She was <span class="gr-word">reluctant</span> to go. <span class="gr-mark">He waited by the door for an hour.</span> <span class="gr-gap">The carriage had long since departed.</span>';return d};
 sec('4 書頁上的標記',mk('l'),mk('d gr-paper-dark'));

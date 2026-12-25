@@ -285,7 +285,7 @@
  "查詢中": "Looking up",
  "簡單說法：{0}": "In simple words: {0}",
  "模型解釋": "Explained by the model",
- "{0} 的{1}{2}": "{1} of {0}{2}",
+ "{0} 的{1}": "{1} of {0}",
  "更多": "More",
  "加入": "Add",
  "單詞本只收 {0} 個字以內的": "The word list only takes up to {0} characters",

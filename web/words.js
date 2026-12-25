@@ -1,5 +1,5 @@
 // 單詞本：清單、搜尋、依書篩選、排序；點開看每次點的句子。
-import { btn, dialog, el, icon, level, seg, setOff, toaster } from '/ui/gr-ui.js';
+import { btn, dialog, el, icon, ipa, level, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -155,8 +155,9 @@ function toggle(w, li, b) {
   other?.remove();
   opened = w.id;
   b.setAttribute('aria-expanded', 'true');
-  const box = el('div', 'w-more'), line = el('div', 'gr-row');
-  line.append(el('span', 'gr-sm w-grow', [w.ipa && `[${w.ipa}]`, w.from_model && w.zh ? tr`中文是模型解釋的` : '', when(w)].filter(Boolean).join('　')), 
+  const box = el('div', 'w-more'), line = el('div', 'gr-row'), about = el('span', 'w-grow');
+  about.append(...(w.ipa ? [ipa(w.ipa), '　'] : []), el('span', 'gr-sm', [w.from_model && w.zh ? tr`中文是模型解釋的` : '', when(w)].filter(Boolean).join('　')));
+  line.append(about,
     w.state === 'known' ? btn(tr`還要複習`, () => handle('learn', tr`會再考`, 'known', [w])) : btn(tr`已經會了`, () => handle('known', tr`不再考`, 'learn', [w])), btn(tr`移除`, () => handle('remove', tr`已移除`, 'restore', [w])));
   box.append(line);
   li.append(box);

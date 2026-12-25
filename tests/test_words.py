@@ -180,6 +180,7 @@ def cards(c):
     if more.count():
         more.click()
         ok("更多：展開其他解釋", js("part('dict').split('\\n').length") > n - 1 and more.count() == 0, js("part('dict')"))
+    ok("卡片的音標：16 級、內文的顏色", js(tf.IPA, ".read-card") == ["16px,true"], js(tf.IPA, ".read-card"))
     pg.locator(".read-card").get_by_role("button", name="移除").click()
     ok("移除", c.until("/已移除/.test(card())", 3) and not words(), words())
     pg.locator(".read-card").get_by_role("button", name="加回來").click()
@@ -399,6 +400,7 @@ def book_page(c):
     pg.locator(".w-row", has_text="walk").first.click()
     pg.wait_for_selector(".w-seen")
     seen = pg.locator(".w-more").inner_text()
+    ok("單詞本的音標：16 級、內文的顏色", js(tf.IPA, ".w-more") == ["16px,true"], js(tf.IPA, ".w-more"))
     ok("點開：每次的句子、出處、時間", "He walked home." in seen and "very long walk" in seen and "Rich" in seen and "原文" in seen, seen)
     ok("那個字有標出來", js("[...document.querySelectorAll('.w-seen mark')].map((e) => e.textContent)") == ["walked", "walk"], js("[...document.querySelectorAll('.w-seen mark')].map((e) => e.textContent)"))
     ok("閒著時補上句子的中文", c.until("[...document.querySelectorAll('.w-zh')].every((e) => /^這句的中文/.test(e.textContent))", 10), js("[...document.querySelectorAll('.w-zh')].map((e) => e.textContent)"))
@@ -457,6 +459,7 @@ MUTANTS = [
     ("card.js", "this.away = setTimeout(() => this.close(), AWAY_MS);", "", "滑鼠離開卡片就關"),
     ("card.js", "n.addEventListener('pointerenter', () => clearTimeout(this.away));", "", "手滑出去馬上回來"),
     ("card.js", " || this.node.querySelector('input')) return;", ") return;", "正在寫回報"),
+    ("card.js", "tone = ipa('')", "tone = el('span', 'gr-sm')", "卡片的音標"),
     ("hover.js", "for (const s of els) s.classList.add('gr-over');", "one.el.classList.add('gr-over');", "左右同一句一起標"),
     ("hover.js", "!flow.settings.hover_sentence || ", "", "關掉設定就不標"),
     ("input.js", "if (e.pointerType !== 'mouse' || by !== 'mouse' || e.buttons || bar.open ||", "if (e.buttons || bar.open ||", "手指不標"),

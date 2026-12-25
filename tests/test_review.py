@@ -7,7 +7,7 @@ import time
 
 from playwright.sync_api import sync_playwright
 
-from test_flow import BAD, ENGINES, SHOTS, Case, check, fx
+from test_flow import BAD, ENGINES, IPA, SHOTS, Case, check, fx
 from graded_reader import review as rv
 from graded_reader.db import Database
 from graded_reader.packs import PAIR, Packs
@@ -143,6 +143,7 @@ def page(c):
     c.shot("1_shelf")
     pg.get_by_role("button", name="複習 5").click()
     ok("第一張：點最多次的字，先不給答案", c.until("document.querySelector('.v-word')?.innerText.includes('walk')", 5) and "走" not in js("document.querySelector('.v-card').innerText"), text())
+    ok("複習的音標：16 級、內文的顏色", js(IPA, ".v-word") == ["16px,true"], js(IPA, ".v-word"))
     ok("句子裡標出那個字", js("[...document.querySelectorAll('.v-en mark')].map((e) => e.textContent).join()") == "walked")
     c.shot("2_front")
     ok("用滑鼠的電腦：有寫空白鍵", js("getComputedStyle(document.querySelector('.v-keys')).display") != "none")

@@ -1,5 +1,5 @@
 // 查字卡片：點一下＝單字，點兩下＝整句，拖曳＝選到的範圍。
-import { btn, el, icon, setOff } from '/ui/gr-ui.js';
+import { btn, el, icon, ipa, setOff } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { bookText, dictText, homeText } from '../hanzi.js';
 import { madeText } from './marks.js';
@@ -183,7 +183,7 @@ export class Card {
   // ---- 單字卡的內容 ----
   async fill(word, where, auto, named = false) {
     const mine = this.now, { node, flow } = this, phrase = countWords(word) <= PHRASE_WORDS;
-    const head = el('div', 'gr-row'), name = el('div', 'gr-head', word), ipa = el('span', 'gr-sm');
+    const head = el('div', 'gr-row'), name = el('div', 'gr-head', word), tone = ipa('');
     head.append(name);
     const sound = phrase && speaker(word, this.flow.pack.say);
     if (sound) head.append(sound);
@@ -193,7 +193,7 @@ export class Card {
     label.hidden = simple.hidden = dict.hidden = true;
     dict.dataset.part = 'dict';
     simple.dataset.part = 'simple';
-    node.append(head, ipa, label, this.zh, simple, dict, book);
+    node.append(head, tone, label, this.zh, simple, dict, book);
     this.wait(this.zh, phrase ? tr`查詢中` : tr`翻譯中`);
     this.place();
 
@@ -213,7 +213,7 @@ export class Card {
     if (phrase) {
       try { found = await api('GET', `/api/dict?w=${encodeURIComponent(word)}&book=${this.flow.bookId}`); } catch (e) { console.error('[gr] 查不了詞典', e); }
       if (this.now !== mine) return;
-      const has = found && this.dictionary(dict, ipa, found, auto);
+      const has = found && this.dictionary(dict, tone, found, auto);
       if (!has) { label.textContent = tr`模型解釋`; label.hidden = false; }
     }
     if (found?.name) { const row = el('div', 'gr-sec gr-row'); dict.after(row); this.nameRow(row, found.name); }
@@ -227,25 +227,26 @@ export class Card {
   }
 
   /** 詞典：先給最可能的那一條前 3 行，〔更多〕全部展開。回傳有沒有查到。 */
-  dictionary(box, ipa, found, parts) {
+  dictionary(box, tone, found, parts) {
     const main = found.entries[0], same = found.entries.find((x) => !x.form) ?? main;
     const lines = [];
     if (main) {
-      ipa.textContent = same.ipa && !same.form ? `[${same.ipa}]` : '';
+      tone.textContent = same.ipa && !same.form ? `[${same.ipa}]` : '';
       for (const [i, x] of found.entries.entries()) {
-        if (x.form) lines.push([tr`${x.word} 的${x.form}${x.ipa && !ipa.textContent ? ` [${x.ipa}]` : ''}`, 'gr-sm', i]);
+        if (x.form) lines.push([tr`${x.word} 的${x.form}`, 'gr-sm', i, !tone.textContent && x.ipa]);
         else if (i && x.zh.length) lines.push([x.word, 'gr-sm', i]); // 母語不是中文時沒有解釋，只剩字本身就不列
         for (const z of x.zh) lines.push([dictText(z), '', i]);
       }
     } else if (parts) {
       for (const p of found.parts) if (p.entries[0]) lines.push([tr`${p.text}：${dictText(p.entries[0].zh[0])}`, '', 0]);
     }
-    ipa.hidden = !ipa.textContent;
+    tone.hidden = !tone.textContent;
     if (!lines.length) return false;
     const list = el('ul', 'gr-def');
     let shown = 0;
-    for (const [text, cls, i] of lines) {
+    for (const [text, cls, i, sound] of lines) {
       const li = el('li', cls, text);
+      if (sound) li.append(' ', ipa(sound));
       li.hidden = i > 0 || (!cls && ++shown > DICT_LINES);
       list.append(li);
     }

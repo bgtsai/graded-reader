@@ -61,6 +61,8 @@
 .gr-t-sec{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);font-weight:400}
 :where(.gr-t-sec){margin:0} /* 上面要留多少由下面「上下排的間距」決定 */
 .gr-sm{font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
+/* 音標：比說明大一階、用內文的顏色，重音符號才看得清楚 */
+.gr-ipa{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);color:var(--gr-fg)}
 .gr mark{background:var(--gr-word);color:inherit;border-radius:var(--gr-s1)}
 .gr-is-on{color:var(--gr-accent)}
 .gr-is-warn{color:var(--gr-warn)}.gr-is-bad{color:var(--gr-bad)}
@@ -306,7 +308,7 @@
 /* 右上角的叉叉：內容往下捲時留在原地 */
 .gr-card>.gr-icon:first-child{float:right;position:sticky;top:0;z-index:1;margin:calc(var(--gr-s2)*-1) calc(var(--gr-s2)*-1) 0 var(--gr-s2)}
 .gr-card .gr-ctx[data-wait]{color:var(--gr-dim)}
-.gr-card .gr-sm,.gr-card .gr-ctx,.gr-card .gr-def li{overflow-wrap:anywhere}
+.gr-card .gr-sm,.gr-card .gr-ipa,.gr-card .gr-ctx,.gr-card .gr-def li{overflow-wrap:anywhere}
 .gr-card .gr-acts>span{align-self:center}
 .gr-card .gr-def{margin:0;padding:0;list-style:none;color:var(--gr-fg)}
 
