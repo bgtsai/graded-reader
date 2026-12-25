@@ -1,5 +1,5 @@
 // 複習短文：要複習的字畫底線，點了看解釋、選記不記得；其他的字照書裡一樣查。按〔完成〕才算作答。
-import { btn, el, ipa, seg, setOff } from '/ui/gr-ui.js';
+import { btn, dialog, el, ipa, seg, setOff, several, toggle } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { money, tokens } from './cost.js';
 import { dictText, homeText } from './hanzi.js';
@@ -14,6 +14,49 @@ const homeGap = gapOf(locale); // 翻譯的句子之間要不要空格
 const HARD = 1, GOOD = 2;
 const PICKS = [[0, tr`忘了`], [HARD, tr`有點難`], [GOOD, tr`記得`], ['known', tr`已經會了`], ['remove', tr`移除`]];
 const wait = (days) => (days ? tr`${days} 天後再考` : tr`10 分鐘後再考`);
+
+const costText = ({ tokens: n, cost, currency }) => tr`約 ${tokens(n)} token${cost === null ? '' : tr`，${money(cost, currency)}`}`;
+const howKnown = ({ known }) => (known ? tr`照你實際用過的算。` : tr`這是粗估，用過之後會照實際的算。`);
+
+/** 〔短文設定〕：長度、類型、要不要先寫好。改了就生效，從下一篇開始。onClose(有沒有改過)。 */
+export async function openStorySettings({ sorry, onClose }) {
+  let got, changed = false;
+  try { got = await api('GET', '/api/story/options'); } catch (e) { sorry(e); return; }
+  const box = dialog(tr`短文設定`, () => onClose(changed)), wrong = el('div', 'gr-sm gr-is-bad');
+  wrong.setAttribute('role', 'status');
+  const put = async (url, body) => {
+    wrong.textContent = '';
+    try { const out = await api('PUT', url, body); changed = true; return out; } catch (e) { wrong.textContent = e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`; return null; }
+  };
+  const field = (name, ...parts) => { const f = el('div', 'gr-field'); f.append(el('label', '', name), ...parts); return f; };
+
+  const long = el('div', 'gr-sm'), kinds = el('div', 'gr-sm'), early = el('div', 'gr-sm');
+  let on = got.genres.filter((g) => g.on).map((g) => g.id);
+  const tell = () => {
+    const s = got.sizes.find((x) => x.id === got.size);
+    long.textContent = tr`大約 ${s.words} 字，最多放 ${s.put} 個要複習的字。只剩 ${got.few} 個字以下時，自動寫短的。`;
+    kinds.textContent = !on.length ? tr`沒有選：每次拿最久沒寫的三種，讓模型照那幾個字挑最適合的。` : on.length === 1 ? tr`每一篇都寫這一種。` : tr`從選的裡面，讓模型照那幾個字挑最適合的。`;
+    const lines = [got.outside ? tr`打開之後自動用「${s.price.name}」寫今天的短文，不再問；沒打開就按了才寫。` : tr`模型閒著時先把今天的短文寫好，讀完一篇不用等下一篇。`];
+    if (got.outside) {
+      const all = { ...s.price, tokens: s.price.tokens * s.a_day, cost: s.price.cost === null ? null : s.price.cost * s.a_day };
+      lines.push(tr`一篇${costText(s.price)}；一天最多 ${s.a_day} 篇，${costText(all)}。${howKnown(s.price)}`);
+      if (s.price.cost === null) lines.push(tr`這一組沒有填價格，算不出多少錢。`);
+      lines.push(tr`到了這一組的每月上限，或連續 ${got.quiet} 天沒讀短文，就會停。`);
+    } else lines.push(tr`連續 ${got.quiet} 天沒讀短文就會停。`);
+    early.replaceChildren(...lines.map((x) => el('div', '', x)));
+  };
+  const size = seg([['short', tr`短`], ['medium', tr`中`], ['long', tr`長`]], got.size, async (v) => { if (await put('/api/settings', { story_size: v })) got.size = v; else size.set(got.size); tell(); });
+  size.node.classList.add('gr-full'); // 左右跟下面的類型切齊
+  size.node.setAttribute('aria-label', tr`短文的長度`);
+  const chosen = several(got.genres.map((g) => [g.id, g.name]), on, (ids) => { on = ids; tell(); put('/api/settings', { story_genres: ids }); }, tr`短文的類型`);
+  const ahead = toggle(got.ahead, async (v) => { const out = await put('/api/story/ahead', { on: v }); if (out) got = out; ahead.set(got.ahead); tell(); }, tr`先寫好`);
+  const row = el('div', 'gr-row'), sec = el('div', 'gr-sec');
+  row.append(el('span', '', tr`先寫好`), ahead.node);
+  sec.append(row, early);
+  tell();
+  box.node.append(el('div', 'gr-sm', tr`改了從下一篇開始，已經寫好的不會重寫。`), field(tr`長度`, size.node, long), field(tr`類型`, chosen.node, kinds), sec, wrong);
+  box.open();
+}
 
 /** 查字卡片，不過字在這一頁上、不在書裡。 */
 class StoryCard extends Card {
@@ -141,8 +184,7 @@ export class StoryPage {
     if (quick) lines.push(tr`另外 ${quick} 個很熟的、或剛才忘了的字，讀完再用單字卡看一眼。`);
     if (error) lines.push(el('p', 'gr-is-bad', error));
     if (outside) {
-      const { tokens: n, cost, currency, known, name } = price;
-      lines.push(tr`一篇約 ${tokens(n)} token${cost === null ? '' : tr`，${money(cost, currency)}`}，會送到「${name}」。${known ? tr`照你實際用過的算。` : tr`這是粗估，用過之後會照實際的算。`}`);
+      lines.push(tr`一篇${costText(price)}，會送到「${price.name}」。${howKnown(price)}`);
     }
     if (!ready) lines.push(tr`模型還沒好，好了才能寫。`);
     this.host.say(tr`寫一篇短文`, ...lines, acts);
@@ -155,7 +197,7 @@ export class StoryPage {
       if (mine === this.turn) this.show(got);
     } catch (e) { this.host.sorry(e); this.look(); }
   }
-  /** 換一篇、下一篇：先寫好的直接給；這台電腦的模型不用錢，沒有就馬上寫；外部 API 要按了才寫。 */
+  /** 換一篇、下一篇：先寫好的直接給；這台電腦的模型不用錢，沒有就馬上寫；外部 API 要按了才寫；打開了〔先寫好〕的，小程式自己會寫。 */
   async another() {
     const got = await this.look();
     if (got && this.stage === 'offer' && got.ready && !got.outside && !got.error) this.write();
@@ -210,8 +252,8 @@ export class StoryPage {
       const due = e.target.closest('.gr-due');
       if (due && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); this.explain(due, true); }
     });
-    box.append(el('div', 'gr-sm', `${genres.find((g) => g.id === story.genre)?.name ?? ''}　${story.level}`), head, el('div', 'gr-sm', story.pack.same ? tr`畫底線的是要複習的字，點一下看解釋。` : tr`畫底線的是要複習的字。點一下看解釋，點兩下看整句的翻譯。`), ...(story.pack.same ? [] : [this.zhSays]), text);
-    if (story.genre === 'facts') {
+    box.append(el('div', 'gr-sm', [genres.find((g) => g.id === story.genre)?.name, story.level].filter(Boolean).join('　')), head, el('div', 'gr-sm', story.pack.same ? tr`畫底線的是要複習的字，點一下看解釋。` : tr`畫底線的是要複習的字。點一下看解釋，點兩下看整句的翻譯。`), ...(story.pack.same ? [] : [this.zhSays]), text);
+    if (['facts', ''].includes(story.genre)) { // 空的＝模型沒說寫的是哪一種，可能是知識短文
       const note = el('div', 'v-note');
       note.append(el('div', 'gr-sm', tr`內容是模型寫的，不保證正確。`));
       box.append(note);

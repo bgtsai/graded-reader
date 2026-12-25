@@ -7,7 +7,7 @@ import { langName } from './ready.js';
 import { dictText, homeText, useScript } from './hanzi.js';
 import { dressed, speaker, voice } from './say.js';
 import { followScheme } from './theme.js';
-import { StoryPage } from './story.js';
+import { openStorySettings, StoryPage } from './story.js';
 import { Letters, worded } from './letters.js';
 import { openLists } from './lists.js';
 
@@ -29,11 +29,15 @@ left.setAttribute('role', 'status');
 const back = btn(tr`上一題`, undo);
 left.classList.add('v-count');
 top.append(el('h1', 'gr-t-page', tr`複習`), left, back, places);
-places.append(btn(tr`單字表`, () => lists()), btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = '/words'; })); // 〔上一題〕會藏起來，放在最裡面，右邊幾顆才不會動
+const plan = btn(tr`短文設定`, () => openStorySettings({ sorry, onClose: (changed) => { if (changed && way === 'story' && !aside) story.look(true); } })); // 只有短文才有，放在最裡面
+const suit = () => { plan.hidden = way !== 'story'; };
+suit();
+places.append(plan, btn(tr`單字表`, () => lists()), btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = '/words'; })); // 〔上一題〕會藏起來，放在最裡面，右邊幾顆才不會動
 const ways = seg([['read', tr`認字`], ['type', tr`拼字`], ['story', tr`短文`]], way, (v) => {
   const other = (way === 'story') !== (v === 'story');
   way = v;
   chosen = true;
+  suit();
   api('PUT', '/api/settings', { review_way: v }).catch(sorry);
   aside = false;
   if (other) { now = last = null; answered = 0; begin(); } else if (now) { open = false; draw(); }
@@ -276,6 +280,7 @@ async function start() {
     story.settings = values;
     await letters.use(values, last);
     ways.set(way);
+    suit();
     const step = stepper({ ...spec.review_day, step: 5 }, values.review_day, async (v) => {
       try { await api('PUT', '/api/settings', { review_day: v }); daily.now = v; if (way === 'story' && !aside) story.look(true); else if (!open) load(); } catch (e) { sorry(e); }
     }, tr`每天總共幾個字`);

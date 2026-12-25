@@ -58,6 +58,18 @@ export function seg(options, value, onChange) {
   set(value);
   return { node: box, set, button: (v) => buttons.find(([k]) => k === v)[1] };
 }
+/** 可以選好幾個的一組：options＝[[值, 字]…]，chosen＝選了哪幾個。字比分段選項長、數量多時用。 */
+export function several(options, chosen, onChange, label) {
+  const box = el('div', 'gr-picks'), on = new Set(chosen);
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', label);
+  for (const [v, text] of options) {
+    const b = btn(text, () => { if (on.has(v)) on.delete(v); else on.add(v); b.setAttribute('aria-pressed', String(on.has(v))); onChange(options.map(([k]) => k).filter((k) => on.has(k))); });
+    b.setAttribute('aria-pressed', String(on.has(v)));
+    box.append(b);
+  }
+  return { node: box };
+}
 export function toggle(value, onChange, label) {
   const b = el('button', 'gr-sw');
   b.type = 'button';

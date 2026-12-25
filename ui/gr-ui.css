@@ -124,6 +124,14 @@
 .gr .gr-seg>button[aria-disabled="true"]{opacity:.45;cursor:default}
 .gr .gr-seg>button::after{content:"";position:absolute;inset:-4px -8px} /* 選項之間的空隙也點得到 */
 
+/* 可以選好幾個的一組：一列三個、手機兩個，選中的加藍框 */
+.gr-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gr-s2)}
+@media (max-width:560px){.gr-picks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.gr .gr-picks>.gr-btn{width:100%;min-width:0}
+.gr .gr-picks>[aria-pressed="true"]{outline:2px solid var(--gr-accent);outline-offset:-2px;color:var(--gr-accent)}
+.gr .gr-picks>[aria-pressed="true"]:focus-visible{outline-offset:2px}
+[data-wide] .gr .gr-picks>.gr-btn{width:100%;font-size:var(--gr-fs-sm)} /* 字長的母語：小一號才放得下，一列幾個不變 */
+
 .gr .gr-sw{position:relative;flex:0 0 auto;width:48px;height:var(--gr-h);padding:0;border:0;border-radius:14px;cursor:pointer;background:var(--gr-off)}
 .gr .gr-sw>span{position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--gr-knob);box-shadow:var(--gr-knob-sh);transition:left .12s}
 .gr .gr-sw[aria-disabled="true"]{opacity:.45;cursor:default}
@@ -248,14 +256,14 @@
 :is(.gr-card,.gr-panel) .gr-sec{margin-top:var(--gr-s3);padding-top:calc(var(--gr-s3) - 1px)}
 /* 上下排的間距全部在這裡，頁面不准自己寫（tests/check_design.py 會擋）。:where 讓它輸給元件自己的樣式。
    說明接說明 4；控制項與說明之間 8；下一個欄位、清單上下 12；下一個小標題 16。橫著排的容器裡不算。沒有名稱的 div 是頁面拿來分組的，當成一列 */
-:where(.gr-row,.gr-field,.gr-sm,.gr-t-sec,.gr-alert,.gr-inset,.gr-area,.gr-fixed,.gr-seg,.gr-acts,.gr-pair,.gr-named,div:not([class]))+:where(.gr-row,.gr-field,.gr-sm,.gr-inset,.gr-area,.gr-fixed,.gr-seg),
+:where(.gr-row,.gr-field,.gr-sm,.gr-t-sec,.gr-alert,.gr-inset,.gr-area,.gr-fixed,.gr-seg,.gr-acts,.gr-pair,.gr-named,.gr-picks,div:not([class]))+:where(.gr-row,.gr-field,.gr-sm,.gr-inset,.gr-area,.gr-fixed,.gr-seg),
 :where(.gr-input)+:where(.gr-row,.gr-sm),:where(.gr-sec,.gr-box)>:where(*)+:where(div:not([class])){margin-top:var(--gr-s2)}
 :where(.gr-sm)+:where(.gr-sm){margin-top:var(--gr-s1)}
 /* 中間夾著藏起來的說明也一樣隔 8 */
 :where(.gr-row,.gr-field,.gr-inset)+:where([hidden])+:where(.gr-sm),:where(.gr-row,.gr-field,.gr-inset)+:where([hidden])+:where([hidden])+:where(.gr-sm){margin-top:var(--gr-s2)}
 :where(*)+:where(.gr-field,.gr-pair){margin-top:var(--gr-s3)} /* 下一個欄位的名稱，離上一格要比離自己的遠 */
 :where(*)+:where(.gr-t-sec){margin-top:var(--gr-s4)} /* 同一塊裡的下一個小標題 */
-:where(*)+:where(.gr-list:not(.gr-box)),:where(.gr-list:not(.gr-box))+:where(*),:where(*)+:where(.gr-versus){margin-top:var(--gr-s3)}
+:where(.gr-tips)+:where(.gr-sm),:where(*)+:where(.gr-list:not(.gr-box)),:where(.gr-list:not(.gr-box))+:where(*),:where(*)+:where(.gr-versus){margin-top:var(--gr-s3)}
 :where(.gr-row,.gr-acts,.gr-item,.gr-toast,.gr-versus,.gr-choice,.gr-tips,.gr-pair)>:where(*){margin-top:0}
 /* 欄位：名稱在上，輸入框、說明在下面隔 4 */
 .gr-field>label{display:block}
@@ -389,8 +397,8 @@
 .gr-notes{margin:var(--gr-s2) 0 0;padding:0 0 0 var(--gr-s4)} /* 這一版改了什麼：一句一點 */
 .gr-notes>li+li{margin-top:var(--gr-s1)}
 .gr-notes+.gr-sm,.gr-notes~.gr-row{margin-top:var(--gr-s2)}
-.gr-tips{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s3) var(--gr-s2);margin:var(--gr-s4) 0 0}
-.gr-tips>dt{line-height:var(--gr-lh)}.gr-tips>dd{margin:0}
+.gr-tips{display:grid;grid-template-columns:fit-content(40%) 1fr;gap:var(--gr-s3) var(--gr-s2);margin:var(--gr-s4) 0 0}
+.gr-tips>dt{min-width:var(--gr-col);line-height:var(--gr-lh);overflow-wrap:anywhere}.gr-tips>dd{margin:0}
 
 /* 新舊並排：一句一列，窄的時候上下疊 */
 .gr-versus{display:grid;grid-template-columns:1fr 1fr;gap:var(--gr-s2) var(--gr-s4)}

@@ -195,7 +195,7 @@ class Rewriter:
         self._new_engine = None   # 換模型來源：等手上這一批停下來才換
         self._running = None      # 正在做的一批
         self._idling = ""         # idle＝正在做閒著時找的事，誰來都讓；meek＝在寫短文，讓查字與改寫
-        self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None
+        self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None。外部 API 要錢，那時能做什麼由 server.py 的 _idle() 決定
         self.prep = None          # 由外面接上：背景準備（prep.py）
         self.names = None         # 由外面接上：人名表（names.py）
         self._call = None
@@ -506,8 +506,7 @@ class Rewriter:
         if job or self._next_plan:
             return job
         behind = self.prep is not None and self.prep.on
-        # 外部 API 要錢：沒有人在等的事，使用者打開了才做
-        found = self.idle_job(self.engine.model) if self.idle_job and not self.engine.outside else None
+        found = self.idle_job(self.engine.model) if self.idle_job else None
         if found:
             return Ask(*found[:2], on_done=found[2], note=found[3] if len(found) > 3 else None)
         return self.prep.job() if behind else None

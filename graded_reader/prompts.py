@@ -18,12 +18,13 @@ SIMPLER = (" You are also given a simpler version of the same sentence. After th
            " copied exactly, or - if nothing replaces it.")
 
 
-STORY_TEXT = """You write very short, gripping fragments in {BOOK} that help language learners review words they have met in books.
-Write one fragment, like a single page torn out of a longer book that the reader will never find. It has no beginning and no ending: start in the middle of something already happening, do not explain who the people are or what came before, and break off while it is still going on. A factual piece is the same: start straight at the surprising thing.
+STORY_TEXT = """You write short, gripping fragments in {BOOK} that help language learners review words they have met in books.
+Write one fragment, like a page torn out of a longer book that the reader will never find. It has no beginning and no ending: start in the middle of something already happening, do not explain who the people are or what came before, and break off while it is still going on. A factual piece is the same: start straight at the surprising thing.
 Two things matter most. The fragment must hold together on its own: one place, one moment, one thing going on, every sentence following from the one before. And it must be hard to stop reading: open with something strange, tense or unexpected, use concrete details instead of general statements, keep one question open, and make the last line pull the reader towards the page that is missing. No moral, no summary, no explanation of the words.
 Use every word on the list at least once, with exactly the meaning given for it. You may change its form (tense, plural and so on). Put each word where the rest of the sentence helps the reader guess its meaning, and spread the words over the whole piece; never line them up in one sentence. The example sentences only show the meaning: do not copy them.
-About 150 words, in 3 to 5 short paragraphs. Apart from the listed words, use only words and grammar that suit the reader's level."""
-STORY_LINES = ("\nOutput format: the first line is a short title. Then an empty line, then the piece, with an empty line between paragraphs. "
+Some words may not belong in this kind of piece. Do not leave them out and do not bend the scene around them: bring them in from the side, as part of the title of a book someone is holding, a nickname, a story heard in childhood, a sign on a wall or a comparison. In a factual piece use a comparison or an everyday example.
+Apart from the listed words, use only words and grammar that suit the reader's level."""
+STORY_LINES = ("\nOutput format: the first line is Kind: and the name of the kind of piece you wrote. The second line is a short title. Then an empty line, then the piece, with an empty line between paragraphs. "
                "Put ** before and after every word from the list wherever you use it, like **this**. Output nothing else.")
 
 

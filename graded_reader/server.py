@@ -121,7 +121,7 @@ class App:
         self.story.rewriter = self.rewriter
         self.review.stories = self.story
         self.lists = WordLists(self.db, self.words, self.review, self.packs)
-        self.rewriter.idle_job = lambda model: self.words.idle_job(model) or self.story.idle_job(model)
+        self.rewriter.idle_job = self._idle
         self.rewriter.on_chinese = self.words.keep
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
         self.names = self.rewriter.names = self.words.names = Names(self.db, self.books, self.dict, self.hub)
@@ -133,6 +133,12 @@ class App:
         self.prep.changed()
         self.grades.start()
         self.lan = Lan(self, lambda port: Server(("0.0.0.0", port), type("LanHandler", (Handler,), {"app": self, "lan": True})))
+
+    def _idle(self, model):
+        """模型閒著時找一件事。外部 API 要錢，沒有人在等的事都不做，只有短文在使用者打開〔先寫好〕之後才寫；它自己開一條去寫，不佔這裡。"""
+        if self.rewriter.engine.outside:
+            return self.story.ahead_outside()
+        return self.words.idle_job(model) or self.story.idle_job(model)
 
     def use_source(self, number):
         """換模型來源：0＝這台電腦的。換到外部 API 時把顯示卡還給別的程式。"""
@@ -743,7 +749,7 @@ def review_undo(app, req):
 # ---- 單字表 ----
 @route("GET", r"/api/lists")
 def lists_all(app, req):
-    return {"lists": app.lists.all()}
+    return {"lists": app.lists.all(), "levels": app.lists.levels()}
 
 
 @route("POST", r"/api/lists/look")
@@ -810,6 +816,23 @@ def story_write(app, req):
     source, lang = story_of(req, d)
     app.story.write(source, lang, str(d.get("genre") or ""))
     return app.story.look(source, lang, read=False)
+
+
+@route("GET", r"/api/story/options")
+def story_options(app, req):
+    return app.story.options()
+
+
+@route("PUT", r"/api/story/ahead")
+def story_ahead(app, req):
+    """先寫好的開關：現在用的那一個模型。長度與類型是一般的設定，走 /api/settings。"""
+    on = req.json_object().get("on")
+    if type(on) is not bool:
+        raise HttpError(400, tr("on 不對"))
+    if on and req.device and app.rewriter.source.outside:
+        raise HttpError(403, tr("現在用外部 API，要花錢的事只能在電腦上決定。"), "forbidden")
+    app.story.set_ahead(on)
+    return app.story.options()
 
 
 @route("PUT", r"/api/story/(\d+)")

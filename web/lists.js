@@ -1,5 +1,5 @@
 // 單字表：匯入一張表，每天跟讀書收藏的輪流學；看得到學過幾個、還剩幾個、大約哪天學完。從複習頁打開。
-import { btn, dialog, el, icon, setOff, stepper } from '/ui/gr-ui.js';
+import { btn, dialog, el, icon, seg, setOff, stepper } from '/ui/gr-ui.js';
 import { joined, locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { langName } from './ready.js';
@@ -34,8 +34,8 @@ export function openLists({ day, spec, lang, onDay, onClose, start = '' }) {
   async function lists(focus = null) {
     const mine = ++view;
     importing = false;
-    let got;
-    try { got = (await api('GET', '/api/lists')).lists; } catch (e) { sorry(e); return; }
+    let got, levels;
+    try { ({ lists: got, levels } = await api('GET', '/api/lists')); } catch (e) { sorry(e); return; }
     if (mine !== view) return;
     const top = el('div', 'gr-row'), rows = el('ul', 'gr-list gr-open'), acts = el('div', 'gr-acts');
     const step = stepper({ ...spec, step: 5 }, day, async (v) => {
@@ -63,13 +63,79 @@ export function openLists({ day, spec, lang, onDay, onClose, start = '' }) {
       li.append(item);
       return li;
     }));
-    acts.append(btn(tr`匯入`, () => load()));
+    acts.append(btn(tr`匯入`, () => load()), ...(Object.keys(levels).length ? [btn(tr`某一級`, () => graded(levels))] : []));
     const live = got.some((l) => !l.until && !l.paused && l.left);
     show(top, el('div', 'gr-sm', tr`先考到期的，有空位才放新字；新字由讀書收藏的和單字表的輪流。`),
-      ...(got.length ? [rows] : [el('div', 'gr-sm', tr`還沒有單字表。貼上一張表或選一個檔案，每天會排幾個進來。`)]),
+      ...(got.length ? [rows] : [el('div', 'gr-sm', tr`還沒有單字表。貼上一張表、選一個檔案，或直接學某一級的字，每天會排幾個進來。`)]),
       ...(live ? [el('div', 'gr-sm', tr`日期是估計的：照每個字都記得算，常忘就會晚一點。`)] : []), acts);
     if (focus === 'step') step.node.querySelector('input').focus({ preventScroll: true });
     else if (focus) rows.querySelector(`[data-list="${focus}"] button`)?.focus({ preventScroll: true });
+  }
+
+  /** 會放進哪些字：told 寫幾個、意思哪來的、哪天學完；some 放前幾個。 */
+  function describe(got, told, some) {
+    const lines = [got.count ? tr`共 ${got.count} 個字。` : tr`沒有看到單字。一行寫一個字，意思寫在後面。`];
+    if (got.own && got.own < got.count) lines.push(tr`${got.own} 個用你寫的意思。`);
+    if (got.dict && got.dict < got.count) lines.push(tr`${got.dict} 個用詞典的意思。`);
+    if (got.model) lines.push(tr`${got.model} 個詞典查不到，要請模型解釋。`);
+    if (got.had) lines.push(tr`${got.had} 個已經在單詞本裡，進度照舊。`);
+    if (got.again) lines.push(tr`重複的 ${got.again} 個只算一次。`);
+    const rest = [];
+    if (got.wrong) rest.push(tr`有 ${got.wrong} 行看不懂，不會匯入：${got.bad.join(' / ')}`);
+    if (got.done) rest.push(tr`每天總共 ${day} 個字，${finish(got.done)}（估計）。`);
+    else if (got.had < got.count) rest.push(tr`每天總共 ${day} 個字，十年內學不完。`);
+    told.replaceChildren(...[joined(...lines), ...rest].map((x) => el('div', '', x)));
+    some.replaceChildren(...got.sample.flatMap((w) => [el('dt', '', w.word), el('dd', '', dictText(w.zh) || tr`要請模型解釋`)]));
+    some.hidden = !got.count;
+  }
+
+  // ---- 某一級的字 ----
+  function graded(levels) {
+    view += 1;
+    importing = true;
+    wrong.textContent = '';
+    const langs = Object.keys(levels), field = el('div', 'gr-field'), told = el('div', 'gr-sm'), some = el('dl', 'gr-tips'), acts = el('div', 'gr-acts'), spoken = el('div', 'gr-field'), tongue = el('select', 'gr-input');
+    let code = langs.includes(lang) ? lang : langs[0], at = '', turn = 0;
+    told.setAttribute('role', 'status');
+    const put = btn(tr`開始學`, async () => {
+      setOff(put, true, tr`正在匯入`);
+      try {
+        const { id } = await api('POST', '/api/lists', { lang: code, level: at });
+        changed = true;
+        await lists(id);
+      } catch (e) { sorry(e); setOff(put, false); }
+    });
+    async function look() {
+      const mine = ++turn;
+      setOff(put, true, tr`正在看有哪些字`);
+      let got;
+      try { got = await api('POST', '/api/lists/look', { lang: code, level: at }); } catch (e) { if (mine === turn) sorry(e); return; }
+      if (mine !== turn) return;
+      describe(got, told, some);
+      setOff(put, false);
+    }
+    function draw() {
+      const all = levels[code], free = all.filter((l) => !l.on);
+      at = (free.find((l) => l.id === 'B1') ?? free[0])?.id ?? '';
+      const which = seg(all.map((l) => [l.id, l.id]), at, (v) => { at = v; look(); });
+      which.node.classList.add('gr-full');
+      which.node.setAttribute('aria-label', tr`哪一級的字`);
+      for (const l of all) if (l.on) setOff(which.button(l.id), true, tr`已經在學了`);
+      field.replaceChildren(el('label', '', tr`哪一級的字`), which.node, el('div', 'gr-sm', tr`常用的先學。已經收藏、學過的照原本的進度，不會重來。`));
+      told.replaceChildren();
+      some.hidden = true;
+      if (at) look(); else { told.textContent = tr`每一級都在學了。`; setOff(put, true, tr`每一級都在學了。`); }
+    }
+    const which = el('label', '', tr`哪種語言的字`);
+    which.htmlFor = tongue.id = 'l-lang';
+    tongue.append(...langs.map((c) => new Option(langName(c), c)));
+    tongue.value = code;
+    tongue.addEventListener('change', () => { code = tongue.value; draw(); });
+    spoken.append(which, tongue);
+    acts.append(put, btn(tr`取消`, () => lists()));
+    draw();
+    show(...(langs.length > 1 ? [spoken] : []), field, told, some, el('div', 'gr-sm', tr`分級來自 CEFR-J Wordlist 1.5（東京外國語大學投野研究室，A1～B2）與 Octanove Vocabulary Profile（C1、C2）。`), acts);
+    put.focus();
   }
 
   // ---- 匯入 ----
@@ -129,19 +195,7 @@ export function openLists({ day, spec, lang, onDay, onClose, start = '' }) {
       let got;
       try { got = await api('POST', '/api/lists/look', { lang: tongue.value, text: area.value }); } catch (e) { if (mine === turn) { sorry(e); told.textContent = ''; some.hidden = true; empty(); } return; }
       if (mine !== turn) return;
-      const lines = [got.count ? tr`共 ${got.count} 個字。` : tr`沒有看到單字。一行寫一個字，意思寫在後面。`];
-      if (got.own && got.own < got.count) lines.push(tr`${got.own} 個用你寫的意思。`);
-      if (got.dict && got.dict < got.count) lines.push(tr`${got.dict} 個用詞典的意思。`);
-      if (got.model) lines.push(tr`${got.model} 個詞典查不到，要請模型解釋。`);
-      if (got.had) lines.push(tr`${got.had} 個已經在單詞本裡，進度照舊。`);
-      if (got.again) lines.push(tr`重複的 ${got.again} 個只算一次。`);
-      const rest = [];
-      if (got.wrong) rest.push(tr`有 ${got.wrong} 行看不懂，不會匯入：${got.bad.join(' / ')}`);
-      if (got.done) rest.push(tr`每天總共 ${day} 個字，${finish(got.done)}（估計）。`);
-      else if (got.had < got.count) rest.push(tr`每天總共 ${day} 個字，十年內學不完。`);
-      told.replaceChildren(...[joined(...lines), ...rest].map((x) => el('div', '', x)));
-      some.replaceChildren(...got.sample.flatMap((w) => [el('dt', '', w.word), el('dd', '', dictText(w.zh) || tr`要請模型解釋`)]));
-      some.hidden = !got.count;
+      describe(got, told, some);
       if (got.count) setOff(put, false); else empty();
     }
     const soon = () => { clearTimeout(timer); turn += 1; setOff(put, true, tr`正在看有哪些字`); timer = setTimeout(look, LOOK_MS); };

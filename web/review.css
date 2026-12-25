@@ -41,6 +41,6 @@ html,body{margin:0;min-height:100%}
 @media (max-width:480px){
  .v-line>h1{min-height:var(--gr-h);line-height:var(--gr-h)}
  .v-line>.v-count{flex:1 1 0}
- .v-places{flex:1 0 100%;justify-content:flex-end}
+ .v-places{flex:1 0 100%;flex-wrap:wrap;justify-content:flex-end}
 }
 @media (max-width:480px){.v-card,.v-list,.v-letters{padding:var(--gr-s4)}}

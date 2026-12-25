@@ -123,6 +123,7 @@ Windows 10 以上。**[下載最新版](https://github.com/bgtsai/graded-reader/
 這個程式是 [MIT](LICENSE) 授權。
 
 - **詞典**：[ECDICT](https://github.com/skywind3000/ECDICT)、[CMUdict](https://github.com/cmusphinx/cmudict)
+- **分級單字**：[CEFR-J Wordlist 1.5](https://github.com/openlanguageprofiles/olp-en-cefrj)（投野由紀夫，東京外國語大學）、[Octanove Vocabulary Profile 1.0](https://github.com/openlanguageprofiles/olp-en-cefrj)（Octanove Labs，CC BY-SA 4.0）
 - **簡繁轉換**：[OpenCC](https://github.com/BYVoid/OpenCC)、[opencc-js](https://github.com/nk2028/opencc-js)
 - **閱讀器**：[calibre-web-foliate-mod](https://github.com/bgtsai/calibre-web-foliate-mod)、[foliate-js](https://github.com/johnfactotum/foliate-js)、[zip.js](https://github.com/gildas-lormeau/zip.js)、[fflate](https://github.com/101arrowz/fflate)、[PDF.js](https://github.com/mozilla/pdf.js)
 - **圖示與國旗**：[Feather](https://github.com/feathericons/feather)、[Lucide](https://github.com/lucide-icons/lucide)、[flag-icons](https://github.com/lipis/flag-icons)

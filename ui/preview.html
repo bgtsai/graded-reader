@@ -3,7 +3,7 @@
 <style>body{margin:0}#app{min-height:100vh;padding:24px;background:var(--gr-page)}.g{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;margin:12px 0 24px}
 .paper{padding:16px;font:20px/1.8 Georgia,serif;width:700px}.l{background:#fbf7ec;color:#222}.d{background:#1b1b1b;color:#ddd}</style>
 <body><div id="app" class="gr"></div><script type="module">
-import {el,btn,setOff,pill,seg,toggle,ring,stepper,icon,level} from './gr-ui.js';
+import {el,btn,setOff,pill,seg,several,toggle,ring,stepper,icon,level} from './gr-ui.js';
 const q=new URLSearchParams(location.search),dark=q.has('dark'),app=document.getElementById('app');
 app.classList.toggle('gr-dark',dark);document.documentElement.classList.add('gr-paper');document.documentElement.classList.toggle('gr-paper-dark',dark);
 const sec=(t,...n)=>{app.append(el('h2','gr-t-sec',t));const g=el('div','g');g.append(...n);app.append(g)};
@@ -15,6 +15,7 @@ sec('2 狀態標籤',...['ok','busy','warn','bad','idle'].map(k=>{const x=pill((
 const panel=el('div','gr-panel');const row=el('div','gr-row');row.append(el('span','','改寫中，約 12 秒'));panel.append(row,el('div','gr-sm','往後備好 4 頁'),el('div','gr-sm gr-is-warn','這頁有 2 句是原文'));
 const a=el('div','gr-acts');a.append(btn('重新改寫'),btn('重試'));panel.append(a);
 const st=el('div','gr-sec gr-row');st.append(el('span','','模型準備好時通知'),toggle(true,()=>{},'通知').node);panel.append(st);
+const sv=el('div','gr-sec');sv.append(several([['a','懸疑偵探'],['b','奇幻'],['c','科幻'],['d','日常幽默']],['b','d'],()=>{},'類型').node);panel.append(sv);
 const card=el('div','gr-panel gr-card');const h=el('div','gr-row');h.append(el('span','gr-head','reluctant'),btn('移除'));
 const c=el('div','gr-ctx','查詢中');c.dataset.wait='';const u=el('ul','gr-def');u.append(el('li','','adj. 不情願的，勉強的'));const w=el('div','gr-sec');w.append(u);
 card.append(h,el('span','gr-ipa','[rɪˈlʌktənt]'),c,w,el('div','gr-sm','簡單說法：not willing'));

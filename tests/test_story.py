@@ -87,7 +87,7 @@ def finding(app):
     raw = "```\n# Title: **The \"Old\" Door**\n\nIt *was* late, and\nMr. Bell **glanced** back. “Who is it?” he said.\n\n\n**Nobody** came.\n```"
     got = parse(raw, ["glance"], pair, app.dict)
     check("標題與段落：去掉多餘的記號", got["title"] == 'The "Old" Door' and [[said(s) for s in p] for p in got["paras"]] == [["It was late, and Mr. Bell glanced back.", "“Who is it?” he said."], ["Nobody came."]], got)
-    check("分篇平均，不會剩一個字", [share(n) for n in (0, 1, 8, 9, 16, 17, 20)] == [0, 1, 8, 5, 8, 6, 7], [share(n) for n in (0, 1, 8, 9, 16, 17, 20)])
+    check("分篇平均，不會剩一個字", [share(n, 8) for n in (0, 1, 8, 9, 16, 17, 20)] == [0, 1, 8, 5, 8, 6, 7] and [share(n, 12) for n in (12, 13, 40)] == [12, 7, 10], [share(n, 8) for n in (0, 1, 8, 9, 16, 17, 20)])
 
 
 def fake(tmp, **kw):
@@ -107,7 +107,7 @@ def make(tmp, words=WORDS, **settings):
     fake(tmp)
     app = srv.App(tmp / "data")
     (tmp / "fake.gguf").write_bytes(b"GGUF" + b"0" * 100)
-    app.settings.update({"model_path": str(tmp / "fake.gguf"), "llama_path": os.environ.get("FAKE_LLAMA") or str(HERE / "fake_llama.py"), "setup_done": True, "tips_seen": True, "prep": False, "dwell_ms": 0, **settings})
+    app.settings.update({"model_path": str(tmp / "fake.gguf"), "llama_path": os.environ.get("FAKE_LLAMA") or str(HERE / "fake_llama.py"), "setup_done": True, "tips_seen": True, "prep": False, "dwell_ms": 0, "story_size": "short", **settings})
     for w, s in words.items():
         app.words.add({"word": SURFACE.get(w, w), "sentence": s, "title": "Old Book", "cfi": "x"})
     server = srv.make_server(app, 0)
@@ -306,6 +306,156 @@ def batches(app, tmp, c):
     fake(tmp, story={"forms": SURFACE})
 
 
+def sizes(tmp):
+    """長度、讓模型挑類型、不讓它先寫。"""
+    from graded_reader.story import GENRES, KINDS, kind_of, messages
+    app, server = make(tmp, story_size="medium")
+    c, db = Client(server), app.db
+    page = listen(server)
+    three = ["facts", "scifi", "humor"]
+    check("模型寫的類型讀得回來：幾種寫法都認得", [kind_of(x, three) for x in ("Kind: science fiction\nT\n\nB", "**Kind:** Sci-Fi\n\nT", "```\nKind of piece: Humour.\nT", "Title only\n\nB", "Kind: western\nT")]
+          == [("scifi", "T\n\nB"), ("scifi", "\nT"), ("humor", "T"), ("", "Title only\n\nB"), ("", "T")], [kind_of(x, three) for x in ("Kind: science fiction\nT\n\nB", "**Kind:** Sci-Fi\n\nT", "```\nKind of piece: Humour.\nT", "Title only\n\nB", "Kind: western\nT")])
+    check("只有一種：不管它寫什麼都是那一種，第一行照樣拿掉", kind_of("Kind: western\nT", ["facts"]) == ("facts", "T") and kind_of("T\n\nB", ["facts"]) == ("facts", "T\n\nB"))
+    check("每一種的名稱自己都認得", all(kind_of(f"Kind: {n}\nT", list(GENRES))[0] == g for g, (n, _) in KINDS.items()) and set(KINDS) == set(GENRES))
+    d = c("GET", "/api/story")[1]
+    check("中等：11 個字寫成一篇", len(d["next"]) == 11, d["next"])
+    app.start_engine()
+    until(lambda: app.engine.ready)
+    until(lambda: app.words.idle_job("m") is None)
+    c("POST", "/api/story", {})
+    d = wait(c, lambda d: d["story"])
+    ask = asked(tmp)[0]
+    lines = re.findall(r"^- ([a-z ]+): ", ask["user"], re.M)
+    check("中等：請它寫 350 字", "about 350 words, in 5 to 8" in ask["user"] and ask["body"]["max_tokens"] == 1300, ask["user"][:300])
+    names = {n: g for g, (n, _) in KINDS.items()}
+    check("沒指定類型：給三種讓它照單字挑，選了哪種讀得回來", len(lines) == 3 and d["story"]["genre"] == names[lines[-1]] and not d["story"]["title"].startswith("Kind"), (lines, d["story"]["genre"], d["story"]["title"]))
+    app.settings.update({"story_ahead": False})
+    seen = set()
+    for n in range(4):
+        app.story.write("due", "") if n else None
+        until(lambda: not app.story._now, 5)
+        g = app.story.genres()
+        seen |= {db.one("SELECT genre FROM story ORDER BY id DESC")["genre"]}
+        check(f"剛寫過的類型不會馬上再給（第 {n + 1} 篇）", len(g) == 3 and not seen & set(g), (seen, g))
+        for r in db.all("SELECT id FROM story WHERE gone_at IS NULL"):
+            app.story.skip(r["id"])
+    app.settings.update({"story_genres": ["facts", "mystery"]})
+    check("勾了兩種：只在這兩種裡挑", sorted(app.story.genres()) == ["facts", "mystery"])
+    app.settings.update({"story_genres": []})
+    # 看不出寫的是哪一種
+    fake(tmp, story={"forms": SURFACE, "kind": ""})
+    n = len(asked(tmp))
+    c("POST", "/api/story", {})
+    d = wait(c, lambda d: d["story"])
+    check("看不出是哪一種：再寫一次，還是不行就空著", d["story"]["genre"] == "" and len(asked(tmp)) == n + 2, (d["story"]["genre"], len(asked(tmp)) - n))
+    fake(tmp, story={"forms": SURFACE})
+    # 關掉先寫好
+    until(lambda: app.story._next() is None, 4)
+    app.story.skip(d["story"]["id"])
+    app.rewriter.wake()
+    time.sleep(0.5)
+    check("關掉〔先寫好〕：不會自己寫", app.story.unread("due", "") == [])
+    s, o = c("PUT", "/api/story/ahead", {"on": True})
+    check("打開：自己寫好", s == 200 and o["ahead"] and until(lambda: app.story.unread("due", ""), 4), o)
+    check("〔短文設定〕：三種長度、一天幾篇、本機不寫費用", [(x["id"], x["words"], x["put"], x["a_day"], x["price"]) for x in o["sizes"]] == [("short", 150, 8, 5, None), ("medium", 350, 12, 4, None), ("long", 700, 16, 3, None)] and o["size"] == "medium" and not o["outside"], o)
+    check("on 亂給", c("PUT", "/api/story/ahead", {"on": 1})[0] == 400)
+    # 剩幾個字
+    app.settings.update({"story_ahead": False, "story_size": "long"})
+    for r in db.all("SELECT id FROM story WHERE done_at IS NULL AND gone_at IS NULL"):
+        app.story.skip(r["id"])
+    ids = [w["id"] for w in app.words.all()]
+    app.review.know(ids[4:], True)
+    c("POST", "/api/story", {})
+    d = wait(c, lambda d: d["story"])
+    check("剩 4 個字以下：自動寫短的", len(d["story"]["words"]) == 4 and "about 150 words" in asked(tmp)[-1]["user"], asked(tmp)[-1]["user"][:200])
+    app.story.skip(d["story"]["id"])
+    app.review.know(ids[4:6], False)
+    c("POST", "/api/story", {})
+    d = wait(c, lambda d: d["story"])
+    check("長的：請它寫 700 字，譯文的空間跟著變大", "about 700 words, in 8 to 14" in asked(tmp)[-1]["user"] and len(d["story"]["words"]) == 6, asked(tmp)[-1]["user"][:200])
+    # 很久沒讀就停；讀了又開始
+    app.settings.update({"story_ahead": True})
+    until(lambda: app.story._next() is None, 4)
+    app.story.skip(d["story"]["id"])
+    until(lambda: app.story._next() is None, 4)
+    app.review.know(ids[6:], False)
+    job = app.story._next()
+    db.run("UPDATE story SET at=1")
+    check("很早以前寫的、昨天才讀：照樣先寫", app.story._next() is not None or job is None, (job, app.story._next()))
+    for r in db.all("SELECT id FROM story WHERE done_at IS NULL AND gone_at IS NULL"):
+        db.run("UPDATE story SET gone_at=1 WHERE id=?", (r["id"],))
+    db.run("UPDATE story SET read_at=? WHERE read_at IS NOT NULL", (time.time() - 15 * 86400,))
+    check("14 天沒讀：停", app.story._next() is None)
+    page.close()
+    server.shutdown()
+    app.close()
+
+
+def paid(tmp):
+    """外部 API 打開〔先寫好〕：自動寫，但不能一直花錢。"""
+    app, server = make(tmp, story_size="short")
+    page, api, c = listen(server), Api(), Client(server)
+    api.rules = {"story": {"forms": SURFACE}}
+    save = lambda **k: app.sources.save({"url": api.url, "model": "small-1", "price_in": 1, "price_out": 2, "currency": "USD", "cap": None, "key": KEY, **k})
+    number, other = save(), save()
+    app.use_source(number)
+    until(lambda: app.rewriter.engine.outside and app.rewriter.source.ready)
+    o = c("GET", "/api/story/options")[1]
+    cost = [x["price"]["cost"] for x in o["sizes"]]
+    check("外部 API：先寫好預設關著，每種長度各有估計", o["outside"] and not o["ahead"] and 0.001 < cost[0] < cost[1] < cost[2] < 0.01, cost)
+    time.sleep(0.4)
+    check("沒打開：不會送", not api.posts())
+    s, o = c("PUT", "/api/story/ahead", {"on": True})
+    done = lambda n: until(lambda: app.db.one("SELECT count(*) n FROM story WHERE translated=1")["n"] == n, 6)
+    check("打開之後：沒讀過也自動把今天的全部寫好", o["ahead"] and done(2), app.db.all("SELECT id, translated FROM story"))
+    time.sleep(0.6)
+    check("寫一次翻一次，單詞本的中文不會跟著花錢", len(api.posts()) == 4 and {r["kind"] for r in app.db.all("SELECT kind FROM usage")} == {"STORY", "STORY-ZH"}, (len(api.posts()), app.db.all("SELECT kind FROM usage")))
+    # 翻頁、查字不會把寫到一半的中斷
+    api.rules = {"story": {"forms": SURFACE}, "ask_s": 0.6}
+    st = c("GET", "/api/story")[1]["story"]
+    c("POST", f"/api/story/{st['id']}/skip", {})
+    until(lambda: len(api.posts()) == 5, 3)
+    c("POST", "/api/ask/sense", {"word": "river", "sentence": "The river was slow."})
+    c("PUT", "/api/rewrite/plan", {"client": "t", "book_id": None, "title": "t", "level": "B1", "show": ["simple"], "paras": [{"text": "The old man walked along the grey river again and again.", "chapter": "1"}], "pages": [[0]], "now": True})
+    until(lambda: not app.story._now, 5)
+    time.sleep(0.4)
+    check("換一篇：自己再寫一篇；查字、改寫不會害它重送", app.db.one("SELECT count(*) n FROM usage WHERE kind='STORY'")["n"] == 3 and app.db.one("SELECT count(*) n FROM usage WHERE kind='STORY-ZH'")["n"] == 3, app.db.all("SELECT kind FROM usage"))
+    # 寫壞了
+    api.rules = {"story": {"short": True}}
+    n = len(api.posts())
+    for r in app.story.unread("due", ""):
+        app.story.skip(r["id"])
+    until(lambda: app.story._fails >= 2, 5)
+    time.sleep(0.8)
+    app.rewriter.wake()
+    time.sleep(0.3)
+    check("寫壞了：連續兩次就停，不一直送", len(api.posts()) == n + 2, len(api.posts()) - n)
+    # 換一組
+    api.rules = {"story": {"forms": SURFACE}}
+    n = len(api.posts())
+    app.use_source(other)
+    app.story._fails = 0
+    until(lambda: app.rewriter.source.id == other and app.rewriter.source.ready)
+    time.sleep(0.5)
+    check("換成另一組 API：要另外打開才會花它的錢", not c("GET", "/api/story/options")[1]["ahead"] and len(api.posts()) == n, len(api.posts()) - n)
+    c("PUT", "/api/story/ahead", {"on": True})
+    c("PUT", "/api/story/ahead", {"on": False})
+    until(lambda: not app.story._now and not app.story._turning, 5)
+    check("關掉只關那一組", list(app.settings.get("story_paid")) == [str(number)], app.settings.get("story_paid"))
+    # 上限
+    app.sources.save({"url": api.url, "model": "small-1", "price_in": 1, "price_out": 2, "currency": "USD", "cap": 0, "key": KEY}, number)
+    for r in app.story.unread("due", ""):
+        app.story.skip(r["id"])
+    n = len(api.posts())
+    app.use_source(number)
+    time.sleep(0.6)
+    check("到了每月上限：打開了也不寫", app.story.ahead() and len(api.posts()) == n, len(api.posts()) - n)
+    api.close()
+    page.close()
+    server.shutdown()
+    app.close()
+
+
 def outside(tmp):
     """外部 API：不會自己寫、先說大約多少、記用量。"""
     app, server = make(tmp)
@@ -346,6 +496,7 @@ def pages(pw, name, tmp, mutant=None):
     try:
         letters(c)
         reading(c)
+        options(c)
         dividing(c)
         paying(c)
         prompt(c)
@@ -457,7 +608,7 @@ def reading(c):
     due = lambda n: pg.locator(f".gr-due[data-w='{n}']").first
     rows = lambda: js("[...document.querySelectorAll('.v-list select')].map((s) => s.value)")
     c.ctl(delay=0.005, story={"forms": SURFACE})
-    app.settings.update({"story_genres": ["facts"]})
+    app.settings.update({"story_genres": ["facts"], "story_size": "short"})
     names = list(WORDS)[:9]
     for w in names:
         app.words.add({"word": SURFACE.get(w, w), "sentence": WORDS[w], "title": "Old Book", "chapter": "Chapter 1", "cfi": "x"})
@@ -650,6 +801,40 @@ def reading(c):
     ok("都複習過了：跟單字卡一樣說", title("都複習過了"), text())
 
 
+def options(c):
+    """〔短文設定〕：長度、類型、先寫好。"""
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    said = lambda: js("document.querySelector('dialog').innerText")
+    app.settings.update({"story_genres": [], "story_size": "medium", "story_ahead": True, "review_way": "read"})
+    pg.reload()
+    c.until("document.querySelector('.gr-seg [aria-pressed=true]')?.textContent === '認字'", 5)
+    ok("〔短文設定〕只在短文出現", js("[...document.querySelectorAll('.v-places button')].map((b) => [b.textContent, b.hidden])") == [["短文設定", True], ["單字表", False], ["書架", False], ["單詞本", False]], js("[...document.querySelectorAll('.v-places button')].map((b) => [b.textContent, b.hidden])"))
+    pg.get_by_role("button", name="短文", exact=True).click()
+    pg.get_by_role("button", name="短文設定").click()
+    box = pg.locator("dialog")
+    box.wait_for()
+    ok("打開：中等、沒選類型、先寫好開著，寫清楚各是什麼意思", all(x in said() for x in ("大約 350 字，最多放 12 個", "只剩 4 個字以下", "最久沒寫的三種", "連續 14 天沒讀")) and "token" not in said() and box.get_by_role("switch").get_attribute("aria-checked") == "true" and js("document.querySelectorAll('dialog .gr-picks [aria-pressed=true]').length") == 0, said())
+    c.shot("12_options")
+    box.get_by_role("button", name="長", exact=True).click()
+    ok("換長度：說明跟著變，存起來", c.until("/大約 700 字，最多放 16 個/.test(document.querySelector('dialog').innerText)", 3) and app.settings.get("story_size") == "long", said())
+    box.get_by_role("button", name="奇幻").click()
+    ok("選一種", c.until("/每一篇都寫這一種/.test(document.querySelector('dialog').innerText)", 3) and until(lambda: app.settings.get("story_genres") == ["fantasy"], 3), app.settings.get("story_genres"))
+    box.get_by_role("button", name="歷史").click()
+    ok("選兩種", c.until("/從選的裡面/.test(document.querySelector('dialog').innerText)", 3) and until(lambda: app.settings.get("story_genres") == ["fantasy", "history"], 3), app.settings.get("story_genres"))
+    box.get_by_role("switch", name="先寫好").click()
+    ok("關掉先寫好", until(lambda: app.settings.get("story_ahead") is False, 3))
+    pg.keyboard.press("Escape")
+    pg.get_by_role("button", name="短文設定").click()
+    box.wait_for()
+    ok("再打開：都記得", js("[...document.querySelectorAll('dialog [aria-pressed=true]')].map((b) => b.textContent)") == ["長", "奇幻", "歷史"] and box.get_by_role("switch").get_attribute("aria-checked") == "false")
+    pg.set_viewport_size({"width": 390, "height": 800})
+    c.rest(200)
+    c.shot("12_options_phone")
+    pg.set_viewport_size({"width": 1100, "height": 800})
+    pg.keyboard.press("Escape")
+    app.settings.update({"story_genres": [], "story_size": "short", "story_ahead": True})
+
+
 def dividing(c):
     """新的、快忘的寫進短文；很熟的用單字卡。"""
     js, ok, pg, app = c.js, c.ok, c.pg, c.app
@@ -714,6 +899,25 @@ def paying(c):
     n = len(api.posts())
     pg.get_by_role("button", name="換一篇").click()
     ok("外部 API 換一篇：回到費用，不會自己寫", c.until("/會送到/.test(document.body.innerText)", 4) and not c.rest(500) and len(api.posts()) == n, text())
+    # 先寫好：看得到費用，打開之後不再問
+    pg.get_by_role("button", name="短文設定").click()
+    box = pg.locator("dialog")
+    box.wait_for()
+    said = lambda: js("document.querySelector('dialog').innerText")
+    ok("先寫好：外部 API 預設關著，寫一篇多少、一天幾篇、合計", box.get_by_role("switch").get_attribute("aria-checked") == "false" and re.search(r"「Some API」[^]*一篇約 [\d,]+ token，US\$0\.00\d+；一天最多 5 篇，約 [\d.,]+ ?萬? token，US\$0\.0\d+".replace("[^]", "[\\s\\S]"), said()), said())
+    c.shot("13_ahead_price")
+    was = said()
+    box.get_by_role("button", name="長", exact=True).click()
+    ok("換長度：費用跟著換", c.until(f"document.querySelector('dialog').innerText !== {was!r}", 3) and "一天最多 3 篇" in said(), said())
+    box.get_by_role("button", name="短", exact=True).click()
+    box.get_by_role("switch", name="先寫好").click()
+    ok("打開：馬上開始寫，關掉對話框就看得到", until(lambda: len(app.settings.get("story_paid")) == 1, 3))
+    pg.keyboard.press("Escape")
+    ok("寫好了自己出現，沒有再問", c.until("!!document.querySelector('.v-text')", 8), text())
+    until(lambda: not app.story._now and not app.story._turning, 5)
+    title = js("document.querySelector('.v-card h2').textContent")
+    pg.get_by_role("button", name="換一篇").click()
+    ok("打開之後換一篇：直接寫新的，不用再按", c.until("!!document.querySelector('.v-text') && app.innerText", 9) and until(lambda: app.db.one("SELECT count(*) n FROM story WHERE done_at IS NULL AND gone_at IS NULL")["n"] >= 1, 5), text())
     api.close()
 
 
@@ -754,11 +958,11 @@ def tongues(tmp):
 
 # ---- 反證 ----
 MUTANTS = [
-    ("story.py", "SIZE = 8  ", "SIZE = 8   ", None),
+    ("story.py", "FEW = 4  ", "FEW = 4   ", None),
     ("db.py", "    # 14：複習短文", "    'DELETE FROM click WHERE id=2;' +\n    # 14：複習短文", "升級舊資料：原本每張表"),
     ("story.py", 'and not re.search(r"[.!?,;:]", text[part[0][0]:part[-1][1]])', "", "片語不跨句子"),
     ("story.py", "                if self.dict:\n                    continue\n", "", "模型亂標的不算"),
-    ("story.py", "return -(-n // -(-n // SIZE)) if n else 0", "return min(n, SIZE)", "分篇平均"),
+    ("story.py", "return -(-n // -(-n // most)) if n else 0", "return min(n, most)", "分篇平均"),
     ("story.py", 'and self._missed.get(w["id"], 0) < MISSES_MAX', 'and not self._missed.get(w["id"], 0)', "漏寫的那個進下一篇"),
     ("story.py", 'if w["id"] not in taken and', "if", "兩篇的字不重複"),
     ("story.py", '{**b, "w": place[b["w"]]}', "b", "編號對得上"),
@@ -769,10 +973,19 @@ MUTANTS = [
     ("story.py", "* 2 >= len(s[\"words\"])", "* 2 >= 0", "大半的字都考過了"),
     ("story.py", 'range(1 if self.rewriter.source.outside else 2)', "range(2)", "不自己重寫一次"),
     ("rewrite.py", 'or slot == "story"', "", "正在改寫眼前這一頁"),
-    ("rewrite.py", "self.idle_job(self.engine.model) if self.idle_job and not self.engine.outside and", "self.idle_job(self.engine.model) if self.idle_job and", "外部 API 不會自己先寫"),
+    ("story.py", "not source.ready or not self.ahead()", "not source.ready", "外部 API 不會自己先寫"),
     ("engine.py", '(note or {}).get("temperature", 0.3)', "0.3", "溫度"),
     ("story.py", "self.words.keep(sents, out, model", "0 and self.words.keep(sents, out, model", "直接拿翻好的"),
     ("story.py", 'if not c["quick"]])', "])", "很熟的不寫進短文"),
+    ("story.py", 'return "short" if count <= FEW else', "return", "剩 4 個字以下"),
+    ("story.py", 'NO_KIND = 0.5 ', "NO_KIND = 0.0 ", "看不出是哪一種"),
+    ("story.py", "key=lambda g: (last.get(g, 0), random.random())", "key=lambda g: random.random()", "剛寫過的類型不會馬上再給"),
+    ("story.py", 'self.pick(kind, lang, now) if self.ahead() else None', "self.pick(kind, lang, now)", "關掉〔先寫好〕"),
+    ("story.py", "self._fails += ahead", "self._fails += 0", "連續兩次就停"),
+    ("story.py", "return str(source.id) in self.settings.get(\"story_paid\")", "return bool(self.settings.get(\"story_paid\"))", "換成另一組 API"),
+    ("story.py", 'slot = f"story-{threading.get_ident()}" if self.rewriter.source.outside else "story"', 'slot = "card"', "不會害它重送"),
+    ("story.py", "> QUIET_DAYS * DAY_S:", "> 99 * QUIET_DAYS * DAY_S:", "14 天沒讀"),
+    ("server.py", "            return self.story.ahead_outside()\n", "            return self.words.idle_job(model) or self.story.ahead_outside()\n", "單詞本的中文不會跟著花錢"),
     ("story.py", "for log in reversed(did[\"logs\"]):", "for log in []:", "整批收回"),
 ]
 
@@ -804,6 +1017,8 @@ PAGE_MUTANTS = [
     ("web/story.js", "if (e.code === 'bad_story') this.look();", "", "別的地方讀完了"),
     ("web/story.js", "n.classList.remove('gr');", "{}", "卡片也是深的"),
     ("web/story.js", "['story', 'hello'].includes(e.type)) this.fresh();", "false) this.fresh();", "翻好自己出現"),
+    ("web/story.js", "long.textContent = tr", "long.textContent ||= tr", "換長度：說明跟著變"),
+    ("web/review.js", "plan.hidden = way !== 'story';", "", "只在短文出現"),
     ("web/prompts.js", "sec.hidden = k === 'STORY';", "", "沒有拿一段試試"),
     ("web/review.js", "live((e) => story.heard(e),", "live(() => {},", "自己變成可以按"),
 ]
@@ -841,7 +1056,7 @@ def mutants():
             continue
         with tempfile.TemporaryDirectory() as t:
             t = pathlib.Path(t)
-            for d in ("graded_reader", "tests", "packs", "ui", "web", "build", "model-test"):
+            for d in ("graded_reader", "tests", "packs", "levels", "ui", "web", "build", "model-test"):
                 shutil.copytree(ROOT / d, t / d, ignore=shutil.ignore_patterns("__pycache__", "fonts", "*.exe"))
             f = t / "graded_reader" / file
             code = f.read_text(encoding="utf-8")
@@ -859,7 +1074,7 @@ def mutants():
 if __name__ == "__main__":
     if tf.SHOTS:
         tf.SHOTS.mkdir(parents=True, exist_ok=True)
-    for part in () if "--pages" in sys.argv else (upgrade, backend, outside, tongues):
+    for part in () if "--pages" in sys.argv else (upgrade, backend, sizes, outside, paid, tongues):
         with tempfile.TemporaryDirectory() as t:
             try:
                 part(pathlib.Path(t))

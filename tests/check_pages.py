@@ -254,11 +254,11 @@ def pages(c, book):
         targets = app.story.pick("due", "")
         if written:
             pair = app.packs.pair("en")
-            got = parse(fake_story(messages("", pair, "B1", "facts", targets)[1]["content"]), [w["word"] for w in targets], pair, app.dict)
+            got = parse(fake_story(messages("", pair, "B1", ["facts"], targets)[1]["content"]), [w["word"] for w in targets], pair, app.dict, ["facts"])
             for p in got["paras"]:
                 for s in p:
                     s["zh"] = "" if pair.same else "這是一句翻譯。" if not LANG else "Translated."
-            app.story._save(got, "due", targets, pair, "B1", "facts", "", "m")
+            app.story._save(got, "due", targets, pair, "B1", "", "m")
             app.db.run("UPDATE story SET translated=1")
 
     def undone():
@@ -335,6 +335,9 @@ def pages(c, book):
         "單字表 沒有": lambda: (lists(0), go("/review"), click(tr("單字表")), c.rest(300)),
         "單字表": lambda: (lists(), go("/review"), click(tr("單字表")), c.rest(300)),
         "單字表 匯入": lambda: (go("/review"), click(tr("單字表")), c.rest(300), c.pg.locator(".gr-dialog .gr-acts .gr-btn").first.click(), c.pg.locator("#l-text").fill("curious, wants to know\nlantern\nzzyzx\n2024" if LANG else "curious 好奇的\nlantern\nzzyzx\n這一行"), c.rest(900), lists(0)),
+        "單字表 某一級": lambda: (lists(0), go("/review"), click(tr("單字表")), c.rest(300), c.pg.locator(".gr-dialog .gr-acts .gr-btn").nth(1).click(), c.rest(900)),
+        "短文設定": lambda: (story(), go("/review"), click(tr("短文設定")), c.rest(300)),
+        "短文設定 要錢": lambda: (story(), source(1), go("/review"), click(tr("短文設定")), c.rest(300), source(0)),
         "短文": lambda: (story(), go("/review"), c.pg.locator(".v-text").wait_for()),
         "短文 看翻譯": lambda: (story(), go("/review"), LANG == "en" or click(tr("看翻譯"))),
         "短文 最下面": lambda: (story(), go("/review"), c.pg.locator(".v-text").wait_for(), c.js("scrollTo(0, 9999)"), c.rest(200)),

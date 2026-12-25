@@ -131,6 +131,11 @@ class Dictionary:
             return max(ranks) if all(ranks) else None
         return None
 
+    def common(self, word):
+        """這個字自己的排名，不管同一個字族的：finding 沒有 find 常用。沒有排名是 None。"""
+        ranks = [r[0] for r in self._q("SELECT rank FROM entry WHERE key=? AND rank>0", clean(word).lower())]
+        return min(ranks) if ranks else None
+
 
 def _tries(w):
     """同一個字的幾種寫法，前面的優先。"""

@@ -123,6 +123,7 @@ The fonts are in `web/fonts/`, all converted to woff2.
 This program is under the [MIT](LICENSE) license.
 
 - **Dictionary**: [ECDICT](https://github.com/skywind3000/ECDICT), [CMUdict](https://github.com/cmusphinx/cmudict)
+- **Words by level**: [CEFR-J Wordlist 1.5](https://github.com/openlanguageprofiles/olp-en-cefrj) (Yukio Tono, Tokyo University of Foreign Studies), [Octanove Vocabulary Profile 1.0](https://github.com/openlanguageprofiles/olp-en-cefrj) (Octanove Labs, CC BY-SA 4.0)
 - **Simplified and Traditional Chinese**: [OpenCC](https://github.com/BYVoid/OpenCC), [opencc-js](https://github.com/nk2028/opencc-js)
 - **Reader**: [calibre-web-foliate-mod](https://github.com/bgtsai/calibre-web-foliate-mod), [foliate-js](https://github.com/johnfactotum/foliate-js), [zip.js](https://github.com/gildas-lormeau/zip.js), [fflate](https://github.com/101arrowz/fflate), [PDF.js](https://github.com/mozilla/pdf.js)
 - **Icons and flags**: [Feather](https://github.com/feathericons/feather), [Lucide](https://github.com/lucide-icons/lucide), [flag-icons](https://github.com/lipis/flag-icons)

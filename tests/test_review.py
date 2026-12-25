@@ -229,6 +229,25 @@ def lists(tmp):
     # 例句：讀過的短文裡用到它的那一句
     r.stories = type("T", (), {"met": lambda self, i, seen: {"surface": "left", "shown": "Turn left.", "zh": "左轉。", "sense": "", "title": "短文"}})()
     check("沒在書裡遇過的字，拿讀過的短文當例句", r._one(cards["left"]["id"])["seen"]["shown"] == "Turn left.")
+    # 某一級的字
+    s["review_day"] = 40
+    words.add({"word": "service", "sentence": "The service was slow.", "title": "B", "cfi": "x"})
+
+    def refused(d):
+        try:
+            ls.add(d)
+        except wl.BadList:
+            return True
+    have = ls.levels()
+    check("現成的分級單字：六級", list(have) == ["en"] and [x["id"] for x in have["en"]] == ["A1", "A2", "B1", "B2", "C1", "C2"] and all(800 < x["count"] < 2500 and not x["on"] for x in have["en"]), have)
+    see = ls.look({"level": "B1", "lang": "en"})
+    made = ls.add({"level": "B1", "lang": "en"})
+    kind = db.one("SELECT name, kind FROM wordlist WHERE id=?", (made["id"],))
+    ranks = [words.dict.common(x["word"]) or 10**6 for x in db.all("SELECT w.word FROM wordlist_word lw JOIN word w ON w.id=lw.word_id WHERE list_id=? ORDER BY n", (made["id"],))]
+    check("學某一級：數字跟先看的一樣，常用的在前", made["count"] == see["count"] > 2000 and kind == {"name": "B1 單字", "kind": "level:B1"} and ranks[:500] == sorted(ranks[:500]), (made, see["count"], kind, ranks[:20]))
+    check("學過的字照原本的進度", see["had"] == 1 and db.one("SELECT count(*) n FROM word WHERE word='service'")["n"] == 1, see["had"])
+    check("在學的標出來，不能再加一次；移除了就可以", [x["id"] for x in ls.levels()["en"] if x["on"]] == ["B1"] and refused({"level": "B1", "lang": "en"}) and not ls.remove(made["id"]) and not any(x["on"] for x in ls.levels()["en"]))
+    check("沒有這一級、那種語言沒有分級", refused({"level": "Z9", "lang": "en"}) and refused({"level": "B1", "lang": "fr"}))
     db.close()
 
 
@@ -309,6 +328,21 @@ def listing(c):
     c.shot("19_lists_gone")
     row.get_by_role("button", name="復原 我的表").click()
     ok("復原", c.until("/還剩 4 個/.test(document.querySelector('dialog').innerText)", 3) and not app.lists.all()[0]["until"], box.inner_text())
+    box.get_by_role("button", name="某一級").click()
+    ok("某一級：預設 B1，先看有幾個、哪天學完，寫出處", c.until("/共 2[\\d]{3} 個字[^]*學完（估計）/.test(document.querySelector('dialog').innerText)", 5) and box.locator("[aria-pressed=true]").inner_text() == "B1" and "CEFR-J" in box.inner_text(), box.inner_text())
+    c.shot("19_levels")
+    box.get_by_role("button", name="C2").click()
+    ok("換一級：跟著換", c.until("/共 8[\\d]{2} 個字/.test(document.querySelector('dialog').innerText)", 5), box.inner_text())
+    box.get_by_role("button", name="開始學").click()
+    ok("開始學：出現在清單", c.until("/C2 單字[^]*學過 0 個/.test(document.querySelector('dialog').innerText)", 5), box.inner_text())
+    c.shot("19_levels_on")
+    box.get_by_role("button", name="某一級").click()
+    ok("在學的那一級按不了", c.until("[...document.querySelectorAll('dialog .gr-seg button')].at(-1)?.title === '已經在學了'", 3))
+    box.get_by_role("button", name="取消").click()
+    c.until("document.querySelectorAll('dialog li').length === 2", 3)
+    gone = app.lists.all()[1]["id"]
+    app.lists.remove(gone)
+    app.lists._purge(time.time() + 99 * 86400)
     was = app.settings.get("review_day")
     box.get_by_role("button", name="每天總共幾個字：增加").click()
     ok("在這裡改每天幾個，存得到", c.until("document.querySelector('dialog input[role=spinbutton]').value === '45'", 3) and app.settings.get("review_day") == was + 5, app.settings.get("review_day"))

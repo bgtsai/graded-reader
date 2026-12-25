@@ -1,5 +1,6 @@
 """匯入的單字表：貼上或選檔案，一行一個字，後面有附意思就用使用者的。
 
+某一級的字也是一張表（kind＝level:B1），來源是 levels.py。
 表裡的字也在 word 裡（跟單詞本同一筆，讀書時查到就接得上），每天跟讀書收藏的輪流排進新字（review.py 的 turns()）。
 還沒開始學、讀書時也沒查過的，單詞本裡看不到，幾千個字才不會把它淹掉。
 移除一張表放 30 天；學過的字照樣複習，使用者附的意思也留著。"""
@@ -8,10 +9,13 @@ import itertools
 import re
 import time
 
+from . import levels
 from .dictionary import NAME, _only_form
 from .text import tr
 from .words import EDGE, KEEP_S, WORD_MAX, word_key
 
+LEVEL = "level:"       # kind 的開頭：某一級的字
+RARE = 10 ** 6         # 沒有排名的字排在最後
 WORDS_MAX = 10000      # 一張表最多幾個字
 ZH_MAX = 200
 PHRASE_MAX = 6         # 超過這麼多個字的是句子，不是片語
@@ -82,14 +86,27 @@ class WordLists:
         hit = next(iter(same or found), None)
         return (hit["word"], hit["ipa"], hit["zh"][0] if hit["zh"] else "") if hit else (word, "", "")
 
+    def levels(self):
+        """現成的分級單字：{語言: [{id, count, on 已經在學了}]}。"""
+        on = {(r["lang"], r["kind"]) for r in self.db.all("SELECT lang, kind FROM wordlist WHERE gone_at IS NULL")}
+        return {lang: [{"id": k, "count": len(v), "on": (lang, LEVEL + k) in on} for k, v in got.items()] for lang in self.packs.books if lang in self.packs.chosen for got in [levels.read(lang)] if got}
+
+    def _level(self, level, lang):
+        """那一級的字，常用的在前。"""
+        words = levels.read(lang).get(level)
+        if words is None:
+            raise BadList(tr("沒有這一級的單字。"))
+        rank = self.words.dict.common if self.words.dict else lambda w: None
+        return [(w, "") for w in sorted(words, key=lambda w: rank(w) or RARE)]
+
     def _read(self, d):
-        text, lang = d.get("text"), d.get("lang")
-        if not isinstance(text, str) or not isinstance(lang, str):
+        text, lang, level = d.get("text", ""), d.get("lang"), d.get("level", "")
+        if not isinstance(text, str) or not isinstance(lang, str) or not isinstance(level, str):
             raise BadList(tr("text、lang 不對"))
         if lang not in self.packs.books:
             raise BadList(tr("沒有這種語言的語言包。"))
         pair = self.packs.pair(lang)
-        got, bad = read(text, pair.book.letters == "char")
+        got, bad = (self._level(level, lang), []) if level else read(text, pair.book.letters == "char")
         if len(got) > WORDS_MAX:
             raise BadList(tr("一張表最多 {0} 個字，分成幾張再匯入。", WORDS_MAX))
         out, again = {}, 0
@@ -121,9 +138,13 @@ class WordLists:
             raise BadList(tr("沒有看到單字。一行寫一個字，意思寫在後面。"))
         name = d.get("name")
         name = " ".join(name.split())[:80] if isinstance(name, str) else ""
+        level = d.get("level", "")
+        kind = LEVEL + level if level else "mine"
+        if level and self.db.one("SELECT 1 FROM wordlist WHERE kind=? AND lang=? AND gone_at IS NULL", (kind, pair.book.code)):
+            raise BadList(tr("這一級已經在學了。"))
         now = time.time()
         with self.db.tx():
-            number = self.db.run("INSERT INTO wordlist(at,name,kind,lang) VALUES(?,?,'mine',?)", (now, name or tr("單字表"), pair.book.code))
+            number = self.db.run("INSERT INTO wordlist(at,name,kind,lang) VALUES(?,?,?,?)", (now, name or (tr("{0} 單字", level) if level else tr("單字表")), kind, pair.book.code))
             for n, w in enumerate(out.values()):
                 self.db.run("INSERT INTO word(key,word,ipa,zh,added_at,lang,native) VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET removed_at=NULL",
                             (w["key"], w["word"], w["ipa"], w["zh"], now, pair.book.code, pair.native.code))

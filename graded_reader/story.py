@@ -2,7 +2,7 @@
 
 一篇的一輩子：排哪幾個字（pick）→ 請模型寫、找出那些字寫在哪裡（parse）→ 翻譯 → 使用者讀，點過的先記在 marks → 按〔完成〕才寫進複習紀錄（finish）。
 離開什麼都不記，文章留著。模型漏寫的字不在 words 裡，所以還留在今天要複習的字裡，下一篇或單字卡會再出現。
-這台電腦的模型閒著時先把今天的全部寫好（idle_job）；外部 API 要花錢，按了才寫。"""
+這台電腦的模型閒著時先把今天的全部寫好（idle_job）；外部 API 要花錢，按了才寫，使用者打開〔先寫好〕那一組才會自己寫（ahead_outside）。"""
 import json
 import random
 import re
@@ -13,16 +13,18 @@ from . import prompts, segment
 from .db import dumps
 from .dictionary import _bases
 from .llm import Numbered
-from .review import DAY_S, GOOD
+from .review import DAY_S, GOOD, day_start
 from .rewrite import NotReady, Superseded
 from .text import mark, tr
 
-SIZE = 8                # 一篇放幾個字
-WORDS = 150             # 一篇大約多長
-OUT_MAX = 700           # 最多寫幾個 token（150 字約 230，留給話多的模型）
+# 長度 → (大約幾個字, 放幾個要複習的字, 分幾段, 最多寫幾個 token)。token 留給話多的模型：實際大約是字數的 1.5 倍
+SIZES = {"short": (150, 8, "3 to 5", 700), "medium": (350, 12, "5 to 8", 1300), "long": (700, 16, "8 to 14", 2400)}
+FEW = 4                 # 只剩這麼幾個字時一律用短的：四個字撐不起一長篇
 HEAT = 0.8              # 比改寫高：每一篇才會不一樣
 ENOUGH = 0.6            # 寫進去的字不到這個比例，這台電腦的模型就再寫一次，挑好的
-SHORT = 40              # 不到這麼多字的不算一篇
+SHORT = 0.27            # 寫出來不到要的這個比例，不算一篇
+CHOICES = 3             # 沒指定類型時，給模型挑的幾種（最久沒寫的）
+NO_KIND = 0.5           # 看不出寫的是哪一種：當成少寫這麼多字，這台電腦的模型會再寫一次
 WAIT_S = 300
 TRIES = 40              # 被查字、改寫插隊之後再排幾次
 FAILS_MAX = 2
@@ -31,7 +33,7 @@ QUIET_DAYS = 14         # 這麼久沒讀短文，就不再先寫
 SAID_WORDS = 30         # 書裡那一句最多給模型看幾個字
 MARKS = (0, 1, 2, "known", "remove")   # 忘了、有點難、記得、已經會了、移除
 
-GENRES = {  # 代碼 → (畫面上的名稱, 給模型的說明)
+GENRES = {  # 代碼 → (畫面上的名稱, 給模型的說明)；模型怎麼寫類型的名稱見 KINDS
     "mystery": (mark("懸疑偵探"), "a detective or mystery scene: a clue, a lie or something that does not fit"),
     "fantasy": (mark("奇幻"), "a fantasy scene with magic, a strange creature or an impossible place"),
     "scifi": (mark("科幻"), "a science fiction scene: space, robots, time or a technology that changes someone's day"),
@@ -44,8 +46,24 @@ GENRES = {  # 代碼 → (畫面上的名稱, 給模型的說明)
 }
 
 
+KINDS = {  # 代碼 → (給模型的名稱, 它可能怎麼寫)
+    "mystery": ("mystery", "myster|detective"), "fantasy": ("fantasy", "fantas"), "scifi": ("science fiction", r"scien\w*[ -]*fi|sci-?fi"), "adventure": ("adventure", "adventur"),
+    "thriller": ("thriller", "thrill"), "romance": ("romance", "roman"), "humor": ("humor", "humou?r|comed|funny"), "history": ("history", "histor"), "facts": ("facts", "fact"),
+}
+
+
 class BadStory(ValueError):
     pass
+
+
+def kind_of(raw, genres):
+    """模型寫的第一行「Kind: …」→ (哪一種, 其他的內容)。只有一種可以選就是那一種；看不出來是空的。"""
+    text = re.sub(r"^```\w*\n|\n```\s*$", "", raw.strip()).lstrip()
+    first, _, rest = text.partition("\n")
+    m = re.match(r"\W*(?:kind|genre|type)\b[^:\uff1a\n]{0,20}[:\uff1a](.*)", first, re.I)
+    said = m[1].lower() if m else ""
+    hits = [(at.start(), g) for g in genres for at in [g and re.search(KINDS[g][1], said)] if at]
+    return (genres[0] if len(genres) == 1 else min(hits)[1] if hits else ""), (rest if m else text)
 
 
 def clean(raw):
@@ -139,8 +157,9 @@ def alike(a, b):
     return n / max(1, len(b))
 
 
-def parse(raw, targets, pair, dictionary):
-    """→ {title, paras, found}。一段是一串句子，一句是 {"bits": [字, {"w": 第幾個字, "t": 寫法}, …], "zh": 翻譯}：頁面照順序放就好，不用算位置。"""
+def parse(raw, targets, pair, dictionary, genres=("",)):
+    """→ {title, paras, found, genre}。genres＝讓模型挑的幾種。一段是一串句子，一句是 {"bits": [字, {"w": 第幾個字, "t": 寫法}, …], "zh": 翻譯}：頁面照順序放就好，不用算位置。"""
+    genre, raw = kind_of(raw, genres)
     title, blocks = clean(raw)
     finder, paras, found = Finder(dictionary, pair.book), [], set()
     for block in blocks:
@@ -156,21 +175,24 @@ def parse(raw, targets, pair, dictionary):
             said.append({"bits": [t for t in [*bits, text[at:b]] if t], "zh": ""})
         if said:
             paras.append(said)
-    return {"title": title, "paras": paras, "found": sorted(found)}
+    return {"title": title, "paras": paras, "found": sorted(found), "genre": genre}
 
 
 def said(sentence):
     return "".join(b if isinstance(b, str) else b["t"] for b in sentence["bits"])
 
 
-def messages(system, pair, level, genre, targets, avoid=()):
-    """targets＝[{word, zh, seen}]，seen＝書裡那一句。avoid＝最近幾篇的標題。"""
+def messages(system, pair, level, genres, targets, avoid=(), size="short"):
+    """genres＝好幾種就請模型照這些字挑一種。targets＝[{word, zh, seen}]，seen＝書裡那一句。avoid＝最近幾篇的標題。"""
     rank = pair.book.ranks.get(level)
     lines = []
     for n, w in enumerate(targets, 1):
         seen = " ".join(w["seen"].split()[:SAID_WORDS])
         lines.append(f"{n}. {w['word']}" + (f" = {w['zh']}" if w["zh"] else "") + (f" (as in: {seen})" if seen else ""))
-    body = (f"Reader's level: {level}" + (f" (about the {rank:,} most common words)" if rank else "") + f"\nKind of piece: {GENRES[genre][1]}\n"
+    words, _, paras, _ = SIZES[size]
+    kinds = [f"{KINDS[g][0]}: {GENRES[g][1]}" for g in genres]
+    kind = f"Kind of piece: {kinds[0]}\n" if len(kinds) == 1 else "Kind of piece: choose the one of these that suits the words on the list best:\n" + "".join(f"- {k}\n" for k in kinds)
+    body = (f"Reader's level: {level}" + (f" (about the {rank:,} most common words)" if rank else "") + f"\nLength: about {words} words, in {paras} short paragraphs\n" + kind
             + (f"Do not repeat the people or ideas of these recent pieces: {'; '.join(avoid)}\n" if avoid else "") + "Words to use:\n" + "\n".join(lines))
     return [{"role": "system", "content": system}, {"role": "user", "content": body}]
 
@@ -183,7 +205,9 @@ class Stories:
         self._now = None                           # 正在寫哪一種：{"source", "lang"}
         self._error = ""
         self._turning = set()                      # 正在翻譯哪幾篇
-        self._fails, self._missed = 0, {}          # 閒著時連續失敗幾次；{字: 沒寫進去幾次}
+        self._fails, self._missed = 0, {}          # 先寫時連續失敗幾次；{字: 沒寫進去幾次}
+        self._day = day_start(time.time())         # 失敗的次數一天算一次
+        self._tried = set()                        # 外部 API 自己補翻過哪幾篇：一篇只補一次
 
     # ---- 有哪些字 ----
     def _rows(self, where, *args):
@@ -221,7 +245,11 @@ class Stories:
         # 寫好之後又收藏了新的字，今天的位子可能換人：寫好的那幾個照樣佔位子，不然會寫超過一天的量
         left = left[:max(0, len(left) - len(taken - {w["id"] for w in pool}))]
         left = [w for w in left if self._missed.get(w["id"], 0) < MISSES_MAX]
-        return left[:share(len(left))]
+        return left[:share(len(left), SIZES[self.settings.get("story_size")][1])]
+
+    def size(self, count):
+        """放 count 個字的一篇寫多長。"""
+        return "short" if count <= FEW else self.settings.get("story_size")
 
     def _alive(self, story, now):
         """文章裡還要複習的字：後來在單字卡考過、移除、說已經會了的就不算。[第幾個]"""
@@ -246,27 +274,28 @@ class Stories:
         got = self.settings.get("levels").get(book.code)
         return got if got in book.levels else book.level
 
-    def genre(self):
-        """勾了好幾種（或都沒勾）就輪流：最久沒寫的那一種。"""
+    def genres(self):
+        """這一篇可以寫哪幾種：勾了好幾種（或都沒勾）就給最久沒寫的三種，由模型照這些字挑。"""
         chosen = [g for g in self.settings.get("story_genres") if g in GENRES] or list(GENRES)
         last = {r["genre"]: r["n"] for r in self.db.all("SELECT genre, max(id) n FROM story GROUP BY genre")}
-        oldest = min(last.get(g, 0) for g in chosen)
-        return random.choice([g for g in chosen if last.get(g, 0) == oldest])
+        return sorted(chosen, key=lambda g: (last.get(g, 0), random.random()))[:CHOICES]
 
     # ---- 寫 ----
-    def _ask(self, source, targets, genre):
-        pair = self.words.packs.pair(targets[0]["lang"])
+    def _ask(self, targets, genres, size=None):
+        """→ (請求, 最多幾個 token, pair, 難度, 記用量的說明)。"""
+        pair, size = self.words.packs.pair(targets[0]["lang"]), size or self.size(len(targets))
         system, level = self.prompts.system(prompts.STORY, pair), self.level(pair.book)
         recent = [r["title"] for r in self.db.all("SELECT title FROM story WHERE lang=? ORDER BY id DESC LIMIT 4", (pair.book.code,))]
-        return messages(system, pair, level, genre, targets, recent), pair, level, {"kind": "STORY", "words": WORDS, "temperature": HEAT}
+        return messages(system, pair, level, genres, targets, recent, size), SIZES[size][3], pair, level, {"kind": "STORY", "words": SIZES[size][0], "temperature": HEAT}
 
-    def _good(self, raw, targets, pair):
-        """看得懂就回傳 (寫進去的比例, 結果)，不像一篇文章是 None。"""
-        got = parse(raw or "", [w["word"] for w in targets], pair, self.dict)
+    def _good(self, raw, targets, pair, genres):
+        """看得懂就回傳 (多好, 結果)，不像一篇文章是 None。多好＝寫進去的比例。"""
+        got = parse(raw or "", [w["word"] for w in targets], pair, self.dict, genres)
         size = sum(segment.words(said(s), pair.book) for p in got["paras"] for s in p)
-        return (len(got["found"]) / len(targets), got) if got["title"] and size >= SHORT and got["found"] else None
+        enough = size >= SHORT * SIZES[self.size(len(targets))][0]
+        return (len(got["found"]) / len(targets) - (0 if got["genre"] else NO_KIND), got) if got["title"] and enough and got["found"] else None
 
-    def _save(self, got, source, targets, pair, level, genre, system, model):
+    def _save(self, got, source, targets, pair, level, system, model):
         self._fails = 0
         for n, w in enumerate(targets):
             if n in got["found"]:
@@ -279,7 +308,7 @@ class Stories:
                 s["bits"] = [b if isinstance(b, str) else {**b, "w": place[b["w"]]} for b in s["bits"]]
         words = [{k: targets[n][k] for k in ("id", "word", "zh")} for n in got["found"]]
         return self.db.run("INSERT INTO story(at,source,lang,native,level,genre,title,paras,words,model,prompt,translated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                           (time.time(), source, pair.book.code, pair.native.code, level, genre, got["title"], dumps(got["paras"]), dumps(words), model, prompts.version_of(system), int(pair.same)))
+                           (time.time(), source, pair.book.code, pair.native.code, level, got["genre"], got["title"], dumps(got["paras"]), dumps(words), model, prompts.version_of(system), int(pair.same)))
 
     def _zh_ask(self, story):
         pair = self.words.packs.pair(story["lang"])
@@ -312,36 +341,43 @@ class Stories:
             if not targets:
                 raise BadStory(tr("現在沒有可以寫的字。"))
             self._now, self._error = {"source": source, "lang": lang}, ""
-        threading.Thread(target=self._write, args=(source, targets, genre or self.genre()), daemon=True).start()
+        threading.Thread(target=self._write, args=(source, targets, [genre] if genre else self.genres()), daemon=True).start()
 
     def _patient(self, ask, size, note):
         """有人要查字、要改寫就先讓，讓完再排。"""
+        # 外部 API 可以同時做好幾件；同一個名字的，後來的會把前面的中斷，錢就白花了
+        slot = f"story-{threading.get_ident()}" if self.rewriter.source.outside else "story"
         for _ in range(TRIES):
             try:
-                return self.rewriter.ask(ask, size, WAIT_S, slot="story", note=note)
+                return self.rewriter.ask(ask, size, WAIT_S, slot=slot, note=note)
             except Superseded:
                 if self.rewriter.source.outside:
                     raise
                 time.sleep(0.2)
         raise NotReady(tr("模型一直在忙別的，等一下再試。"))
 
-    def _write(self, source, targets, genre):
+    def _write(self, source, targets, genres, ahead=False):
+        """ahead＝沒有人按，自己先寫的：失敗要算次數，不能一直花錢。"""
+        if ahead:
+            self.hub.send("story")       # 正停在「還沒寫」的頁面換成「正在寫」
         try:
-            ask, pair, level, note = self._ask(source, targets, genre)
+            ask, most, pair, level, note = self._ask(targets, genres)
             best = None
             for _ in range(1 if self.rewriter.source.outside else 2):   # 外部 API 重寫要再付一次錢，不自己重來
-                got = self._good(self._patient(ask, OUT_MAX, note), targets, pair)
+                got = self._good(self._patient(ask, most, note), targets, pair, genres)
                 best = max((x for x in (best, got) if x), key=lambda x: x[0], default=None)
                 if best and best[0] >= ENOUGH:
                     break
             if not best:
                 raise NotReady(tr("模型寫的不能用，再試一次。"))
-            number = self._save(best[1], source, targets, pair, level, genre, ask[0]["content"], self.rewriter.source.model)
+            number = self._save(best[1], source, targets, pair, level, ask[0]["content"], self.rewriter.source.model)
             self._done()
             if not pair.same:
                 self._translate(number)
         except Exception as e:  # noqa: BLE001 — 背景執行緒：什麼錯都要讓頁面知道
+            self._fails += ahead
             self._done(str(e) if isinstance(e, (NotReady, BadStory, Superseded)) else tr("寫短文時出錯了：{0}", e))
+        self.rewriter.wake()     # 先寫好下一篇
 
     def _done(self, error=""):
         with self._lock:
@@ -356,7 +392,7 @@ class Stories:
         try:
             story = self._rows("id=?", number)[0]
             ask, size, sents, pair, system = self._zh_ask(story)
-            raw = self._patient(ask, size, {"kind": "STORY-ZH", "words": WORDS})
+            raw = self._patient(ask, size, {"kind": "STORY-ZH", "words": near(sum(segment.words(s, pair.book) for s in sents))})
             self._zh_save(story, raw, sents, pair, system, self.rewriter.source.model)
         except (NotReady, Superseded):
             pass        # 還是讀得了；閒著時再補，使用者也可以按〔看翻譯〕再要一次
@@ -374,38 +410,90 @@ class Stories:
             raise NotReady(tr("模型還沒好。"))
         threading.Thread(target=self._translate, args=(number,), daemon=True).start()
 
-    def idle_job(self, model):
-        """模型閒著時先把今天要寫的全部寫好，一次一篇，讀完一篇才不用等下一篇。沒讀過短文的人不會用到。"""
-        now = time.time()
-        last = self.db.one("SELECT source, lang, native, at FROM story WHERE read_at IS NOT NULL ORDER BY read_at DESC LIMIT 1")
-        if self._now or self._fails >= FAILS_MAX or not last or last["native"] != self.words.packs.native.code or now - last["at"] > QUIET_DAYS * DAY_S:
-            return None
-        ready = self.unread(last["source"], last["lang"], now)
-        for s in ready:
-            if not s["translated"]:
-                ask, size, sents, pair, system = self._zh_ask(s)
+    # ---- 先寫好 ----
+    def ahead(self):
+        """要不要先寫好。這台電腦的模型預設要；外部 API 要錢，每一組各自打開才算（記著什麼時候打開的）。"""
+        source = self.rewriter.source
+        return str(source.id) in self.settings.get("story_paid") if source.outside else self.settings.get("story_ahead")
 
-                def told(raw, s=s):
-                    if raw:
-                        self._zh_save(s, raw, sents, pair, system, model)
-                        self.hub.send("story")
-                    else:
-                        self._fails += 1
-                return ask, size, told
-        targets = self.pick(last["source"], last["lang"], now)
-        if not targets:
+    def set_ahead(self, on):
+        source = self.rewriter.source
+        if source.outside:
+            paid = {k: v for k, v in self.settings.get("story_paid").items() if k != str(source.id)}
+            self.settings.update({"story_paid": {**paid, **({str(source.id): time.time()} if on else {})}})
+        else:
+            self.settings.update({"story_ahead": on})
+        self._fails = 0
+        self.rewriter.wake()
+
+    def _next(self):
+        """今天還有什麼可以先做：("zh", 哪一篇) 或 ("write", 來源, 單字)。沒讀過短文的人用不到；很久沒讀就停。"""
+        now, native = time.time(), self.words.packs.native.code
+        if day_start(now) != self._day:
+            self._day, self._fails = day_start(now), 0
+        if self._now or self._fails >= FAILS_MAX:
             return None
-        genre = self.genre()
-        ask, pair, level, note = self._ask(last["source"], targets, genre)
+        last = self.db.one("SELECT source, lang, native, read_at FROM story WHERE read_at IS NOT NULL ORDER BY read_at DESC LIMIT 1")
+        last = last if last and last["native"] == native else None
+        source = self.rewriter.source
+        opened = self.settings.get("story_paid").get(str(source.id), 0) if source.outside else 0     # 自己打開的，還沒讀過第一篇也先寫
+        if now - max(last["read_at"] if last else 0, opened) > QUIET_DAYS * DAY_S:
+            return None
+        kind, lang = (last["source"], last["lang"]) if last else ("due", "")
+        for s in self.unread(kind, lang, now):
+            if s["id"] in self._turning:
+                return None
+            if not s["translated"] and s["id"] not in self._tried:
+                return "zh", s
+        targets = self.pick(kind, lang, now) if self.ahead() else None
+        return ("write", kind, targets) if targets else None
+
+    def idle_job(self, model):
+        """這台電腦的模型閒著時先把今天要寫的全部寫好，一次一篇，讀完一篇才不用等下一篇。"""
+        what, *rest = self._next() or [None]
+        if what == "zh":
+            s = rest[0]
+            ask, size, sents, pair, system = self._zh_ask(s)
+
+            def told(raw):
+                if raw:
+                    self._zh_save(s, raw, sents, pair, system, model)
+                    self.hub.send("story")
+                else:
+                    self._fails += 1
+            return ask, size, told
+        if not what:
+            return None
+        source, targets = rest
+        genres = self.genres()
+        ask, most, pair, level, note = self._ask(targets, genres)
 
         def done(raw):
-            got = self._good(raw, targets, pair)
+            got = self._good(raw, targets, pair, genres)
             if not got:
                 self._fails += 1
                 return
-            self._save(got[1], last["source"], targets, pair, level, genre, ask[0]["content"], model)
+            self._save(got[1], source, targets, pair, level, ask[0]["content"], model)
             self.hub.send("story")
-        return ask, OUT_MAX, done, note
+        return ask, most, done, note
+
+    def ahead_outside(self):
+        """外部 API 打開了〔先寫好〕：另外開一條去寫，不佔改寫的位子，翻頁、查字也不會把寫到一半的中斷（中斷了一樣要付錢）。"""
+        source = self.rewriter.source
+        if not source.outside or not source.ready or not self.ahead():
+            return
+        with self._lock:
+            what, *rest = self._next() or [None]
+            if what == "zh":
+                self._tried.add(rest[0]["id"])
+                run = self._translate, (rest[0]["id"],)
+            elif what:
+                kind, targets = rest
+                self._now, self._error = {"source": kind, "lang": targets[0]["lang"]}, ""
+                run = self._write, (kind, targets, self.genres(), True)
+            else:
+                return
+        threading.Thread(target=run[0], args=run[1], daemon=True).start()
 
     # ---- 給頁面 ----
     def look(self, source, lang, read=True):
@@ -417,7 +505,7 @@ class Stories:
             self.db.run("UPDATE story SET read_at=? WHERE id=?", (now, story["id"]))
             self.rewriter.wake()     # 可以開始寫下一篇了
         with self._lock:
-            writing, error = self._now == {"source": source, "lang": lang}, self._error
+            writing, error = bool(self._now) and self._now["source"] == source and (not lang or self._now["lang"] in ("", lang)), self._error
         targets = [] if story else self.pick(source, lang, now)
         queue = self.review.queue(lang=lang, now=now)
         source_ = self.rewriter.source
@@ -433,19 +521,30 @@ class Stories:
             words.append({"word": w["word"], "on": n in alive, "said": w["zh"], **({k: card[k] for k in ("id", "ipa", "zh", "from_model", "clicks", "next", "seen")} if card else {})})
         return {**{k: s[k] for k in ("id", "at", "lang", "level", "genre", "title", "paras", "marks")}, "words": words, "translated": bool(s["translated"]), "translating": s["id"] in self._turning, "pack": self.words.packs.public(s["lang"]), "gap": " " if pair.book.cut.space else ""}
 
-    def price(self, source, lang):
-        """外部 API 寫一篇（加翻譯）大約多少。用過兩篇以上就拿實際的平均，不然從字元數推。"""
+    def options(self):
+        """〔短文設定〕：長度、類型、先寫好。外部 API 每一種長度各要多少、一天大約幾篇。"""
+        source, day = self.rewriter.source, self.settings.get("review_day")
+        return {"size": self.settings.get("story_size"), "few": FEW,
+                "sizes": [{"id": k, "words": v[0], "put": v[1], "a_day": -(-day // v[1]), "price": self.price("due", "", k) if source.outside else None} for k, v in SIZES.items()],
+                "genres": [{"id": g, "name": tr(name), "on": g in self.settings.get("story_genres")} for g, (name, _) in GENRES.items()],
+                "outside": source.outside, "ahead": self.ahead(), "quiet": QUIET_DAYS}
+
+    def price(self, source, lang, size=None):
+        """外部 API 寫一篇（加翻譯）大約多少。這個長度用過兩篇以上就拿實際的平均，不然從字元數推。沒給 size＝下一篇的長度。"""
+        targets = self.pick(source, lang)
+        size = size or self.size(len(targets))
+        words = SIZES[size][0]
         real, known = [0, 0], True
         number = self.rewriter.source.id
         for kind in ("STORY", "STORY-ZH"):
-            r = self.db.one("SELECT count(*) n, avg(tok_in) a, avg(tok_out) b FROM usage WHERE source_id=? AND kind=? AND exact=1", (number, kind))
+            r = self.db.one("SELECT count(*) n, avg(tok_in) a, avg(tok_out) b FROM usage WHERE source_id=? AND kind=? AND words=? AND exact=1", (number, kind, words))
             known = known and r["n"] >= 2
             real = [real[0] + (r["a"] or 0), real[1] + (r["b"] or 0)]
         if not known:
-            targets = self.pick(source, lang) or [{"id": 0, "lang": "en", "word": "word", "zh": "", "seen": "word " * 12}]
+            targets = (targets * SIZES[size][1])[:SIZES[size][1]] or [{"id": 0, "lang": "en", "word": "word", "zh": "", "seen": "word " * 12}] * SIZES[size][1]
             pair = self.words.packs.pair(targets[0]["lang"])
-            sent = sum(guess(m["content"]) for m in self._ask(source, targets, "mystery")[0])
-            real = [sent + (0 if pair.same else guess(self.prompts.system(pair.tag, pair)) + 300), 280 + (0 if pair.same else 380)]
+            sent = sum(guess(m["content"]) for m in self._ask(targets, self.genres(), size)[0])
+            real = [sent + (0 if pair.same else guess(self.prompts.system(pair.tag, pair)) + 2 * words), 1.9 * words + (0 if pair.same else 2.5 * words)]
         r = self.db.one("SELECT name, price_in, price_out, currency FROM source WHERE id=?", (number,)) or {}
         cost = None if r.get("price_in") is None or r.get("price_out") is None else (real[0] * r["price_in"] + real[1] * r["price_out"]) / 1e6
         return {"tokens": round(sum(real)), "cost": cost, "currency": r.get("currency", "USD"), "known": known, "name": r.get("name", "")}
@@ -471,6 +570,8 @@ class Stories:
         with self._lock:
             self._open(number)
             self.db.run("UPDATE story SET gone_at=? WHERE id=?", (time.time(), number))
+        if self.rewriter.source.outside:
+            self.rewriter.wake()     # 打開了〔先寫好〕：接著寫下一篇
 
     def keep(self, number):
         """按錯了〔換一篇〕：拿回來。"""
@@ -514,9 +615,14 @@ class Stories:
             self.db.run("UPDATE story SET done_at=NULL WHERE id=?", (number,))
 
 
-def share(n):
-    """還有 n 個字時，下一篇放幾個。"""
-    return -(-n // -(-n // SIZE)) if n else 0
+def share(n, most):
+    """還有 n 個字、一篇最多 most 個時，下一篇放幾個。"""
+    return -(-n // -(-n // most)) if n else 0
+
+
+def near(count):
+    """這麼多字的一篇算哪一種長度：費用照長度分開記。"""
+    return min((v[0] for v in SIZES.values()), key=lambda w: abs(w - count))
 
 
 def guess(text):

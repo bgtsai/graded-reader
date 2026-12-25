@@ -59,7 +59,10 @@ SPEC = {
     "review_more": {"default": {}, "type": "json"},  # 今天多學幾個：{"day": 哪一天, "n": 幾個}，走 /api/review/more
     "review_way": _enum("read", ["read", "type", "story"]),  # 認字／拼字／短文
     "review_type": {"default": {}, "type": "json"},  # 複習用的文字，只記跟閱讀不一樣的（web/letters.js）
-    "story_genres": _codes(),               # 短文的類型（story.GENRES），空的＝每一種輪流
+    "story_genres": _codes(),               # 短文的類型（story.GENRES），空的＝每一種都可以
+    "story_size": _enum("medium", ["short", "medium", "long"]),  # 短文多長（story.SIZES）
+    "story_ahead": _bool(True),             # 這台電腦的模型閒著時先把今天的短文寫好
+    "story_paid": {"default": {}, "type": "json"},  # 外部 API 也先寫好：{哪一組: 什麼時候打開的}，走 /api/story/ahead
     "hover_sentence": _bool(True),          # 滑鼠移到的句子標起來
     "auto_add": _bool(True),                # 點單字自動加入單詞本
     # 程式
