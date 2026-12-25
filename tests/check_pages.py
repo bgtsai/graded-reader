@@ -113,19 +113,33 @@ LOOK = r"""(FREE) => {
     const gap = box(tiles[0]).top - box(b.querySelector('.gr-name')).bottom;
     if (gap < 7.5) say('離上面的字太近', tiles[0], gap.toFixed(1));
   }
-  // 5b5. 對齊：左緣或右緣至少有一邊，跟別列的東西或內容的邊界同一條線。理由寫在 FREE
+  // 5b5. 對齊：左緣或右緣至少有一邊，跟別列的東西或內容的邊界同一條線。理由寫在 FREE。只比看得見的邊：說明文字的框會撐滿，右緣是空的，所以只用字的左緣
   const parts = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised:not(.gr-pick),.gr-pill,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input,textarea,.gr-t-page,.gr-t-sec,.gr-choice,.gr-tile,.gr-flag,.gr-item>.gr-tell') && !x.parentElement.closest('.gr-seg,.gr-step,.gr-cover') && !x.matches('.gr-dialog>.gr-row:first-child *'));
+  const words = (e) => e.matches('.gr-tell,.gr-t-page,.gr-t-sec'), edges = (e) => { const r = box(e); if (!words(e)) return [r.left, r.right]; const t = document.createRange(); t.selectNodeContents(e); return [t.getBoundingClientRect().left, NaN]; };
   const ROOM = 'main,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-settings-panel', holds = [top, ...all].filter((x) => x?.matches(ROOM)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
-  const near = (a, b) => Math.abs(a - b) <= 1.01, off = [], refs = [...parts, ...[...(top ?? document).querySelectorAll('.cwfm-field,.m-now')].filter(shown)]; // 拿來比的還有閱讀器自己的欄位
+  const near = (a, b) => Math.abs(a - b) <= 1.01, off = [], refs = [...parts, ...[...(top ?? document).querySelectorAll('.cwfm-field,.cwfm-sec-item,.m-now')].filter(shown)]; // 拿來比的還有閱讀器自己的欄位與分類、佔一格的〔使用中〕
+  const free = (e) => Object.keys(FREE).some((k) => e.matches(k));
   for (const e of parts) {
-    if (Object.keys(FREE).some((k) => e.matches(k))) continue;
-    const r = box(e), other = refs.filter((x) => x !== e && !x.contains(e) && !e.contains(x) && (box(x).bottom <= r.top + 1 || box(x).top >= r.bottom - 1));
+    if (free(e)) continue;
+    const r = box(e), [left, right] = edges(e), other = refs.filter((x) => x !== e && !x.contains(e) && !e.contains(x) && (box(x).bottom <= r.top + 1 || box(x).top >= r.bottom - 1));
     const room = holds.filter((h) => h.e !== e && h.e.contains(e));
-    if (![...other.map(box).flatMap((q) => [[q.left, r.left], [q.right, r.right]]), ...room.flatMap((h) => [[h.l, r.left], [h.r, r.right], [h.l + 16, r.left], [h.r - 16, r.right]])].some(([a, b]) => near(a, b))) off.push(e); // 清單框裡的內容自己縮進 16
+    if (![...other.map(edges).flatMap(([l, q]) => [[l, left], [q, right]]), ...room.flatMap((h) => [[h.l, left], [h.r, right], ...(h.e.matches('.gr-list') ? [[h.l + 16, left], [h.r - 16, right]] : [])])].some(([a, b]) => near(a, b))) off.push(e); // 清單框裡的內容自己縮進 16
   }
-  // 一組緊接著排的（間隔 8）：最外面那一個對齊就算
-  for (let more = true; more;) { more = false; for (const e of off) { const r = box(e), next = refs.find((x) => x !== e && !off.includes(x) && box(x).top < r.bottom && box(x).bottom > r.top && (near(box(x).left - r.right, 8) || near(r.left - box(x).right, 8))); if (next) { off.splice(off.indexOf(e), 1); more = true; break; } } }
+  // 一組按鈕緊接著排的（間隔 8）：最外面那一顆對齊就算。只有按鈕接按鈕算一組，選單接開關不算
+  const button = '.gr-btn,.gr-icon.gr-raised';
+  for (let more = true; more;) { more = false; for (const e of off) { const r = box(e), next = e.matches(button) && refs.find((x) => x !== e && x.matches(`${button},.m-now`) && !off.includes(x) && box(x).top < r.bottom && box(x).bottom > r.top && (near(box(x).left - r.right, 8) || near(r.left - box(x).right, 8))); if (next) { off.splice(off.indexOf(e), 1); more = true; break; } } }
   for (const e of off) say('沒有對齊', e, `${box(e).left.toFixed(0)}～${box(e).right.toFixed(0)}`);
+  // 5b8. 錯開：同一區裡上下兩個控制項左右只重疊一部分，看起來就是歪的，至少要有一緣切齊。一個把另一個整個包在裡面的（寬的欄位下面的按鈕）、
+  // 一個從最左邊開始而另一個到最右邊為止的（兩邊各自貼著內容的邊界）不算
+  const area = (e) => e.closest('.gr-inset,.gr-alert,.gr-tile,.gr-book,.gr-sec,.gr-sides-pane,.gr-dialog,.gr-box,.gr-panel,.cwfm-settings-panel,main') ?? document.body;
+  const ctrl = parts.filter((x) => !free(x) && x.matches('.gr-btn,.gr-icon.gr-raised,.gr-pill,.gr-seg,.gr-step,.gr-sw,.gr-input,textarea'));
+  ctrl.forEach((a, i) => { for (const b of ctrl.slice(i + 1)) {
+    const r = box(a), q = box(b);
+    if (area(a) !== area(b) || !(r.bottom <= q.top + 1 || q.bottom <= r.top + 1) || near(r.left, q.left) || near(r.right, q.right)) continue;
+    const [p, n] = r.left < q.left ? [r, q] : [q, r];
+    const room = holds.filter((h) => h.e.contains(a) && h.e.contains(b));
+    if (p.right > n.left + 1 && p.right < n.right && !(room.some((h) => near(h.l, p.left)) && room.some((h) => near(h.r, n.right)))) say('上下錯開', a, `${r.left.toFixed(0)}～${r.right.toFixed(0)}；${name(b)} ${q.left.toFixed(0)}～${q.right.toFixed(0)}`);
+  } });
   // 5b7. 國旗：跟名稱那一行對齊（中線差不到 1），說明的左緣跟名稱一樣
   for (const e of all.filter((x) => x.matches('.gr-flag'))) {
     const next = e.nextElementSibling, name = next?.matches('.gr-tell') ? next.firstElementChild : next;
@@ -269,6 +283,8 @@ def pages(c, book):
     }
 
 
+# 兩列各自排：一列的按鈕後面多一個開關，跟別列的按鈕錯開（語言頁的難度選單真的發生過）
+TWO = "() => { const pane = document.querySelector('.gr-dialog .gr-sides-pane:not([hidden])'), row = [...pane.querySelectorAll('.gr-row')].find((r) => r.lastElementChild.matches('.gr-btn') && r.checkVisibility()); row.append(pane.querySelector('.gr-sw').cloneNode(true)); }"
 PACKS = pathlib.Path(tempfile.gettempdir()) / "some-packs.zip"
 
 
@@ -349,6 +365,8 @@ def run(c):
         ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
         ("書架", "不在書架的格線上", "() => { document.querySelector('.s-lang').style.width = '120px'; }"),
         ("設定 語言", "沒有對齊", "() => { const e = document.querySelector('#s-pack').parentElement.querySelector('.gr-btn'); e.style.position = 'relative'; e.style.left = '5px'; document.querySelector('#s-make').style.marginLeft = '9px'; document.querySelector('#s-make').style.marginRight = '9px'; }"),
+        ("設定", "沒有對齊", TWO),
+        ("設定", "上下錯開", TWO),
         ("設定 語言", "國旗沒有跟名稱對齊", "() => document.querySelectorAll('.gr-flag').forEach((e) => { e.style.alignSelf = 'center'; e.style.marginTop = '0'; })"),
         ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
