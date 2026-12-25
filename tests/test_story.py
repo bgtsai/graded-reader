@@ -61,7 +61,7 @@ def upgrade(tmp):
     new = dbm.Database(path)
     after = rows_of(new)
     check("升級舊資料：原本每張表、每一列都沒變", len(before) >= 18 and all(len(v) == 3 for v in before.values()) and {t: after[t] for t in before} == before, [t for t in before if after.get(t) != before[t]])
-    check("升級舊資料：多了短文的表，是空的", new.version == len(dbm.MIGRATIONS) and set(after) - set(before) == {"story"} and not after["story"], set(after) - set(before))
+    check("升級舊資料：多了短文、單字表的表，是空的", new.version == len(dbm.MIGRATIONS) and set(after) - set(before) == {"story", "wordlist", "wordlist_word"} and not any(after[t] for t in set(after) - set(before)), set(after) - set(before))
     saved = list(path.parent.glob("backups/*_v13_*.db"))
     check("升級前先備份了一份", len(saved) == 1)
     new.close()
@@ -131,6 +131,11 @@ def backend(tmp):
     app, server = make(tmp)
     c, db = Client(server), app.db
     finding(app)
+    old = db.one("SELECT id FROM word WHERE word='weary'")["id"]
+    app.review._put(old, 30, time.time() - 86400, 5, 0, 0)
+    d = c("GET", "/api/story")[1]
+    check("很熟的不寫進短文，算在今天要複習的裡面", d["quick"] == 1 and d["words"] == 11 and "weary" not in {w["word"] for w in app.story._pool("due", "", time.time())}, d)
+    db.run("DELETE FROM review")
     page = listen(server)
     app.start_engine()
     until(lambda: app.engine.ready)
@@ -171,7 +176,14 @@ def backend(tmp):
     until(lambda: app.words.idle_job("m") is None)
     app.rewriter.wake()
     time.sleep(0.5)
-    check("只先寫一篇", db.one("SELECT count(*) n FROM story")["n"] == 2)
+    until(lambda: db.one("SELECT count(*) n FROM story WHERE translated=1")["n"] == 3)
+    check("今天的全部先寫好：不只一篇，也不多寫", db.one("SELECT count(*) n FROM story")["n"] == 3 and not app.story.pick("due", ""), db.all("SELECT id, words FROM story"))
+    app.settings.update({"review_day": 13})
+    words(app, "later")
+    check("寫好之後又收藏了新的字：後來收藏的字不會多寫", app.story.pick("due", "") == [] and "later" in {x["word"] for x in app.story._pool("due", "", time.time())}, app.story.pick("due", ""))
+    app.words.remove(db.one("SELECT id FROM word WHERE word='later'")["id"])
+    app.settings.reset(["review_day"])
+    db.run("DELETE FROM story WHERE id=3")
     app.words.remove(*(r["id"] for r in db.all("SELECT id FROM word WHERE word IN ('extra','spare')")))
 
     # 讀到一半離開
@@ -191,7 +203,7 @@ def backend(tmp):
     check("短文做過的，單字卡不再考；忘了的還要", not {ids[1], ids[2], ids[3], ids[4]} & left and ids[0] in left, left)
     check("連按兩下不會記兩次", c("POST", f"/api/story/{st['id']}/done", {"marks": {}})[0] == 400 and db.one("SELECT count(*) n FROM review_log")["n"] == 3)
     s, _ = c("POST", f"/api/story/{st['id']}/undo", {"undo": done["undo"]})
-    check("復原：整批收回，選過的還在", s == 200 and not db.one("SELECT 1 FROM review_log") and not db.one("SELECT 1 FROM review") and not db.one("SELECT 1 FROM word WHERE removed_at IS NOT NULL AND word NOT IN ('extra','spare')")
+    check("復原：整批收回，選過的還在", s == 200 and not db.one("SELECT 1 FROM review_log") and not db.one("SELECT 1 FROM review") and not db.one("SELECT 1 FROM word WHERE removed_at IS NOT NULL AND word NOT IN ('extra','spare','later')")
           and c("GET", "/api/story")[1]["story"]["marks"] == {"0": 0, "1": "known", "2": "remove", "3": 1}, c("GET", "/api/story")[1]["story"]["marks"])
 
     # 文章裡的字後來在單字卡考過
@@ -218,7 +230,7 @@ def backend(tmp):
     words(app, "castle ladder feather shadow bridge")
     until(lambda: not app.rewriter._idling)
     time.sleep(0.3)
-    app.settings.update({"review_new": 100})
+    app.settings.update({"review_day": 100})
     for r in db.all("SELECT id FROM story WHERE done_at IS NULL AND gone_at IS NULL"):
         app.story.skip(r["id"])
     until(lambda: app.rewriter._idling, 2)
@@ -320,6 +332,7 @@ def pages(pw, name, tmp, mutant=None):
     try:
         letters(c)
         reading(c)
+        dividing(c)
         paying(c)
         prompt(c)
         c.ok("沒有錯誤訊息", not [e for e in c.errs if "/api/calibre/books" not in e], c.errs[:4])
@@ -623,6 +636,50 @@ def reading(c):
     ok("都複習過了：跟單字卡一樣說", title("都複習過了"), text())
 
 
+def dividing(c):
+    """新的、快忘的寫進短文；很熟的用單字卡。"""
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    text = lambda: js("document.querySelector('#app').innerText")
+    words(app, "castle ladder feather valley")
+    ids = {w["word"]: w["id"] for w in app.words.all()}
+    for w, late in (("ladder", 1), ("feather", 40)):
+        app.review._put(ids[w], 30, time.time() - late * 86400, 5, 0, time.time() - 99 * 86400)
+    app.settings.update({"story_genres": ["mystery"]})
+    until(lambda: app.words.idle_job("m") is None)
+    pg.reload()
+    ok("很熟的不寫進短文、說一聲；過期太久的照樣寫", c.until("/把這 3 個字/.test(document.body.innerText) && /另外 1 個很熟的/.test(document.body.innerText)", 5) and "ladder" not in text() and "feather" in text(), text())
+    c.shot("7_divided")
+    pg.get_by_role("button", name="寫短文").click()
+    c.until("!!document.querySelector('.v-text')", 9)
+    app.review.grade(ids["valley"], 2, "read")
+    pg.get_by_role("button", name="完成").click()
+    pg.get_by_role("button", name="看單字卡").click()
+    ok("短文讀完：剩下很熟的，直接換成單字卡", c.until("document.querySelector('.v-word')?.innerText.includes('ladder')", 5) and js("document.querySelector('.gr-seg [aria-pressed=true]').textContent") == "短文" and "還有 1 個" in text(), text())
+    pg.keyboard.press("Space")
+    pg.keyboard.press("3")
+    ok("考完了：記成單字卡，都複習完", c.until("/複習完了/.test(document.body.innerText)", 5) and app.db.one("SELECT way FROM review_log WHERE word_id=? ORDER BY id DESC", (ids["ladder"],))["way"] == "read", text())
+    c.shot("7_all_done")
+    app.review._put(ids["ladder"], 30, time.time() - 86400, 5, 0, 1)
+    app.db.run("DELETE FROM review_log WHERE word_id=?", (ids["ladder"],))
+    pg.reload()
+    ok("只剩很熟的：說用單字卡", c.until("/剩下的用單字卡/.test(document.body.innerText)", 5) and "看一眼就好" in text(), text())
+    c.shot("7_cards")
+    app.review.know([ids["ladder"]], True)
+    # 每天總共幾個：做完了可以多學
+    app.settings.update({"review_day": 5})     # 今天已經答了不只 5 個
+    words(app, "meadow")
+    pg.reload()
+    ok("今天的份做完：說還有幾個、可以多學", c.until("/還有 1 個字沒開始學/.test(document.body.innerText)", 5), text())
+    c.shot("7_more")
+    pg.get_by_role("button", name="今天多學").click()
+    ok("今天多學：放進短文", c.until("/把這 1 個字/.test(document.body.innerText)", 5) and "meadow" in text(), text())
+    app.settings.reset(["review_day", "review_more"])
+    app.review.know([ids["feather"], app.words.all()[0]["id"]], True)
+    app.words.remove(*(w["id"] for w in app.words.all()))
+    app.db.run("DELETE FROM click")
+    app.db.run("DELETE FROM word")
+
+
 def paying(c):
     js, ok, pg, app = c.js, c.ok, c.pg, c.app
     api = Api()
@@ -691,7 +748,8 @@ MUTANTS = [
     ("story.py", 'and self._missed.get(w["id"], 0) < MISSES_MAX', 'and not self._missed.get(w["id"], 0)', "漏寫的那個進下一篇"),
     ("story.py", 'if w["id"] not in taken and', "if", "兩篇的字不重複"),
     ("story.py", '{**b, "w": place[b["w"]]}', "b", "編號對得上"),
-    ("story.py", 'if any(s["read_at"] is None for s in ready):', "if False:", "只先寫一篇"),
+    ("story.py", 'for s in ready:\n            if not s["translated"]:', 'if any(s["read_at"] is None for s in ready):\n            return None\n        for s in ready:\n            if not s["translated"]:', "今天的全部先寫好"),
+    ("story.py", 'len(left) - len(taken - {w["id"] for w in pool})', "len(left)", "後來收藏的字不會多寫"),
     ("story.py", "how, i = marks.get(str(n), GOOD)", "how, i = marks.get(str(n), 1)", "沒點過的當記得"),
     ("story.py", "for n in alive:\n                how", "for n in range(len(story['words'])):\n                how", "只記還要複習的"),
     ("story.py", "* 2 >= len(s[\"words\"])", "* 2 >= 0", "大半的字都考過了"),
@@ -700,6 +758,7 @@ MUTANTS = [
     ("rewrite.py", "self.idle_job(self.engine.model) if self.idle_job and not self.engine.outside and", "self.idle_job(self.engine.model) if self.idle_job and", "外部 API 不會自己先寫"),
     ("engine.py", '(note or {}).get("temperature", 0.3)', "0.3", "溫度"),
     ("story.py", "self.words.keep(sents, out, model", "0 and self.words.keep(sents, out, model", "直接拿翻好的"),
+    ("story.py", 'if not c["quick"]])', "])", "很熟的不寫進短文"),
     ("story.py", "for log in reversed(did[\"logs\"]):", "for log in []:", "整批收回"),
 ]
 

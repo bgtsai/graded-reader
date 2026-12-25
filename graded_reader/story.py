@@ -2,7 +2,7 @@
 
 一篇的一輩子：排哪幾個字（pick）→ 請模型寫、找出那些字寫在哪裡（parse）→ 翻譯 → 使用者讀，點過的先記在 marks → 按〔完成〕才寫進複習紀錄（finish）。
 離開什麼都不記，文章留著。模型漏寫的字不在 words 裡，所以還留在今天要複習的字裡，下一篇或單字卡會再出現。
-這台電腦的模型閒著時先寫好下一篇（idle_job）；外部 API 要花錢，按了才寫。"""
+這台電腦的模型閒著時先把今天的全部寫好（idle_job）；外部 API 要花錢，按了才寫。"""
 import json
 import random
 import re
@@ -190,8 +190,8 @@ class Stories:
         return [{**r, "paras": json.loads(r["paras"]), "words": json.loads(r["words"]), "marks": json.loads(r["marks"])} for r in self.db.all(f"SELECT * FROM story WHERE {where}", args)]
 
     def _pool(self, source, lang, now):
-        """要排進短文的字，照複習的順序；一篇只有一種語言。"""
-        return self._words(self.review.queue(lang=lang, now=now)["cards"])
+        """要排進短文的字，照複習的順序；一篇只有一種語言。很熟的、剛剛忘了的留給單字卡。"""
+        return self._words([c for c in self.review.queue(lang=lang, now=now)["cards"] if not c["quick"]])
 
     def _words(self, cards):
         cards = [c for c in cards if c["lang"] in self.words.packs.books]
@@ -202,7 +202,11 @@ class Stories:
         """下一篇放哪幾個字。已經排進還沒讀的那幾篇的不算；分得平均一點，最後一篇才不會只剩一個字。"""
         now = now or time.time()
         taken = {w["id"] for s in self.unread(source, lang, now) for w in s["words"]}
-        left = [w for w in self._pool(source, lang, now) if w["id"] not in taken and self._missed.get(w["id"], 0) < MISSES_MAX]
+        pool = self._pool(source, lang, now)
+        left = [w for w in pool if w["id"] not in taken]
+        # 寫好之後又收藏了新的字，今天的位子可能換人：寫好的那幾個照樣佔位子，不然會寫超過一天的量
+        left = left[:max(0, len(left) - len(taken - {w["id"] for w in pool}))]
+        left = [w for w in left if self._missed.get(w["id"], 0) < MISSES_MAX]
         return left[:share(len(left))]
 
     def _alive(self, story, now):
@@ -357,9 +361,9 @@ class Stories:
         threading.Thread(target=self._translate, args=(number,), daemon=True).start()
 
     def idle_job(self, model):
-        """模型閒著時先寫好下一篇。沒讀過短文的人不會用到。"""
+        """模型閒著時先把今天要寫的全部寫好，一次一篇，讀完一篇才不用等下一篇。沒讀過短文的人不會用到。"""
         now = time.time()
-        last = self.db.one("SELECT source, lang, native, at FROM story ORDER BY id DESC LIMIT 1")
+        last = self.db.one("SELECT source, lang, native, at FROM story WHERE read_at IS NOT NULL ORDER BY read_at DESC LIMIT 1")
         if self._now or self._fails >= FAILS_MAX or not last or last["native"] != self.words.packs.native.code or now - last["at"] > QUIET_DAYS * DAY_S:
             return None
         ready = self.unread(last["source"], last["lang"], now)
@@ -374,8 +378,6 @@ class Stories:
                     else:
                         self._fails += 1
                 return ask, size, told
-        if any(s["read_at"] is None for s in ready):
-            return None
         targets = self.pick(last["source"], last["lang"], now)
         if not targets:
             return None
@@ -405,7 +407,7 @@ class Stories:
         targets = [] if story else self.pick(source, lang, now)
         queue = self.review.queue(lang=lang, now=now)
         source_ = self.rewriter.source
-        return {"story": self._public(story, now) if story else None, "writing": writing, "error": error, "ready": source_.ready, "words": len(self._words(queue["cards"])), "langs": queue["langs"], "next": [w["word"] for w in targets],
+        return {"story": self._public(story, now) if story else None, "writing": writing, "error": error, "ready": source_.ready, "words": len(queue["cards"]), "quick": sum(c["quick"] for c in queue["cards"]), "langs": queue["langs"], "next": [w["word"] for w in targets],
                 "outside": source_.outside, "price": self.price(source, lang) if source_.outside else None,
                 "genres": [{"id": g, "name": tr(name)} for g, (name, _) in GENRES.items()]}
 

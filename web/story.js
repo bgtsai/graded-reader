@@ -57,7 +57,7 @@ class StoryCard extends Card {
 }
 
 export class StoryPage {
-  /** host：複習頁給的 body、toast、sorry、say、finish、speaks、lang()、count()。 */
+  /** host：複習頁給的 body、toast、sorry、say、finish、speaks、lang()、count()、cards()（換成單字卡，考完再回來）。 */
   constructor(host) {
     Object.assign(this, { host, stage: '', turn: 0, settings: {} });
     this.flow = { mode: 'story', cmp: { on: false }, bookId: null, inCompare: () => false, simpler: () => '', get level() { return this.story.level; }, get title() { return this.story.title; }, get lang() { return this.story.lang; }, get pack() { return this.story.pack; } };
@@ -102,8 +102,16 @@ export class StoryPage {
     if (got.story) this.read(got.story, got.genres);
     else if (got.writing) { this.stage = 'wait'; this.host.say(tr`正在寫短文`, tr`寫好會自己出現，這段時間可以先做別的。`); }
     else if (got.next.length) this.offer(got);
-    else if (got.words) { this.stage = 'none'; this.host.say(tr`剩下的字用單字卡複習`, tr`還有 ${got.words} 個字，模型試過幾次都沒寫進短文裡。按上面的〔認字〕或〔拼字〕。`); }
+    else if (got.words) this.cards(got);
     else this.rest();
+  }
+  /** 短文寫完了，今天還有字：很熟的、剛才忘了的，或模型一直沒寫進去的。 */
+  cards({ words, quick }) {
+    this.stage = 'none';
+    const go = btn(tr`看單字卡`, () => this.host.cards(), { wide: true }), acts = el('div', 'v-acts');
+    acts.append(go);
+    this.host.say(tr`剩下的用單字卡`, ...[quick && tr`${quick} 個很熟的、或剛才忘了的字，看一眼就好。`, words > quick && tr`${words - quick} 個字這次沒有寫進短文。`].filter(Boolean), acts);
+    if (document.activeElement === document.body) go.focus({ preventScroll: true });
   }
   async rest(did) {
     this.stage = 'none';
@@ -116,7 +124,7 @@ export class StoryPage {
         const left = got.cards.length;
         if (left) did.lines.push(tr`還有 ${left} 個字要複習。`);
         did.acts = el('div', 'v-acts');
-        did.acts.append(...(left ? [btn(tr`下一篇`, () => this.another())] : []), btn(tr`復原`, () => this.undo(did)));
+        did.acts.append(...(left ? [got.cards.every((c) => c.quick) ? btn(tr`看單字卡`, () => this.host.cards()) : btn(tr`下一篇`, () => this.another())] : []), btn(tr`復原`, () => this.undo(did)));
         if (left) { this.host.say(did.title, ...did.lines, did.acts); return; }
       }
       this.host.finish(got, did);
@@ -124,12 +132,13 @@ export class StoryPage {
   }
 
   // ---- 還沒寫 ----
-  offer({ next, error, ready, outside, price }) {
+  offer({ next, quick, error, ready, outside, price }) {
     this.stage = 'offer';
     const go = btn(tr`寫短文`, () => this.write(), { wide: true }), acts = el('div', 'v-acts'), words = el('p', 'v-next', next.join(tr`、`));
     setOff(go, !ready, tr`模型還沒好`);
     acts.append(go);
     const lines = [tr`把這 ${next.length} 個字寫成一篇短文，讀的時候順便複習：`, words];
+    if (quick) lines.push(tr`另外 ${quick} 個很熟的、或剛才忘了的字，讀完再用單字卡看一眼。`);
     if (error) lines.push(el('p', 'gr-is-bad', error));
     if (outside) {
       const { tokens: n, cost, currency, known, name } = price;

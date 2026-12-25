@@ -507,7 +507,7 @@ class Rewriter:
             return job
         behind = self.prep is not None and self.prep.on
         # 外部 API 要錢：沒有人在等的事，使用者打開了才做
-        found = self.idle_job(self.engine.model) if self.idle_job and not self.engine.outside and (behind or self.hub.count()) else None
+        found = self.idle_job(self.engine.model) if self.idle_job and not self.engine.outside else None
         if found:
             return Ask(*found[:2], on_done=found[2], note=found[3] if len(found) > 3 else None)
         return self.prep.job() if behind else None

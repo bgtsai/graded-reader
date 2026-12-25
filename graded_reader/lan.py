@@ -30,7 +30,7 @@ ALLOW = [(m, re.compile(p)) for m, p in [
     ("GET", r"/api/books/\d+(/cover|/file\.epub|/names)?"), ("POST", r"/api/books/\d+/(open|names|made/[A-Za-z0-9+.-]+/restore)"), ("PUT", r"/api/books/\d+/(state|prep)"),
     ("GET", r"/api/reader/book/\d+"), ("PUT", r"/api/reader/book/\d+/(navhist|bookmark/[\w-]{1,80})"), ("DELETE", r"/api/reader/book/\d+/bookmark/[\w-]{1,80}"),
     ("POST", r"/api/text/split|/api/rewrite/(get|redo)|/api/ask/(sense|sentence)|/api/feedback"), ("PUT", r"/api/rewrite/plan|/api/prep"),
-    ("POST", r"/api/words|/api/words/state|/api/words/\d+/restore|/api/review|/api/review/undo|/api/story|/api/story/\d+/(done|undo|skip|keep|zh)"), ("PUT", r"/api/story/\d+"), ("DELETE", r"/api/words/\d+"),
+    ("POST", r"/api/words|/api/words/state|/api/words/\d+/restore|/api/review|/api/review/undo|/api/review/more|/api/story|/api/story/\d+/(done|undo|skip|keep|zh)"), ("PUT", r"/api/story/\d+"), ("DELETE", r"/api/words/\d+"),
     ("POST", r"/api/engine/(start|pause)|/api/notice/\d+/seen"),
 ]]
 OPEN = re.compile(r"/pair|/text\.js|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f]{24}\.png")  # 還沒配對也能拿：配對頁、畫面上的字、本來就公開的程式檔，以及網址猜不到的主畫面圖示
@@ -39,7 +39,7 @@ OPEN = re.compile(r"/pair|/text\.js|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f
 OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "mode", "single", "tips_seen", "shelf_sort", "shelf_lang", "review_way", "review_type", "hover_sentence", "script"}
 OWN_FRESH = {"reader", "review_type", "tips_seen"}  # 第一次用時不沿用電腦的：電腦大螢幕的排版放到平板、手機上不合適
 SHARED = {"levels", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "mark_seconds",
-          "redo_on_back", "review_new", "story_genres", "auto_add"}
+          "redo_on_back", "review_day", "story_genres", "auto_add"}
 HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port"}
 
 

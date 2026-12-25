@@ -699,8 +699,18 @@ def words_state(app, req):
 
 @route("GET", r"/api/review")
 def review_queue(app, req):
-    extra = req.query.get("extra", "0")
-    return app.review.queue(min(1000, int(extra)) if extra.isdecimal() else 0, req.query.get("lang", ""))
+    return app.review.queue(req.query.get("lang", ""))
+
+
+@route("POST", r"/api/review/more")
+def review_more(app, req):
+    """今天還想多學幾個。"""
+    n = req.json_object().get("count")
+    if type(n) is not int or not 1 <= n <= 100:
+        raise HttpError(400, tr("count 不對"))
+    app.review.more(n)
+    app.rewriter.wake()
+    return {}
 
 
 @route("GET", r"/api/review/count")

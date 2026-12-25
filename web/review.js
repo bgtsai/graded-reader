@@ -10,10 +10,10 @@ import { followScheme } from './theme.js';
 import { StoryPage } from './story.js';
 import { Letters, worded } from './letters.js';
 
-const MORE_NEW = 10; // 〔再學新字〕一次加幾個
+const MORE = 10; // 〔今天多學〕一次加幾個
 const GRADES = [tr`忘了`, tr`有點難`, tr`記得`];
 const app = document.getElementById('app'), toast = toaster();
-let way = 'read', queue = [], later = [], now = null, open = false, busy = false, answered = 0, last = null, typed = '', hinted = false, waiting = 0, chosen = false; // chosen：設定還沒讀到就先按了一種
+let way = 'read', queue = [], later = [], now = null, open = false, busy = false, answered = 0, last = null, typed = '', hinted = false, rest = {}, chosen = false, aside = false; // rest：今天排不下的有幾個。aside：短文讀完了，正在用單字卡考剩下的。 chosen：設定還沒讀到就先按了一種
 
 const flat = (s) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
 const gap = (days) => (days ? tr`${days} 天` : tr`10 分鐘`);
@@ -33,6 +33,7 @@ const ways = seg([['read', tr`認字`], ['type', tr`拼字`], ['story', tr`短�
   way = v;
   chosen = true;
   api('PUT', '/api/settings', { review_way: v }).catch(sorry);
+  aside = false;
   if (other) { now = last = null; answered = 0; begin(); } else if (now) { open = false; draw(); }
 });
 ways.node.setAttribute('aria-label', tr`練習方式`);
@@ -47,7 +48,7 @@ tongue.addEventListener('change', () => { now = null; begin(); });
 tools.append(ways.node, tongue, fresh);
 head.append(top, tools);
 const letters = new Letters(document.body, (own) => api('PUT', '/api/settings', { review_type: own }).catch(sorry));
-tools.append(letters.button); // 跟上面的〔單詞本〕同一格，〔每天新字〕的右緣就跟〔書架〕切齊
+tools.append(letters.button); // 跟上面的〔單詞本〕同一格，〔每天總共〕的右緣就跟〔書架〕切齊
 head.append(letters.node);
 app.append(head, body);
 document.body.append(toast.node);
@@ -66,22 +67,21 @@ function speaks(langs) {
   }
   tongue.hidden = langs.length < 2;
 }
-const story = new StoryPage({ body, toast, sorry, say, finish, speaks, lang: () => tongue.value, count: (n) => { queue = []; later = []; count(n); } });
-const begin = () => { if (way === 'story') story.look(); else { story.leave(); load(); } };
+const story = new StoryPage({ body, toast, sorry, say, finish, speaks, lang: () => tongue.value, count: (n) => { queue = []; later = []; count(n); }, cards: () => { aside = true; answered = 0; load(); } });
+const begin = () => { aside = false; if (way === 'story') story.look(); else { story.leave(); load(); } };
 
 // ---- 排隊 ----
-async function load(extra = 0) {
+async function load() {
   let got;
-  try { got = await api('GET', `/api/review?extra=${extra}&lang=${encodeURIComponent(tongue.value)}`); } catch (e) {
+  try { got = await api('GET', `/api/review?lang=${encodeURIComponent(tongue.value)}`); } catch (e) {
     now = null;
     say(tr`讀不到單字`, e.code ? e.message : tr`小程式沒有在執行，開啟後重新整理。`);
     return;
   }
-  if (way === 'story') return; // 等回應時換成短文了
+  if (way === 'story' && !aside) return; // 等回應時換成短文了
   speaks(got.langs);
   queue = got.cards.map((c) => ({ ...c, zh: c.from_model ? homeText(c.zh) : dictText(c.zh), seen: c.seen && { ...c.seen, zh: homeText(c.seen.zh), sense: homeText(c.seen.sense) } }));
   later = [];
-  waiting = got.waiting;
   if (queue.length) next(); else finish(got);
 }
 /** 剛剛忘了的，10 分鐘到了就插隊；前面都考完就不等了（重新問一次，小程式會把它們給回來）。 */
@@ -98,7 +98,7 @@ async function grade(g) {
   if (busy || !now) return;
   busy = true;
   try {
-    const got = await api('POST', '/api/review', { id: now.id, grade: g, way });
+    const got = await api('POST', '/api/review', { id: now.id, grade: g, way: way === 'story' ? 'read' : way });
     last = got.log;
     answered += 1;
     if (g === 0 && got.card) later.push(got.card);
@@ -214,24 +214,28 @@ function draw() {
 function show() { open = true; draw(); }
 
 function say(title, ...lines) {
-  if (way !== 'story') count();
+  if (way !== 'story' || aside) count();
   const box = el('section', 'gr-box v-card v-done');
   box.append(el('p', 'gr-t-sec', title), ...lines.map((x) => (typeof x === 'string' ? el('p', 'gr-sm', x) : x)));
   body.replaceChildren(box);
 }
+/** 今天的份做完了還想學。 */
+async function more() {
+  try { await api('POST', '/api/review/more', { count: Math.min(MORE, rest.over + rest.waiting) }); begin(); } catch (e) { sorry(e); }
+}
 /** 沒有要考的了。did＝短文剛讀完：{title, lines, acts}。 */
-function finish({ words, next: soon, waiting: more = waiting }, did = null) {
+function finish(got, did = null) {
+  const { words, next: soon, waiting, over } = got;
   now = null;
+  rest = got;
   if (!words) { say(tr`還沒有單字`, tr`讀書時點一下不懂的字，就會加進單詞本，也就能在這裡複習。`); return; }
   const lines = did?.lines ?? [answered ? tr`這次答了 ${answered} 題。` : tr`現在沒有要複習的字。`];
   if (soon.at) lines.push(tr`下次：${new Date(soon.at * 1000).toLocaleDateString(locale, { month: 'numeric', day: 'numeric', weekday: 'short' })}，${soon.count} 個。`);
-  if (more && way === 'story') lines.push(tr`還有 ${more} 個字沒開始學，把上面的每天新字調多就會排進來。`);
-  else if (more) {
-    const acts = el('div', 'v-acts');
-    acts.append(btn(tr`再學新字`, () => load(MORE_NEW)));
-    lines.push(tr`還有 ${more} 個字沒開始學。`, acts);
-  }
-  if (did?.acts) lines.push(did.acts);
+  if (over) lines.push(tr`今天的份做完了，還有 ${over} 個到期的排到明天。`);
+  if (waiting) lines.push(tr`還有 ${waiting} 個字沒開始學，每天會排一些進來。`);
+  const acts = did?.acts ?? el('div', 'v-acts');
+  if (over || waiting) acts.append(btn(tr`今天多學`, more));
+  if (acts.childNodes.length) lines.push(acts);
   say(did?.title ?? (answered ? tr`複習完了` : tr`都複習過了`), ...lines);
 }
 
@@ -257,10 +261,10 @@ async function start() {
     story.settings = values;
     await letters.use(values, last);
     ways.set(way);
-    const step = stepper({ ...spec.review_new, step: 5 }, values.review_new, async (v) => {
-      try { await api('PUT', '/api/settings', { review_new: v }); if (way === 'story') story.look(true); else if (!open) load(); } catch (e) { sorry(e); }
-    }, tr`每天新字`);
-    fresh.append(el('span', '', tr`每天新字`), step.node);
+    const step = stepper({ ...spec.review_day, step: 5 }, values.review_day, async (v) => {
+      try { await api('PUT', '/api/settings', { review_day: v }); if (way === 'story' && !aside) story.look(true); else if (!open) load(); } catch (e) { sorry(e); }
+    }, tr`每天總共幾個字`);
+    fresh.append(el('span', '', tr`每天總共`), step.node);
   } catch (e) { console.error('[gr]', e); }
   await begin();
 }

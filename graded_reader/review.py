@@ -16,6 +16,7 @@ FORGOT, HARD, GOOD = 0, 1, 2
 WAYS = ("read", "type")     # 單字卡的兩種；短文記成 story（story.py）
 STEPS = 5           # 從新字開始，連續記得這麼多次就算熟了
 MATURE_DAYS = 35     # 隔這麼多天以上算熟了。配合上面的間隔，新字剛好 STEPS 次；改 step() 的倍數要一起重算
+SURE_DAYS = 10       # 隔這麼多天還記得的算很熟：用單字卡看一眼；新的、快忘的寫進短文（story.py）
 MERGE_S = 600       # 讀書時連著點同一個字好幾下，只算忘了一次
 
 
@@ -43,47 +44,90 @@ def left(days, seen, word_id):
     return n
 
 
+def sure(r, now):
+    """很熟的字。過期太久（超過原本隔的天數）的不算，多半快忘了。"""
+    return bool(r["days"] and r["days"] >= SURE_DAYS and now - r["due"] < r["days"] * DAY_S)
+
+
+def turns(books, lists, met, listed, room):
+    """新字兩邊輪流：讀書收藏的、單字表的。met、listed＝今天已經學了幾個；一邊沒有了就都給另一邊。"""
+    out, a, b = [], 0, 0
+    while len(out) < room and (a < len(books) or b < len(lists)):
+        if b >= len(lists) or a < len(books) and met + a <= listed + b:
+            out.append(books[a])
+            a += 1
+        else:
+            out.append(lists[b])
+            b += 1
+    return out
+
+
 class Review:
     def __init__(self, db, settings, words):
         self.db, self.settings, self.words = db, settings, words
 
     # ---- 有哪些要考 ----
-    def _rows(self, where, args=(), order="r.due, w.id"):
+    def _rows(self, where, args=(), order="r.due, w.id", join=""):
         return self.db.all("SELECT w.id, w.word, w.ipa, w.lang, w.zh, r.word_id AS started, r.days, r.due, r.seen, r.known,"
                            " (SELECT count(*) FROM click c WHERE c.word_id=w.id) AS clicks FROM word w LEFT JOIN review r ON r.word_id=w.id"
-                           f" WHERE w.removed_at IS NULL AND {where} ORDER BY {order}", args)
+                           f"{join} WHERE w.removed_at IS NULL AND {where} ORDER BY {order}", args)
 
-    def _due(self, now, lang=""):
-        return self._rows("r.known=0 AND (r.due<=? OR r.days=0) AND ? IN ('',w.lang)", (now, lang), "r.days=0, r.due, w.id")
+    # 一天總共考 review_day 個字：先排到期的，有空位才放新字。答過的不管再考幾次都只佔一個位子；漏掉的那幾天不會加到今天。
+    def _today(self, now):
+        """今天答過的字，與其中從今天開始學的有幾個：{字}, 讀書收藏的, 單字表的。"""
+        rows = self.db.all("SELECT word_id, max(before='null') fresh, EXISTS(SELECT 1 FROM click c WHERE c.word_id=l.word_id) met"
+                           " FROM review_log l WHERE way<>'book' AND at>=? GROUP BY word_id", (day_start(now),))
+        return {r["word_id"] for r in rows}, sum(r["fresh"] and r["met"] for r in rows), sum(r["fresh"] and not r["met"] for r in rows)
 
-    def _new_today(self, now):
-        return self.db.one("SELECT count(DISTINCT word_id) n FROM review_log WHERE before='null' AND way<>'book' AND at>=?", (day_start(now),))["n"]
+    def _more(self, now):
+        got = self.settings.get("review_more")
+        return got["n"] if got.get("day") == day_start(now) and isinstance(got.get("n"), int) else 0
 
-    def _fresh(self, now, extra=0, lang=""):
-        """今天還能學的新字：點最多次的先。"""
-        room = max(0, self.settings.get("review_new") - self._new_today(now)) + extra
-        rows = self._rows("r.word_id IS NULL AND ? IN ('',w.lang)", (lang,), "clicks DESC, w.added_at DESC, w.id DESC")
-        return rows[:room], len(rows)
+    def more(self, n, now=None):
+        """今天多學幾個。只算今天。中途把總量調少的，已經答過的可能比總量多，要從答過的往上加。"""
+        now = now or time.time()
+        over = len(self._today(now)[0]) - self.settings.get("review_day")
+        self.settings.update({"review_more": {"day": day_start(now), "n": max(self._more(now), over) + n}})
+
+    def _plan(self, now, lang=""):
+        """今天還要考的：{again 剛剛忘了的, due 到期的, fresh 新的, over 到期但今天排不下的有幾個, waiting 還沒開始學的有幾個}。
+        位子是所有語言一起算；lang＝只拿這種語言的。"""
+        done, met, listed = self._today(now)
+        due = self._rows("r.known=0 AND (r.due<=? OR r.days=0)", (now,), "r.due, w.id")
+        again, rest = [r for r in due if r["id"] in done], [r for r in due if r["id"] not in done]
+        room = max(0, self.settings.get("review_day") + self._more(now) - len(done))
+        ripe = rest[:room]
+        books = self._rows("r.word_id IS NULL AND EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id)", order="clicks DESC, w.added_at DESC, w.id DESC")
+        lists = self._listed()
+        fresh = turns(books, lists, met, listed, room - len(ripe))
+        mine = lambda rows: [r for r in rows if lang in ("", r["lang"])]
+        return {"again": mine(again), "due": mine(ripe), "fresh": mine(fresh), "over": len(mine(rest[room:])), "waiting": len(mine(books)) + len(mine(lists)) - len(mine(fresh))}
+
+    def _listed(self):
+        """單字表裡還沒開始學、讀書時也沒查過的，照表的順序；暫停、移除的表不算。同一個字在兩張表裡只算一次。"""
+        out = {}
+        for r in self._rows("r.word_id IS NULL AND l.gone_at IS NULL AND l.paused_at IS NULL AND NOT EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id)",
+                            order="l.id, lw.n", join=" JOIN wordlist_word lw ON lw.word_id=w.id JOIN wordlist l ON l.id=lw.list_id"):
+            out.setdefault(r["id"], r)
+        return list(out.values())
 
     def counts(self, now=None):
-        now = now or time.time()
-        fresh, _ = self._fresh(now)
-        return {"due": len(self._due(now)), "new": len(fresh)}
+        p = self._plan(now or time.time())
+        return {"due": len(p["due"]) + len(p["again"]), "new": len(p["fresh"])}
 
-    def queue(self, extra=0, lang="", now=None):
-        """這一輪要考的，照順序：到期的、新的，剛剛忘了的在最後。lang＝只考這種語言的字；langs＝單詞本裡有哪幾種。"""
+    def queue(self, lang="", now=None):
+        """這一輪要考的，照順序：到期的、新的，剛剛忘了的在最後。quick＝用單字卡看一眼就好，不寫進短文：很熟的，與剛剛忘了的（再寫一篇又要等）。lang＝只考這種語言的字；langs＝單詞本裡有哪幾種。"""
         now = now or time.time()
-        due, (fresh, waiting) = self._due(now, lang), self._fresh(now, extra, lang)
-        ripe = [r for r in due if r["days"]]
+        p = self._plan(now, lang)
         later = self.db.one("SELECT min(r.due) t FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND ? IN ('',w.lang)", (now, lang))["t"]
         soon = 0
         if later is not None:
             soon = self.db.one("SELECT count(*) n FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND r.due<? AND ? IN ('',w.lang)",
                                (now, day_start(later) + DAY_S, lang))["n"]
-        return {"cards": [self.card(r) for r in ripe + fresh + [r for r in due if not r["days"]]],
+        return {"cards": [{**self.card(r), "quick": sure(r, now)} for r in p["due"] + p["fresh"]] + [{**self.card(r), "quick": True} for r in p["again"]],
                 "words": self.db.one("SELECT count(*) n FROM word WHERE removed_at IS NULL")["n"],
                 "langs": [r["lang"] for r in self.db.all("SELECT DISTINCT lang FROM word WHERE removed_at IS NULL ORDER BY lang")],
-                "waiting": waiting - len(fresh), "next": {"at": later, "count": soon}}
+                "waiting": p["waiting"], "over": p["over"], "next": {"at": later, "count": soon}}
 
     def card(self, r):
         """一張卡片。例句每次換一句，學的是字，不是背下那一句。"""

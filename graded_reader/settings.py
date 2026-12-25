@@ -55,7 +55,8 @@ SPEC = {
     "compare_edge": _int(0, 0, 200),        # 對照的上下留白，0＝跟單頁一樣
     "compare_dim": _int(0, 0, 60),          # 原文調淡的 %
     "compare_source": _bool(True),          # 左右都不是原文時，點句子在中文那一頁帶出原文
-    "review_new": _int(20, 0, 500),         # 複習：一天最多幾個新字
+    "review_day": _int(40, 5, 500),         # 複習：一天總共幾個字，先排到期的，有空位才放新字（以前的 review_new 只管新字，不再用）
+    "review_more": {"default": {}, "type": "json"},  # 今天多學幾個：{"day": 哪一天, "n": 幾個}，走 /api/review/more
     "review_way": _enum("read", ["read", "type", "story"]),  # 認字／拼字／短文
     "review_type": {"default": {}, "type": "json"},  # 複習用的文字，只記跟閱讀不一樣的（web/letters.js）
     "story_genres": _codes(),               # 短文的類型（story.GENRES），空的＝每一種輪流

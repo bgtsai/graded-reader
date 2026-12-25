@@ -176,6 +176,18 @@ MIGRATIONS = [
       model TEXT NOT NULL, prompt TEXT NOT NULL, translated INTEGER NOT NULL,
       read_at REAL, done_at REAL, gone_at REAL);
     """,
+    # 15：匯入的單字表（wordlist.py）。person＝是誰的，現在只有第 1 位；zh＝使用者自己附的意思，空的＝用詞典的
+    """
+    CREATE TABLE wordlist(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, person INTEGER NOT NULL DEFAULT 1, at REAL NOT NULL,
+      name TEXT NOT NULL, kind TEXT NOT NULL,   -- mine＝自己匯入的、level＝自帶的某一級
+      lang TEXT NOT NULL, paused_at REAL, gone_at REAL);
+    CREATE TABLE wordlist_word(
+      list_id INTEGER NOT NULL REFERENCES wordlist(id) ON DELETE CASCADE,
+      word_id INTEGER NOT NULL REFERENCES word(id) ON DELETE CASCADE,
+      n INTEGER NOT NULL, zh TEXT NOT NULL, PRIMARY KEY(list_id, word_id));
+    CREATE INDEX wordlist_word_word ON wordlist_word(word_id);
+    """,
 ]
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用

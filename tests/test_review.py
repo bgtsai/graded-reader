@@ -27,7 +27,8 @@ def engine(tmp):
     hub = type("H", (), {"send": lambda *a, **k: None})()
     words = Words(db, None, hub, None, Packs(type("P", (), {"get": lambda s, k: None})(), tmp / "none"))
     words.pair_of = lambda book: PAIR
-    s = Settings(review_new=3)
+    s = Settings(review_day=3, review_more={})
+    s.update = lambda d: dict.update(s, d)
     r = words.review = rv.Review(db, s, words)
     ids = [words.add({"word": w, "sentence": f"I like {w} a lot.", "title": "B", "cfi": "x"})["id"] for w in ("one", "two", "three", "four", "five")]
     for _ in range(2):
@@ -42,10 +43,16 @@ def engine(tmp):
     check("忘了：10 分鐘後", got["card"]["due"] == T0 + 600 and got["card"]["next"][0] == 0)
     q = r.queue(now=T0 + 5)
     check("今天的新字學完了，剩忘了的那個", [x["id"] for x in q["cards"]] == [c] and q["waiting"] == 2, [x["word"] for x in q["cards"]])
-    check("還想學：再多給幾個", len(r.queue(extra=1, now=T0 + 5)["cards"]) == 2)
+    r.more(1, T0 + 5)
+    check("今天多學：再多給幾個", len(r.queue(now=T0 + 5)["cards"]) == 2)
     early = T0 + 9 * 3600  # 隔天早上 7 點
     check("隔天早上就到期（凌晨 4 點換日）", b in [x["id"] for x in r.queue(now=early)["cards"]] and a not in [x["id"] for x in r.queue(now=early)["cards"]])
-    check("隔天又有新字的額度", r.counts(early)["new"] == 2, r.counts(early))
+    n = r.counts(early)
+    check("隔天又有位子：到期的先，多學的只算昨天那天", n == {"due": 2, "new": 1}, n)
+    s["review_day"] = 1
+    q = r.queue(now=early)
+    check("位子不夠：只給最早到期的，其他說排到明天", [x["id"] for x in q["cards"]] == [c] and q["over"] == 1 and q["waiting"] == 2, q)
+    s["review_day"] = 3
     check("凌晨兩點還算同一天", day_start(T0 + 4 * 3600) == day_start(T0) and day_start(T0 + 7 * 3600) == day_start(T0) + DAY_S)
     now, gaps = T0, []
     for _ in range(9):
@@ -71,13 +78,12 @@ def engine(tmp):
     check("剛答完又點到，不算忘了", r._state(a)["days"] == 365)
     r.met(a, now + 9999)
     check("讀書時又查了：馬上排回來", r._state(a)["days"] == 0 and a in [x["id"] for x in r.queue(now=now + 9999)["cards"]])
-    used = r._new_today(now + 9999)
     # 已經會了
     r.know([a, ids[0]], True)
-    ok = not {a, ids[0]} & {x["id"] for x in r.queue(extra=99, now=now + 9999)["cards"]}
+    ok = not {a, ids[0]} & {x["id"] for x in r.queue(now=now + 9999)["cards"]}
     check("已經會了：不再考", ok and r.states(now)[a]["state"] == "known")
     r.know([a, ids[0]], False)
-    check("還要複習：回到原本的進度", r._state(a)["seen"] and r._state(ids[0]) is None, (r._state(a), used))
+    check("還要複習：回到原本的進度", r._state(a)["seen"] and r._state(ids[0]) is None, r._state(a))
     r.know([a], True)
     r.met(a, now + 99999)
     check("說會了、讀書時又查：排回來", r.states(now + 99999)[a]["state"] == "due")
@@ -104,10 +110,47 @@ def engine(tmp):
     words.remove(ids[2])
     words.purge(ids[2], ids[4])
     check("永久刪除只刪回收桶裡的", not words.restore(ids[2]) and db.one("SELECT 1 FROM word WHERE id=?", (ids[4],)))
-    cs = [r.card(r._rows("w.id=?", (ids[1],))[0] | {"seen": n})["seen"]["shown"] for n in range(2)]
     words.add({"word": "two", "sentence": "Another two here.", "title": "B", "cfi": "x"})
     cs = [r.card(r._rows("w.id=?", (ids[1],))[0] | {"seen": n})["seen"]["shown"] for n in range(2)]
     check("例句每次換一句", len(set(cs)) == 2, cs)
+    db.close()
+
+
+def daily(tmp):
+    """一天總共幾個字、兩邊輪流放新字、很熟的字。"""
+    from graded_reader.words import Words
+    db = Database(tmp / "d.db")
+    words = Words(db, None, type("H", (), {"send": lambda *a, **k: None})(), None, Packs(type("P", (), {"get": lambda s, k: None})(), tmp / "none"))
+    words.pair_of = lambda book: PAIR
+    s = Settings(review_day=6, review_more={})
+    s.update = lambda d: dict.update(s, d)
+    r = words.review = rv.Review(db, s, words)
+    def listed(lid, *names, **kw):
+        db.run("INSERT INTO wordlist(id,at,name,kind,lang,paused_at) VALUES(?,1,'L','mine','en',?)", (lid, kw.get("paused")))
+        for n, w in enumerate(names):
+            db.run("INSERT OR IGNORE INTO word(key,word,ipa,zh,added_at) VALUES(?,?,'','',1)", (w, w))
+            db.run("INSERT INTO wordlist_word VALUES(?,?,?,'')", (lid, db.one("SELECT id FROM word WHERE key=?", (w,))["id"], n))
+    for w in ("b1", "b2"):
+        words.add({"word": w, "sentence": f"I like {w}.", "title": "B", "cfi": "x"})
+    listed(1, "x1", "x2", "b1", "x3", "x4", "x5")
+    listed(2, "x2", "y1")
+    listed(3, "z1", paused=5)
+    names = lambda now=T0: [c["word"] for c in r.queue(now=now)["cards"]]
+    q = r.queue(now=T0)
+    check("新字兩邊輪流放，一邊沒有了都給另一邊", names() == ["b2", "x1", "b1", "x2", "x3", "x4"], names())
+    check("還沒學的：重複的只算一次，暫停的表不算", q["waiting"] == 2, q["waiting"])
+    ids = {w["word"]: w["id"] for w in db.all("SELECT id, word FROM word")}
+    r.grade(ids["b2"], GOOD, "read", T0)
+    check("學了一個之後輪到另一邊，總數不變", names(T0 + 5) == ["x1", "b1", "x2", "x3", "x4"], names(T0 + 5))
+    r.grade(ids["x1"], FORGOT, "read", T0)
+    r.grade(ids["x1"], FORGOT, "read", T0 + 700)
+    check("同一個字考好幾次只佔一個位子", names(T0 + 1400) == ["b1", "x2", "x3", "x4", "x1"], names(T0 + 1400))
+    db.run("UPDATE wordlist SET gone_at=1 WHERE id=1")
+    check("移除的表不再放新字", names(T0 + 1400) == ["b1", "x2", "y1", "x1"], names(T0 + 1400))
+    for days, late, want in ((9, 0, False), (10, 0, True), (30, 29, True), (30, 31, False), (0, 0, False)):
+        got = rv.sure({"days": days, "due": T0 - late * DAY_S}, T0)
+        check(f"隔 {days} 天、過期 {late} 天：{'很熟' if want else '不算很熟'}", got == want)
+    check("新字不算很熟", not rv.sure({"days": None, "due": None}, T0))
     db.close()
 
 
@@ -220,12 +263,13 @@ def page(c):
     ok("都考完：寫下次是什麼時候", c.until("/複習完了/.test(document.body.innerText) && /下次：.+個/.test(document.body.innerText)", 4), text())
     c.shot("6_done")
     ok("練習方式記得住", app.settings.get("review_way") == "type")
-    app.settings.update({"review_new": 0, "review_way": "read"})
+    app.settings.update({"review_day": 5, "review_way": "read"})
     app.words.add({"word": "slowly", "book_id": book, "title": "Walks", "sentence": "He went slowly.", "cfi": ""})
     pg.reload()
-    ok("今天的額度用完，可以再學", c.until("/都複習過了/.test(document.body.innerText) && /還有 1 個字沒開始學/.test(document.body.innerText)", 4), text())
-    pg.get_by_role("button", name="再學新字").click()
-    ok("再學新字", c.until("document.querySelector('.v-word')?.innerText.includes('slowly')", 4), text())
+    ok("今天的位子用完，可以多學", c.until("/都複習過了/.test(document.body.innerText) && /還有 1 個字沒開始學/.test(document.body.innerText)", 4), text())
+    pg.get_by_role("button", name="今天多學").click()
+    ok("今天多學", c.until("document.querySelector('.v-word')?.innerText.includes('slowly')", 4), text())
+    app.settings.reset(["review_more"])
     pg.set_viewport_size({"width": 390, "height": 700})
     pg.keyboard.press("Space")
     c.rest(200)
@@ -396,6 +440,7 @@ if __name__ == "__main__":
         SHOTS.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
         engine(pathlib.Path(t))
+        daily(pathlib.Path(t))
     for name in ENGINES:
         once(name)
     if "--mutants" in sys.argv and not BAD:
