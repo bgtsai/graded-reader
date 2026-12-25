@@ -255,6 +255,20 @@ def backend(tmp):
     until(lambda: not app.rewriter._idling, 4)
     for r in db.all("SELECT id FROM story WHERE done_at IS NULL AND gone_at IS NULL"):
         app.story.skip(r["id"])
+    # 單字表的字：讀過的短文裡用到它的那一句當例句；詞典沒有的按了就問
+    old = app.story._rows("done_at IS NOT NULL ORDER BY id DESC")[0]
+    seen = app.story.met(old["words"][0]["id"])
+    check("讀過的短文裡找得到用到那個字的一句", seen["surface"] in seen["shown"] and old["title"] in seen["title"] and app.story.met(10**6) == {}, seen)
+    app.story.idle_job, idle = lambda model: None, app.story.idle_job
+    app.words.idle_job, bare = lambda model: None, app.words.idle_job       # 要驗的是按了才問，不讓它閒著時先補好
+    added = c("POST", "/api/lists", {"name": "L", "lang": "en", "text": "zzyzx"})[1]["id"]
+    odd = db.one("SELECT id FROM word WHERE word='zzyzx'")["id"]
+    s, d = c("POST", f"/api/words/{odd}/explain", {})
+    check("問模型：馬上有意思，卡片也換了", s == 200 and d["zh"] and app.review._one(odd)["zh"] == d["zh"], (s, d))
+    check("單字表的網址：暫停、移除、復原、亂給的", c("PUT", f"/api/lists/{added}", {"paused": True})[0] == 200 and c("GET", "/api/lists")[1]["lists"][0]["paused"] and c("PUT", f"/api/lists/{added}", {"paused": 1})[0] == 400
+          and c("DELETE", f"/api/lists/{added}", {})[0] == 200 and c("POST", f"/api/lists/{added}/restore", {})[0] == 200 and c("POST", "/api/lists/99/restore", {})[0] == 404 and c("POST", "/api/lists", {"lang": "en", "text": ""})[0] == 400)
+    app.lists.remove(added)
+    app.story.idle_job, app.words.idle_job = idle, bare
     fake(tmp, story={"short": True})
     n = len(asked(tmp))
     c("POST", "/api/story", {})

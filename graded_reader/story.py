@@ -195,8 +195,22 @@ class Stories:
 
     def _words(self, cards):
         cards = [c for c in cards if c["lang"] in self.words.packs.books]
-        return [{"id": c["id"], "word": c["word"], "lang": c["lang"], "zh": (c["seen"] or {}).get("sense") or c["zh"], "seen": (c["seen"] or {}).get("shown") or ""}
+        return [{"id": c["id"], "word": c["word"], "lang": c["lang"], "zh": (c["seen"] or {}).get("sense") or c["zh"], "seen": (c["seen"] or {}).get("shown") or "" if c["clicks"] else ""}
                 for c in cards if c["lang"] == cards[0]["lang"]]
+
+    def met(self, word_id, seen=0):
+        """讀過的短文裡用到這個字的一句，給沒在書裡遇過的字當例句。沒有是 {}。"""
+        rows = self._rows("done_at IS NOT NULL AND words LIKE ? ORDER BY id DESC", f'%"id":{word_id},%')
+        if not rows:
+            return {}
+        s = rows[seen % len(rows)]
+        n = next(i for i, w in enumerate(s["words"]) if w["id"] == word_id)
+        for p in s["paras"]:
+            for x in p:
+                hit = next((b["t"] for b in x["bits"] if not isinstance(b, str) and b["w"] == n), None)
+                if hit:
+                    return {"surface": hit, "shown": said(x), "zh": x["zh"], "sense": "", "title": tr("短文《{0}》", s["title"])}
+        return {}
 
     def pick(self, source, lang, now=None):
         """下一篇放哪幾個字。已經排進還沒讀的那幾篇的不算；分得平均一點，最後一篇才不會只剩一個字。"""

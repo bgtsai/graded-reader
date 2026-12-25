@@ -1,5 +1,5 @@
 // 複習：一次一張。〔認字〕看書裡那一句想意思，〔拼字〕看中文把字打出來；答完自己評忘了、有點難、記得。〔短文〕在 story.js。
-import { btn, el, ipa, seg, stepper, toaster } from '/ui/gr-ui.js';
+import { btn, el, ipa, seg, setOff, stepper, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -9,6 +9,7 @@ import { dressed, speaker, voice } from './say.js';
 import { followScheme } from './theme.js';
 import { StoryPage } from './story.js';
 import { Letters, worded } from './letters.js';
+import { openLists } from './lists.js';
 
 const MORE = 10; // 〔今天多學〕一次加幾個
 const GRADES = [tr`忘了`, tr`有點難`, tr`記得`];
@@ -23,11 +24,12 @@ followScheme(document.body);
 voice();
 
 // ---- 上方 ----
-const head = el('header'), top = el('div', 'v-line'), tools = el('div', 'v-line'), left = el('span', 'gr-sm'), body = el('div');
+const head = el('header'), top = el('div', 'v-line'), tools = el('div', 'v-line'), left = el('span', 'gr-sm'), places = el('div', 'v-places'), body = el('div');
 left.setAttribute('role', 'status');
 const back = btn(tr`上一題`, undo);
 left.classList.add('v-count');
-top.append(el('h1', 'gr-t-page', tr`複習`), left, back, btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = '/words'; })); // 〔上一題〕會藏起來，放在最裡面，右邊兩顆才不會動
+top.append(el('h1', 'gr-t-page', tr`複習`), left, back, places);
+places.append(btn(tr`單字表`, () => lists()), btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = '/words'; })); // 〔上一題〕會藏起來，放在最裡面，右邊幾顆才不會動
 const ways = seg([['read', tr`認字`], ['type', tr`拼字`], ['story', tr`短文`]], way, (v) => {
   const other = (way === 'story') !== (v === 'story');
   way = v;
@@ -48,7 +50,7 @@ tongue.addEventListener('change', () => { now = null; begin(); });
 tools.append(ways.node, tongue, fresh);
 head.append(top, tools);
 const letters = new Letters(document.body, (own) => api('PUT', '/api/settings', { review_type: own }).catch(sorry));
-tools.append(letters.button); // 跟上面的〔單詞本〕同一格，〔每天總共〕的右緣就跟〔書架〕切齊
+fresh.append(letters.button); // 跟〔每天總共〕同一組，放不下時一起換到下一列；跟上面的〔單詞本〕同一格，〔每天總共〕的右緣就跟〔書架〕切齊
 head.append(letters.node);
 app.append(head, body);
 document.body.append(toast.node);
@@ -69,6 +71,10 @@ function speaks(langs) {
 }
 const story = new StoryPage({ body, toast, sorry, say, finish, speaks, lang: () => tongue.value, count: (n) => { queue = []; later = []; count(n); }, cards: () => { aside = true; answered = 0; load(); } });
 const begin = () => { aside = false; if (way === 'story') story.look(); else { story.leave(); load(); } };
+
+/** 單字表的對話框。改過東西，今天要考的就可能不一樣：還沒看答案的才換，看到一半的先答完。 */
+let daily = null; // 〔每天總共〕那一格：{ spec, step, now 幾個 }，讀到設定才有
+const lists = (start = '') => daily && openLists({ day: daily.now, spec: daily.spec, lang: tongue.value, start, onDay: (v) => { daily.now = v; daily.step.set(v); }, onClose: (changed) => { if (!changed || (now && open)) return; if (way === 'story' && !aside) story.look(true); else load(); } });
 
 // ---- 排隊 ----
 async function load() {
@@ -192,7 +198,7 @@ function draw() {
     more.append(worded(el('div', '', zh)));
     if (s?.sense && s.sense !== c.zh) more.append(worded(el('div', 'v-zh', tr`這裡的意思：${s.sense}`)));
     if (s?.zh) more.append(worded(el('div', 'v-zh', s.zh)));
-    if (s) more.append(el('div', 'gr-sm v-from', [s.title, s.chapter, tr`點過 ${c.clicks} 次`].filter(Boolean).join('　')));
+    if (s) more.append(el('div', 'gr-sm v-from', [s.title, s.chapter, c.clicks ? tr`點過 ${c.clicks} 次` : ''].filter(Boolean).join('　')));
     box.append(more);
     const best = type ? (!right() ? 0 : hinted ? 1 : 2) : 2;
     GRADES.forEach((text, g) => {
@@ -204,6 +210,7 @@ function draw() {
   }
   const other = el('div', 'v-more');
   if (open) {
+    if (!c.zh) other.append(ask(c));
     if (s?.on_shelf && s.cfi) other.append(btn(tr`到書裡看`, () => { location.href = `/read/${s.book_id}#cfi=${encodeURIComponent(s.cfi)}`; }));
     other.append(btn(tr`已經會了`, () => drop(c, 'known', tr`不再考 ${c.word}`, 'learn')), btn(tr`移除`, () => drop(c, 'remove', tr`已移除 ${c.word}`, 'restore')));
   }
@@ -212,6 +219,14 @@ function draw() {
   (field ?? main).focus({ preventScroll: true });
 }
 function show() { open = true; draw(); }
+/** 單字表的字，詞典沒有、模型也還沒補：想馬上知道就按了問。 */
+function ask(c) {
+  const b = btn(tr`問模型`, async () => {
+    setOff(b, true, tr`正在問`);
+    try { c.zh = homeText((await api('POST', `/api/words/${c.id}/explain`, {})).zh); if (now === c && open) draw(); } catch (e) { sorry(e); setOff(b, false); }
+  });
+  return b;
+}
 
 function say(title, ...lines) {
   if (way !== 'story' || aside) count();
@@ -228,7 +243,7 @@ function finish(got, did = null) {
   const { words, next: soon, waiting, over } = got;
   now = null;
   rest = got;
-  if (!words) { say(tr`還沒有單字`, tr`讀書時點一下不懂的字，就會加進單詞本，也就能在這裡複習。`); return; }
+  if (!words) { say(tr`還沒有單字`, tr`讀書時點一下不懂的字，就會加進單詞本，也就能在這裡複習。`, tr`想背一份現成的單字，可以匯入單字表。`); return; }
   const lines = did?.lines ?? [answered ? tr`這次答了 ${answered} 題。` : tr`現在沒有要複習的字。`];
   if (soon.at) lines.push(tr`下次：${new Date(soon.at * 1000).toLocaleDateString(locale, { month: 'numeric', day: 'numeric', weekday: 'short' })}，${soon.count} 個。`);
   if (over) lines.push(tr`今天的份做完了，還有 ${over} 個到期的排到明天。`);
@@ -262,9 +277,10 @@ async function start() {
     await letters.use(values, last);
     ways.set(way);
     const step = stepper({ ...spec.review_day, step: 5 }, values.review_day, async (v) => {
-      try { await api('PUT', '/api/settings', { review_day: v }); if (way === 'story' && !aside) story.look(true); else if (!open) load(); } catch (e) { sorry(e); }
+      try { await api('PUT', '/api/settings', { review_day: v }); daily.now = v; if (way === 'story' && !aside) story.look(true); else if (!open) load(); } catch (e) { sorry(e); }
     }, tr`每天總共幾個字`);
-    fresh.append(el('span', '', tr`每天總共`), step.node);
+    daily = { spec: spec.review_day, step, now: values.review_day };
+    fresh.prepend(el('span', '', tr`每天總共`), step.node);
   } catch (e) { console.error('[gr]', e); }
   await begin();
 }

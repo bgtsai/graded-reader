@@ -47,6 +47,7 @@ from .sources import CURRENCIES, BadSource, Sources
 from .story import BadStory, Stories
 from .text import tr, use
 from .update import BadUpdate, Updater
+from .wordlist import BadList, WordLists
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
 
 DEFAULT_PORT = 43117
@@ -118,6 +119,8 @@ class App:
         self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict, self.prompts, self.books.pair)
         self.story = Stories(self.db, self.settings, self.words, self.review, self.books, self.prompts, self.dict, self.hub)
         self.story.rewriter = self.rewriter
+        self.review.stories = self.story
+        self.lists = WordLists(self.db, self.words, self.review, self.packs)
         self.rewriter.idle_job = lambda model: self.words.idle_job(model) or self.story.idle_job(model)
         self.rewriter.on_chinese = self.words.keep
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
@@ -735,6 +738,56 @@ def review_undo(app, req):
     if type(log) is not int:
         raise HttpError(400, tr("log 不對"))
     return {"card": app.review.undo(log)}
+
+
+# ---- 單字表 ----
+@route("GET", r"/api/lists")
+def lists_all(app, req):
+    return {"lists": app.lists.all()}
+
+
+@route("POST", r"/api/lists/look")
+def lists_look(app, req):
+    return app.lists.look(req.json_object())
+
+
+@route("POST", r"/api/lists")
+def lists_add(app, req):
+    out = app.lists.add(req.json_object())
+    app.rewriter.wake()
+    return out
+
+
+@route("PUT", r"/api/lists/(\d+)")
+def lists_pause(app, req, number_):
+    on = req.json_object().get("paused")
+    if type(on) is not bool:
+        raise HttpError(400, tr("paused 不對"))
+    app.lists.pause(int(number_), on)
+    app.rewriter.wake()
+    return {}
+
+
+@route("DELETE", r"/api/lists/(\d+)")
+def lists_remove(app, req, number_):
+    app.lists.remove(int(number_))
+    return {}
+
+
+@route("POST", r"/api/lists/(\d+)/restore")
+def lists_restore(app, req, number_):
+    if not app.lists.restore(int(number_)):
+        raise HttpError(404, tr("這張單字表已經刪掉了。"), "not_found")
+    app.rewriter.wake()
+    return {}
+
+
+@route("POST", r"/api/words/(\d+)/explain")
+def words_explain(app, req, word_id):
+    out = app.words.explain(int(word_id), app.rewriter)
+    if not out:
+        raise HttpError(404, tr("這個字已經刪掉了。"), "not_found")
+    return out
 
 
 # ---- 複習短文 ----
@@ -1519,7 +1572,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(409, str(e), "update")
         except BadPrompt as e:
             self._fail(400, str(e), "bad_prompt")
-        except BadStory as e:
+        except (BadStory, BadList) as e:
             self._fail(400, str(e), "bad_story")
         except BadSource as e:
             self._fail(400, str(e), "bad_source")

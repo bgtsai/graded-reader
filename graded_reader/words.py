@@ -21,6 +21,7 @@ def answer_kind(name, native):
 WORD_MAX = 80
 TEXT_MAX = 2000
 IDLE_FAILS = 2
+ALONE = "(no sentence; give its most common meaning)"   # 單字表的字沒有句子
 EDGE = "\"'“”‘’«»„‹›「」『』()[]{}.,;:!?…。，、；：！？—–-_* "   # 拖曳選字時前後帶到的標點
 
 
@@ -138,7 +139,34 @@ class Words:
             pair = self._pair(r["lang"])
             if pair and self._fails.get(r["sense_key"], 0) < IDLE_FAILS:
                 return self._job("sense", r["sense_key"], prompts.sense(self.prompts.system(prompts.SENSE, pair), r["surface"], r["shown"]), 80, model, lambda zh: {"zh": zh, "simple": None}, pair)
+        bare = self._bare(kinds["sense"])
+        if bare:
+            word, key, pair = bare
+            return self._job("sense", key, prompts.sense(self.prompts.system(prompts.SENSE, pair), word, ALONE), 80, model, lambda zh: {"zh": zh, "simple": None}, pair)
         return None
+
+    def _bare(self, name):
+        """單字表裡沒有意思的下一個字：詞典沒有、使用者沒附、讀書時沒查過。沒有是 None。"""
+        rows = self.db.all("SELECT DISTINCT w.id, w.word, w.lang FROM wordlist l JOIN wordlist_word lw ON lw.list_id=l.id JOIN word w ON w.id=lw.word_id WHERE l.gone_at IS NULL AND w.removed_at IS NULL AND w.zh=''"
+                           " AND NOT EXISTS(SELECT 1 FROM wordlist_word o WHERE o.word_id=w.id AND o.zh<>'') AND NOT EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id) ORDER BY l.id, lw.n")
+        have = {r["key"] for r in self.db.all("SELECT key FROM answer WHERE kind=?", (name,))} if rows else ()
+        for r in rows:
+            pair = self._pair(r["lang"])
+            key = pair and sense_key(r["word"], ALONE, pair.book)
+            if pair and key not in have and self._fails.get(key, 0) < IDLE_FAILS:
+                return r["word"], key, pair
+        return None
+
+    def meaning(self, word, lang):
+        """沒有句子時問過的意思。還沒問過是空的。"""
+        pair = self._pair(lang)
+        return (self.answer("sense", sense_key(word, ALONE, pair.book)) or {"zh": ""})["zh"] if pair else ""
+
+    def explain(self, word_id, rewriter):
+        """單字表的字詞典裡沒有，使用者想馬上知道：現在就問。"""
+        r = self.db.one("SELECT word, lang FROM word WHERE id=?", (word_id,))
+        pair = r and self._pair(r["lang"])
+        return self.sense(r["word"], ALONE, "", rewriter, pair) if pair else None
 
     def _pair(self, lang):
         """那種語言的包拿掉了就先不補，不能拿別種語言的提示詞問。"""
@@ -186,7 +214,7 @@ class Words:
         with self.db.tx():
             self._purge(now)
             self.db.run("INSERT INTO word(key,word,ipa,zh,added_at,lang,native) VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET"
-                        " added_at=CASE WHEN removed_at IS NULL THEN added_at ELSE excluded.added_at END, removed_at=NULL",
+                        " added_at=CASE WHEN removed_at IS NULL AND EXISTS(SELECT 1 FROM click c WHERE c.word_id=word.id) THEN added_at ELSE excluded.added_at END, removed_at=NULL",
                         (word_key(name, pair.book), name, hit["ipa"] if hit else "", hit["zh"][0] if hit and hit["zh"] else "", now, pair.book.code, pair.native.code))
             w = self.db.one("SELECT id FROM word WHERE key=?", (word_key(name, pair.book),))["id"]
             self.db.run("INSERT INTO click(word_id,at,book_id,title,chapter,cfi,surface,sentence,shown,level,zh_key,sense_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -234,8 +262,12 @@ class Words:
 
     def all(self):
         self._purge(time.time())
-        rows = self.db.all("SELECT w.id, w.word, w.ipa, w.zh, w.lang, w.added_at, count(c.id) AS clicks, max(c.at) AS last_at FROM word w JOIN click c ON c.word_id=w.id"
-                           " WHERE w.removed_at IS NULL GROUP BY w.id ORDER BY w.added_at DESC, w.id DESC")
+        # 單字表的字（wordlist.py）開始學了才列出來；own＝使用者自己附的意思，list＝在哪一張表
+        rows = self.db.all("SELECT w.id, w.word, w.ipa, w.zh, w.lang, w.added_at, count(c.id) AS clicks, coalesce(max(c.at), w.added_at) AS last_at,"
+                           " (SELECT lw.zh FROM wordlist_word lw WHERE lw.word_id=w.id AND lw.zh<>'' ORDER BY lw.list_id LIMIT 1) AS own,"
+                           " (SELECT l.name FROM wordlist_word lw JOIN wordlist l ON l.id=lw.list_id WHERE lw.word_id=w.id ORDER BY l.id LIMIT 1) AS list"
+                           " FROM word w LEFT JOIN click c ON c.word_id=w.id WHERE w.removed_at IS NULL AND (c.id IS NOT NULL OR EXISTS(SELECT 1 FROM review r WHERE r.word_id=w.id))"
+                           " GROUP BY w.id ORDER BY w.added_at DESC, w.id DESC")
         books = {}
         # 照時間順序：出處寫第一次遇到它的那本
         for r in self.db.all("SELECT word_id, book_id, title FROM click GROUP BY word_id, book_id, title ORDER BY min(id)"):
@@ -243,7 +275,7 @@ class Words:
         sense = {r["word_id"]: json.loads(r["out"])["zh"] for r in self.db.all(
             "SELECT c.word_id, a.out FROM click c JOIN word w ON w.id=c.word_id AND w.zh='' JOIN answer a ON a.kind=? AND a.key=c.sense_key ORDER BY c.id DESC", (answer_kind("sense", self.packs.native),))}
         states = self.review.states() if self.review else {}
-        return [{**r, **states.get(r["id"], {"state": "new", "due": None, "left": STEPS}), "easy": self._easy(r["word"], r["lang"]), "zh": r["zh"] or sense.get(r["id"], ""), "from_model": not r["zh"], "books": books.get(r["id"], [])} for r in rows]
+        return [{**r, **states.get(r["id"], {"state": "new", "due": None, "left": STEPS}), "easy": self._easy(r["word"], r["lang"]), "zh": r["own"] or r["zh"] or sense.get(r["id"]) or self.meaning(r["word"], r["lang"]), "from_model": not (r["own"] or r["zh"]), "books": books.get(r["id"], [])} for r in rows]
 
     def detail(self, word_id):
         """每次點的句子，新的在前；同一句點好幾次只列一次。"""

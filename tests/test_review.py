@@ -9,6 +9,7 @@ from playwright.sync_api import sync_playwright
 
 from test_flow import BAD, ENGINES, IPA, SHOTS, Case, check, fx
 from graded_reader import review as rv
+from graded_reader import wordlist as wl
 from graded_reader.db import Database
 from graded_reader.packs import PAIR, Packs
 from graded_reader.review import DAY_S, FORGOT, GOOD, HARD, day_start, left, step
@@ -154,11 +155,199 @@ def daily(tmp):
     db.close()
 
 
+def lines():
+    """看單字表的每一種寫法。"""
+    for text, want in (("abandon", ("abandon", "")), ("abandon 放棄", ("abandon", "放棄")), ("1. abandon v. 放棄；拋棄", ("abandon", "v. 放棄；拋棄")), ("12\tabandon\t[ə'bændən]\t放棄", ("abandon", "放棄")),
+                       ("abandon, to give up", ("abandon", "to give up")), ('"abandon","放棄, 拋棄"', ("abandon", "放棄, 拋棄")), ("give up 放棄", ("give up", "放棄")), ("mother-in-law 岳母", ("mother-in-law", "岳母")),
+                       ("abandon /əˈbæn/ 放棄", ("abandon", "放棄")), ("ice cream - 冰淇淋", ("ice cream", "冰淇淋")), ("don't 不要", ("don't", "不要")), ("abandon 25", ("abandon", "")), ("放棄", None),
+                       ("I went to the store with my old friend.", None), ("2024", None), ("", ()), ("#separator:tab", ())):
+        check(f"一行：{text!r}", wl.line_of(text) == want, wl.line_of(text))
+    check("日文：讀音算在意思裡", wl.line_of("食べる（たべる）吃", True) == ("食べる", "（たべる）吃"))
+    check("一行用逗號隔開好幾個字", wl.read("apple, banana, cherry pie") == ([("apple", ""), ("banana", ""), ("cherry pie", "")], []))
+    for head in ("word,meaning", "單字,中文"):
+        check(f"第一行是欄位名稱：{head}", wl.read(head + "\ncat,貓") == ([("cat", "貓")], []), wl.read(head + "\ncat,貓"))
+    check("看不懂的行說得出來", wl.read("cat\n放棄") == ([("cat", "")], ["放棄"]))
+
+
+def lists(tmp):
+    """匯入單字表：附的意思、進度、完成日、暫停、移除、單詞本、例句、請模型補。"""
+    from graded_reader.dictionary import Dictionary
+    from graded_reader.words import KEEP_S, Words
+    db = Database(tmp / "l.db")
+    packs = Packs(type("P", (), {"get": lambda s, k: None})(), tmp / "none")
+    said = type("S", (), {"system": lambda *a: "sys", "only": lambda *a: "", "version": lambda *a: "v"})()
+    words = Words(db, Dictionary(fx.ROOT / "build/out/dict.db"), type("H", (), {"send": lambda *a, **k: None})(), said, packs)
+    words.pair_of = lambda book: PAIR
+    s = Settings(review_day=4, review_more={})
+    s.update = lambda d: dict.update(s, d)
+    r = words.review = rv.Review(db, s, words)
+    ls = wl.WordLists(db, words, r, packs)
+    words.add({"word": "river", "sentence": "The river was slow.", "title": "B", "cfi": "x"})
+    text = "reluctant 不情願的（我寫的）\nleft\nrivers\nRELUCTANT\nzzyzx\nwent\n放棄"
+    see = ls.look({"text": text, "lang": "en"})
+    check("先看：共幾個、用誰的意思、重複的、看不懂的、已經在單詞本的", {k: see[k] for k in ("count", "own", "dict", "model", "had", "again", "bad")} ==
+          {"count": 5, "own": 1, "dict": 3, "model": 1, "had": 1, "again": 1, "bad": ["放棄"]}, see)
+    check("先看不會存東西", not db.all("SELECT * FROM wordlist") and db.one("SELECT count(*) n FROM word")["n"] == 1)
+    a = ls.add({"text": text, "lang": "en", "name": "我的表"})["id"]
+    order = [x["word"] for x in db.all("SELECT w.word FROM wordlist_word lw JOIN word w ON w.id=lw.word_id ORDER BY n")]
+    check("照表的順序；left 不換成 leave，went 換成 go，rivers 接上原本的 river", order == ["reluctant", "left", "river", "zzyzx", "go"], order)
+    check("沒開始學的不出現在單詞本", [w["word"] for w in words.all()] == ["river"])
+    cards = {c["word"]: c for c in r.queue()["cards"]}
+    check("用使用者附的意思，沒附的用詞典的", cards["reluctant"]["zh"] == "不情願的（我寫的）" and not cards["reluctant"]["from_model"] and cards["left"]["zh"] and set(cards) == {"river", "reluctant", "left", "zzyzx"}, cards)
+    messages, _, done = words.idle_job("m")          # 先補讀書那一句
+    done("河水很慢。")
+    messages, _, done = words.idle_job("m")
+    check("詞典沒有的請模型補", "Word: zzyzx" in messages[1]["content"], messages)
+    done("一個怪字")
+    check("補好就用得到，而且不再問", r._one(cards["zzyzx"]["id"])["zh"] == "一個怪字" and r._one(cards["zzyzx"]["id"])["from_model"] and words.idle_job("m") is None)
+    now = time.time()
+    r.grade(cards["left"]["id"], GOOD, "read", now)
+    got = ls.all(now)[0]
+    check("進度：學過幾個、還剩幾個", (got["total"], got["learned"], got["left"]) == (5, 1, 4), got)
+    check("開始學了就出現在單詞本，寫是哪一張表", {(w["word"], w["list"], w["clicks"]) for w in words.all()} == {("river", "我的表", 1), ("left", "我的表", 0)}, words.all())
+    ls.pause(a, True)
+    got = ls.all(now)[0]
+    check("暫停：不排新字、不寫完成日", [c["word"] for c in r.queue(now=now)["cards"]] == ["river"] and got["paused"] and got["done"] is None, got)
+    ls.pause(a, False)
+    check("繼續", len(r.queue(now=now)["cards"]) == 3)
+    ls.remove(a)
+    check("移除：不排新字，學過的還在", [c["word"] for c in r.queue(now=now)["cards"]] == ["river"] and r._state(cards["left"]["id"]) and ls.all(now)[0]["until"])
+    check("移除的可以復原", ls.restore(a) and len(r.queue(now=now)["cards"]) == 3)
+    r.grade(cards["reluctant"]["id"], GOOD, "read", now)
+    ls.remove(a)
+    late = now + KEEP_S + 60
+    check("滿 30 天：沒學過的字清掉，學過的留著，附的意思也留著", ls.all(late) == [] and {w["word"] for w in db.all("SELECT word FROM word")} == {"river", "left", "reluctant"}
+          and r._one(cards["reluctant"]["id"])["zh"] == "不情願的（我寫的）", db.all("SELECT word FROM word"))
+    check("滿 30 天就復原不了", not db.run("UPDATE wordlist SET gone_at=?", (now - KEEP_S - 60,)) and not ls.restore(a) or not ls.restore(a))
+    for bad in ({"text": "", "lang": "en"}, {"text": "cat", "lang": "xx"}, {"text": 3, "lang": "en"}, {"text": "\n".join("w" + "abcdefghij"[i // 1000 % 10] * 2 + "abcdefghij"[i // 100 % 10] + "abcdefghij"[i // 10 % 10] + "abcdefghij"[i % 10] + "x" * (i // 10000) for i in range(10001)), "lang": "en"}):
+        try:
+            ls.add(bad)
+            check("不能匯入的說原因", False, str(bad)[:60])
+        except wl.BadList as e:
+            check(f"不能匯入的說原因：{e}", True)
+
+    # 例句：讀過的短文裡用到它的那一句
+    r.stories = type("T", (), {"met": lambda self, i, seen: {"surface": "left", "shown": "Turn left.", "zh": "左轉。", "sense": "", "title": "短文"}})()
+    check("沒在書裡遇過的字，拿讀過的短文當例句", r._one(cards["left"]["id"])["seen"]["shown"] == "Turn left.")
+    db.close()
+
+
+def forecast(tmp):
+    """完成日：真的一天一天照排的考、全部答記得，結果要跟估的同一天。"""
+    from graded_reader.words import Words
+    db = Database(tmp / "f.db")
+    packs = Packs(type("P", (), {"get": lambda s, k: None})(), tmp / "none")
+    words = Words(db, None, type("H", (), {"send": lambda *a, **k: None})(), None, packs)
+    words.pair_of = lambda book: PAIR
+    s = Settings(review_day=6, review_more={})
+    s.update = lambda d: dict.update(s, d)
+    r = words.review = rv.Review(db, s, words)
+    ls = wl.WordLists(db, words, r, packs)
+    name = lambda i: "w" + chr(97 + i // 26) + chr(97 + i % 26)
+    for i in range(12):
+        words.add({"word": name(i), "sentence": "A.", "title": "B", "cfi": "x"})
+    text = lambda a, b: "\n".join(name(i) for i in range(a, b))
+    now = day_start(time.time()) + 8 * 3600
+    for c in r.queue(now=now)["cards"][:4]:          # 今天已經考了一些
+        r.grade(c["id"], GOOD, "read", now)
+    early = ls.look({"text": text(10, 50), "lang": "en"}, now)["done"]
+    first, second = ls.add({"text": text(10, 50), "lang": "en"})["id"], ls.add({"text": text(50, 70), "lang": "en"})["id"]
+    want = {x["id"]: x["done"] for x in ls.all(now)}
+    check("匯入前看到的日期跟匯入後一樣", early == want[first], (early, want))
+    check("第二張接在第一張後面", want[second] > want[first] > now, want)
+    real, day = {}, now
+    for _ in range(400):
+        for c in r.queue(now=day)["cards"]:
+            r.grade(c["id"], GOOD, "read", day)
+        for x in ls.all(day):
+            if not x["left"]:
+                real.setdefault(x["id"], day_start(day))
+        if len(real) == 2:
+            break
+        day += DAY_S
+    check("真的考下去，學完的那一天跟估的一樣", real == want, ({k: (v - now) / DAY_S for k, v in real.items()}, {k: (v - now) / DAY_S for k, v in want.items()}))
+    s["review_day"] = 3
+    db.run("DELETE FROM review")
+    slow = {x["id"]: x["done"] for x in ls.all(now)}
+    s["review_day"] = 30
+    fast = {x["id"]: x["done"] for x in ls.all(now)}
+    check("每天考多一點就早一點學完", slow[second] > fast[second], (slow, fast))
+    db.close()
+
+
+def listing(c):
+    """單字表的對話框：貼上、選檔案、改每天幾個、暫停、移除與復原。"""
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    app.settings.update({"review_way": "read", "review_day": 40})
+    pg.goto(c.base + "/review")
+    pg.wait_for_selector(".v-card")
+    pg.get_by_role("button", name="單字表").click()
+    box = pg.locator("dialog")
+    box.wait_for()
+    ok("還沒有單字表：說怎麼開始", c.until("/還沒有單字表/.test(document.querySelector('dialog').innerText)", 3), box.inner_text())
+    c.shot("16_lists_none")
+    put = lambda: box.locator(".gr-acts").get_by_role("button", name="匯入")
+    put().click()
+    area = box.get_by_label("要匯入的字")
+    area.wait_for()
+    ok("還沒貼上不能匯入，寫原因", put().get_attribute("aria-disabled") == "true" and "先貼上" in put().get_attribute("title"))
+    area.fill("curious 好奇的\nlantern\nwhisper v. 小聲說\nzzyzx\n這一行不是英文")
+    ok("先看會匯入什麼", c.until("/共 4 個字/.test(document.querySelector('dialog').innerText)", 5) and all(x in box.inner_text() for x in ("2 個用你寫的意思", "1 個用詞典的意思", "1 個詞典查不到", "有 1 行看不懂", "這一行不是英文", "學完（估計）")), box.inner_text())
+    c.shot("17_lists_load")
+    box.get_by_label("名稱").fill("我的表")
+    put().click()
+    ok("匯入後回到清單：進度與日期", c.until("/我的表[^]*學過 0 個，還剩 4 個[^]*大約 .+ 學完/.test(document.querySelector('dialog').innerText)", 5), box.inner_text())
+    c.shot("18_lists")
+    row = box.locator("li").first
+    row.get_by_role("button", name="暫停").click()
+    ok("暫停", c.until("/已暫停/.test(document.querySelector('dialog').innerText)", 3) and app.lists.all()[0]["paused"], box.inner_text())
+    ok("按了之後焦點還在同一顆", js("document.activeElement.textContent") == "繼續", js("document.activeElement.outerHTML.slice(0, 80)"))
+    row.get_by_role("button", name="繼續").click()
+    c.until("!/已暫停/.test(document.querySelector('dialog').innerText)", 3)
+    row.get_by_role("button", name="移除 我的表").click()
+    ok("移除不先問，同一列可以復原", c.until("/已移除，30 天內可以復原/.test(document.querySelector('dialog').innerText)", 3) and app.lists.all()[0]["until"], box.inner_text())
+    c.shot("19_lists_gone")
+    row.get_by_role("button", name="復原 我的表").click()
+    ok("復原", c.until("/還剩 4 個/.test(document.querySelector('dialog').innerText)", 3) and not app.lists.all()[0]["until"], box.inner_text())
+    was = app.settings.get("review_day")
+    box.get_by_role("button", name="每天總共幾個字：增加").click()
+    ok("在這裡改每天幾個，存得到", c.until("document.querySelector('dialog input[role=spinbutton]').value === '45'", 3) and app.settings.get("review_day") == was + 5, app.settings.get("review_day"))
+    put().click()
+    area.wait_for()
+    for name, data in (("big5.txt", "candle\t蠟燭\nharbor\t港口".encode("big5")), ("utf16.txt", "candle\t蠟燭\nharbor\t港口".encode("utf-16"))):
+        box.locator("input[type=file]").set_input_files({"name": name, "mimeType": "text/plain", "buffer": data})
+        ok(f"選檔案（{name}）：字看得懂、名稱用檔名", c.until("/蠟燭/.test(document.querySelector('dialog dl').innerText)", 5) and box.get_by_label("名稱").input_value() == name[:-4], box.inner_text())
+    box.locator("input[type=file]").set_input_files({"name": "a.xlsx", "mimeType": "x/y", "buffer": b"PK\x03\x04aaaa"})
+    ok("Excel 檔：說要怎麼做", c.until("/另存成 CSV/.test(document.querySelector('dialog').innerText)", 3), box.inner_text())
+    box.get_by_role("button", name="取消").click()
+    c.until("/我的表/.test(document.querySelector('dialog').innerText)", 3)
+    box.get_by_role("button", name="關閉").click()
+    ok("關掉之後，今天就考得到表裡的字，上面的數字也跟著", c.until("document.querySelector('.v-new input').value === '45' && /還有 [1-9]/.test(document.querySelector('.v-count').textContent)", 5) and "curious" in [x["word"] for x in app.review.queue()["cards"]], js("document.querySelector('#app').innerText"))
+    for _ in range(12):                              # 考到表裡的字為止
+        word = js("document.querySelector('.v-word>.gr-text')?.textContent ?? ''")
+        pg.keyboard.press("Space")
+        c.until("!!document.querySelector('.v-back')", 3)
+        if word == "zzyzx":
+            break
+        if word == "curious":
+            ok("卡片用使用者附的意思，沒有「點過 0 次」", "好奇的" in js("document.querySelector('.v-card').innerText") and "點過" not in js("document.querySelector('.v-card').innerText"))
+        pg.keyboard.press("Space")
+        c.until("!document.querySelector('.v-back')", 3)
+    ok("沒有意思的字可以問模型", word == "zzyzx" and pg.get_by_role("button", name="問模型").is_visible(), word)
+    c.shot("20_ask")
+    pg.goto(c.base + "/words")
+    pg.wait_for_selector(".w-row")
+    pg.locator(".w-row", has_text="curious").click()
+    ok("單詞本：學過的才有，寫是哪一張表、不是查來的", c.until("/從單字表來的/.test(document.querySelector('.w-more')?.innerText ?? '')", 3) and "我的表" in pg.locator(".w-row", has_text="curious").inner_text() and pg.locator(".w-row", has_text="zzyzx").count() == 0)
+    c.shot("21_words_list")
+
+
 def run(pw, name, tmp, mutant=None):
     c = Case(pw, name, tmp, mutant)
     try:
         page(c)
         book(c)
+        listing(c)
         c.ok("沒有錯誤訊息", not [e for e in c.errs if "/api/calibre/books" not in e], c.errs[:4])
     except Exception:
         c.shot("stopped")
@@ -404,7 +593,7 @@ def row_acts(c):
 
 # 頁面的反證；第一條沒有改壞
 MUTANTS = [
-    ("web/review.js", "const MORE_NEW = 10;", "const MORE_NEW = 10; // 沒有改壞", None),
+    ("web/review.js", "const MORE = 10;", "const MORE = 10; // 沒有改壞", None),
     ("web/review.js", "if (g === 0 && got.card) later.push(got.card);", "", "忘了的留在這一輪"),
     ("web/review.css", "@media (hover:none){.v-keys{display:none}}", "", "觸控"),
     ("web/review.js", "later[0]?.due <= Date.now() / 1000", "false", "十分鐘到了"),
@@ -422,6 +611,11 @@ MUTANTS = [
     ("web/words.js", "if (keys) (list", "if (false) (list", "焦點到下一列"),
     ("web/words.js", "btn(tr`清空`, () => sure(true))", "btn(tr`清空`, () => act('purge', gone.map((w) => w.id)))", "清空先問一次"),
     ("web/words.js", "done.splice(i, 1);", "{}", "永久刪掉的，復原"),
+    ("web/lists.js", "for (const code of ['utf-8', 'big5', 'gb18030'])", "for (const code of ['utf-8'])", "選檔案（big5"),
+    ("web/lists.js", "else if (focus) rows", "else if (false) rows", "焦點還在同一顆"),
+    ("web/lists.js", "day = v; changed = true; onDay(v);", "day = v; changed = true;", "上面的數字也跟著"),
+    ("web/review.js", "if (!changed || (now && open)) return;", "return;", "關掉之後"),
+    ("web/review.js", "if (!c.zh) other.append(ask(c));", "", "可以問模型"),
 ]
 
 
@@ -441,11 +635,14 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as t:
         engine(pathlib.Path(t))
         daily(pathlib.Path(t))
+        lines()
+        lists(pathlib.Path(t))
+        forecast(pathlib.Path(t))
     for name in ENGINES:
         once(name)
     if "--mutants" in sys.argv and not BAD:
         missed, only = 0, os.environ.get("ONLY", "")
-        for m in [m for m in MUTANTS if not only or only in m[1]]:
+        for m in [m for m in MUTANTS if not only or only in m[1] or only == m[0]]:
             BAD.clear()
             once(ENGINES[0], m)
             hit = any(m[3] in b for b in BAD) if m[3] else not BAD

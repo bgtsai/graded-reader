@@ -126,9 +126,9 @@ function more() {
 function row(w) {
   const li = el('li'), item = el('div', 'gr-item'), b = el('button', 'w-row');
   b.type = 'button';
-  const book = w.books[0]?.title ?? '';
+  const book = w.books[0]?.title ?? w.list ?? '';
   b.append(el('span', 'w-word', w.word), el('span', '', w.zh || tr`等模型解釋`), el('span', 'gr-sm w-book', w.books.length > 1 ? tr`${book} 等 ${w.books.length} 本` : book),
-    el('span', 'gr-sm w-num w-day', day(w.added_at)), el('span', 'gr-sm w-num w-times', tr`查過 ${w.clicks} 次`), level(w.left, w.state === 'known'));
+    el('span', 'gr-sm w-num w-day', day(w.added_at)), el('span', 'gr-sm w-num w-times', w.clicks ? tr`查過 ${w.clicks} 次` : ''), level(w.left, w.state === 'known'));
   item.append(b);
   li.append(item);
   li.classList.toggle('w-known', w.state === 'known');
@@ -168,6 +168,7 @@ async function fill(w, box) {
   let clicks;
   try { ({ clicks } = await api('GET', `/api/words/${w.id}`)); } catch (e) { box.append(el('div', 'gr-is-bad', e.message)); return; }
   for (const x of box.querySelectorAll('.w-seen')) x.remove();
+  if (!clicks.length) box.append(el('div', 'w-seen', tr`這個字是從單字表來的，讀書時還沒查過。`));
   for (const c of clicks) {
     const one = el('div', 'w-seen'), en = el('div', 'w-en');
     marked(en, c.shown, c.surface);

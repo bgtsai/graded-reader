@@ -2,6 +2,7 @@
 
 間隔：第一次記得 2 天，之後每次乘 2.3；有點難至少 1 天、乘 1.2；忘了就從頭來，10 分鐘後同一輪再考。
 到期算在「那一天」（凌晨 4 點換日），不會因為昨天晚上才答、今天早上就說還沒到。"""
+import heapq
 import json
 import random
 import time
@@ -17,6 +18,7 @@ WAYS = ("read", "type")     # 單字卡的兩種；短文記成 story（story.py
 STEPS = 5           # 從新字開始，連續記得這麼多次就算熟了
 MATURE_DAYS = 35     # 隔這麼多天以上算熟了。配合上面的間隔，新字剛好 STEPS 次；改 step() 的倍數要一起重算
 SURE_DAYS = 10       # 隔這麼多天還記得的算很熟：用單字卡看一眼；新的、快忘的寫進短文（story.py）
+AHEAD_DAYS = 3650    # 估單字表哪天學完，最多往後推幾天
 MERGE_S = 600       # 讀書時連著點同一個字好幾下，只算忘了一次
 
 
@@ -65,11 +67,13 @@ def turns(books, lists, met, listed, room):
 class Review:
     def __init__(self, db, settings, words):
         self.db, self.settings, self.words = db, settings, words
+        self.stories = None      # 由外面接上：短文（story.py），單字表的字從讀過的短文裡拿例句
 
     # ---- 有哪些要考 ----
     def _rows(self, where, args=(), order="r.due, w.id", join=""):
         return self.db.all("SELECT w.id, w.word, w.ipa, w.lang, w.zh, r.word_id AS started, r.days, r.due, r.seen, r.known,"
-                           " (SELECT count(*) FROM click c WHERE c.word_id=w.id) AS clicks FROM word w LEFT JOIN review r ON r.word_id=w.id"
+                           " (SELECT count(*) FROM click c WHERE c.word_id=w.id) AS clicks,"
+                           " (SELECT lw.zh FROM wordlist_word lw WHERE lw.word_id=w.id AND lw.zh<>'' ORDER BY lw.list_id LIMIT 1) AS own FROM word w LEFT JOIN review r ON r.word_id=w.id"
                            f"{join} WHERE w.removed_at IS NULL AND {where} ORDER BY {order}", args)
 
     # 一天總共考 review_day 個字：先排到期的，有空位才放新字。答過的不管再考幾次都只佔一個位子；漏掉的那幾天不會加到今天。
@@ -111,6 +115,39 @@ class Review:
             out.setdefault(r["id"], r)
         return list(out.values())
 
+    def ahead(self, more=(), now=None):
+        """每個還沒開始的字大約哪一天會開始學：{字: 時間}。從今天起一天一天照真的排法推，每個字都當成記得；more＝正要匯入的字。
+        只推到單字表的字都開始為止，推不到的不在裡面。"""
+        now = now or time.time()
+        done, met, listed = self._today(now)
+        books = [r["id"] for r in self._rows("r.word_id IS NULL AND EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id)", order="clicks DESC, w.added_at DESC, w.id DESC")]
+        met_ids = set(books)
+        lists = list(dict.fromkeys([*(r["id"] for r in self._listed()), *(i for i in more if i not in met_ids)]))
+        wait = {r["word_id"] for r in self.db.all("SELECT lw.word_id FROM wordlist_word lw JOIN wordlist l ON l.id=lw.list_id WHERE l.gone_at IS NULL AND l.paused_at IS NULL")} & met_ids | set(lists) | set(more)
+        due = [(r["due"], r["word_id"], r["days"], r["seen"]) for r in self.db.all("SELECT r.* FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0")]
+        heapq.heapify(due)
+        ours, out, a, b, day = set(lists), {}, 0, 0, day_start(now)
+        room = max(0, self.settings.get("review_day") + self._more(now) - len(done))
+        for _ in range(AHEAD_DAYS):
+            again = []
+            while due and due[0][0] < day + DAY_S and (room > 0 or due[0][1] in done):
+                _, i, days, seen = heapq.heappop(due)
+                room -= i not in done
+                days = step(days, seen, i, GOOD)
+                again.append((day + days * DAY_S, i, days, seen + 1))
+            for i in turns(books[a:a + room], lists[b:b + room], met, listed, room):
+                a, b = a + (i not in ours), b + (i in ours)
+                out[i] = max(day, now)
+                wait.discard(i)
+                days = step(0, 0, i, GOOD)
+                again.append((day + days * DAY_S, i, days, 1))
+            for x in again:
+                heapq.heappush(due, x)
+            if not wait:
+                break
+            day, room, done, met, listed = day + DAY_S, self.settings.get("review_day"), (), 0, 0
+        return out
+
     def counts(self, now=None):
         p = self._plan(now or time.time())
         return {"due": len(p["due"]) + len(p["again"]), "new": len(p["fresh"])}
@@ -124,8 +161,10 @@ class Review:
         if later is not None:
             soon = self.db.one("SELECT count(*) n FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND r.due<? AND ? IN ('',w.lang)",
                                (now, day_start(later) + DAY_S, lang))["n"]
+        shown = self.db.one("SELECT count(*) n FROM word w WHERE w.removed_at IS NULL AND (EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id) OR EXISTS(SELECT 1 FROM review r WHERE r.word_id=w.id)"
+                            " OR EXISTS(SELECT 1 FROM wordlist_word lw JOIN wordlist l ON l.id=lw.list_id WHERE lw.word_id=w.id AND l.gone_at IS NULL))")["n"]
         return {"cards": [{**self.card(r), "quick": sure(r, now)} for r in p["due"] + p["fresh"]] + [{**self.card(r), "quick": True} for r in p["again"]],
-                "words": self.db.one("SELECT count(*) n FROM word WHERE removed_at IS NULL")["n"],
+                "words": shown,
                 "langs": [r["lang"] for r in self.db.all("SELECT DISTINCT lang FROM word WHERE removed_at IS NULL ORDER BY lang")],
                 "waiting": p["waiting"], "over": p["over"], "next": {"at": later, "count": soon}}
 
@@ -133,10 +172,10 @@ class Review:
         """一張卡片。例句每次換一句，學的是字，不是背下那一句。"""
         seen = r["seen"] or 0
         said = [c for c in self.words.detail(r["id"]) if c["shown"]]
-        c = said[seen % len(said)] if said else {}
-        zh = r["zh"] or next((x["sense"] for x in said if x["sense"]), "")
+        c = said[seen % len(said)] if said else self.stories.met(r["id"], seen) if self.stories else {}
+        zh = r["own"] or r["zh"] or next((x["sense"] for x in said if x["sense"]), "") or self.words.meaning(r["word"], r["lang"])
         book = self.words.packs.books.get(r["lang"])
-        return {"id": r["id"], "word": r["word"], "lang": r["lang"], "say": book.say if book else r["lang"], "ipa": r["ipa"], "zh": zh, "from_model": not r["zh"], "clicks": r["clicks"], "new": r["started"] is None, "due": r["due"], "days": r["days"] or 0,
+        return {"id": r["id"], "word": r["word"], "lang": r["lang"], "say": book.say if book else r["lang"], "ipa": r["ipa"], "zh": zh, "from_model": not (r["own"] or r["zh"]), "clicks": r["clicks"], "new": r["started"] is None, "due": r["due"], "days": r["days"] or 0,
                 "next": [step(r["days"] or 0, seen, r["id"], g) for g in (FORGOT, HARD, GOOD)],
                 "seen": {k: c.get(k) for k in ("surface", "shown", "zh", "sense", "title", "chapter", "book_id", "cfi", "on_shelf")} if c else None}
 

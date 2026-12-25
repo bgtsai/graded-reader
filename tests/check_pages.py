@@ -265,6 +265,16 @@ def pages(c, book):
         for t in ("review", "review_log"):
             c.app.db.run(f"DELETE FROM {t}")
 
+    def lists(some=True):
+        """單字表：一張在學、一張暫停、一張移除了。"""
+        c.app.settings.update({"review_way": "read"})
+        for r in c.app.db.all("SELECT id FROM wordlist"):
+            c.app.db.run("DELETE FROM wordlist WHERE id=?", (r["id"],))
+        if some:
+            ids = [c.app.lists.add({"name": n, "lang": "en", "text": "curious\nlantern\nwhisper"})["id"] for n in ("GRE 3000", "Business English for beginners, part one", "TOEIC")]
+            c.app.lists.pause(ids[1], True)
+            c.app.lists.remove(ids[2])
+
     def names():
         if LANG == "en":  # 英文母語看英文書沒有翻譯，也就沒有人名表：當成法文書
             c.app.books.speak(book, "fr")
@@ -322,6 +332,9 @@ def pages(c, book):
         "單詞本": lambda: go("/words"),
         "複習": lambda: (c.app.settings.update({"review_way": "read"}), go("/review")),
         "複習 文字": lambda: (c.app.settings.update({"review_way": "read"}), go("/review"), click(tr("文字")), c.rest(200)),
+        "單字表 沒有": lambda: (lists(0), go("/review"), click(tr("單字表")), c.rest(300)),
+        "單字表": lambda: (lists(), go("/review"), click(tr("單字表")), c.rest(300)),
+        "單字表 匯入": lambda: (go("/review"), click(tr("單字表")), c.rest(300), c.pg.locator(".gr-dialog .gr-acts .gr-btn").first.click(), c.pg.locator("#l-text").fill("curious, wants to know\nlantern\nzzyzx\n2024" if LANG else "curious 好奇的\nlantern\nzzyzx\n這一行"), c.rest(900), lists(0)),
         "短文": lambda: (story(), go("/review"), c.pg.locator(".v-text").wait_for()),
         "短文 看翻譯": lambda: (story(), go("/review"), LANG == "en" or click(tr("看翻譯"))),
         "短文 最下面": lambda: (story(), go("/review"), c.pg.locator(".v-text").wait_for(), c.js("scrollTo(0, 9999)"), c.rest(200)),
