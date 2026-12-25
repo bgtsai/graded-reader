@@ -44,6 +44,7 @@ from .llm import ModelError, Numbered
 from .remote import models
 from .review import WAYS, Review
 from .sources import CURRENCIES, BadSource, Sources
+from .story import BadStory, Stories
 from .text import tr, use
 from .update import BadUpdate, Updater
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
@@ -115,7 +116,9 @@ class App:
         self.words.pair_of = self.books.pair
         self.words.review = self.review = Review(self.db, self.settings, self.words)
         self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict, self.prompts, self.books.pair)
-        self.rewriter.idle_job = self.words.idle_job
+        self.story = Stories(self.db, self.settings, self.words, self.review, self.books, self.prompts, self.dict, self.hub)
+        self.story.rewriter = self.rewriter
+        self.rewriter.idle_job = lambda model: self.words.idle_job(model) or self.story.idle_job(model)
         self.rewriter.on_chinese = self.words.keep
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
         self.names = self.rewriter.names = self.words.names = Names(self.db, self.books, self.dict, self.hub)
@@ -716,6 +719,43 @@ def review_undo(app, req):
     if type(log) is not int:
         raise HttpError(400, tr("log 不對"))
     return {"card": app.review.undo(log)}
+
+
+# ---- 複習短文 ----
+def story_of(req, d):
+    """要哪一種短文：單字來源＋哪種語言的字（空的＝有字的第一種）。"""
+    source, lang = d.get("source", "due"), d.get("lang", "")
+    if source != "due" or not isinstance(lang, str):
+        raise HttpError(400, tr("source、lang 不對"))
+    return source, lang
+
+
+@route("GET", r"/api/story")
+def story_look(app, req):
+    return app.story.look(*story_of(req, req.query))
+
+
+@route("POST", r"/api/story")
+def story_write(app, req):
+    d = req.json_object()
+    source, lang = story_of(req, d)
+    app.story.write(source, lang, str(d.get("genre") or ""))
+    return app.story.look(source, lang, read=False)
+
+
+@route("PUT", r"/api/story/(\d+)")
+def story_note(app, req, number_):
+    app.story.note(int(number_), req.json_object().get("marks"))
+    return {}
+
+
+@route("POST", r"/api/story/(\d+)/(done|undo|skip)")
+def story_end(app, req, number_, how):
+    d, number_ = req.json_object(), int(number_)
+    if how == "done":
+        return app.story.finish(number_, d.get("marks"))
+    app.story.undo(number_, d.get("undo")) if how == "undo" else app.story.skip(number_)
+    return {}
 
 
 @route("GET", r"/review")
@@ -1456,6 +1496,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(409, str(e), "update")
         except BadPrompt as e:
             self._fail(400, str(e), "bad_prompt")
+        except BadStory as e:
+            self._fail(400, str(e), "bad_story")
         except BadSource as e:
             self._fail(400, str(e), "bad_source")
         except NotReady as e:

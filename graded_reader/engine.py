@@ -88,7 +88,7 @@ class Engine:
 
     # ---- 給外面看的 ----
     def call(self, messages, max_tokens, note=None):
-        return Call(self.port, self.key, messages, max_tokens)
+        return Call(self.port, self.key, messages, max_tokens, (note or {}).get("temperature", 0.3))
 
     def snapshot(self):
         with self._lock:

@@ -170,9 +170,10 @@ class Plan:
 
 class Ask:
     """查字、整句翻譯：插隊，做完把答案交回去。slot＝同一個地方問的，新的來了舊的就不用做。
-    on_done＝模型閒著時自己找的事，不是有人在等。"""
-    def __init__(self, messages, max_tokens, slot=None, on_done=None):
+    on_done＝模型閒著時自己找的事，不是有人在等。meek＝有人在等，但要寫很久：查字、改寫來了就先讓（story.py 自己再排）。"""
+    def __init__(self, messages, max_tokens, slot=None, on_done=None, note=None):
         self.messages, self.max_tokens, self.slot, self.on_done = messages, max_tokens, slot, on_done
+        self.note, self.meek = {"kind": "ask", **(note or {})}, on_done is not None or slot == "story"
         self.done = threading.Event()
         self.answer = self.error = None
         self.dropped = False
@@ -193,7 +194,7 @@ class Rewriter:
         self._edited = {}         # 剛改過提示詞的 (語言, 難度) → 語言：跟換模型一樣，等手上這一批停下來才換
         self._new_engine = None   # 換模型來源：等手上這一批停下來才換
         self._running = None      # 正在做的一批
-        self._idling = False      # 正在做的是閒著時找的事，誰來都讓
+        self._idling = ""         # idle＝正在做閒著時找的事，誰來都讓；meek＝在寫短文，讓查字與改寫
         self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None
         self.prep = None          # 由外面接上：背景準備（prep.py）
         self.names = None         # 由外面接上：人名表（names.py）
@@ -324,10 +325,10 @@ class Rewriter:
         with self._cv:
             self._fails.clear()
 
-    def ask(self, messages, max_tokens=300, timeout=60, slot=None, book_id=None):
+    def ask(self, messages, max_tokens=300, timeout=60, slot=None, book_id=None, note=None):
         if self.source.outside:
-            return self._ask_outside(messages, max_tokens, slot, book_id)
-        a = Ask(messages, max_tokens, slot)
+            return self._ask_outside(messages, max_tokens, slot, book_id, note)
+        a = Ask(messages, max_tokens, slot, note=note)
         with self._cv:
             if not self.source.ready:
                 raise NotReady(tr("模型還沒好。"))
@@ -336,7 +337,8 @@ class Rewriter:
                 old.error = SUPERSEDED
                 old.done.set()
             self._asks.append(a)
-            self._interrupt("查字插隊")
+            if not a.meek or self._gives_way():
+                self._interrupt("查字插隊")
             self._cv.notify_all()
         if not a.done.wait(timeout):
             with self._cv:
@@ -348,12 +350,16 @@ class Rewriter:
             raise Superseded(tr(SUPERSEDED)) if a.error is SUPERSEDED else NotReady(a.error)
         return a.answer
 
-    def _ask_outside(self, messages, max_tokens, slot, book_id):
+    def _gives_way(self):
+        """正在做的連寫短文也要讓：背景準備，或閒著時自己找的事。"""
+        return self._running["stage"] == "book" if self._running else self._idling == "idle"
+
+    def _ask_outside(self, messages, max_tokens, slot, book_id, note=None):
         """外部 API 可以同時做好幾件事，不用插隊，也不用讓正在改寫的那批白花錢。"""
         engine = self.source
         if not engine.ready:
             raise NotReady(tr("模型還沒好。"))
-        call = engine.call(messages, max_tokens, {"kind": "ask", "book_id": book_id})
+        call = engine.call(messages, max_tokens, {"kind": "ask", "book_id": book_id, **(note or {})})
         with self._cv:
             old = self._aside.get(slot)
             if old:
@@ -491,16 +497,19 @@ class Rewriter:
         self._adopt()
         if not self.engine.ready:
             return None
-        if self._asks:
-            return self._asks.pop(0)
-        job = self._front()
+        ask = next((a for a in self._asks if not a.meek), None)
+        job = ask or self._front()
+        if not job and not self._next_plan:
+            job = ask = next(iter(self._asks), None)
+        if ask:
+            self._asks.remove(ask)
         if job or self._next_plan:
             return job
         behind = self.prep is not None and self.prep.on
         # 外部 API 要錢：沒有人在等的事，使用者打開了才做
         found = self.idle_job(self.engine.model) if self.idle_job and not self.engine.outside and (behind or self.hub.count()) else None
         if found:
-            return Ask(found[0], found[1], on_done=found[2])
+            return Ask(*found[:2], on_done=found[2], note=found[3] if len(found) > 3 else None)
         return self.prep.job() if behind else None
 
     def _rules(self):
@@ -575,8 +584,8 @@ class Rewriter:
     def _do_ask(self, a):
         if a.dropped:
             return
-        self._idling = a.on_done is not None
-        call = self._begin("補單詞本的中文" if a.on_done else "查字或整句", a.messages, a.max_tokens, {"kind": "ask"})
+        self._idling = "idle" if a.on_done else "meek" if a.meek else ""
+        call = self._begin("複習短文" if a.note["kind"].startswith("STORY") else "補單詞本的中文" if a.on_done else "查字或整句", a.messages, a.max_tokens, a.note)
         try:
             a.answer = call.text().strip()
         except Cancelled:
@@ -586,7 +595,7 @@ class Rewriter:
             self._trouble(e)
         finally:
             self._end_call()
-            self._idling = False
+            self._idling = ""
             a.done.set()
         if a.on_done and a.error is not SUPERSEDED:
             a.on_done(a.answer)
@@ -599,7 +608,7 @@ class Rewriter:
             self._why = ""
             self._call = call
             changed = self._running and self._slot(self._running) in self._edited
-            if self._stop or self._new_engine or changed or (self._asks and (self._running or self._idling)):
+            if self._stop or self._new_engine or changed or ((self._running or self._idling) and any(not a.meek or self._gives_way() for a in self._asks)):
                 self._interrupt("換模型" if self._new_engine else "改了提示詞" if changed else "查字插隊")  # 兩次請求之間來的，那時沒有東西可以中斷
         return call
 

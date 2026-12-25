@@ -1,0 +1,484 @@
+"""複習短文：把要複習的字寫成一頁以內的小片段。
+
+一篇的一輩子：排哪幾個字（pick）→ 請模型寫、找出那些字寫在哪裡（parse）→ 翻譯 → 使用者讀，點過的先記在 marks → 按〔完成〕才寫進複習紀錄（finish）。
+離開什麼都不記，文章留著。模型漏寫的字不在 words 裡，所以還留在今天要複習的字裡，下一篇或單字卡會再出現。
+這台電腦的模型閒著時先寫好下一篇（idle_job）；外部 API 要花錢，按了才寫。"""
+import json
+import random
+import re
+import threading
+import time
+
+from . import prompts, segment
+from .db import dumps
+from .dictionary import _bases
+from .llm import Numbered
+from .review import DAY_S, GOOD
+from .rewrite import NotReady, Superseded
+from .text import mark, tr
+
+SIZE = 8                # 一篇放幾個字
+WORDS = 150             # 一篇大約多長
+OUT_MAX = 700           # 最多寫幾個 token（150 字約 230，留給話多的模型）
+HEAT = 0.8              # 比改寫高：每一篇才會不一樣
+ENOUGH = 0.6            # 寫進去的字不到這個比例，這台電腦的模型就再寫一次，挑好的
+SHORT = 40              # 不到這麼多字的不算一篇
+WAIT_S = 300
+TRIES = 40              # 被查字、改寫插隊之後再排幾次
+FAILS_MAX = 2
+MISSES_MAX = 2          # 同一個字連續這麼多次沒寫進去，今天就留給單字卡
+QUIET_DAYS = 14         # 這麼久沒讀短文，就不再先寫
+SAID_WORDS = 30         # 書裡那一句最多給模型看幾個字
+MARKS = (0, 1, 2, "known", "remove")   # 忘了、有點難、記得、已經會了、移除
+
+GENRES = {  # 代碼 → (畫面上的名稱, 給模型的說明)
+    "mystery": (mark("懸疑偵探"), "a detective or mystery scene: a clue, a lie or something that does not fit"),
+    "fantasy": (mark("奇幻"), "a fantasy scene with magic, a strange creature or an impossible place"),
+    "scifi": (mark("科幻"), "a science fiction scene: space, robots, time or a technology that changes someone's day"),
+    "adventure": (mark("冒險"), "an adventure scene: a journey, a danger and a quick decision"),
+    "thriller": (mark("驚悚"), "a tense thriller scene: someone is close to danger; suspense, no gore"),
+    "romance": (mark("愛情"), "a romantic scene between two adults: a meeting, a misunderstanding or a confession; keep it sweet"),
+    "humor": (mark("日常幽默"), "a funny scene from everyday life where a small thing goes wrong"),
+    "history": (mark("歷史"), "a scene set in a real historical period, seen through the eyes of an ordinary invented person"),
+    "facts": (mark("知識短文"), "not fiction: a short, true and surprising piece about nature, science, animals or everyday things, written to make the reader curious; use only facts you are sure of"),
+}
+
+
+class BadStory(ValueError):
+    pass
+
+
+def clean(raw):
+    """模型的回答 → (標題, [段落])，標記 ** 還留著。"""
+    text = re.sub(r"^```\w*\n|\n```\s*$", "", raw.strip())
+    lines = text.split("\n")
+    title = plain(re.sub(r"^\W*(?:title|標題)\s*[:：]\s*", "", lines[0].strip().strip("#").strip().replace("**", ""), flags=re.I)).strip("\"“”「」『』*_ ")
+    body = "\n".join(lines[1:]).strip()
+    parts = re.split(r"\n\s*\n", body) if re.search(r"\n\s*\n", body) else body.split("\n")
+    return title[:120], [p for p in (segment.normal(x) for x in parts) if re.search(r"\w", p)]
+
+
+def plain(text):
+    return segment.normal(text.replace("*", ""))
+
+
+def unmark(text):
+    """拿掉 **，回傳 (乾淨的字, [標記的起迄])。"""
+    out, spans, at, start = "", [], 0, None
+    for m in re.finditer(r"\*\*", text):
+        out += text[at:m.start()].replace("*", "")
+        at = m.end()
+        if start is None:
+            start = len(out)
+        else:
+            if start < len(out):
+                spans.append((start, len(out)))
+            start = None
+    return out + text[at:].replace("*", ""), spans
+
+
+class Finder:
+    """要複習的字寫在文章的哪裡。英文靠詞典把變化形對回原形；別種語言看模型的標記與一模一樣的寫法。"""
+    def __init__(self, dictionary, book):
+        self.dict, self.book = dictionary if book.dictionary == "en" else None, book
+        self._seen = {}
+
+    def forms(self, token):
+        """這個字可能是哪些原形。"""
+        t = token.lower().replace("’", "'")
+        if t not in self._seen:
+            out = {t}
+            if self.dict:
+                bare = re.sub(r"'s?$", "", t)
+                out |= {bare, *(r[0] for r in self.dict._lemmas(bare))}
+                if len(out - {t}) <= 1 and not self.dict._entries(bare):
+                    out |= set(_bases(bare))
+            self._seen[t] = out
+        return self._seen[t]
+
+    def spans(self, text, marked, targets):
+        """[(起, 迄, 第幾個字)]，不重疊。targets＝[單字]。"""
+        found = []
+        if self.book.letters == "char":
+            for n, w in enumerate(targets):
+                found += [(m.start(), m.end(), n) for m in re.finditer(re.escape(w), text)]
+        tokens = [(m.start(), m.end(), self.forms(m[0])) for m in segment.WORD["any"].finditer(text)]
+        goals = [[m[0].lower().replace("’", "'") for m in segment.WORD["any"].finditer(w)] for w in targets]
+        for n, goal in enumerate(goals):
+            for i in range(len(tokens) - len(goal) + 1 if goal else 0):
+                part = tokens[i:i + len(goal)]
+                if all(g in t[2] for g, t in zip(goal, part)) and not re.search(r"[.!?,;:]", text[part[0][0]:part[-1][1]]):
+                    found.append((part[0][0], part[-1][1], n))
+        for a, b in marked:
+            if any(x < b and a < y for x, y, _ in found):
+                continue
+            inside = [t for t in tokens if t[0] >= a and t[1] <= b]
+            for n, goal in enumerate(goals):
+                rest = iter(inside)
+                if goal and all(any(g in t[2] for t in rest) for g in goal):     # gave it up：中間夾著別的字
+                    found.append((a, b, n))
+                    break
+            else:
+                if self.dict:
+                    continue
+                near = [(alike(text[a:b].lower(), w.lower()), n) for n, w in enumerate(targets)]
+                best = max(near, default=(0, 0))
+                if best[0] >= 0.5:                                              # 變化形對不回去的語言：開頭有一半一樣就算
+                    found.append((a, b, best[1]))
+        out = []
+        for a, b, n in sorted(found, key=lambda x: (x[0], -x[1])):
+            if not out or a >= out[-1][1]:
+                out.append((a, b, n))
+        return out
+
+
+def alike(a, b):
+    n = 0
+    while n < min(len(a), len(b)) and a[n] == b[n]:
+        n += 1
+    return n / max(1, len(b))
+
+
+def parse(raw, targets, pair, dictionary):
+    """→ {title, paras, found}。一段是一串句子，一句是 {"bits": [字, {"w": 第幾個字, "t": 寫法}, …], "zh": 翻譯}：頁面照順序放就好，不用算位置。"""
+    title, blocks = clean(raw)
+    finder, paras, found = Finder(dictionary, pair.book), [], set()
+    for block in blocks:
+        text, marked = unmark(block)
+        said, spans = [], finder.spans(text, marked, targets)
+        for a, b in segment.split(text, pair.book):
+            bits, at = [], a
+            for x, y, n in spans:
+                if a <= x and y <= b:
+                    bits += [text[at:x], {"w": n, "t": text[x:y]}]
+                    found.add(n)
+                    at = y
+            said.append({"bits": [t for t in [*bits, text[at:b]] if t], "zh": ""})
+        if said:
+            paras.append(said)
+    return {"title": title, "paras": paras, "found": sorted(found)}
+
+
+def said(sentence):
+    return "".join(b if isinstance(b, str) else b["t"] for b in sentence["bits"])
+
+
+def messages(system, pair, level, genre, targets, avoid=()):
+    """targets＝[{word, zh, seen}]，seen＝書裡那一句。avoid＝最近幾篇的標題。"""
+    rank = pair.book.ranks.get(level)
+    lines = []
+    for n, w in enumerate(targets, 1):
+        seen = " ".join(w["seen"].split()[:SAID_WORDS])
+        lines.append(f"{n}. {w['word']}" + (f" = {w['zh']}" if w["zh"] else "") + (f" (as in: {seen})" if seen else ""))
+    body = (f"Reader's level: {level}" + (f" (about the {rank:,} most common words)" if rank else "") + f"\nKind of piece: {GENRES[genre][1]}\n"
+            + (f"Do not repeat the people or ideas of these recent pieces: {'; '.join(avoid)}\n" if avoid else "") + "Words to use:\n" + "\n".join(lines))
+    return [{"role": "system", "content": system}, {"role": "user", "content": body}]
+
+
+class Stories:
+    def __init__(self, db, settings, words, review, books, said, dictionary, hub):
+        self.db, self.settings, self.words, self.review, self.books, self.prompts, self.dict, self.hub = db, settings, words, review, books, said, dictionary, hub
+        self.rewriter = None                       # 由外面接上
+        self._lock = threading.RLock()
+        self._now = None                           # 正在寫哪一種：{"source", "lang"}
+        self._error = ""
+        self._fails, self._missed = 0, {}          # 閒著時連續失敗幾次；{字: 沒寫進去幾次}
+
+    # ---- 有哪些字 ----
+    def _rows(self, where, *args):
+        return [{**r, "paras": json.loads(r["paras"]), "words": json.loads(r["words"]), "marks": json.loads(r["marks"])} for r in self.db.all(f"SELECT * FROM story WHERE {where}", args)]
+
+    def _pool(self, source, lang, now):
+        """要排進短文的字，照複習的順序；一篇只有一種語言。"""
+        cards = self.review.queue(lang=lang, now=now)["cards"]
+        cards = [c for c in cards if c["lang"] in self.words.packs.books]
+        return [{"id": c["id"], "word": c["word"], "lang": c["lang"], "zh": (c["seen"] or {}).get("sense") or c["zh"], "seen": (c["seen"] or {}).get("shown") or ""}
+                for c in cards if c["lang"] == cards[0]["lang"]]
+
+    def pick(self, source, lang, now=None):
+        """下一篇放哪幾個字。已經排進還沒讀的那幾篇的不算；分得平均一點，最後一篇才不會只剩一個字。"""
+        now = now or time.time()
+        taken = {w["id"] for s in self.unread(source, lang, now) for w in s["words"]}
+        left = [w for w in self._pool(source, lang, now) if w["id"] not in taken and self._missed.get(w["id"], 0) < MISSES_MAX]
+        return left[:share(len(left))]
+
+    def _alive(self, story, now):
+        """文章裡還要複習的字：後來在單字卡考過、移除、說已經會了的就不算。[第幾個]"""
+        out = []
+        for n, w in enumerate(story["words"]):
+            r = self.db.one("SELECT w.removed_at, r.days, r.due, r.known, r.word_id FROM word w LEFT JOIN review r ON r.word_id=w.id WHERE w.id=?", (w["id"],))
+            if r and r["removed_at"] is None and (r["word_id"] is None or not r["known"] and (not r["days"] or r["due"] <= now)):
+                out.append(n)
+        return out
+
+    def unread(self, source, lang, now=None):
+        """寫好還沒讀完的，先寫的在前。大半的字都已經不用複習的就不要了。"""
+        now, out = now or time.time(), []
+        for s in self._rows("source=? AND native=? AND ? IN ('',lang) AND done_at IS NULL AND gone_at IS NULL ORDER BY id", source, self.words.packs.native.code, lang):
+            if s["lang"] in self.words.packs.books and len(self._alive(s, now)) * 2 >= len(s["words"]):
+                out.append(s)
+            else:
+                self.db.run("UPDATE story SET gone_at=? WHERE id=?", (now, s["id"]))
+        return out
+
+    def level(self, book):
+        got = self.settings.get("levels").get(book.code)
+        return got if got in book.levels else book.level
+
+    def genre(self):
+        """勾了好幾種（或都沒勾）就輪流：最久沒寫的那一種。"""
+        chosen = [g for g in self.settings.get("story_genres") if g in GENRES] or list(GENRES)
+        last = {r["genre"]: r["n"] for r in self.db.all("SELECT genre, max(id) n FROM story GROUP BY genre")}
+        oldest = min(last.get(g, 0) for g in chosen)
+        return random.choice([g for g in chosen if last.get(g, 0) == oldest])
+
+    # ---- 寫 ----
+    def _ask(self, source, targets, genre):
+        pair = self.words.packs.pair(targets[0]["lang"])
+        system, level = self.prompts.system(prompts.STORY, pair), self.level(pair.book)
+        recent = [r["title"] for r in self.db.all("SELECT title FROM story WHERE lang=? ORDER BY id DESC LIMIT 4", (pair.book.code,))]
+        return messages(system, pair, level, genre, targets, recent), pair, level, {"kind": "STORY", "words": WORDS, "temperature": HEAT}
+
+    def _good(self, raw, targets, pair):
+        """看得懂就回傳 (寫進去的比例, 結果)，不像一篇文章是 None。"""
+        got = parse(raw or "", [w["word"] for w in targets], pair, self.dict)
+        size = sum(segment.words(said(s), pair.book) for p in got["paras"] for s in p)
+        return (len(got["found"]) / len(targets), got) if got["title"] and size >= SHORT and got["found"] else None
+
+    def _save(self, got, source, targets, pair, level, genre, system, model):
+        self._fails = 0
+        for n, w in enumerate(targets):
+            if n in got["found"]:
+                self._missed.pop(w["id"], None)
+            else:
+                self._missed[w["id"]] = self._missed.get(w["id"], 0) + 1
+        place = {n: i for i, n in enumerate(got["found"])}     # 漏寫的拿掉之後，重新編號
+        for p in got["paras"]:
+            for s in p:
+                s["bits"] = [b if isinstance(b, str) else {**b, "w": place[b["w"]]} for b in s["bits"]]
+        words = [{k: targets[n][k] for k in ("id", "word", "zh")} for n in got["found"]]
+        return self.db.run("INSERT INTO story(at,source,lang,native,level,genre,title,paras,words,model,prompt,translated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (time.time(), source, pair.book.code, pair.native.code, level, genre, got["title"], dumps(got["paras"]), dumps(words), model, prompts.version_of(system), int(pair.same)))
+
+    def _zh_ask(self, story):
+        pair = self.words.packs.pair(story["lang"])
+        sents = [said(s) for p in story["paras"] for s in p]
+        system = self.prompts.system(pair.tag, pair)
+        return prompts.messages(pair.tag, sents, pair, system=system), 300 + 6 * sum(segment.words(s, pair.book) for s in sents), sents, pair, system
+
+    def _zh_save(self, story, raw, sents, pair, system, model):
+        """漏掉的句子留空白，頁面點那一句時再問。翻好的整句卡片、單詞本也用同一份。"""
+        got = Numbered(len(sents))
+        lines = {**got.feed(raw or ""), **got.finish(True)}
+        out = [self.words._clean(lines.get(n, ""), pair) for n in range(1, len(sents) + 1)]
+        at = iter(out)
+        for p in story["paras"]:
+            for s in p:
+                s["zh"] = next(at)
+        self.db.run("UPDATE story SET paras=?, translated=1 WHERE id=?", (dumps(story["paras"]), story["id"]))
+        self.words.keep(sents, out, model, prompts.version_of(system), pair)
+
+    def write(self, source, lang, genre=""):
+        """使用者按了：在背景寫，寫好、翻好各推一次。已經在寫就不重複。"""
+        if genre and genre not in GENRES:
+            raise BadStory(tr("沒有這種類型。"))
+        with self._lock:
+            if self._now:
+                return
+            if not self.rewriter.source.ready:
+                raise NotReady(tr("模型還沒好。"))
+            targets = self.pick(source, lang)
+            if not targets:
+                raise BadStory(tr("現在沒有可以寫的字。"))
+            self._now, self._error = {"source": source, "lang": lang}, ""
+        threading.Thread(target=self._write, args=(source, targets, genre or self.genre()), daemon=True).start()
+
+    def _patient(self, ask, size, note):
+        """有人要查字、要改寫就先讓，讓完再排。"""
+        for _ in range(TRIES):
+            try:
+                return self.rewriter.ask(ask, size, WAIT_S, slot="story", note=note)
+            except Superseded:
+                if self.rewriter.source.outside:
+                    raise
+                time.sleep(0.2)
+        raise NotReady(tr("模型一直在忙別的，等一下再試。"))
+
+    def _write(self, source, targets, genre):
+        try:
+            ask, pair, level, note = self._ask(source, targets, genre)
+            best = None
+            for _ in range(1 if self.rewriter.source.outside else 2):   # 外部 API 重寫要再付一次錢，不自己重來
+                got = self._good(self._patient(ask, OUT_MAX, note), targets, pair)
+                best = max((x for x in (best, got) if x), key=lambda x: x[0], default=None)
+                if best and best[0] >= ENOUGH:
+                    break
+            if not best:
+                raise NotReady(tr("模型寫的不能用，再試一次。"))
+            number = self._save(best[1], source, targets, pair, level, genre, ask[0]["content"], self.rewriter.source.model)
+            self._done()
+            if not pair.same:
+                self._translate(number)
+        except Exception as e:  # noqa: BLE001 — 背景執行緒：什麼錯都要讓頁面知道
+            self._done(str(e) if isinstance(e, (NotReady, BadStory, Superseded)) else tr("寫短文時出錯了：{0}", e))
+
+    def _done(self, error=""):
+        with self._lock:
+            self._now, self._error = None, error
+        self.hub.send("story")
+
+    def _translate(self, number):
+        story = self._rows("id=?", number)[0]
+        ask, size, sents, pair, system = self._zh_ask(story)
+        try:
+            raw = self._patient(ask, size, {"kind": "STORY-ZH", "words": WORDS})
+        except (NotReady, Superseded):
+            return      # 還是讀得了；閒著時再補，點句子也會問
+        self._zh_save(story, raw, sents, pair, system, self.rewriter.source.model)
+        self.hub.send("story")
+
+    def idle_job(self, model):
+        """模型閒著時先寫好下一篇。沒讀過短文的人不會用到。"""
+        now = time.time()
+        last = self.db.one("SELECT source, lang, native, at FROM story ORDER BY id DESC LIMIT 1")
+        if self._now or self._fails >= FAILS_MAX or not last or last["native"] != self.words.packs.native.code or now - last["at"] > QUIET_DAYS * DAY_S:
+            return None
+        ready = self.unread(last["source"], last["lang"], now)
+        for s in ready:
+            if not s["translated"]:
+                ask, size, sents, pair, system = self._zh_ask(s)
+
+                def told(raw, s=s):
+                    if raw:
+                        self._zh_save(s, raw, sents, pair, system, model)
+                        self.hub.send("story")
+                    else:
+                        self._fails += 1
+                return ask, size, told
+        if any(s["read_at"] is None for s in ready):
+            return None
+        targets = self.pick(last["source"], last["lang"], now)
+        if not targets:
+            return None
+        genre = self.genre()
+        ask, pair, level, note = self._ask(last["source"], targets, genre)
+
+        def done(raw):
+            got = self._good(raw, targets, pair)
+            if not got:
+                self._fails += 1
+                return
+            self._save(got[1], last["source"], targets, pair, level, genre, ask[0]["content"], model)
+            self.hub.send("story")
+        return ask, OUT_MAX, done, note
+
+    # ---- 給頁面 ----
+    def look(self, source, lang, read=True):
+        """現在這一篇（沒有就是 null）、在不在寫、還有幾個字、外部 API 一篇大約多少。read＝使用者打開來看了。"""
+        now = time.time()
+        ready = self.unread(source, lang, now)
+        story = ready[0] if ready else None
+        if story and read and story["read_at"] is None:
+            self.db.run("UPDATE story SET read_at=? WHERE id=?", (now, story["id"]))
+            self.rewriter.wake()     # 可以開始寫下一篇了
+        with self._lock:
+            writing, error = self._now == {"source": source, "lang": lang}, self._error
+        targets = [] if story else self.pick(source, lang, now)
+        pool = self._pool(source, lang, now)
+        source_ = self.rewriter.source
+        return {"story": self._public(story, now) if story else None, "writing": writing, "error": error, "ready": source_.ready, "words": len(pool), "next": [w["word"] for w in targets],
+                "outside": source_.outside, "price": self.price(source, lang) if source_.outside else None,
+                "genres": [{"id": g, "name": tr(name)} for g, (name, _) in GENRES.items()]}
+
+    def _public(self, s, now):
+        pair, alive = self.words.packs.pair(s["lang"]), set(self._alive(s, now))
+        words = []
+        for n, w in enumerate(s["words"]):
+            card = self.review._one(w["id"]) if n in alive else None
+            words.append({"word": w["word"], "on": n in alive, "said": w["zh"], **({k: card[k] for k in ("id", "ipa", "zh", "from_model", "clicks", "next", "seen")} if card else {})})
+        return {**{k: s[k] for k in ("id", "at", "lang", "level", "genre", "title", "paras", "marks")}, "words": words, "translated": bool(s["translated"]), "same": pair.same,
+                "say": pair.book.say, "gap": " " if pair.book.cut.space else ""}
+
+    def price(self, source, lang):
+        """外部 API 寫一篇（加翻譯）大約多少。用過兩篇以上就拿實際的平均，不然從字元數推。"""
+        real, known = [0, 0], True
+        number = self.rewriter.source.id
+        for kind in ("STORY", "STORY-ZH"):
+            r = self.db.one("SELECT count(*) n, avg(tok_in) a, avg(tok_out) b FROM usage WHERE source_id=? AND kind=? AND exact=1", (number, kind))
+            known = known and r["n"] >= 2
+            real = [real[0] + (r["a"] or 0), real[1] + (r["b"] or 0)]
+        if not known:
+            targets = self.pick(source, lang) or [{"id": 0, "lang": "en", "word": "word", "zh": "", "seen": "word " * 12}]
+            pair = self.words.packs.pair(targets[0]["lang"])
+            sent = sum(guess(m["content"]) for m in self._ask(source, targets, "mystery")[0])
+            real = [sent + (0 if pair.same else guess(self.prompts.system(pair.tag, pair)) + 300), 280 + (0 if pair.same else 380)]
+        r = self.db.one("SELECT price_in, price_out, currency FROM source WHERE id=?", (number,)) or {}
+        cost = None if r.get("price_in") is None or r.get("price_out") is None else (real[0] * r["price_in"] + real[1] * r["price_out"]) / 1e6
+        return {"tokens": round(sum(real)), "cost": cost, "currency": r.get("currency", "USD"), "known": known}
+
+    def _open(self, number):
+        rows = self._rows("id=? AND done_at IS NULL AND gone_at IS NULL", number)
+        if not rows:
+            raise BadStory(tr("這一篇已經不在了。"))
+        return rows[0]
+
+    def _marks(self, story, marks):
+        if not isinstance(marks, dict) or not all(isinstance(k, str) and k.isdecimal() and int(k) < len(story["words"]) and not isinstance(v, bool) and v in MARKS for k, v in marks.items()):
+            raise BadStory(tr("marks 不對"))
+        return marks
+
+    def note(self, number, marks):
+        """讀到一半：點過哪幾個字、選了什麼。還不算作答。"""
+        with self._lock:
+            self.db.run("UPDATE story SET marks=? WHERE id=?", (dumps(self._marks(self._open(number), marks)), number))
+
+    def skip(self, number):
+        """換一篇：這一篇不要了，字還在今天要複習的裡面。"""
+        with self._lock:
+            self._open(number)
+            self.db.run("UPDATE story SET gone_at=? WHERE id=?", (time.time(), number))
+
+    def finish(self, number, marks, now=None):
+        """按了〔完成〕：沒點過的當作記得，一次全部記錄。回傳給〔復原〕用的東西。"""
+        now = now or time.time()
+        with self._lock:
+            story = self._open(number)
+            marks = self._marks(story, marks)
+            alive = self._alive(story, now)
+            self.db.run("UPDATE story SET done_at=?, marks=? WHERE id=?", (now, dumps(marks), number))     # 先記：連按兩下不會記兩次
+            did = {"logs": [], "known": [], "removed": []}
+            for n in alive:
+                how, i = marks.get(str(n), GOOD), story["words"][n]["id"]
+                if how == "known":
+                    self.review.know([i], True, now)
+                    did["known"].append(i)
+                elif how == "remove":
+                    self.words.remove(i)
+                    did["removed"].append(i)
+                else:
+                    did["logs"].append(self.review.grade(i, how, "story", now)["log"])
+        self.rewriter.wake()
+        return {"undo": did, "count": len(alive)}
+
+    def undo(self, number, did):
+        """收回剛才的〔完成〕：回到還沒按之前，選過的都在。"""
+        with self._lock:
+            rows = self._rows("id=? AND done_at IS NOT NULL", number)
+            if not rows or not isinstance(did, dict) or not all(isinstance(did.get(k), list) and all(type(i) is int for i in did[k]) for k in ("logs", "known", "removed")):
+                raise BadStory(tr("這一篇收不回來了。"))
+            for log in reversed(did["logs"]):
+                self.review.undo(log)
+            self.review.know(did["known"], False)
+            self.words.restore(*did["removed"])
+            self.db.run("UPDATE story SET done_at=NULL WHERE id=?", (number,))
+
+
+def share(n):
+    """還有 n 個字時，下一篇放幾個。"""
+    return -(-n // -(-n // SIZE)) if n else 0
+
+
+def guess(text):
+    """大約幾個 token：英文 4 個字元一個，中文一個字一個。"""
+    wide = sum(ord(c) > 0x24F for c in text)
+    return round((len(text) - wide) / 4 + wide)

@@ -526,7 +526,7 @@ MUTANTS = [
     ("rewrite.py", "if now and not now & busy:\n                self._interrupt(\"目前頁要先做\")", "if now and not now & busy:\n                pass", "跳頁馬上改做目前頁"),
     ("rewrite.py", 'rest = [(p["key"], n, t) for n, t in enumerate(p["sents"]) if n not in have]', 'rest = [(p["key"], n, t) for n, t in enumerate(p["sents"])]', "中斷過的從沒寫完的句子接著做"),
     ("rewrite.py", "if now and not now & busy:", "if now:", "正在做的就是要的就不中斷"),
-    ("rewrite.py", 'self._asks.append(a)\n            self._interrupt("查字插隊")', "self._asks.append(a)", "查字插隊"),
+    ("rewrite.py", 'self._asks.append(a)\n            if not a.meek or self._gives_way():\n                self._interrupt("查字插隊")', "self._asks.append(a)", "查字插隊"),
     ("rewrite.py", 'if p["key"] in used:', "if False:", "一模一樣的段落只送一次"),
     ("rewrite.py", 'r"\\s*\\[\\d+\\]", "", u[2]', 'r"^$", "", u[2]', "註腳號碼不送給模型"),
     ("rewrite.py", "if units and words + w > ONE_REQUEST_WORDS:", "if False:", "超長段落分次送、合成一份"),

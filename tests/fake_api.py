@@ -7,6 +7,8 @@ import subprocess
 import threading
 import time
 
+from fake_story import story
+
 KEY = "sk-test-0123456789abcdef"
 
 
@@ -99,7 +101,7 @@ class Api:
                     level = re.search(r"CEFR level (\w\w)", system)
                     if not sents:
                         time.sleep(r.get("ask_s", 0))
-                        say("這個意思" if "Give the meaning" in system else "這句的中文")
+                        say(story(entry["user"], **r.get("story", {})) if "Words to use:\n" in entry["user"] else "這個意思" if "Give the meaning" in system else "這句的中文")
                     for k, (num, s) in enumerate(sents):
                         time.sleep(r.get("delay", 0))
                         if r.get("break_after") == k:

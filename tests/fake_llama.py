@@ -9,6 +9,8 @@ import sys
 import threading
 import time
 
+from fake_story import story
+
 CTL = os.environ["FAKE_CTL"]
 
 
@@ -102,7 +104,13 @@ class H(http.server.BaseHTTPRequestHandler):
             if not sents:
                 time.sleep(c.get("ask_s", 0.05))
                 system = body["messages"][0]["content"]
-                if "Give the meaning" in system and "meaning" in c:
+                if "Words to use:\n" in user:
+                    if c.get("story_s"):
+                        for _ in range(20):  # 慢慢寫，中途才看得到被中斷
+                            time.sleep(c["story_s"] / 20)
+                            out(" ")
+                    out(story(user, **c.get("story", {})))
+                elif "Give the meaning" in system and "meaning" in c:
                     out("\n".join(c["meaning"]))
                 elif "Give the meaning" in system:  # 查字：故意混進簡體字
                     out(mark + "这个的意思" + user.rsplit("Word: ", 1)[1])

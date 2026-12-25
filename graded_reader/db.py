@@ -121,7 +121,7 @@ MIGRATIONS = [
     CREATE TABLE usage(
       id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL,
       source_id INTEGER NOT NULL, model TEXT NOT NULL,
-      kind TEXT NOT NULL,          -- 難度／ZH／ask 查字與整句／test 試一次
+      kind TEXT NOT NULL,          -- 難度／ZH／ask 查字與整句／test 試一次／STORY、STORY-ZH 複習短文
       book_id INTEGER, words INTEGER NOT NULL,
       tok_in INTEGER NOT NULL, tok_out INTEGER NOT NULL,
       exact INTEGER NOT NULL,      -- 0＝對方沒說，用字元數估的
@@ -165,6 +165,16 @@ MIGRATIONS = [
     CREATE TABLE name_said(book_id INTEGER NOT NULL, name TEXT NOT NULL, tag TEXT NOT NULL, said TEXT NOT NULL, mine INTEGER NOT NULL, at REAL NOT NULL, PRIMARY KEY(book_id, name, tag));
     CREATE TABLE name_scan(book_id INTEGER PRIMARY KEY, stamp TEXT NOT NULL);
     CREATE TABLE name_change(id INTEGER PRIMARY KEY AUTOINCREMENT, book_id INTEGER NOT NULL, name TEXT NOT NULL, tag TEXT NOT NULL, said TEXT NOT NULL, mine INTEGER NOT NULL, at REAL NOT NULL, places TEXT NOT NULL);
+    """,
+    # 14：複習短文（story.py）。paras、words 的樣子見那裡；marks＝讀到一半時點過哪幾個字。done_at＝按了〔完成〕，gone_at＝換一篇或過時了
+    """
+    CREATE TABLE story(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL,
+      source TEXT NOT NULL,        -- 單字從哪裡來：due＝今天要複習的
+      lang TEXT NOT NULL, native TEXT NOT NULL, level TEXT NOT NULL, genre TEXT NOT NULL,
+      title TEXT NOT NULL, paras TEXT NOT NULL, words TEXT NOT NULL, marks TEXT NOT NULL DEFAULT '{}',
+      model TEXT NOT NULL, prompt TEXT NOT NULL, translated INTEGER NOT NULL,
+      read_at REAL, done_at REAL, gone_at REAL);
     """,
 ]
 

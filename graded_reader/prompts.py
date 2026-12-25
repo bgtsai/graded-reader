@@ -7,6 +7,7 @@ from .segment import normal
 from .text import tr
 
 SENSE, SENTENCE = "SENSE", "SENTENCE"   # 查字、整句翻譯
+STORY = "STORY"                         # 複習短文（story.py）；原本的寫在這裡，不在語言包裡
 CONTEXT_WORDS = 80
 _LINES = ("\nOutput format: the source sentences are numbered like [1], [2]. For every source sentence, output one line that starts "
           "with the same number in brackets, followed by its {WHAT}. {MORE}Output every number, in order, and nothing else.")
@@ -17,18 +18,28 @@ SIMPLER = (" You are also given a simpler version of the same sentence. After th
            " copied exactly, or - if nothing replaces it.")
 
 
+STORY_TEXT = """You write very short, gripping pieces in {BOOK} that help language learners review words they have met in books.
+Write one scene, not a complete story: start in the middle of something happening, keep to one clear situation, and stop at a moment that makes the reader want to know what comes next. No moral, no summary, no explanation of the words.
+Use every word on the list at least once, with exactly the meaning given for it. You may change its form (tense, plural and so on). Put each word where the rest of the sentence helps the reader guess its meaning, and spread the words over the whole piece; never line them up in one sentence. The example sentences only show the meaning: do not copy them.
+About 150 words, in 3 to 5 short paragraphs. Apart from the listed words, use only words and grammar that suit the reader's level."""
+STORY_LINES = ("\nOutput format: the first line is a short title. Then an empty line, then the piece, with an empty line between paragraphs. "
+               "Put ** before and after every word from the list wherever you use it, like **this**. Output nothing else.")
+
+
 class BadPrompt(ValueError):
     pass
 
 
 def kinds(pair):
-    return [*pair.work, SENSE, SENTENCE]
+    return [*pair.work, SENSE, SENTENCE, STORY]
 
 
 def default(kind, pair):
     """語言包寫的那一段。"""
     if kind in pair.book.prompts:
         return pair.book.prompts[kind]
+    if kind == STORY:
+        return STORY_TEXT.replace("{BOOK}", pair.book.name)
     name = {pair.tag: "translate", SENSE: "sense", SENTENCE: "sentence"}[kind]
     return pair.native.prompts[name].replace("{BOOK}", pair.book.name)
 
@@ -38,6 +49,8 @@ def locked(kind, pair):
         return REWRITE_LINES
     if kind == pair.tag:
         return TRANSLATE_LINES
+    if kind == STORY:
+        return STORY_LINES
     return " " + pair.native.only["sense" if kind == SENSE else "sentence"].replace("{BOOK}", pair.book.name)
 
 

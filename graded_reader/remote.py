@@ -237,7 +237,7 @@ class RemoteCall(Call):
 
 
 def _guess(chars, note):
-    return round(chars * (0.75 if note.get("kind") == "ZH" else 1 / CHARS_PER_TOKEN))  # 一個中文字大約 0.75 個 token
+    return round(chars * (0.75 if note.get("kind") in ("ZH", "STORY-ZH") else 1 / CHARS_PER_TOKEN))  # 一個中文字大約 0.75 個 token
 
 
 def _seconds(text):
@@ -280,7 +280,7 @@ class Remote:
         return {"state": self.state, "message": self.message, "model": self.model, "source": self.id}
 
     def call(self, messages, max_tokens, note=None):
-        return RemoteCall(self, messages, max_tokens, note=note)
+        return RemoteCall(self, messages, max_tokens, (note or {}).get("temperature", 0.3), note=note)
 
     # ---- 控制：跟 Engine 同樣的名稱 ----
     def start(self):
