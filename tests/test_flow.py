@@ -475,12 +475,15 @@ def leave(c):
     c.app.settings.update({"mode": "rewrite"})
     book = c.add(fx.rich_epub(c.tmp / "leave.epub", unique=True))
     c.open(book)
+    had = len(c.errs)
     want = c.js("() => { const to = F.level === 'A2' ? 'B2' : 'A2'; F.setLevel(to); F.setMode('compare'); location.href = '/words'; return to; }")
     end = time.time() + 5
     while time.time() < end and (c.app.books.state(book).get("level") != want or c.app.settings.get("mode") != "compare"):
         c.rest(50)
     c.ok("換難度後馬上離開：記住了", c.app.books.state(book).get("level") == want, (want, c.app.books.state(book).get("level")))
     c.ok("換模式後馬上離開：記住了", c.app.settings.get("mode") == "compare", c.app.settings.get("mode"))
+    # 離開時還在讀的（書的內容、改寫）瀏覽器會取消，WebKit、Firefox 會印出來；存檔失敗的訊息不一樣，照樣算錯誤
+    c.errs[had:] = [e for e in c.errs[had:] if not any(e.startswith(f"[gr] TypeError: {x}") for x in ("Load failed", "NetworkError", "Failed to fetch"))]
 
 
 MUTANTS = [
