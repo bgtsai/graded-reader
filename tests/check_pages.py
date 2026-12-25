@@ -88,10 +88,10 @@ LOOK = r"""(FREE) => {
     if (gap < least - .5) say('說明太貼近', e, `離上面 ${gap.toFixed(1)}`);
   }
   for (const e of all.filter((x) => x.matches('.gr-pair'))) if (new Set([...e.children].map((x) => Math.round(box(x).top))).size > 1) say('並排的沒對齊', e);
-  // 5b2. 左右並排、說好置中的，正中央要在同一條線上；刻度表前面的名稱對著色帶
+  // 5b2. 左右並排、說好置中的，正中央要在同一條線上（國旗看 5b7）；刻度表前面的名稱對著色帶
   for (const e of all.filter((x) => css(x).display.endsWith('flex') && css(x).flexDirection === 'row' && css(x).alignItems === 'center' && css(x).flexWrap === 'nowrap')) {
     const s = css(e), n = (k) => parseFloat(s[k]), at = box(e).top + n('borderTopWidth') + n('paddingTop') + (box(e).height - ['borderTopWidth', 'borderBottomWidth', 'paddingTop', 'paddingBottom'].reduce((a, k) => a + n(k), 0)) / 2;
-    const mid = (x) => box(x).top + box(x).height / 2, off = [...e.children].filter((x) => shown(x) && !['absolute', 'fixed'].includes(css(x).position)).find((x) => Math.abs(mid(x) - at) > 1);
+    const mid = (x) => box(x).top + box(x).height / 2, off = [...e.children].filter((x) => shown(x) && !x.matches('.gr-flag') && !['absolute', 'fixed'].includes(css(x).position)).find((x) => Math.abs(mid(x) - at) > 1);
     if (off) say('上下沒對齊', off, `差 ${(mid(off) - at).toFixed(1)}`);
   }
   for (const e of all.filter((x) => x.matches('.gr-scale'))) {
@@ -126,6 +126,14 @@ LOOK = r"""(FREE) => {
   // 一組緊接著排的（間隔 8）：最外面那一個對齊就算
   for (let more = true; more;) { more = false; for (const e of off) { const r = box(e), next = refs.find((x) => x !== e && !off.includes(x) && box(x).top < r.bottom && box(x).bottom > r.top && (near(box(x).left - r.right, 8) || near(r.left - box(x).right, 8))); if (next) { off.splice(off.indexOf(e), 1); more = true; break; } } }
   for (const e of off) say('沒有對齊', e, `${box(e).left.toFixed(0)}～${box(e).right.toFixed(0)}`);
+  // 5b7. 國旗：跟名稱那一行對齊（中線差不到 1），說明的左緣跟名稱一樣
+  for (const e of all.filter((x) => x.matches('.gr-flag'))) {
+    const next = e.nextElementSibling, name = next?.matches('.gr-tell') ? next.firstElementChild : next;
+    if (!name) continue;
+    const one = document.createRange(); one.selectNodeContents(name);
+    const line = one.getClientRects()[0], off = (line.top + line.bottom) / 2 - (box(e).top + box(e).bottom) / 2;
+    if (Math.abs(off) > 1.01) say('國旗沒有跟名稱對齊', e, off.toFixed(1));
+  }
   // 5b6. 書架：每個東西的左右兩緣都要在下面那幾欄書的格線上（一欄再分兩格）
   const shelf = document.querySelector('.gr-books');
   if (shelf && !top) {
@@ -341,6 +349,7 @@ def run(c):
         ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
         ("書架", "不在書架的格線上", "() => { document.querySelector('.s-lang').style.width = '120px'; }"),
         ("設定 語言", "沒有對齊", "() => { const e = document.querySelector('#s-pack').parentElement.querySelector('.gr-btn'); e.style.position = 'relative'; e.style.left = '5px'; document.querySelector('#s-make').style.marginLeft = '9px'; document.querySelector('#s-make').style.marginRight = '9px'; }"),
+        ("設定 語言", "國旗沒有跟名稱對齊", "() => document.querySelectorAll('.gr-flag').forEach((e) => { e.style.alignSelf = 'center'; e.style.marginTop = '0'; })"),
         ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
         ("單詞本", "被蓋住點不到", "() => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;z-index:99'; document.body.append(e); }"),

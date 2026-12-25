@@ -224,9 +224,10 @@
 .gr .gr-seg.gr-full,[data-wide] .gr .gr-seg.gr-full{display:grid;width:100%;grid-auto-flow:column;grid-auto-columns:1fr}
 .gr .gr-seg.gr-full>button,[data-wide] .gr .gr-seg.gr-full>button{width:100%;min-width:0;padding:0}
 [data-wide] .gr .gr-seg.gr-full>button{overflow:hidden;text-overflow:ellipsis}
-/* 國旗：語言名稱前面那一個 */
-.gr-flag{display:inline-flex;align-items:center;justify-content:center;width:24px;height:18px;border-radius:3px;object-fit:cover;box-shadow:0 0 0 1px var(--gr-line);font-size:11px;line-height:1;color:var(--gr-dim)}
-.gr-open .gr-item>.gr-flag:first-child{flex:0 0 auto}
+/* 國旗：語言名稱前面那一個，14 高＝跟名稱的字一樣高。清單裡自己一欄、跟名稱那一行對齊：（名稱行高 20－14）÷2＝3；只有名稱一行時跟著置中 */
+.gr-flag{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:19px;height:14px;border-radius:2px;object-fit:cover;box-shadow:0 0 0 1px var(--gr-line);font-size:11px;line-height:1;color:var(--gr-dim)}
+.gr-open .gr-item>.gr-flag:first-child{flex:0 0 auto;align-self:flex-start;margin-top:3px}
+.gr-open .gr-item>.gr-flag:first-child:has(+.gr-tell>:only-child){align-self:center;margin-top:0}
 .gr-open .gr-item>.gr-tell{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
 /* 面板：內容寬＝4 格 316；左右內距 16 */
 .gr-panel{width:calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2);padding:var(--gr-s4);border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
