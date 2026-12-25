@@ -334,6 +334,13 @@ class Books:
         self.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), book_id))
         return self.public(book_id)
 
+    def last(self):
+        """最近讀的那一本文字書；沒有是 None。複習的文字跟著它用的設定檔。"""
+        for r in self.db.all("SELECT id, info FROM book WHERE read_at IS NOT NULL ORDER BY read_at DESC"):
+            if json.loads(r["info"] or "{}").get("kind", "text") == "text":
+                return r["id"]
+        return None
+
     def _refresh(self, r):
         if r["source"] != "calibre":
             path = self.folder.path_of(r["id"])

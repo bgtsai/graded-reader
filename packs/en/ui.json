@@ -1316,5 +1316,11 @@
  "看翻譯": "Translation",
  "正在翻譯，好了會自己出現。": "Translating. It will appear when it’s ready.",
  "沒有翻譯好，收起來再按一次〔看翻譯〕。": "The translation didn’t finish. Hide it, then press “Translation” again.",
- "（這一句沒有翻到，點兩下原文再問一次）": "(This sentence wasn’t translated; double-click the original to ask again)"
+ "（這一句沒有翻到，點兩下原文再問一次）": "(This sentence wasn’t translated; double-click the original to ask again)",
+ "複習用的文字": "Text for review",
+ "跟閱讀一樣": "Same as reading",
+ "不指定": "Not set",
+ "只用在複習，閱讀的設定不變。": "Only used for review. Your reading settings stay as they are.",
+ "現在跟閱讀一樣。": "Same as when you read.",
+ "現在就跟閱讀一樣": "Already the same as reading"
 }

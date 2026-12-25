@@ -32,6 +32,7 @@ ALLOW = [
     ("web/reader/flow.js", "下一章", "段落的代號，不顯示"),
     ("web/reader/panel.js", "設定面板找不到", "寫程式的人才看得到"),
     ("web/reader/type.js", "霞鶩文楷", "字型的名字"),
+    ("web/letters.js", "綠色的門", "中日韓文字的範例，不跟著母語換"),
     ("ui/text.js", "、", "作者之間的分隔"),
     ("ui/text.js", "中文", "母語是繁體中文時的短名稱"),
     ("graded_reader/__main__.py", "不開瀏覽器", "--help 的說明"),

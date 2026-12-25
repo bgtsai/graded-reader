@@ -178,18 +178,19 @@ LOOK = r"""(FREE) => {
   const press = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input') && !x.parentElement.closest('.gr-seg,.gr-step'));
   for (const a of press) for (const b of press) {
     const r = box(a), q = box(b), gap = q.top - r.bottom;
-    if (a !== b && a.closest('.s-head,.w-head') === b.closest('.s-head,.w-head') && q.left < r.right && q.right > r.left && gap > -2 && gap < 5.5) say('兩個按鈕太近', b, `離上面的「${a.textContent.trim().slice(0, 10)}」 ${gap.toFixed(1)}`);
+    if (a !== b && a.closest('.s-head,.w-head,.read-card') === b.closest('.s-head,.w-head,.read-card') && q.left < r.right && q.right > r.left && gap > -2 && gap < 5.5) say('兩個按鈕太近', b, `離上面的「${a.textContent.trim().slice(0, 10)}」 ${gap.toFixed(1)}`);
   }
   // 6. 超出視窗、整頁可以左右捲
   if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`整頁可以左右捲：${document.documentElement.scrollWidth} > ${innerWidth}`);
   const edge = top ? box(top) : { left: 0, right: innerWidth };
   for (const e of all.filter((x) => x.matches('button,input,select'))) { const r = box(e); if ((r.left < edge.left - 1 || r.right > edge.right + 1) && r.bottom > 0 && r.top < innerHeight) say('超出邊界', e, `${Math.round(r.left)}～${Math.round(r.right)}`); }
   // 7. 蓋在上面：控制項的正中間要點得到自己
+  // 短文的查字卡片會蓋到上面的按鈕或下面〔這一篇的字〕：它浮在點到的字旁邊，點外面就關，不算
   for (const e of all.filter((x) => x.matches('button,input,select,a[href]'))) {
     const r = box(e), x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
     const hit = document.elementFromPoint(x, y);
-    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.gr-toast')) say('被蓋住點不到', e, `← ${name(hit)}`);
+    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.gr-toast') && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
   }
   // 8. 深色時字色要跟著換（<dialog> 不繼承頁面的字色）
   const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); return .3 * r + .6 * g + .1 * b; };
@@ -320,6 +321,7 @@ def pages(c, book):
         "其他裝置": lambda: (go("/"), click(tr("其他裝置"))),
         "單詞本": lambda: go("/words"),
         "複習": lambda: (c.app.settings.update({"review_way": "read"}), go("/review")),
+        "複習 文字": lambda: (c.app.settings.update({"review_way": "read"}), go("/review"), click(tr("文字")), c.rest(200)),
         "短文": lambda: (story(), go("/review"), c.pg.locator(".v-text").wait_for()),
         "短文 看翻譯": lambda: (story(), go("/review"), LANG == "en" or click(tr("看翻譯"))),
         "短文 最下面": lambda: (story(), go("/review"), c.pg.locator(".v-text").wait_for(), c.js("scrollTo(0, 9999)"), c.rest(200)),

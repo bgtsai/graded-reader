@@ -14,6 +14,7 @@ import time
 ROOT, HERE = pathlib.Path(__file__).resolve().parents[1], pathlib.Path(__file__).parent
 sys.path[:0] = [str(ROOT), str(HERE)]
 from fake_api import KEY, Api  # noqa: E402
+import fixtures as fx  # noqa: E402
 import test_flow as tf  # noqa: E402
 from test_backend import Client  # noqa: E402
 
@@ -148,7 +149,7 @@ def backend(tmp):
     d = wait(c)
     st = d["story"]
     got = [b["t"] for p in st["paras"] for x in p for b in x["bits"] if not isinstance(b, str)]
-    check("寫好了：標題、類型、難度", st["title"].startswith("The Green Door") and st["genre"] == "mystery" and st["level"] == "B1", st)
+    check("寫好了：標題、類型、難度", st["title"].startswith("Test text: The Green Door") and st["genre"] == "mystery" and st["level"] == "B1", st)
     check("漏寫的字拿掉、編號對得上", [w["word"] for w in st["words"]] == [w for w in first if w != first[2]] and got == [SURFACE.get(w["word"], w["word"]) for w in st["words"]]
           and [b["w"] for p in st["paras"] for x in p for b in x["bits"] if not isinstance(b, str)] == list(range(5)), (first, got, st["words"]))
     ask = asked(tmp)[0]
@@ -317,6 +318,7 @@ def outside(tmp):
 def pages(pw, name, tmp, mutant=None):
     c = tf.Case(pw, name, tmp, mutant)
     try:
+        letters(c)
         reading(c)
         paying(c)
         prompt(c)
@@ -326,6 +328,98 @@ def pages(pw, name, tmp, mutant=None):
         raise
     finally:
         c.close()
+
+
+LOOK = """(sel) => { const e = document.querySelector(sel); if (!e) return null; const s = getComputedStyle(e); return [s.fontFamily.split(',')[0].replaceAll('"', ''), Math.round(parseFloat(s.fontSize) * 10) / 10, Math.round(parseFloat(s.lineHeight) / parseFloat(s.fontSize) * 100) / 100, s.textAlign]; }"""
+
+
+def look(font, size, line, justify=False):
+    return {"fontFamily": font, "fontSize": size, "letterSpacing": 0, "lineSpacing": line, "justify": justify, "hyphenate": False, "disableLigatures": True}
+
+
+def letters(c):
+    """單字卡與短文的文字：跟著閱讀，也可以另外調，閱讀的設定不動。"""
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    book = c.add(fx.rich_epub(c.tmp / "letters.epub"))
+    seen = lambda sel: js(LOOK, sel)
+    # 沒調過排版：跟真的閱讀器算的一樣，電腦、平板、手機各一次
+    for name, size, touch in (("電腦", (1100, 800), False), ("平板", (820, 1180), True), ("手機", (390, 844), True)):
+        ctx = c.br.new_context(viewport={"width": size[0], "height": size[1]}, screen={"width": size[0], "height": size[1]}, has_touch=touch, locale="zh-TW", **({"is_mobile": True} if touch and c.name != "firefox" else {}))
+        c.spoil(ctx)
+        p = ctx.new_page()
+        p.goto(f"{c.base}/read/{book}")
+        p.wait_for_function("window.__gr?.panel?.fresh && window.__gr?.flow?.ch?.paras", timeout=20000)
+        real, mine = p.evaluate("""async () => { const { readingLook } = await import('/web/letters.js'), f = window.__gr.panel.fresh(), own = readingLook({ reader: {}, mode: 'rewrite' }, null); return [[f.single_en, f.single_zh], [own.en, own.zh]]; }""")
+        ok(f"沒調過：{name}跟閱讀器第一次打開時一樣", real == mine and real[0]["fontSize"] > 60, (real, mine))
+        ctx.close()
+    app.settings.reset(["reader"])
+
+    groups = lambda n: {"single_en": look("TeX Gyre Schola", 120 + n, 1.6), "single_zh": look("霞鶩文楷", 130 + n, 1.9), "compare_en": look("Source Serif 4", 150 + n, 1.4, True), "compare_zh": look("", 160 + n, 2)}
+    reader = {"savedThemes": [{"id": "a", "name": "甲", "values": {"grType": {**groups(0), "font": 3}}}, {"id": "b", "name": "乙", "values": {"grType": {**groups(5), "font": 3}}}],
+              "newBookProfile": {"text": "theme:a"}, "bookSettings": {}, "uploadedFonts": []}
+    app.settings.update({"reader": reader, "mode": "rewrite", "review_way": "read"})
+    app.words.add({"word": "reluctant", "sentence": WORDS["reluctant"], "title": "Old Book", "chapter": "Chapter 1", "cfi": "x"})
+    app.db.run("UPDATE word SET zh='帳本' WHERE word='reluctant'")
+    card = lambda: (pg.goto(c.base + "/review"), pg.locator(".v-word").wait_for())
+    card()
+    ok("單字卡的句子：字型、大小、行距跟閱讀一樣", seen(".v-en") == ["TeX Gyre Schola", 19.2, 1.6, "start"], seen(".v-en"))
+    ok("單字也用那種字型，大一階", seen(".v-word>.gr-text")[:2] == ["TeX Gyre Schola", 24], seen(".v-word>.gr-text"))
+    ok("字型真的拿到了", js("document.fonts.check('20px \"TeX Gyre Schola\"') && [...document.fonts].some((f) => /TeX Gyre Schola/.test(f.family) && f.status === 'loaded')"))
+    ok("按鈕、標題不變", seen(".v-acts button")[1] == 14 and seen("h1")[1] == 20)
+    pg.keyboard.press(" ")
+    ok("中文用中日韓那一組", seen(".v-back .gr-text-zh") == ["霞鶩文楷", 20.8, 1.9, "start"], seen(".v-back .gr-text-zh"))
+    c.shot("0_card")
+    app.settings.update({"mode": "compare"})
+    card()
+    ok("平常用對照：拿對照那一組", seen(".v-en") == ["Source Serif 4", 24, 1.4, "justify"], seen(".v-en"))
+    app.settings.update({"mode": "rewrite", "reader": {**reader, "bookSettings": {str(book): {"profile": "theme:b", "t": 1}}}})
+    card()
+    ok("最近讀的那一本用別的設定檔：跟著它", seen(".v-en")[1] == 20, seen(".v-en"))
+    app.settings.update({"reader": reader})
+    card()
+
+    # 另外調
+    pg.get_by_role("button", name="文字", exact=True).click()
+    ok("打開〔文字〕：寫現在跟閱讀一樣，還原按不了", "現在跟閱讀一樣" in js("document.querySelector('.v-letters').innerText") and pg.get_by_role("button", name="跟閱讀一樣").get_attribute("aria-disabled") == "true")
+    ok("選單停在現在的字型", js("document.querySelector('.v-letters select').value") == "TeX Gyre Schola" and js("[...document.querySelectorAll('.v-letters input')].map((i) => i.value)") == ["120", "1.6"], js("[...document.querySelectorAll('.v-letters input')].map((i) => i.value)"))
+    c.shot("0_letters")
+    before = app.settings.get("reader")
+    pg.get_by_role("button", name="大小(%)：增加").click()
+    pg.get_by_role("button", name="行距(倍)：增加").click()
+    ok("調大：卡片馬上變", seen(".v-en")[1:3] == [20, 1.7], seen(".v-en"))
+    pg.locator(".v-letters").get_by_role("button", name="中日韓").click()
+    pg.locator(".v-letters select").select_option("")
+    ok("中日韓另外調，範例跟著換", seen(".v-sample")[0] == "Segoe UI" and "綠色的門" in js("document.querySelector('.v-sample').textContent") and seen(".v-en")[1] == 20, seen(".v-sample"))
+    want = {"en": {"fontSize": 125, "lineSpacing": 1.7}, "zh": {"fontFamily": ""}}
+    ok("只記改過的，閱讀的設定一個字都沒動", until(lambda: app.settings.get("review_type") == want, 3) and app.settings.get("reader") == before == reader, app.settings.get("review_type"))
+    grown = {**reader, "savedThemes": [{**reader["savedThemes"][0], "values": {"grType": {**groups(40), "font": 3, "single_en": look("Source Serif 4", 200, 2.2)}}}]}
+    app.settings.update({"reader": grown})
+    card()
+    ok("重新打開還在；沒調的那幾項繼續跟著閱讀", seen(".v-en") == ["Source Serif 4", 20, 1.7, "start"], seen(".v-en"))
+    app.settings.update({"reader": reader})
+    js("document.dispatchEvent(new Event('visibilitychange'))")
+    ok("別的分頁改了閱讀的字型，切回來就跟著", c.until("getComputedStyle(document.querySelector('.v-en')).fontFamily.includes('TeX Gyre')", 3))
+    pg.get_by_role("button", name="文字", exact=True).click()
+    pg.get_by_role("button", name="大小(%)：減少").click()
+    ok("調回一樣的：那一項不再另外記", until(lambda: app.settings.get("review_type") == {"en": {"lineSpacing": 1.7}, "zh": {"fontFamily": ""}}, 3), app.settings.get("review_type"))
+    pg.get_by_role("button", name="跟閱讀一樣").click()
+    ok("〔跟閱讀一樣〕：兩種文字都回去", until(lambda: app.settings.get("review_type") == {}, 3) and seen(".v-en") == ["TeX Gyre Schola", 19.2, 1.6, "start"], (app.settings.get("review_type"), seen(".v-en")))
+
+    # 上傳的字型：在這個瀏覽器的資料庫裡
+    app.settings.update({"reader": {**reader, "uploadedFonts": [{"id": "f1", "name": "Mine"}], "savedThemes": [{"id": "a", "name": "甲", "values": {"grType": {**groups(0), "font": 3, "single_en": look("Mine", 120, 1.6)}}}]}})
+    c.quiet = len(c.errs)
+    card()
+    ok("這個瀏覽器沒有那個字型：照樣能用，資料庫跟閱讀器的一樣", seen(".v-en")[1] == 19.2 and js("""() => new Promise((r) => { const o = indexedDB.open('cwfm-fonts', 1); o.onsuccess = () => { r([...o.result.objectStoreNames].join() + ' ' + o.result.transaction('fonts').objectStore('fonts').keyPath); o.result.close(); }; })""") == "fonts id")
+    c.errs[:] = [e for e in c.errs if "找不到上傳的字型" not in e]
+    js("""() => fetch('/web/fonts/TeXGyreSchola-Regular.woff2').then((r) => r.arrayBuffer()).then((data) => new Promise((done, bad) => { setTimeout(() => bad(new Error('存不進去')), 4000); const o = indexedDB.open('cwfm-fonts', 1); o.onsuccess = () => { const t = o.result.transaction('fonts', 'readwrite'); t.objectStore('fonts').put({ id: 'f1', data, format: 'woff2' }); t.oncomplete = () => { o.result.close(); done(); }; }; }))""")
+    card()
+    ok("上傳的字型也用得到", seen(".v-en")[0] == "Mine" and c.until("[...document.fonts].some((f) => /Mine/.test(f.family) && f.status === 'loaded')", 3))
+
+    # 短文
+    app.settings.update({"reader": reader, "review_type": {"zh": {"fontSize": 100}}})
+    app.words.remove(next(w["id"] for w in app.words.all()))
+    app.db.run("DELETE FROM click")
+    app.db.run("DELETE FROM word")
 
 
 def reading(c):
@@ -359,6 +453,7 @@ def reading(c):
     ok("畫底線的就是這五個字，清單也是", js("document.querySelectorAll('.gr-due').length") == 5 and len(rows()) == 5 and rows() == ["2"] * 5, (js("document.querySelectorAll('.gr-due').length"), rows()))
     ok("知識短文：註明不保證正確", "不保證正確" in text())
     ok("離開旁邊寫不會記錄", "離開\n不會記錄" in text().replace("\n\n", "\n"), text()[-80:])
+    ok("短文：內容照閱讀的排版", js(LOOK, '.v-text') == ["TeX Gyre Schola", 19.2, 1.6, "start"] and js(LOOK, '.v-title')[:2] == ["TeX Gyre Schola", 24], (js(LOOK, '.v-text'), js(LOOK, '.v-title')))
     c.shot("3_story")
     before = js("[...document.querySelectorAll('.v-text p')].map((p) => p.innerText)")
 
@@ -404,6 +499,7 @@ def reading(c):
     ok("翻譯預設收著", zh() == [])
     pg.get_by_role("button", name="看翻譯").click()
     ok("看翻譯：每一段下面是那一段的翻譯", zh() == want and js("[...document.querySelectorAll('.v-text p')].every((p, i) => p.matches('.v-turned') === (i % 2 === 1))"), zh())
+    ok("翻譯照中日韓那一組，加上複習自己調的大小", js(LOOK, '.v-turned') == ["霞鶩文楷", 16, 1.9, "start"], js(LOOK, '.v-turned'))
     c.shot("5_whole")
     due(3).click()
     c.rest(100)
@@ -427,7 +523,7 @@ def reading(c):
     ok("查的字標出來", js("document.querySelector('.v-text mark')?.textContent") == "street")
     c.shot("6_word")
     got = app.db.one("SELECT c.* , w.lang FROM click c JOIN word w ON w.id=c.word_id ORDER BY c.id DESC LIMIT 1")
-    ok("出處寫短文的標題", got["title"].startswith("The Green Door") and got["chapter"] == "複習短文" and got["book_id"] is None and got["sentence"].endswith("the street."), got)
+    ok("出處寫短文的標題", got["title"].startswith("Test text: The Green Door") and got["chapter"] == "複習短文" and got["book_id"] is None and got["sentence"].endswith("the street."), got)
     pg.locator("h1").click()
     ok("點外面關掉，字恢復原狀", js("document.querySelector('.read-card').hidden && !document.querySelector('.v-text mark')") and js("[...document.querySelectorAll('.v-text p')].map((p) => p.innerText)") == before)
     app.words.remove(next(w["id"] for w in app.words.all() if w["word"] == "street"))
@@ -610,6 +706,18 @@ MUTANTS = [
 
 PAGE_MUTANTS = [
     ("web/story.js", "const HARD = 1, GOOD = 2;", "const HARD = 1, GOOD = 2; // 沒有改壞", None),
+    ("web/letters.js", "short >= 600 ? 180", "short >= 600 ? 170", "沒調過：平板"),
+    ("web/letters.js", "Math.min(short - 240, 760), 23)", "Math.min(short - 240, 760), 21)", "沒調過：電腦"),
+    ("web/letters.js", "sized(short - 32, 16)", "sized(short - 32, 14)", "沒調過：手機"),
+    ("web/letters.js", "mode === 'compare' && innerWidth", "false && innerWidth", "平常用對照"),
+    ("web/letters.js", "find(all.bookSettings?.[last]?.profile) ??", "", "用別的設定檔"),
+    ("web/letters.js", "const own = { ...this.own[this.at], [key]: value };", "const own = { ...this.look(this.at), [key]: value };", "只記改過的"),
+    ("web/letters.js", "if (value === this.reading[this.at][key]) delete own[key];", "", "調回一樣的"),
+    ("web/letters.js", "() => { this.own = {}; this.fill();", "() => { delete this.own[this.at]; this.fill();", "兩種文字都回去"),
+    ("web/letters.js", "createObjectStore('fonts', { keyPath: 'id' })", "createObjectStore('fonts')", "資料庫跟閱讀器的一樣"),
+    ("web/letters.js", "this.faces.textContent = css;", "{}", "字型真的拿到了"),
+    ("web/review.js", "got && letters.use(got.values, got.last)", "got", "切回來就跟著"),
+    ("web/story.js", "zh = worded(el('p', 'v-turned',", "zh = ((x) => x)(el('p', 'v-turned',", "翻譯照中日韓那一組"),
     ("web/story.js", "if (card.now === mine) this.mark(n, HARD); }, DOUBLE_MS);", "}, DOUBLE_MS);", "點開看過"),
     ("web/story.js", "this.mark(n, HARD); }, DOUBLE_MS);", "this.mark(n, HARD); }, 0);", "點兩下不算"),
     ("web/story.js", "this.save({ marks: this.marks });", "", "馬上記住"),

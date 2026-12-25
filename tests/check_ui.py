@@ -14,7 +14,8 @@ css = (ROOT / 'ui/gr-ui.css').read_text(encoding='utf-8')
 after = css.split('token：結束')[1]
 colors = [c for c in re.findall(r'#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)', after) if c != '#fff']  # #fff＝遮罩，不是顏色
 check('色碼只在 token 區', not colors, colors)
-used, defined = set(re.findall(r'var\((--gr-[\w-]+)', css)), set(re.findall(r'(--gr-[\w-]+):', css))
+used, defined = set(re.findall(r'var\((--gr-[\w-]+)\)', css)), set(re.findall(r'(--gr-[\w-]+):', css))
+# 有備援值的（var(--gr-en-size,…)）是頁面執行時才給的
 check('引用的 token 都有定義', used <= defined, used - defined)
 
 JS_CONTRAST = """() => {

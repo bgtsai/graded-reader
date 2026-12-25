@@ -8,6 +8,7 @@
  --gr-s1:4px;--gr-s2:8px;--gr-s3:12px;--gr-s4:16px;--gr-s6:24px;
  --gr-fs-page:20px;--gr-lh-page:28px;--gr-fs-sec:16px;--gr-lh-sec:24px;
  --gr-fs:14px;--gr-lh:20px;--gr-fs-sm:13px;--gr-lh-sm:18px;--gr-lh-row:22px;
+ --gr-face:"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif;
  --gr-h:28px;--gr-name:28px;--gr-book:calc(var(--gr-col)*2 + var(--gr-s2));--gr-r:8px;--gr-r-box:12px;--gr-r-panel:14px;--gr-col:73px;
  --gr-bg:var(--cwfm-detail-bg,#ffffff);--gr-page:var(--cwfm-nav-bg,#f2f2f2);
  --gr-fg:var(--cwfm-text,#242424);--gr-dim:var(--cwfm-text-secondary,#6b6b6b);
@@ -50,7 +51,7 @@
  .gr-dress :is(.cwfm-stepper,.cwfm-stepper-btn,select,.cwfm-color-input-group,.cwfm-color-mode-tab,.cwfm-keychip,.cwfm-keychip-add,.cwfm-confirm-cancel,.cwfm-btn-danger-outline){corner-shape:squircle}
  .gr .gr-dot,.gr .gr-sw,.gr .gr-sw>span,.gr .gr-level>i,.gr .gr-bar{corner-shape:round}
 }
-.gr{color:var(--gr-fg);font-family:"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif;font-size:var(--gr-fs);line-height:var(--gr-lh)}
+.gr{color:var(--gr-fg);font-family:var(--gr-face);font-size:var(--gr-fs);line-height:var(--gr-lh)}
 .gr *,.gr *::before,.gr *::after{box-sizing:border-box}
 /* 藏起來就是藏起來，元件自己寫的 display 蓋不過 */
 .gr [hidden],.gr[hidden]{display:none!important}
@@ -61,6 +62,12 @@
 .gr-t-sec{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);font-weight:400}
 :where(.gr-t-sec){margin:0} /* 上面要留多少由下面「上下排的間距」決定 */
 .gr-sm{font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
+/* 要讀的內容（單字卡、短文、它們的翻譯）：照閱讀的排版，西文、中日韓各一組。數值由 web/letters.js 給；沒給就是區標題的大小 */
+.gr-text{font-family:var(--gr-en-font,var(--gr-face));font-size:var(--gr-en-size,var(--gr-fs-sec));line-height:var(--gr-en-line,1.5);letter-spacing:var(--gr-en-space,0);text-align:var(--gr-en-align,start);-webkit-hyphens:var(--gr-en-break,manual);hyphens:var(--gr-en-break,manual);font-variant-ligatures:var(--gr-en-liga,normal);font-feature-settings:var(--gr-en-feat,normal);font-weight:400}
+.gr-text-zh{font-family:var(--gr-zh-font,var(--gr-face));font-size:var(--gr-zh-size,var(--gr-fs-sec));line-height:var(--gr-zh-line,1.5);letter-spacing:var(--gr-zh-space,0);text-align:var(--gr-zh-align,start);-webkit-hyphens:manual;hyphens:manual;font-variant-ligatures:var(--gr-zh-liga,normal);font-feature-settings:var(--gr-zh-feat,normal)}
+/* 單字、短文的標題：大一階，不拉開對齊 */
+.gr-text-big{font-size:calc(var(--gr-en-size,var(--gr-fs-sec))*1.25);line-height:1.4;text-align:start}
+.gr-text-big.gr-text-zh{font-size:calc(var(--gr-zh-size,var(--gr-fs-sec))*1.25)}
 /* 音標：比說明大一階、用內文的顏色，重音符號才看得清楚 */
 .gr-ipa{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);color:var(--gr-fg)}
 .gr mark{background:var(--gr-word);color:inherit;border-radius:var(--gr-s1)}

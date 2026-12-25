@@ -17,4 +17,4 @@ def story(user, drop=(), bare=False, forms=None, short=False):
     if short:
         return "A Title\n\n" + out[0]
     half = -(-len(out) // 2)
-    return f"**The Green Door {len(user)}**\n\n{FILL} {' '.join(out[:half])}\n\n{FILL} {' '.join(out[half:])}\n\n“Is it {kind.split()[-1]}?” she asked. {FILL}"
+    return f"**Test text: The Green Door {len(user)}**\n\n{FILL} {' '.join(out[:half])}\n\n{FILL} {' '.join(out[half:])}\n\n“Is it {kind.split()[-1]}?” she asked. {FILL}"

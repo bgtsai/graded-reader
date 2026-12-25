@@ -8,6 +8,7 @@ import { dictText, homeText, useScript } from './hanzi.js';
 import { dressed, speaker, voice } from './say.js';
 import { followScheme } from './theme.js';
 import { StoryPage } from './story.js';
+import { Letters, worded } from './letters.js';
 
 const MORE_NEW = 10; // 〔再學新字〕一次加幾個
 const GRADES = [tr`忘了`, tr`有點難`, tr`記得`];
@@ -45,6 +46,9 @@ tongue.hidden = true;
 tongue.addEventListener('change', () => { now = null; begin(); });
 tools.append(ways.node, tongue, fresh);
 head.append(top, tools);
+const letters = new Letters(document.body, (own) => api('PUT', '/api/settings', { review_type: own }).catch(sorry));
+tools.append(letters.button); // 跟上面的〔單詞本〕同一格，〔每天新字〕的右緣就跟〔書架〕切齊
+head.append(letters.node);
 app.append(head, body);
 document.body.append(toast.node);
 
@@ -148,20 +152,19 @@ function draw() {
   const zh = c.zh || tr`中文等模型有空時補上`;
   const name = () => {
     const line = el('div', 'v-word'), sound = speaker(c.word, c.say);
-    line.append(el('span', 'gr-t-page', c.word), ...(c.ipa ? [ipa(c.ipa)] : []), ...(sound ? [sound] : []));
+    line.append(worded(el('span', '', c.word), c.lang, true), ...(c.ipa ? [ipa(c.ipa)] : []), ...(sound ? [sound] : []));
     return line;
   };
   const sentence = (hide) => {
-    const en = el('div', 'v-en');
-    en.lang = c.lang;
+    const en = worded(el('div', 'v-en'), c.lang);
     // 挖空時同一個字每一處都要挖，不然答案就在旁邊
     dressed(en, s.shown, s.surface, (w) => { if (!hide) return el('mark', '', w); const h = el('span', 'v-hole'); h.setAttribute('aria-label', tr`空格`); return h; }, hide);
     return en;
   };
   let field = null, main;
   if (type && !open) {
-    box.append(el('div', 'gr-t-page', zh));
-    if (s) box.append(sentence(true), ...(s.zh ? [el('div', 'v-zh', s.zh)] : []));
+    box.append(worded(el('div', '', zh), locale, true));
+    if (s) box.append(sentence(true), ...(s.zh ? [worded(el('div', 'v-zh', s.zh))] : []));
     const form = el('form', 'v-type');
     field = el('input', 'gr-input');
     field.type = 'text';
@@ -186,9 +189,9 @@ function draw() {
     acts.append(main);
   } else {
     const more = el('div', 'v-back');
-    more.append(el('div', 'gr-t-sec', zh));
-    if (s?.sense && s.sense !== c.zh) more.append(el('div', 'v-zh', tr`這裡的意思：${s.sense}`));
-    if (s?.zh) more.append(el('div', 'v-zh', s.zh));
+    more.append(worded(el('div', '', zh)));
+    if (s?.sense && s.sense !== c.zh) more.append(worded(el('div', 'v-zh', tr`這裡的意思：${s.sense}`)));
+    if (s?.zh) more.append(worded(el('div', 'v-zh', s.zh)));
     if (s) more.append(el('div', 'gr-sm v-from', [s.title, s.chapter, tr`點過 ${c.clicks} 次`].filter(Boolean).join('　')));
     box.append(more);
     const best = type ? (!right() ? 0 : hinted ? 1 : 2) : 2;
@@ -240,14 +243,19 @@ addEventListener('keydown', (e) => {
 });
 
 live((e) => story.heard(e), (text) => toast.say(text));
+// 在別的分頁改了閱讀的文字，切回來就跟著
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && letters.reading) api('GET', '/api/settings').then((got) => got && letters.use(got.values, got.last)).catch((e) => console.error('[gr]', e));
+});
 addEventListener('pageshow', (e) => { if (e.persisted && !now) begin(); });
 
 async function start() {
   try {
-    const { values, spec } = await api('GET', '/api/settings');
+    const { values, spec, last } = await api('GET', '/api/settings');
     if (!chosen) way = values.review_way;
     await useScript(values.script);
     story.settings = values;
+    await letters.use(values, last);
     ways.set(way);
     const step = stepper({ ...spec.review_new, step: 5 }, values.review_new, async (v) => {
       try { await api('PUT', '/api/settings', { review_new: v }); if (way === 'story') story.look(true); else if (!open) load(); } catch (e) { sorry(e); }

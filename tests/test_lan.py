@@ -106,9 +106,9 @@ def server(tmp):
         time.sleep(0.2)
         check("錯誤訊息裡的路徑換掉", "模型檔.gguf" in app.engine.message and "模型檔.gguf" not in two("PUT", "/api/rewrite/plan", {"level": "B1", "paras": [], "pages": [[]], "client": "x"})[1], (app.engine.message, two("PUT", "/api/rewrite/plan", {"level": "B1", "paras": [], "pages": [[]], "client": "x"})))
         # 各自的設定
-        app.settings.update({"mode": "compare", "compare_left": "zh", "reader": {"font": 30}})
+        app.settings.update({"mode": "compare", "compare_left": "zh", "reader": {"font": 30}, "review_type": {"en": {"fontSize": 200}}})
         v = json.loads(two("GET", "/api/settings")[1])["values"]
-        check("第一次：閱讀模式沿用電腦的，排版不沿用", v["mode"] == "compare" and v["compare_left"] == "zh" and v["reader"] == {} and v["tips_seen"] is False, v)
+        check("第一次：閱讀模式沿用電腦的，排版不沿用", v["mode"] == "compare" and v["compare_left"] == "zh" and v["reader"] == {} and v["review_type"] == {} and v["tips_seen"] is False, v)
         two("PUT", "/api/settings", {"mode": "rewrite", "reader": {"font": 18}, "levels": {"en": "A2"}})
         v = json.loads(two("GET", "/api/settings")[1])["values"]
         check("排版、模式各自記，難度共用", app.settings.get("mode") == "compare" and app.settings.get("reader") == {"font": 30} and v["mode"] == "rewrite" and v["reader"] == {"font": 18} and app.settings.get("levels").get("en", "B1") == "A2")

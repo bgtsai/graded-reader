@@ -6,6 +6,7 @@ import { dictText, homeText } from './hanzi.js';
 import { api, saver } from './reader/store.js';
 import { Card, DOUBLE_MS } from './reader/card.js';
 import { gapOf, use as speak } from './reader/tongue.js';
+import { worded } from './letters.js';
 import { dressed, speaker } from './say.js';
 
 const DOUBLE_PX = 10, DRAG_PX = 5;
@@ -167,8 +168,7 @@ export class StoryPage {
     this.save = saver('PUT', `/api/story/${story.id}`);
     this.spots = story.words.map(() => []);
     this.rows = [];
-    const box = el('section', 'gr-box v-card'), head = el('div', 'gr-row'), title = el('h2', 'gr-t-page', story.title), text = this.text = el('div', 'v-text');
-    title.lang = text.lang = story.lang;
+    const box = el('section', 'gr-box v-card'), head = el('div', 'gr-row'), title = worded(el('h2', 'v-title', story.title), story.lang, true), text = this.text = worded(el('div', 'v-text'), story.lang);
     text.append(...story.paras.map((p) => {
       const node = el('p');
       p.forEach((s, i) => { if (i && story.gap) node.append(story.gap); node.append(this.sentence(s)); });
@@ -230,8 +230,7 @@ export class StoryPage {
       return;
     }
     [...text.querySelectorAll('p')].forEach((p, i) => {
-      const zh = el('p', 'v-turned', story.paras[i].map((s) => homeText(s.zh) || tr`（這一句沒有翻到，點兩下原文再問一次）`).join(homeGap));
-      zh.lang = locale;
+      const zh = worded(el('p', 'v-turned', story.paras[i].map((s) => homeText(s.zh) || tr`（這一句沒有翻到，點兩下原文再問一次）`).join(homeGap)));
       p.after(zh);
     });
   }

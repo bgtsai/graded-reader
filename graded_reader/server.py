@@ -239,7 +239,7 @@ def status(app, req):
 
 @route("GET", r"/api/settings")
 def get_settings(app, req):
-    return {"values": app.lan.settings(req.device) if req.device else app.settings.all(), "spec": SPEC, "here": req.device is None}
+    return {"values": app.lan.settings(req.device) if req.device else app.settings.all(), "spec": SPEC, "here": req.device is None, "last": app.books.last()}
 
 
 @route("PUT", r"/api/settings")
