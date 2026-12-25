@@ -72,6 +72,11 @@ LOOK = r"""(FREE) => {
     if (!/hidden|clip/.test(s.overflowX) || s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none' || e.matches('input,.gr-cover,.gr-bar,.gr-list') || !e.textContent.trim()) continue;
     if (e.scrollWidth > e.clientWidth + 1) say('字被切掉', e, `${e.scrollWidth} > ${e.clientWidth}`);
   }
+  // 4b. 淺底圓角的一塊（按鈕以外）要有一圈邊：淺底跟頁面的底色太接近，沒有邊看起來是平的
+  for (const e of all.filter((x) => !x.closest('button,[role=menuitem],[role=option],[role=menuitemradio],[role=progressbar],.gr-bar,.gr-sw,.gr-cover') && box(x).width >= 73 && box(x).height >= 36)) {
+    const s = css(e);
+    if (/^rgba\(.*, 0?\.\d+\)$/.test(s.backgroundColor) && parseFloat(s.borderTopLeftRadius) >= 6 && s.boxShadow === 'none' && !parseFloat(s.borderTopWidth)) say('淺底沒有邊', e, s.backgroundColor);
+  }
   // 5. 同一段裡，靠右的控制項右緣要對齊
   for (const sec of all.filter((x) => x.matches('.gr-sec,.read-set>div:first-child'))) {
     const ends = [...sec.querySelectorAll('.gr-row')].filter((r) => shown(r) && r.closest('.gr-sec,.read-set>div:first-child') === sec && r.children.length > 1 && css(r).justifyContent === 'space-between').map((r) => [...r.children].filter(shown).at(-1)).filter((x) => x?.matches('.gr-btn,.gr-seg,.gr-sw,.gr-step,.gr-icon'));
@@ -369,6 +374,7 @@ def run(c):
         ("書架", "名稱與內容沒對齊", "() => document.querySelectorAll('.s-enter select').forEach((e) => { e.style.width = '86px'; })"),
         ("書架", "上下兩塊沒對齊", "() => document.querySelectorAll('.gr-facts').forEach((e) => { e.style.paddingLeft = '0'; })"),
         ("書架", "離上面的字太近", "() => document.querySelectorAll('.gr-facts').forEach((e) => { e.style.marginTop = '4px'; })"),
+        ("書架", "淺底沒有邊", "() => document.querySelectorAll('.gr-tile').forEach((e) => { e.style.boxShadow = 'none'; })"),
         ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
         ("書架", "不在書架的格線上", "() => { document.querySelector('.s-lang').style.width = '120px'; }"),
         ("設定 語言", "沒有對齊", "() => { const e = document.querySelector('#s-pack').parentElement.querySelector('.gr-btn'); e.style.position = 'relative'; e.style.left = '5px'; document.querySelector('#s-make').style.marginLeft = '9px'; document.querySelector('#s-make').style.marginRight = '9px'; }"),

@@ -334,8 +334,9 @@
 .gr-bar{height:4px;margin-top:var(--gr-s2);border-radius:2px;background:var(--gr-line);overflow:hidden}
 .gr-bar>span{display:block;height:100%;background:var(--gr-accent)}
 /* 一塊：同一個東西（一本書）下面，每種功能各自一塊淺底，塊跟塊、塊跟上面的字隔 8，內距 8，所以各塊裡的字與控制項左右都在同一條線上。
-   能整塊按的部分加 gr-tile-press：底色深一階、左右貼齊那一塊的邊，滑過去再深一階；不能按的不加，看底色就分得出來 */
-.gr-tile{margin-top:var(--gr-s2);padding:var(--gr-s2);border-radius:var(--gr-r);background:var(--gr-tile);overflow:hidden}
+   能整塊按的部分加 gr-tile-press：底色深一階、左右貼齊那一塊的邊，滑過去再深一階；不能按的不加，看底色就分得出來。
+   外面一圈細邊：淺底跟頁面的底色太接近，沒有邊看起來是平的。畫在外面，才不會被鋪到邊的那幾列（gr-lift）蓋掉，寬度也剛好跟封面外面那一圈一樣 */
+.gr-tile{margin-top:var(--gr-s2);padding:var(--gr-s2);border-radius:var(--gr-r);background:var(--gr-tile);box-shadow:0 0 0 1px var(--gr-line);overflow:hidden}
 .gr .gr-tile-press{background:var(--gr-tile);transition:background .12s}
 .gr .gr-tile-press:focus-visible{outline-offset:-2px}
 @media (hover:hover){.gr .gr-tile-press:hover{background:var(--gr-tile-hov)}}
