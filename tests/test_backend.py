@@ -282,6 +282,8 @@ def run(tmp, schema):
     check("變化形有標", look("went")["entries"][0]["form"] == "過去式")
     check("複合字拆開查", [p["text"] for p in look("breakfast-parlour")["parts"]] == ["breakfast", "parlour"])
     check("人名", look("Elizabeth")["proper"] and look("Bingley’s")["proper"] and not look("May")["proper"] and not look("Carriage")["proper"])
+    said = {w: look(w)["entries"][0]["ipa"] for w in ("live", "bow", "bath", "brass", "er", "jacques", "ally", "examination", "aftermarket")} if "entries" in look("live") else {}
+    check("兩種唸法分開寫，次重音照舊", said.get("live") == "liv, laiv" and said["bow"] == "bəu, bau" and not any("ˌ" in said[w] for w in ("bath", "brass", "er", "jacques")) and said["ally"] == "ˈælai, əˈlai" and "ˌ" in said["examination"] and "ˌ" in said["aftermarket"], said)
     check("音標沒有西里爾字母", "ә" not in json.dumps([look(w) for w in ("reluctant", "above", "banana")], ensure_ascii=False) and look("reluctant")["entries"][0]["ipa"] == "riˈlʌktənt")
     ranks = [app.dict.rank(w) for w in ("house", "went", "don't", "reluctant", "countenance")]
     check("分級排名", ranks[0] < 2000 and ranks[1] < 100 and ranks[2] < 100 and 2000 < ranks[3] < 5000 and ranks[4] > 5000, ranks)

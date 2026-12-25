@@ -131,14 +131,18 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     const li = el('li'), row = el('div', 'gr-item'), text = el('div'), name = el('div', '', long(kind)), bar = el('div', 'gr-bar'), full = el('span'), note = el('div', 'gr-sm');
     const own = el('span', 'gr-own', tr`原文就是這一級`);
     if (pack.notes[kind]) name.append(el('span', 'gr-sm', `　${pack.notes[kind]}`));
-    name.append(own);
+    name.append('\u2002', own); // 用空白隔開，不用邊距：換到下一行時才會從最左邊開始
     const sw = toggle(false, (v) => {
       if (mode !== 'pick') { mode = 'pick'; modes.set('pick'); }
       if (v) picked.add(kind); else picked.delete(kind);
       changed();
     }, long(kind));
     // 一種只露出一顆：平常是刪掉；刪了、還沒做新的，就是復原（跟對話框關過沒有無關，放 30 天）；做了新的又變回刪掉
-    const drop = icon('trash', tr`刪掉做好的${long(kind)}`, () => throwAway(kind), 'gr-raised r-drop'), back = icon('undo', tr`復原刪掉的${long(kind)}`, () => throwAway(kind, true), 'gr-raised gr-good r-back');
+    const drop = btn(tr`刪掉`, () => throwAway(kind)), back = btn(tr`復原`, () => throwAway(kind, true));
+    drop.classList.add('r-drop');
+    back.classList.add('r-back');
+    drop.setAttribute('aria-label', tr`刪掉做好的${long(kind)}`);
+    back.setAttribute('aria-label', tr`復原刪掉的${long(kind)}`);
     bar.append(full);
     text.append(name, bar, note);
     row.append(text, drop, back, sw.node);

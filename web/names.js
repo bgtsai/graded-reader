@@ -27,7 +27,7 @@ function box(name, value, onSave) {
 export async function openNames(book, title, onClose) {
   const d = dialog(tr`人名`, onClose), { node } = d, list = el('ul', 'gr-list gr-open'), find = el('input', 'gr-input'), empty = el('div', 'gr-sm'), more = btn(tr`顯示更多`, () => { shown += PAGE; paint(); });
   let names = [], shown = PAGE, last = null;
-  const line = el('div', 'gr-row'), said = el('span', 'gr-sm'), undo = btn(tr`復原`, () => act({ do: 'undo', change: last }, () => tr`已經換回來了`));
+  const line = el('div', 'gr-row'), said = el('span', 'gr-sm'), undo = icon('undo', tr`復原`, () => act({ do: 'undo', change: last }, () => tr`已經換回來了`));
   said.setAttribute('role', 'status');
   line.append(said, undo);
   find.type = 'search';

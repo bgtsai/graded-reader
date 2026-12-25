@@ -1,5 +1,5 @@
 // 〔設定〕的「語言」：勾選要用的、選我的語言、每種的預設難度、裝別人做的語言包。第一次使用也用這裡的清單。
-import { btn, el, flag, icon, setOff, toggle } from '/ui/gr-ui.js';
+import { btn, el, flag, icon, named, setOff, toggle } from '/ui/gr-ui.js';
 import { joined, tr } from '/ui/text.js';
 import { langName } from './ready.js';
 import { api } from './reader/store.js';
@@ -25,8 +25,8 @@ export function langRows(got, { books = false, onChange, onWrong, onRemove }) {
     const li = el('li'), item = el('div', 'gr-item'), text = el('div', 'gr-tell'), name = langName(l.code, l.own), chosen = () => got.languages.filter((x) => x.chosen).map((x) => x.code);
     const can = books ? '' : l.book && l.native ? tr`改寫這種語言的書、介面和翻譯` : l.book ? tr`改寫這種語言的書；還沒有介面和翻譯` : tr`介面和翻譯；還不能改寫這種語言的書`;
     const more = l.source === null || books ? '' : tr`來源：${l.source}`, untold = l.book && !l.tested && l.code !== 'en' ? tr`還沒有人試過效果` : '';
-    text.append(el('div', '', name === l.own ? name : `${l.own}　${name}`), ...[can, untold, more].filter(Boolean).map((t) => el('div', 'gr-sm', t)));
-    item.append(flag(l.flag, l.code), text);
+    text.append(named(flag(l.flag, l.code), name === l.own ? name : `${l.own}　${name}`), ...[can, untold, more].filter(Boolean).map((t) => el('div', 'gr-sm', t)));
+    item.append(text);
     if (l.source !== null && onRemove) item.append(icon('trash', tr`移除 ${l.own}`, () => onRemove(l)));
     if (!books && l.book && l.chosen) {
       const pick = el('select', 'gr-input gr-w1');
@@ -61,8 +61,8 @@ export async function languages(sec) {
     rows.draw(got);
     bad.replaceChildren(...Object.entries(got.wrong).map(([code, why]) => {
       const li = el('li'), item = el('div', 'gr-item'), text = el('div', 'gr-tell');
-      text.append(el('div', '', code), el('div', 'gr-sm gr-is-bad', why));
-      item.append(flag('', code), text, icon('trash', tr`移除 ${code}`, () => remove(code, code)));
+      text.append(named(flag('', code), code), el('div', 'gr-sm gr-is-bad', why));
+      item.append(text, icon('trash', tr`移除 ${code}`, () => remove(code, code)));
       li.append(item);
       return li;
     }));

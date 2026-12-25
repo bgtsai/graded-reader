@@ -226,8 +226,8 @@
 [data-wide] .gr .gr-seg.gr-full>button{overflow:hidden;text-overflow:ellipsis}
 /* 國旗：語言名稱前面那一個，14 高＝跟名稱的字一樣高。清單裡自己一欄、跟名稱那一行對齊：（名稱行高 20－14）÷2＝3；只有名稱一行時跟著置中 */
 .gr-flag{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:19px;height:14px;border-radius:2px;object-fit:cover;box-shadow:0 0 0 1px var(--gr-line);font-size:11px;line-height:1;color:var(--gr-dim)}
-.gr-open .gr-item>.gr-flag:first-child{flex:0 0 auto;align-self:flex-start;margin-top:3px}
-.gr-open .gr-item>.gr-flag:first-child:has(+.gr-tell>:only-child){align-self:center;margin-top:0}
+.gr-named{display:flex;align-items:flex-start;gap:var(--gr-s2)}.gr-named>.gr-flag{margin-top:3px}.gr-named>:last-child{min-width:0}
+.gr .gr-open .gr-item>.gr-sw{margin-left:calc(var(--gr-col) - 48px)} /* 列尾的開關佔一格、靠右：前面的選單、按鈕才跟別列的切齊 */
 .gr-open .gr-item>.gr-tell{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
 /* 面板：內容寬＝4 格 316；左右內距 16 */
 .gr-panel{width:calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2);padding:var(--gr-s4);border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
@@ -239,7 +239,7 @@
 :is(.gr-card,.gr-panel) .gr-sec{margin-top:var(--gr-s3);padding-top:calc(var(--gr-s3) - 1px)}
 /* 上下排的間距全部在這裡，頁面不准自己寫（tests/check_design.py 會擋）。:where 讓它輸給元件自己的樣式。
    說明接說明 4；控制項與說明之間 8；下一個欄位、清單上下 12；下一個小標題 16。橫著排的容器裡不算。沒有名稱的 div 是頁面拿來分組的，當成一列 */
-:where(.gr-row,.gr-field,.gr-sm,.gr-t-sec,.gr-alert,.gr-inset,.gr-area,.gr-fixed,.gr-seg,.gr-acts,.gr-pair,div:not([class]))+:where(.gr-row,.gr-field,.gr-sm,.gr-inset,.gr-area,.gr-fixed,.gr-seg),
+:where(.gr-row,.gr-field,.gr-sm,.gr-t-sec,.gr-alert,.gr-inset,.gr-area,.gr-fixed,.gr-seg,.gr-acts,.gr-pair,.gr-named,div:not([class]))+:where(.gr-row,.gr-field,.gr-sm,.gr-inset,.gr-area,.gr-fixed,.gr-seg),
 :where(.gr-input)+:where(.gr-row,.gr-sm),:where(.gr-sec,.gr-box)>:where(*)+:where(div:not([class])){margin-top:var(--gr-s2)}
 :where(.gr-sm)+:where(.gr-sm){margin-top:var(--gr-s1)}
 /* 中間夾著藏起來的說明也一樣隔 8 */
@@ -276,6 +276,9 @@
 /* 說明的行數會變：先留兩行，下面的東西才不會跳 */
 .gr-sm.gr-two{min-height:calc(var(--gr-lh-sm)*2)}
 .gr-acts{display:flex;gap:var(--gr-s2);margin-top:var(--gr-s3)}
+@media (max-width:560px){ /* 手機一列剛好四顆：平均分滿，左右都切齊 */
+ html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4),html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4)~.gr-btn{flex:1 1 0;width:auto}
+}
 .gr-acts.gr-far{margin-top:var(--gr-s6)} /* 一整頁一步的，離內容遠一點 */
 
 /* 進度光圈：四周一圈，不擋點擊。要在閱讀器工具列（999999）上面：從上緣中間開始亮，被蓋住就看不到前三成 */
@@ -359,7 +362,7 @@
 .gr-ready-mid{display:flex;align-items:center;gap:var(--gr-s2);min-width:0}
 .gr-ready-mid>:first-child{margin:0 auto} /* 「原文」代替進度條，在別列進度條的正中間 */
 /* 圈起來的短標籤，接在名稱後面 */
-.gr-own{display:inline-block;margin-left:var(--gr-s2);padding:0 var(--gr-s2);border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
+.gr-own{display:inline-block;padding:0 var(--gr-s2);border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 .gr-ready-n{text-align:right;font-variant-numeric:tabular-nums}
 .gr-ready-foot{margin-top:var(--gr-s2);padding-top:calc(var(--gr-s2) - 1px);border-top:1px solid var(--gr-line)} /* 只有排隊的書有，放最下面，上面幾列才對得齊 */
 [data-state="ok"]:not(.gr-lift)>.gr-ready-n{color:var(--gr-ok)}

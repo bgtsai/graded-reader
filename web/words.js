@@ -53,7 +53,7 @@ const find = el('input', 'gr-input w-find');
 find.type = 'search';
 find.placeholder = tr`搜尋單字或中文`;
 find.setAttribute('aria-label', tr`搜尋單字或中文`);
-const books = el('select', 'gr-input');
+const books = el('select', 'gr-input w-by');
 books.setAttribute('aria-label', tr`依書篩選`);
 const kind = el('select', 'gr-input');
 kind.setAttribute('aria-label', tr`依進度篩選`);

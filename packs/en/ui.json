@@ -672,6 +672,7 @@
  "回收桶是空的。從書架移除的書會在這裡放 30 天。": "Nothing here. Books you remove from the shelf stay here for 30 days.",
  "{0} 本，放 30 天後刪掉書檔": "{0} {0|book|books}; the files are deleted after 30 days",
  "刪除": "Delete",
+ "刪掉": "Delete",
  "刪掉這 {0} 本的書檔？": "Delete the files of {0|this|these} {0} {0|book|books}?",
  "剩 {0} 天": "{0} {0|day|days} left",
  "還原 {0}": "Bring back {0}",

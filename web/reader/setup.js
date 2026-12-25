@@ -67,6 +67,7 @@ export function setupGroup(panel, flow, spec) {
   // ---- 改寫與翻譯 ----
   const { simple } = boxes, first = el('div'), levelName = el('span', 'gr-sm'), stats = el('div', 'gr-sm read-stats');
   const level = seg(flow.pack.levels.map((l) => [l, l]), flow.level, (l) => { flow.setLevel(l); show(); });
+  level.node.classList.add('gr-full');
   level.node.setAttribute('aria-label', tr`難度`);
   row(first, tr`難度`, levelName);
   first.append(level.node, stats);

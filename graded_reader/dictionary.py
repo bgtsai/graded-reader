@@ -7,7 +7,7 @@ import unicodedata
 from .calibre import ro_uri
 from .text import mark, tr
 
-FORMAT = 2
+FORMAT = 3
 
 KIND = {"p": mark("過去式"), "d": mark("過去分詞"), "i": mark("現在分詞"), "3": mark("第三人稱單數"), "r": mark("比較級"), "t": mark("最高級"), "s": mark("複數")}
 SHORT = {"can't": "can", "cannot": "can", "won't": "will", "shan't": "shall", "ain't": "be", "'tis": "it", "'twas": "it", "'twill": "it",

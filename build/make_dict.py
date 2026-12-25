@@ -15,7 +15,7 @@ import sys
 
 import opencc
 
-FORMAT = 2  # 改表結構時加 1，程式會檢查
+FORMAT = 3  # 改表結構時加 1，程式會檢查
 
 # ECDICT 沒有收這些變化形
 EXTRA_FORMS = {"be": "am is are was were been being", "have": "has had having hath hast", "do": "does did done doing doth dost",
@@ -64,11 +64,25 @@ def arpa_to_ipa(phones):
     return text
 
 
-def fix_ipa(s):
+BEAT = re.compile(r"[aeɔo]i|[aəo]u|[iueɛ]ə|[aeiouæɑɒɔəɜɪʌɛʊ]ː?|(?<=[^aeiouæɑɒɔəɜɪʌɛʊːˈˌ])[lnm]$")  # 一個音節
+
+
+def two_ways(s, beats):
+    """逗號（句點）後面沒空白，可能是次重音，也可能是分開兩種唸法（live：liv.laiv）。beats＝cmudict 說這個字有幾個音節：
+    合起來太多、拆開剛好，而且每一段都標了重音或都沒標，才是兩種唸法。"""
+    if re.search(r"^[,.]|[,.]\s*[,.]|;", s):  # 開頭的、連著兩個的，裡面有一個真的是次重音
+        return False
+    parts = [x.strip() for x in re.split(r"[,.]", s) if x.strip()]
+    count = [len(BEAT.findall(x)) for x in parts]
+    return len(parts) > 1 and bool(beats) and sum(count) > max(beats) and set(count) <= set(beats) and len({"ˈ" in x for x in parts}) == 1
+
+
+def fix_ipa(s, beats=()):
     """ECDICT 的音標混用西里爾字母 ә、撇號當重音、逗號當次重音。清不乾淨的丟掉，改用 cmudict。"""
     s = s.strip().replace("ә", "ə").replace("^", "g").replace("ɒ:", "ɔ:").replace(":", "ː").replace("g", "ɡ")
     s = re.sub(r"['`’ʹ′]", "ˈ", s)
-    s = re.sub(r"[,.](?=\S)", "ˌ", s)
+    s = re.sub(r"[,.]\s+(?=[^\s,.])", ", ", s)  # 後面有空白的一定是分開兩種唸法
+    s = re.sub(r"[,.]\s*(?=\S)", ", ", s) if two_ways(s, beats) else re.sub(r"[,.](?=\S)", "ˌ", s)
     if BAD_IPA.search(s) or re.search(r"j(?![aeiouæɑɒɔəɜɪʌˈˌ])", s):  # j 後面沒有母音＝原始資料缺字
         return ""
     return s
@@ -101,9 +115,10 @@ def main(argv):
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
 
-    sounds = {}
+    sounds, beats = {}, {}
     for line in (cmu / "cmudict.dict").read_text(encoding="utf-8").splitlines():
         word, *phones = line.split("#")[0].split()
+        beats.setdefault(word.split("(")[0], set()).add(sum(p[-1].isdigit() for p in phones))
         if "(" not in word:
             sounds[word] = arpa_to_ipa(phones)
 
@@ -121,7 +136,7 @@ def main(argv):
             # 網路釋義雜訊多，排最後
             lines.sort(key=lambda x: x.startswith("[网络]"))
             key = word.lower()
-            ipa = fix_ipa(r["phonetic"])
+            ipa = fix_ipa(r["phonetic"], beats.get(key, ()))
             if not ipa and key in sounds:
                 ipa, filled = sounds[key], filled + 1
             rank = rank_of(r)

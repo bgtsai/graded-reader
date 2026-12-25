@@ -83,6 +83,12 @@ export function flag(country, code) {
   if (country) { e.src = `/ui/flags/${country}.svg`; e.alt = ''; }
   return e;
 }
+/** 清單裡名稱那一行，前面帶國旗；下面的說明跟國旗一樣從最左邊開始。 */
+export function named(mark, text) {
+  const e = el('div', 'gr-named');
+  e.append(mark, el('span', '', text));
+  return e;
+}
 /** 熟練程度。left：還要連續記得幾次才算熟，0＝熟了；known＝使用者說已經會了，不畫圓點。 */
 export function level(left, known = false, max = 5) {
   const text = known ? tr`不再考` : left ? tr`再 ${left} 次` : tr`熟了`, box = el('span', 'gr-level gr-sm');

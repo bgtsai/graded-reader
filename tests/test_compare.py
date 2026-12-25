@@ -376,6 +376,7 @@ def cap(c):
         for left, right in (("zh", "simple"), ("simple", "original")):
             c.js("([a, b]) => F.setSides(a, b)", [left, right])
             c.until("C.on && C.start && (F.swap(), !C.rowsNow()[0].querySelector('gr-wait'))", 10)
+            c.pg.add_style_tag(content=".gr-toast,.cwfm-toolbar-top,.cwfm-toolbar-top-bg,.read-bar{visibility:hidden!important}")  # 截圖時不能有別的東西蓋在字上面
             for size, width, height in ((100, 1100, 800), (180, 1024, 690), (290, 1024, 690)):
                 c.pg.set_viewport_size({"width": width, "height": height})
                 c.js("(n) => { for (const t of Object.values(__cwfm.settings.grType)) t.lineSpacing = 1.5; T.r.setStyles?.(`html{font-size:${n}%!important}p,li,div{line-height:1.5!important}`); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })) }", size)
