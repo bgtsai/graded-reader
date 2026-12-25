@@ -301,6 +301,12 @@
 .gr-word{background:var(--gr-word);border-radius:4px}
 .gr-gap{text-decoration:underline dashed 2px var(--gr-gap);text-underline-offset:.25em;cursor:help}
 
+/* 文章裡要複習的字：底線，看過、選過的變淡 */
+.gr .gr-due{text-decoration-line:underline;text-decoration-thickness:2px;text-decoration-color:var(--gr-accent);text-underline-offset:.25em;border-radius:4px;cursor:pointer}
+.gr .gr-due[data-done]{text-decoration-color:var(--gr-off)}
+.gr .gr-due[data-on]{background:var(--gr-word)}
+@media (hover:hover){.gr .gr-due:not([data-on]):hover{background:var(--gr-over)}}
+
 /* 查字卡片 */
 .gr-card .gr-head{overflow-wrap:anywhere;font-size:var(--gr-fs-page);line-height:var(--gr-lh-page)}
 .gr-card .gr-ctx{margin-top:var(--gr-s2);font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);min-height:var(--gr-lh-sec)}

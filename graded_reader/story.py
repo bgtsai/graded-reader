@@ -182,6 +182,7 @@ class Stories:
         self._lock = threading.RLock()
         self._now = None                           # 正在寫哪一種：{"source", "lang"}
         self._error = ""
+        self._turning = set()                      # 正在翻譯哪幾篇
         self._fails, self._missed = 0, {}          # 閒著時連續失敗幾次；{字: 沒寫進去幾次}
 
     # ---- 有哪些字 ----
@@ -190,7 +191,9 @@ class Stories:
 
     def _pool(self, source, lang, now):
         """要排進短文的字，照複習的順序；一篇只有一種語言。"""
-        cards = self.review.queue(lang=lang, now=now)["cards"]
+        return self._words(self.review.queue(lang=lang, now=now)["cards"])
+
+    def _words(self, cards):
         cards = [c for c in cards if c["lang"] in self.words.packs.books]
         return [{"id": c["id"], "word": c["word"], "lang": c["lang"], "zh": (c["seen"] or {}).get("sense") or c["zh"], "seen": (c["seen"] or {}).get("shown") or ""}
                 for c in cards if c["lang"] == cards[0]["lang"]]
@@ -328,14 +331,30 @@ class Stories:
         self.hub.send("story")
 
     def _translate(self, number):
-        story = self._rows("id=?", number)[0]
-        ask, size, sents, pair, system = self._zh_ask(story)
+        with self._lock:
+            if number in self._turning:
+                return
+            self._turning.add(number)
         try:
+            story = self._rows("id=?", number)[0]
+            ask, size, sents, pair, system = self._zh_ask(story)
             raw = self._patient(ask, size, {"kind": "STORY-ZH", "words": WORDS})
+            self._zh_save(story, raw, sents, pair, system, self.rewriter.source.model)
         except (NotReady, Superseded):
-            return      # 還是讀得了；閒著時再補，點句子也會問
-        self._zh_save(story, raw, sents, pair, system, self.rewriter.source.model)
-        self.hub.send("story")
+            pass        # 還是讀得了；閒著時再補，使用者也可以按〔看翻譯〕再要一次
+        finally:
+            with self._lock:
+                self._turning.discard(number)
+            self.hub.send("story")
+
+    def translate(self, number):
+        """使用者要看整篇翻譯，但還沒翻好（上次模型沒空、出錯）：再翻一次。正在翻就等它。"""
+        story = self._open(number)
+        if story["translated"]:
+            return
+        if not self.rewriter.source.ready:
+            raise NotReady(tr("模型還沒好。"))
+        threading.Thread(target=self._translate, args=(number,), daemon=True).start()
 
     def idle_job(self, model):
         """模型閒著時先寫好下一篇。沒讀過短文的人不會用到。"""
@@ -384,9 +403,9 @@ class Stories:
         with self._lock:
             writing, error = self._now == {"source": source, "lang": lang}, self._error
         targets = [] if story else self.pick(source, lang, now)
-        pool = self._pool(source, lang, now)
+        queue = self.review.queue(lang=lang, now=now)
         source_ = self.rewriter.source
-        return {"story": self._public(story, now) if story else None, "writing": writing, "error": error, "ready": source_.ready, "words": len(pool), "next": [w["word"] for w in targets],
+        return {"story": self._public(story, now) if story else None, "writing": writing, "error": error, "ready": source_.ready, "words": len(self._words(queue["cards"])), "langs": queue["langs"], "next": [w["word"] for w in targets],
                 "outside": source_.outside, "price": self.price(source, lang) if source_.outside else None,
                 "genres": [{"id": g, "name": tr(name)} for g, (name, _) in GENRES.items()]}
 
@@ -396,8 +415,7 @@ class Stories:
         for n, w in enumerate(s["words"]):
             card = self.review._one(w["id"]) if n in alive else None
             words.append({"word": w["word"], "on": n in alive, "said": w["zh"], **({k: card[k] for k in ("id", "ipa", "zh", "from_model", "clicks", "next", "seen")} if card else {})})
-        return {**{k: s[k] for k in ("id", "at", "lang", "level", "genre", "title", "paras", "marks")}, "words": words, "translated": bool(s["translated"]), "same": pair.same,
-                "say": pair.book.say, "gap": " " if pair.book.cut.space else ""}
+        return {**{k: s[k] for k in ("id", "at", "lang", "level", "genre", "title", "paras", "marks")}, "words": words, "translated": bool(s["translated"]), "translating": s["id"] in self._turning, "pack": self.words.packs.public(s["lang"]), "gap": " " if pair.book.cut.space else ""}
 
     def price(self, source, lang):
         """外部 API 寫一篇（加翻譯）大約多少。用過兩篇以上就拿實際的平均，不然從字元數推。"""
@@ -412,9 +430,9 @@ class Stories:
             pair = self.words.packs.pair(targets[0]["lang"])
             sent = sum(guess(m["content"]) for m in self._ask(source, targets, "mystery")[0])
             real = [sent + (0 if pair.same else guess(self.prompts.system(pair.tag, pair)) + 300), 280 + (0 if pair.same else 380)]
-        r = self.db.one("SELECT price_in, price_out, currency FROM source WHERE id=?", (number,)) or {}
+        r = self.db.one("SELECT name, price_in, price_out, currency FROM source WHERE id=?", (number,)) or {}
         cost = None if r.get("price_in") is None or r.get("price_out") is None else (real[0] * r["price_in"] + real[1] * r["price_out"]) / 1e6
-        return {"tokens": round(sum(real)), "cost": cost, "currency": r.get("currency", "USD"), "known": known}
+        return {"tokens": round(sum(real)), "cost": cost, "currency": r.get("currency", "USD"), "known": known, "name": r.get("name", "")}
 
     def _open(self, number):
         rows = self._rows("id=? AND done_at IS NULL AND gone_at IS NULL", number)
@@ -437,6 +455,13 @@ class Stories:
         with self._lock:
             self._open(number)
             self.db.run("UPDATE story SET gone_at=? WHERE id=?", (time.time(), number))
+
+    def keep(self, number):
+        """按錯了〔換一篇〕：拿回來。"""
+        with self._lock:
+            if not self._rows("id=? AND done_at IS NULL AND gone_at IS NOT NULL", number):
+                raise BadStory(tr("這一篇收不回來了。"))
+            self.db.run("UPDATE story SET gone_at=NULL WHERE id=?", (number,))
 
     def finish(self, number, marks, now=None):
         """按了〔完成〕：沒點過的當作記得，一次全部記錄。回傳給〔復原〕用的東西。"""

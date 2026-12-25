@@ -19,13 +19,15 @@ from check_strings import pretend_pack  # noqa: E402
 from test_getpack import pack, zipped  # noqa: E402
 from test_flow import SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
+from fake_story import story as fake_story  # noqa: E402
+from graded_reader.story import messages, parse  # noqa: E402
 
 ONLY = os.environ.get("ONLY", "")  # ONLY="設定 關於|閱讀的設定" 只看名稱這樣開頭的幾頁
 LANG = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else ""
 WIDE = """() => { const out = [], han = /[\u3400-\u9fff\uff01-\uff5e\u3001-\u3011]/, top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1) ?? document;
   for (const e of top.querySelectorAll('*')) {
     if (e.closest('script,style,[data-user]') || !e.checkVisibility?.()) continue;
-    for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|霞鶩文楷|日本語|繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
+    for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|這句的中文|這是第[0-9]+句|（週.）|霞鶩文楷|日本語|繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
   }
   return [...new Set(out)]; }"""
 
@@ -34,6 +36,8 @@ FREE = {
     ".gr-toast *": "短訊息浮在畫面下方正中央，寬度跟著字變",
     ".cwfm-toolbar-top *,.cwfm-toolbar-bottom *,.read-bar *": "閱讀器的工具列：中間那一組對齊書頁，不是對齊別的按鈕",
     ".v-acts *,.v-grade *,.v-more *": "複習的答案按鈕置中，跟著卡片",
+    ".v-done>*": "複習頁只有一段話的時候，標題、說明、按鈕整塊置中",
+    ".read-card *": "查字卡片浮在點到的字旁邊，左右跟著那個字",
 }
 
 LOOK = r"""(FREE) => {
@@ -50,7 +54,7 @@ LOOK = r"""(FREE) => {
   for (const e of all.filter((x) => x.matches('.gr-box,.gr-panel,.gr-toast'))) {
     const r = box(e);
     for (const x of document.querySelectorAll('.gr *')) {
-      if (x.contains(e) || e.contains(x) || !shown(x) || !solid(x) || !['sticky', 'fixed', 'absolute'].includes(css(x).position)) continue;
+      if (x.contains(e) || e.contains(x) || x.closest('.read-card') || !shown(x) || !solid(x) || !['sticky', 'fixed', 'absolute'].includes(css(x).position)) continue;
       const q = box(x);
       if (q.right <= r.left || q.left >= r.right) continue;
       if (q.bottom > r.top - 4 && q.top < r.top) say('上緣被蓋住', e, `← ${name(x)}`);
@@ -233,6 +237,33 @@ def pages(c, book):
         ids = [r["id"] for r in c.app.sources.rows()]
         c.app.use_source(ids[0] if k else 0)
 
+    def story(written=True):
+        """複習短文：寫好的一篇，或還沒寫。"""
+        app = c.app
+        if not getattr(c, "awake", False):  # 查整句、查字要模型
+            c.awake = True
+            if not app.engine.ready:
+                app.start_engine()
+            for _ in range(100):
+                if app.engine.ready:
+                    break
+                c.rest(100)
+        app.settings.update({"review_way": "story"})
+        app.db.run("DELETE FROM story")
+        targets = app.story.pick("due", "")
+        if written:
+            pair = app.packs.pair("en")
+            got = parse(fake_story(messages("", pair, "B1", "facts", targets)[1]["content"]), [w["word"] for w in targets], pair, app.dict)
+            for p in got["paras"]:
+                for s in p:
+                    s["zh"] = "" if pair.same else "這是一句翻譯。" if not LANG else "Translated."
+            app.story._save(got, "due", targets, pair, "B1", "facts", "", "m")
+            app.db.run("UPDATE story SET translated=1")
+
+    def undone():
+        for t in ("review", "review_log"):
+            c.app.db.run(f"DELETE FROM {t}")
+
     def names():
         if LANG == "en":  # 英文母語看英文書沒有翻譯，也就沒有人名表：當成法文書
             c.app.books.speak(book, "fr")
@@ -288,7 +319,15 @@ def pages(c, book):
         "提示詞 用外部 API": lambda: (source(1), sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("SENSE"), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)"), source(0)),
         "其他裝置": lambda: (go("/"), click(tr("其他裝置"))),
         "單詞本": lambda: go("/words"),
-        "複習": lambda: go("/review"),
+        "複習": lambda: (c.app.settings.update({"review_way": "read"}), go("/review")),
+        "短文": lambda: (story(), go("/review"), c.pg.locator(".v-text").wait_for()),
+        "短文 看翻譯": lambda: (story(), go("/review"), LANG == "en" or click(tr("看翻譯"))),
+        "短文 最下面": lambda: (story(), go("/review"), c.pg.locator(".v-text").wait_for(), c.js("scrollTo(0, 9999)"), c.rest(200)),
+        "短文 解釋卡片": lambda: (story(), go("/review"), c.pg.locator(".gr-due").first.click(), c.rest(500)),
+        "短文 查整句": lambda: (story(), go("/review"), c.pg.locator(".v-text gr-s").first.dblclick(position={"x": 5, "y": 8}), c.rest(500)),
+        "短文 還沒寫": lambda: (story(False), source(1), go("/review"), c.rest(400), source(0)),
+        "短文 讀完": lambda: (story(), go("/review"), c.pg.locator(".v-acts [data-main]").click(), c.rest(500), undone()),
+        "提示詞 複習短文": lambda: (sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("STORY")),
         "第一次使用": lambda: go("/setup"),
         "閱讀": reading,
         **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},

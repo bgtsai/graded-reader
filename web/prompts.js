@@ -7,8 +7,8 @@ import { span } from './prep.js';
 import { langName, langSelect } from './ready.js';
 import { tell } from './sources.js';
 
-const ASKS = { SENSE: tr`查單字`, SENTENCE: tr`查整句` };
-const ABOUT = { SENSE: tr`點一個字時，問它在這句話裡的意思。`, SENTENCE: tr`點兩下查整句時用的。對照頁已經翻好的句子會直接拿來用。` };
+const ASKS = { SENSE: tr`查單字`, SENTENCE: tr`查整句`, STORY: tr`複習短文` };
+const ABOUT = { SENSE: tr`點一個字時，問它在這句話裡的意思。`, SENTENCE: tr`點兩下查整句時用的。對照頁已經翻好的句子會直接拿來用。`, STORY: tr`複習時把要複習的字寫成一篇短文用的。改了之後，下一篇開始用新的；寫好的不會重寫。` };
 /** 改到一半關掉對話框，再打開還在；整頁重新整理才沒有。 */
 const drafts = {};
 
@@ -37,10 +37,11 @@ export async function openPrompts(lang = 'en') {
     box.append(field(tr`哪種語言的書`, say, 'q-lang'));
   }
   const mine = field(tr`可以改的部分`, text, 'q-text');
-  mine.append(el('div', 'gr-sm', tr`中文、英文都可以寫。改完先試一段，看起來對了再存。`));
+  const how = el('div', 'gr-sm'), why = el('div', 'gr-sm');
+  mine.append(how);
   const past = el('div', 'gr-row'), pastSays = el('div', 'gr-sm'); // 舊的提示詞做的：不改內容也能重做（程式更新換了原本的提示詞時用）
   past.append(pastSays, btn(tr`重做舊的`, () => keep()));
-  box.append(which, mine, past, el('div', 'gr-sm', tr`後面固定接這一段，不能改：程式靠它把每一句對回原文。`), locked);
+  box.append(which, mine, past, why, locked);
 
   // ---- 試 ----
   const sec = el('div', 'gr-sec'), passage = area(4), word = el('input', 'gr-input'), note = el('div', 'gr-sm'), line = el('div', 'gr-row'), out = el('div', 'gr-versus');
@@ -89,6 +90,10 @@ export async function openPrompts(lang = 'en') {
     text.value = drafts[draft(k)] ?? p.text;
     locked.textContent = p.locked;
     about.textContent = ABOUT[k] ?? (k === pack.tag ? tr`對照、單頁看中文時用的。` : tr`這一級的改寫要多簡單、保留什麼。每個難度各有一份，改一份不影響別的。`);
+    // 短文是拿要複習的字寫的，沒有一段原文可以試
+    sec.hidden = k === 'STORY';
+    how.textContent = sec.hidden ? tr`中文、英文都可以寫。` : tr`中文、英文都可以寫。改完先試一段，看起來對了再存。`;
+    why.textContent = sec.hidden ? tr`後面固定接這一段，不能改：程式靠它找出標題和要複習的字。` : tr`後面固定接這一段，不能改：程式靠它把每一句對回原文。`;
     passage.value = isWord() ? sentence : para;
     sayRow.firstChild.textContent = isWord() ? tr`句子` : tr`原文（先放你最近讀的一段，可以換成別的）`;
     wordRow.hidden = k !== 'SENSE';

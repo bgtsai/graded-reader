@@ -1,9 +1,10 @@
 """複習短文：升級舊資料、找出要複習的字寫在哪裡、寫與翻譯、閒著先寫、外部 API、完成與復原、頁面。
-python3 tests/test_story.py [引擎…]（--no-pages 只測後端）[--shots 資料夾]；--mutants 逐條改壞（ONLY="名稱|名稱"）。"""
+python3 tests/test_story.py [引擎…]（--no-pages 只測後端、--pages 只測頁面）[--shots 資料夾]；--mutants 逐條改壞，加 --pages 是頁面的（ONLY="名稱|名稱"）。"""
 import http.client
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -13,9 +14,10 @@ import time
 ROOT, HERE = pathlib.Path(__file__).resolve().parents[1], pathlib.Path(__file__).parent
 sys.path[:0] = [str(ROOT), str(HERE)]
 from fake_api import KEY, Api  # noqa: E402
+import test_flow as tf  # noqa: E402
 from test_backend import Client  # noqa: E402
 
-BAD = []
+BAD = tf.BAD
 WORDS = {"reluctant": "The reluctant man smiled.", "whisper": "She whispered his name.", "lantern": "A lantern hung by the door.", "bargain": "He made a bargain with the king.",
          "harbor": "The harbor was full of ships.", "stubborn": "The stubborn mule sat down.", "glance": "He glanced at the clock.", "thief": "The thieves ran away.",
          "weary": "The weary men slept.", "orchard": "They hid in the orchard.", "velvet": "She wore a velvet coat."}
@@ -311,6 +313,278 @@ def outside(tmp):
     app.close()
 
 
+# ---- 頁面 ----
+def pages(pw, name, tmp, mutant=None):
+    c = tf.Case(pw, name, tmp, mutant)
+    try:
+        reading(c)
+        paying(c)
+        prompt(c)
+        c.ok("沒有錯誤訊息", not [e for e in c.errs if "/api/calibre/books" not in e], c.errs[:4])
+    except Exception:
+        c.shot("stopped")
+        raise
+    finally:
+        c.close()
+
+
+def reading(c):
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    text = lambda: js("document.querySelector('#app').innerText")
+    title = lambda t, s=6: c.until(f"document.querySelector('.v-card h2, .v-card .gr-t-sec')?.textContent === {t!r}", s)
+    marks = lambda: json.loads(app.db.one("SELECT marks FROM story ORDER BY id LIMIT 1")["marks"])
+    due = lambda n: pg.locator(f".gr-due[data-w='{n}']").first
+    rows = lambda: js("[...document.querySelectorAll('.v-list select')].map((s) => s.value)")
+    c.ctl(delay=0.005, story={"forms": SURFACE})
+    app.settings.update({"story_genres": ["facts"]})
+    names = list(WORDS)[:9]
+    for w in names:
+        app.words.add({"word": SURFACE.get(w, w), "sentence": WORDS[w], "title": "Old Book", "chapter": "Chapter 1", "cfi": "x"})
+    ids = {w["word"]: w["id"] for w in app.words.all()}
+    c.ctl(delay=0.005, story_s=1.5, story={"forms": SURFACE})
+    pg.goto(c.base + "/review")
+    pg.get_by_role("button", name="短文", exact=True).click()
+    ok("還沒寫：說會放進哪幾個字", title("寫一篇短文") and "把這 5 個字" in text() and "還有 9 個" in text(), text())
+    ok("本機模型不寫費用", "token" not in text())
+    ok("模型沒開：按不了、寫原因", js("[...document.querySelectorAll('#app .v-acts button')][0].getAttribute('aria-disabled')") == "true" and "模型還沒好" in text(), text())
+    c.shot("1_offer")
+    app.start_engine()
+    ok("模型好了：自己變成可以按", c.until("[...document.querySelectorAll('#app .v-acts button')][0].getAttribute('aria-disabled') === 'false'", 8))
+    until(lambda: app.words.idle_job("m") is None)
+    pg.get_by_role("button", name="寫短文").click()
+    ok("正在寫", title("正在寫短文", 1), text())
+    c.shot("2_writing")
+    ok("寫好了自己出現", c.until("!!document.querySelector('.v-text')", 9), text())
+    until(lambda: app.db.one("SELECT translated FROM story WHERE id=1")["translated"])
+    ok("畫底線的就是這五個字，清單也是", js("document.querySelectorAll('.gr-due').length") == 5 and len(rows()) == 5 and rows() == ["2"] * 5, (js("document.querySelectorAll('.gr-due').length"), rows()))
+    ok("知識短文：註明不保證正確", "不保證正確" in text())
+    ok("離開旁邊寫不會記錄", "離開\n不會記錄" in text().replace("\n\n", "\n"), text()[-80:])
+    c.shot("3_story")
+    before = js("[...document.querySelectorAll('.v-text p')].map((p) => p.innerText)")
+
+    # 解釋卡片
+    first = js("document.querySelector('.gr-due').textContent")
+    due(0).click()
+    card = pg.locator(".read-card").first
+    card.wait_for()
+    said = card.inner_text()
+    ok("點底線的字：意思、書裡那一句、五個選項", all(x in said for x in ("Old Book", "忘了", "有點難", "記得", "已經會了", "移除", "1 天後再考")) and first in js("document.querySelector('.read-card mark').textContent"), said)
+    ok("點開看過：放在有點難", c.until("document.querySelector('.v-list select').value === '1'", 2) and until(lambda: marks() == {"0": 1}, 2), (rows(), marks()))
+    ok("看過的變淡，別的不變", js("[...document.querySelectorAll('.gr-due')].map((e) => 'done' in e.dataset)") == [True, False, False, False, False])
+    ok("卡片不蓋住那一句", js("() => { const a = document.querySelector('.read-card').getBoundingClientRect(); return [...document.querySelector('.gr-due').closest('gr-s').getClientRects()].every((b) => b.bottom <= a.top + 1 || b.top >= a.bottom - 1); }"))
+    c.shot("4_card")
+    card.get_by_role("button", name="忘了").click()
+    ok("選了：卡片關掉、清單跟著變、馬上記住", c.until("document.querySelector('.read-card').hidden && document.querySelector('.v-list select').value === '0'", 2) and until(lambda: marks() == {"0": 0}, 2), (rows(), marks()))
+    c.rest(400)     # 太快會當成點兩下
+    due(0).click()
+    ok("再打開：停在剛才選的", card.locator("[aria-pressed=true]").inner_text() == "忘了")
+    c.rest(400)
+    pg.keyboard.press("Escape")
+    ok("Esc 關掉，選的不變", js("document.querySelector('.read-card').hidden") and rows()[0] == "0")
+    pg.locator(".v-list select").nth(1).select_option("known")
+    ok("清單上直接改", until(lambda: marks() == {"0": 0, "1": "known"}, 2) and "data-done" in js("document.querySelector(\".gr-due[data-w='1']\").outerHTML"), marks())
+    due(2).focus()
+    pg.keyboard.press("Enter")
+    ok("鍵盤也能打開，焦點在選項上", c.until("document.activeElement.textContent === '有點難'", 2), js("document.activeElement.outerHTML"))
+    until(lambda: "2" in marks(), 2)
+    pg.keyboard.press("Escape")
+    ok("關掉後焦點回到那個字", js("document.activeElement.dataset.w") == "2")
+
+    # 點兩下：整句
+    due(3).dblclick(delay=60)
+    ok("點兩下：整句的翻譯", c.until("/這是第/.test(document.querySelector('.read-card').innerText)", 4) and js("!!document.querySelector('gr-s.gr-mark')"), js("document.querySelector('.read-card').innerText"))
+    c.rest(500)
+    ok("點兩下不算看過那個字", "3" not in marks() and rows()[3] == "2", marks())
+    c.shot("5_sentence")
+
+    # 整篇翻譯
+    n = len(js("[...document.querySelectorAll('.v-text p')].map((p) => p.innerText)"))
+    zh = lambda: js("[...document.querySelectorAll('.v-turned')].map((p) => p.innerText)")
+    want = ["".join(x["zh"] for x in p) for p in json.loads(app.db.one("SELECT paras FROM story WHERE id=1")["paras"])]
+    ok("翻譯預設收著", zh() == [])
+    pg.get_by_role("button", name="看翻譯").click()
+    ok("看翻譯：每一段下面是那一段的翻譯", zh() == want and js("[...document.querySelectorAll('.v-text p')].every((p, i) => p.matches('.v-turned') === (i % 2 === 1))"), zh())
+    c.shot("5_whole")
+    due(3).click()
+    c.rest(100)
+    pg.keyboard.press("Escape")
+    ok("翻譯開著，字照樣能點", rows()[3] == "2")
+    pg.get_by_role("button", name="收起翻譯").click()
+    ok("收起來", zh() == [] and n == len(want))
+    app.db.run("UPDATE story SET translated=0, paras=replace(paras, '這是第', '') WHERE id=1")
+    app.story._fails = 9
+    pg.reload()
+    c.until("!!document.querySelector('.v-text')", 5)
+    pg.get_by_role("button", name="看翻譯").click()
+    ok("還沒翻好：說正在翻，翻好自己出現", "正在翻譯" in text() and c.until("document.querySelectorAll('.v-turned').length > 0", 6) and zh() == want and "正在翻譯" not in text(), (zh(), text()))
+    app.story._fails = 0
+    pg.get_by_role("button", name="收起翻譯").click()
+
+    # 其他的字
+    spot = js("() => { const s = document.querySelector('.v-text gr-s').firstChild, r = document.createRange(), i = s.data.indexOf('street'); r.setStart(s, i); r.setEnd(s, i + 6); const b = r.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }")
+    pg.mouse.click(*spot)
+    ok("其他的字：照查字卡片，加入單詞本", c.until("/已加入單詞本/.test(document.querySelector('.read-card').innerText)", 5) and "street" in js("document.querySelector('.read-card .gr-head').textContent"), js("document.querySelector('.read-card').innerText"))
+    ok("查的字標出來", js("document.querySelector('.v-text mark')?.textContent") == "street")
+    c.shot("6_word")
+    got = app.db.one("SELECT c.* , w.lang FROM click c JOIN word w ON w.id=c.word_id ORDER BY c.id DESC LIMIT 1")
+    ok("出處寫短文的標題", got["title"].startswith("The Green Door") and got["chapter"] == "複習短文" and got["book_id"] is None and got["sentence"].endswith("the street."), got)
+    pg.locator("h1").click()
+    ok("點外面關掉，字恢復原狀", js("document.querySelector('.read-card').hidden && !document.querySelector('.v-text mark')") and js("[...document.querySelectorAll('.v-text p')].map((p) => p.innerText)") == before)
+    app.words.remove(next(w["id"] for w in app.words.all() if w["word"] == "street"))
+
+    # 拖曳選一段
+    box = js("() => { const s = document.querySelector('.v-text gr-s').firstChild, r = document.createRange(), i = s.data.indexOf('green door'); r.setStart(s, i); r.setEnd(s, i + 10); const b = r.getBoundingClientRect(); return [b.left + 1, b.right - 1, b.y + b.height / 2]; }")
+    pg.mouse.move(box[0], box[2])
+    pg.mouse.down()
+    pg.mouse.move(box[1], box[2], steps=5)
+    pg.mouse.up()
+    ok("拖曳選一段：查那一段", c.until("document.querySelector('.read-card .gr-head')?.textContent === 'green door'", 3), js("document.querySelector('.read-card').innerText"))
+    y = js("[document.querySelector('.read-card').getBoundingClientRect().top, scrollY]")
+    pg.set_viewport_size({"width": 1100, "height": 780})
+    c.rest(100)
+    due(0).click()
+    a = js("[document.querySelector('.read-card').getBoundingClientRect().top - document.querySelector('.gr-due').getBoundingClientRect().top, scrollY]")
+    js("scrollBy(0, 40)")
+    c.rest(200)
+    b = js("[document.querySelector('.read-card').getBoundingClientRect().top - document.querySelector('.gr-due').getBoundingClientRect().top, scrollY]")
+    ok("捲動時卡片跟著那個字", b[1] > a[1] and abs(a[0] - b[0]) < 1.5, (y, a, b))
+    pg.keyboard.press("Escape")
+    pg.set_viewport_size({"width": 1100, "height": 800})
+
+    # 離開再回來
+    pg.get_by_role("button", name="離開").click()
+    c.until("location.pathname === '/'", 4)
+    ok("離開：什麼都沒記", not app.db.one("SELECT 1 FROM review_log") and not app.db.one("SELECT 1 FROM review"))
+    pg.goto(c.base + "/review")
+    ok("回來：記得在短文、同一篇、選過的都在", c.until("!!document.querySelector('.v-text')", 5) and rows() == ["0", "known", "1", "2", "2"] and app.settings.get("review_way") == "story", rows())
+
+    # 換到單字卡再回來
+    pg.get_by_role("button", name="認字").click()
+    ok("換到認字：照常一張一張", c.until("!!document.querySelector('.v-word')", 4) and not js("!!document.querySelector('.v-text')"), text())
+    pg.get_by_role("button", name="短文", exact=True).click()
+    c.until("!!document.querySelector('.v-text')", 5)
+
+    # 設定還沒讀到就按
+    app.settings.update({"review_way": "read"})
+    js("sessionStorage.setItem('slow', 1)")
+    pg.add_init_script("if (sessionStorage.getItem('slow')) { sessionStorage.removeItem('slow'); const real = fetch; window.fetch = async (u, o) => { const r = await real(u, o); if (u === '/api/settings' && o.method === 'GET') await new Promise((d) => setTimeout(d, 800)); return r; }; }")
+    pg.reload()
+    pg.get_by_role("button", name="短文", exact=True).click()
+    c.rest(1200)
+    ok("剛打開就按〔短文〕：不會跳回認字", js("!!document.querySelector('.v-text') && document.querySelector('.gr-seg [aria-pressed=true]').textContent === '短文'"), text())
+
+    # 完成
+    until(lambda: app.db.one("SELECT count(*) n FROM story WHERE translated=1")["n"] == 2)
+    pg.locator(".v-list select").nth(4).select_option("remove")
+    pg.get_by_role("button", name="完成").click()
+    ok("完成：寫每種幾個、還剩幾個", title("讀完了") and "忘了 1 個、有點難 1 個、記得 1 個、已經會了 1 個、移除 1 個" in text() and "還有 5 個字要複習" in text(), text())
+    ok("真的記錄了", app.db.one("SELECT count(*) n FROM review_log WHERE way='story'")["n"] == 3 and app.db.one("SELECT count(*) n FROM word WHERE removed_at IS NOT NULL")["n"] == 2)
+    c.shot("7_done")
+    pg.get_by_role("button", name="復原").click()
+    ok("復原：回到那一篇，選過的都在", c.until("!!document.querySelector('.v-text')", 4) and rows() == ["0", "known", "1", "2", "remove"] and not app.db.one("SELECT 1 FROM review_log"), rows())
+    pg.locator(".v-list select").nth(4).select_option("2")
+    pg.get_by_role("button", name="完成").click()
+    title("讀完了")
+    was = js("document.querySelector('.v-card').innerText")
+    pg.get_by_role("button", name="下一篇").click()
+    ok("下一篇：先寫好的那一篇", c.until("document.querySelectorAll('.gr-due').length === 4", 5), (was, text()))
+    second = js("document.querySelector('.v-card h2').textContent")
+    app.story._fails = 9     # 閒著的先不要寫
+    pg.get_by_role("button", name="換一篇").click()
+    ok("換一篇：本機模型馬上寫新的", c.until(f"document.querySelector('.v-text') && document.querySelector('.v-card h2').textContent !== {second!r}", 9) or app.db.one("SELECT count(*) n FROM story")["n"] == 3, text())
+    pg.locator(".gr-toast").get_by_role("button", name="復原").click()
+    ok("換錯了可以復原", c.until(f"document.querySelector('.v-card h2')?.textContent === {second!r}", 5) and app.db.one("SELECT gone_at FROM story WHERE id=2")["gone_at"] is None, text())
+
+    # 手機、深色
+    pg.set_viewport_size({"width": 390, "height": 800})
+    c.rest(200)
+    ok("手機寬度不會左右捲", js("document.documentElement.scrollWidth <= innerWidth"), js("document.documentElement.scrollWidth"))
+    due(0).click()
+    c.rest(200)
+    c.shot("8_phone")
+    pg.keyboard.press("Escape")
+    pg.set_viewport_size({"width": 1100, "height": 800})
+    js("localStorage.setItem('gr-scheme', 'dark')")
+    pg.reload()
+    c.until("!!document.querySelector('.v-text')", 5)
+    due(1).click()
+    c.rest(400)
+    ok("深色：卡片也是深的", max(int(x) for x in re.findall(r"\d+", js("getComputedStyle(document.querySelector('.read-card')).backgroundColor"))[:3]) < 80)
+    c.shot("9_dark")
+    pg.keyboard.press("Escape")
+    js("localStorage.removeItem('gr-scheme')")
+
+    # 別的地方讀完了
+    app.story.finish(2, {})
+    pg.get_by_role("button", name="完成").click()
+    ok("別的地方讀完了：說清楚，換成現在的樣子", c.until("/已經不在了/.test(document.querySelector('.gr-toast').innerText)", 3) and c.until(f"document.querySelector('.v-card h2')?.textContent !== {second!r}", 3), text())
+    c.errs[:] = [e for e in c.errs if "/api/story/2/done" not in e]
+    for r in app.db.all("SELECT id FROM story WHERE done_at IS NULL AND gone_at IS NULL"):
+        app.story.finish(r["id"], {})
+    for i in ids.values():
+        app.review.know([i], True)
+    pg.reload()
+    ok("都複習過了：跟單字卡一樣說", title("都複習過了"), text())
+
+
+def paying(c):
+    js, ok, pg, app = c.js, c.ok, c.pg, c.app
+    api = Api()
+    api.rules = {"story": {"forms": SURFACE}}
+    text = lambda: js("document.querySelector('#app').innerText")
+    app.use_source(app.sources.save({"name": "Some API", "url": api.url, "model": "small-1", "price_in": 1, "price_out": 2, "currency": "USD", "cap": None, "key": KEY}))
+    until(lambda: app.rewriter.source.ready and app.rewriter.engine.outside)
+    words(app, "castle ladder feather")
+    n = len(api.posts())
+    pg.reload()
+    ok("外部 API：先寫估計費用、送到哪裡", c.until("/一篇約 [\\d,]+ token，US\\$0\\.00\\d+，會送到「Some API」/.test(document.body.innerText)", 5), text())
+    c.shot("10_price")
+    c.rest(500)
+    ok("外部 API：沒按就不送", len(api.posts()) == n)
+    pg.get_by_role("button", name="寫短文").click()
+    ok("按了才寫", c.until("!!document.querySelector('.v-text')", 8), text())
+    until(lambda: app.db.one("SELECT translated FROM story ORDER BY id DESC")["translated"])
+    n = len(api.posts())
+    pg.get_by_role("button", name="換一篇").click()
+    ok("外部 API 換一篇：回到費用，不會自己寫", c.until("/會送到/.test(document.body.innerText)", 4) and not c.rest(500) and len(api.posts()) == n, text())
+    api.close()
+
+
+def prompt(c):
+    js, ok, pg = c.js, c.ok, c.pg
+    pg.goto(c.base + "/#set=model")
+    pg.get_by_role("button", name="編輯提示詞").click()
+    pg.locator("#q-kind").select_option("STORY")
+    said = pg.locator(".q-edit").inner_text()
+    ok("提示詞：叫複習短文，沒有拿一段試試", js("document.querySelector('#q-kind').selectedOptions[0].textContent") == "複習短文" and "拿一段試試" not in said and "寫成一篇短文" in said and "找出標題" in said, said)
+    c.shot("11_prompt")
+    pg.locator("#q-text").fill("Write something short.")
+    pg.get_by_role("button", name="儲存").click()
+    ok("改了存得起來", c.until("/存好了/.test(document.querySelector('.q-edit').innerText)", 4), pg.locator(".q-edit").inner_text())
+    pg.locator("#q-kind").select_option("B1")
+    ok("換回別種：可以試", "拿一段試試" in pg.locator(".q-edit").inner_text())
+
+
+def tongues(tmp):
+    """短文裡查字：沒有書號，照短文的語言。"""
+    app, server = make(tmp, {})
+    c = Client(server)
+    app.words.add({"word": "chat", "lang": "fr", "sentence": "Le chat dort.", "title": "T", "cfi": ""})
+    ok = app.words.all()[0]
+    check("短文裡加入的字：照短文的語言", ok["lang"] == "fr" and app.db.one("SELECT key FROM word")["key"] == "fr:chat", ok)
+    check("查詞典照語言：法文的 chat 不是英文的 chat", not c("GET", "/api/dict?w=chat&lang=fr")[1]["entries"] and c("GET", "/api/dict?w=chat")[1]["entries"] and c("GET", "/api/dict?w=chat&lang=en")[1]["entries"])
+    app.start_engine()
+    until(lambda: app.engine.ready)
+    until(lambda: app.words.idle_job("m") is None)
+    c("POST", "/api/ask/sense", {"word": "port", "sentence": "Le port est grand.", "lang": "fr"})
+    c("POST", "/api/ask/sentence", {"text": "Le port est petit.", "lang": "fr"})
+    got = app.db.all("SELECT kind, lang FROM answer WHERE lang='fr'")
+    check("問模型：當成法文問、存成法文的", {r["kind"] for r in got} == {"sense", "zh"} and not app.db.one("SELECT 1 FROM answer WHERE lang='en'"), got)
+    check("lang 亂給不會壞", c("POST", "/api/ask/sentence", {"text": "Hello there.", "lang": ["x"]})[0] == 200 and c("GET", "/api/dict?w=cat&lang=zz")[0] == 200)
+    server.shutdown()
+    app.close()
+
+
 # ---- 反證 ----
 MUTANTS = [
     ("story.py", "SIZE = 8  ", "SIZE = 8   ", None),
@@ -332,6 +606,51 @@ MUTANTS = [
     ("story.py", "self.words.keep(sents, out, model", "0 and self.words.keep(sents, out, model", "直接拿翻好的"),
     ("story.py", "for log in reversed(did[\"logs\"]):", "for log in []:", "整批收回"),
 ]
+
+
+PAGE_MUTANTS = [
+    ("web/story.js", "const HARD = 1, GOOD = 2;", "const HARD = 1, GOOD = 2; // 沒有改壞", None),
+    ("web/story.js", "if (card.now === mine) this.mark(n, HARD); }, DOUBLE_MS);", "}, DOUBLE_MS);", "點開看過"),
+    ("web/story.js", "this.mark(n, HARD); }, DOUBLE_MS);", "this.mark(n, HARD); }, 0);", "點兩下不算"),
+    ("web/story.js", "this.save({ marks: this.marks });", "", "馬上記住"),
+    ("web/story.js", "this.marks = { ...story.marks };", "this.marks = {};", "選過的都在"),
+    ("web/story.js", "this.spot.side.y -= dy;", "{}", "捲動時卡片"),
+    ("web/review.js", "if (!chosen) way", "way", "剛打開就按"),
+    ("web/story.js", "m.replaceWith(...m.childNodes);", "", "字恢復原狀"),
+    ("web/story.js", "&& !got.outside &&", "&&", "不會自己寫"),
+    ("web/story.js", "get chapter() { return tr`複習短文`; }", "get chapter() { return ''; }", "出處寫短文"),
+    ("web/story.js", "back.focus({ preventScroll: true })", "{}", "焦點回到那個字"),
+    ("web/story.js", "if (e.code === 'bad_story') this.look();", "", "別的地方讀完了"),
+    ("web/story.js", "n.classList.remove('gr');", "{}", "卡片也是深的"),
+    ("web/story.js", "['story', 'hello'].includes(e.type)) this.fresh();", "false) this.fresh();", "翻好自己出現"),
+    ("web/prompts.js", "sec.hidden = k === 'STORY';", "", "沒有拿一段試試"),
+    ("web/review.js", "live((e) => story.heard(e),", "live(() => {},", "自己變成可以按"),
+]
+
+
+def page_mutants():
+    missed, only = [], [x for x in os.environ.get("ONLY", "").split("|") if x]
+    for m in PAGE_MUTANTS:
+        if only and not any(x in (m[3] or "") for x in only):
+            continue
+        BAD.clear()
+        page_run(tf.ENGINES[0], m)
+        hit = any(m[3] in b for b in BAD) if m[3] else not BAD
+        print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)
+        if not hit:
+            missed.append(m[3])
+    BAD[:] = missed
+
+
+def page_run(name, mutant=None):
+    from playwright.sync_api import sync_playwright
+    begin = time.time()
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t, sync_playwright() as pw:
+        try:
+            pages(pw, name, pathlib.Path(t), mutant)
+        except Exception as e:  # noqa: BLE001
+            check(f"{name} 測試中斷", False, str(e))
+    print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
 
 
 def mutants():
@@ -357,7 +676,9 @@ def mutants():
 
 
 if __name__ == "__main__":
-    for part in (upgrade, backend, outside):
+    if tf.SHOTS:
+        tf.SHOTS.mkdir(parents=True, exist_ok=True)
+    for part in () if "--pages" in sys.argv else (upgrade, backend, outside, tongues):
         with tempfile.TemporaryDirectory() as t:
             try:
                 part(pathlib.Path(t))
@@ -365,7 +686,10 @@ if __name__ == "__main__":
                 import traceback
                 traceback.print_exc()
                 check(f"{part.__name__} 測試中斷", False, str(e))
+    if "--no-pages" not in sys.argv:
+        for engine in tf.ENGINES:
+            page_run(engine)
     if "--mutants" in sys.argv and not BAD:
-        mutants()
+        page_mutants() if "--pages" in sys.argv else mutants()
     print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
     sys.exit(bool(BAD))

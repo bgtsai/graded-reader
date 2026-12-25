@@ -1,4 +1,4 @@
-// 複習：一次一張。〔認字〕看書裡那一句想意思，〔拼字〕看中文把字打出來；答完自己評忘了、有點難、記得。
+// 複習：一次一張。〔認字〕看書裡那一句想意思，〔拼字〕看中文把字打出來；答完自己評忘了、有點難、記得。〔短文〕在 story.js。
 import { btn, el, ipa, seg, stepper, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
@@ -7,11 +7,12 @@ import { langName } from './ready.js';
 import { dictText, homeText, useScript } from './hanzi.js';
 import { dressed, speaker, voice } from './say.js';
 import { followScheme } from './theme.js';
+import { StoryPage } from './story.js';
 
 const MORE_NEW = 10; // 〔再學新字〕一次加幾個
 const GRADES = [tr`忘了`, tr`有點難`, tr`記得`];
 const app = document.getElementById('app'), toast = toaster();
-let way = 'read', queue = [], later = [], now = null, open = false, busy = false, answered = 0, last = null, typed = '', hinted = false, waiting = 0;
+let way = 'read', queue = [], later = [], now = null, open = false, busy = false, answered = 0, last = null, typed = '', hinted = false, waiting = 0, chosen = false; // chosen：設定還沒讀到就先按了一種
 
 const flat = (s) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
 const gap = (days) => (days ? tr`${days} 天` : tr`10 分鐘`);
@@ -26,23 +27,43 @@ left.setAttribute('role', 'status');
 const back = btn(tr`上一題`, undo);
 left.classList.add('v-count');
 top.append(el('h1', 'gr-t-page', tr`複習`), left, back, btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = '/words'; })); // 〔上一題〕會藏起來，放在最裡面，右邊兩顆才不會動
-const ways = seg([['read', tr`認字`], ['type', tr`拼字`]], way, (v) => { way = v; api('PUT', '/api/settings', { review_way: v }).catch(sorry); if (now) { open = false; draw(); } });
+const ways = seg([['read', tr`認字`], ['type', tr`拼字`], ['story', tr`短文`]], way, (v) => {
+  const other = (way === 'story') !== (v === 'story');
+  way = v;
+  chosen = true;
+  api('PUT', '/api/settings', { review_way: v }).catch(sorry);
+  if (other) { now = last = null; answered = 0; begin(); } else if (now) { open = false; draw(); }
+});
 ways.node.setAttribute('aria-label', tr`練習方式`);
+const phone = matchMedia('(max-width:480px)'), widen = () => ways.node.classList.toggle('gr-full', phone.matches); // 手機上自成一列，拉到滿寬
+phone.addEventListener('change', widen);
+widen();
 const fresh = el('div', 'v-new');
 const tongue = el('select', 'gr-input gr-w2'); // 單詞本裡有兩種以上的語言才需要
 tongue.setAttribute('aria-label', tr`依語言篩選`);
 tongue.hidden = true;
-tongue.addEventListener('change', () => { now = null; load(); });
+tongue.addEventListener('change', () => { now = null; begin(); });
 tools.append(ways.node, tongue, fresh);
 head.append(top, tools);
 app.append(head, body);
 document.body.append(toast.node);
 
-function count() {
-  const n = queue.length + later.length + (now ? 1 : 0);
+function count(n = queue.length + later.length + (now ? 1 : 0)) {
   left.textContent = n ? tr`還有 ${n} 個` : '';
   back.hidden = !last;
 }
+
+/** 單詞本裡有哪幾種語言。 */
+function speaks(langs) {
+  if (langs.join() !== [...tongue.options].slice(1).map((o) => o.value).join()) {
+    const was = tongue.value;
+    tongue.replaceChildren(new Option(tr`全部語言`, ''), ...langs.map((c) => new Option(langName(c), c)));
+    tongue.value = langs.includes(was) ? was : '';
+  }
+  tongue.hidden = langs.length < 2;
+}
+const story = new StoryPage({ body, toast, sorry, say, finish, speaks, lang: () => tongue.value, count: (n) => { queue = []; later = []; count(n); } });
+const begin = () => { if (way === 'story') story.look(); else { story.leave(); load(); } };
 
 // ---- 排隊 ----
 async function load(extra = 0) {
@@ -52,12 +73,8 @@ async function load(extra = 0) {
     say(tr`讀不到單字`, e.code ? e.message : tr`小程式沒有在執行，開啟後重新整理。`);
     return;
   }
-  if (got.langs.join() !== [...tongue.options].slice(1).map((o) => o.value).join()) {
-    const was = tongue.value;
-    tongue.replaceChildren(new Option(tr`全部語言`, ''), ...got.langs.map((c) => new Option(langName(c), c)));
-    tongue.value = got.langs.includes(was) ? was : '';
-  }
-  tongue.hidden = got.langs.length < 2;
+  if (way === 'story') return; // 等回應時換成短文了
+  speaks(got.langs);
   queue = got.cards.map((c) => ({ ...c, zh: c.from_model ? homeText(c.zh) : dictText(c.zh), seen: c.seen && { ...c.seen, zh: homeText(c.seen.zh), sense: homeText(c.seen.sense) } }));
   later = [];
   waiting = got.waiting;
@@ -194,22 +211,25 @@ function draw() {
 function show() { open = true; draw(); }
 
 function say(title, ...lines) {
-  count();
+  if (way !== 'story') count();
   const box = el('section', 'gr-box v-card v-done');
   box.append(el('p', 'gr-t-sec', title), ...lines.map((x) => (typeof x === 'string' ? el('p', 'gr-sm', x) : x)));
   body.replaceChildren(box);
 }
-function finish({ words, next: soon }) {
+/** 沒有要考的了。did＝短文剛讀完：{title, lines, acts}。 */
+function finish({ words, next: soon, waiting: more = waiting }, did = null) {
   now = null;
   if (!words) { say(tr`還沒有單字`, tr`讀書時點一下不懂的字，就會加進單詞本，也就能在這裡複習。`); return; }
-  const lines = [answered ? tr`這次答了 ${answered} 題。` : tr`現在沒有要複習的字。`];
+  const lines = did?.lines ?? [answered ? tr`這次答了 ${answered} 題。` : tr`現在沒有要複習的字。`];
   if (soon.at) lines.push(tr`下次：${new Date(soon.at * 1000).toLocaleDateString(locale, { month: 'numeric', day: 'numeric', weekday: 'short' })}，${soon.count} 個。`);
-  if (waiting) {
+  if (more && way === 'story') lines.push(tr`還有 ${more} 個字沒開始學，把上面的每天新字調多就會排進來。`);
+  else if (more) {
     const acts = el('div', 'v-acts');
     acts.append(btn(tr`再學新字`, () => load(MORE_NEW)));
-    lines.push(tr`還有 ${waiting} 個字沒開始學。`, acts);
+    lines.push(tr`還有 ${more} 個字沒開始學。`, acts);
   }
-  say(answered ? tr`複習完了` : tr`都複習過了`, ...lines);
+  if (did?.acts) lines.push(did.acts);
+  say(did?.title ?? (answered ? tr`複習完了` : tr`都複習過了`), ...lines);
 }
 
 // 數字鍵在哪裡都能按；空白鍵與 Enter 交給有焦點的按鈕，焦點不在按鈕上時才自己處理
@@ -219,20 +239,21 @@ addEventListener('keydown', (e) => {
   if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest('button')) { e.preventDefault(); if (open) app.querySelector('[data-main]').click(); else show(); }
 });
 
-live(() => {}, (text) => toast.say(text));
-addEventListener('pageshow', (e) => { if (e.persisted && !now) load(); });
+live((e) => story.heard(e), (text) => toast.say(text));
+addEventListener('pageshow', (e) => { if (e.persisted && !now) begin(); });
 
 async function start() {
   try {
     const { values, spec } = await api('GET', '/api/settings');
-    way = values.review_way;
+    if (!chosen) way = values.review_way;
     await useScript(values.script);
+    story.settings = values;
     ways.set(way);
     const step = stepper({ ...spec.review_new, step: 5 }, values.review_new, async (v) => {
-      try { await api('PUT', '/api/settings', { review_new: v }); if (!open) load(); } catch (e) { sorry(e); }
+      try { await api('PUT', '/api/settings', { review_new: v }); if (way === 'story') story.look(true); else if (!open) load(); } catch (e) { sorry(e); }
     }, tr`每天新字`);
     fresh.append(el('span', '', tr`每天新字`), step.node);
   } catch (e) { console.error('[gr]', e); }
-  await load();
+  await begin();
 }
 start();

@@ -176,7 +176,8 @@ class Words:
             raise BadWord(tr("要加入的字是空的，或太長了。"))
         if book is not None and (isinstance(book, bool) or not isinstance(book, int)):
             raise BadWord(tr("book_id 不對"))
-        pair = self.pair_of(book)
+        lang = text("lang", 24)
+        pair = self.packs.pair(lang) if book is None and lang else self.pair_of(book)     # 短文裡的字沒有書，照短文的語言
         found = self.lookup(surface, pair)
         hit = found["entries"][0] if found["entries"] else None
         name = hit["word"] if hit else found["text"] or surface

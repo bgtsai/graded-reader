@@ -37,7 +37,7 @@ from .paths import DB, dict_path, resource_dir
 from .place import SETTINGS, Place, PlaceError
 from .names import BadName, Names
 from .prep import BadChoice, Prep
-from .prompts import SENSE, SENTENCE, BadPrompt, Prompts
+from .prompts import SENSE, SENTENCE, STORY, BadPrompt, Prompts
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
 from .settings import SPEC, BadSetting, Settings, check
 from .llm import ModelError, Numbered
@@ -607,7 +607,12 @@ def dict_lookup(app, req):
     if not app.dict:
         raise HttpError(503, app.dict_error, "no_dictionary")
     book, word = number(req.query.get("book")), req.query.get("w", "")[:200]
-    return {**app.words.lookup(word, app.books.pair(book)), "name": app.names.about(book, word) if book is not None else None}
+    return {**app.words.lookup(word, pair_of(app, book, req.query.get("lang"))), "name": app.names.about(book, word) if book is not None else None}
+
+
+def pair_of(app, book, lang):
+    """書裡點的照那本書的語言；短文不是書，照頁面給的語言。"""
+    return app.packs.pair(lang) if book is None and isinstance(lang, str) else app.books.pair(book)
 
 
 def texts(req, *names):
@@ -616,6 +621,7 @@ def texts(req, *names):
         if not isinstance(d.get(n, ""), str) or len(d.get(n, "")) > TEXT_MAX * 2:
             raise HttpError(400, tr("{0} 不對", n))
     req.book = d.get("book_id") if type(d.get("book_id")) is int else None  # 記用量用
+    req.lang = d.get("lang")
     return [segment.normal(d.get(n, "")) for n in names]
 
 
@@ -624,7 +630,7 @@ def ask_sense(app, req):
     word, sentence, simpler = texts(req, "word", "sentence", "simpler")
     if not word or len(word) > WORD_MAX:
         raise HttpError(400, tr("要查的字是空的，或太長了。"))
-    return app.words.sense(word, sentence, simpler, app.rewriter, app.books.pair(req.book), req.book)
+    return app.words.sense(word, sentence, simpler, app.rewriter, pair_of(app, req.book, req.lang), req.book)
 
 
 @route("POST", r"/api/ask/sentence")
@@ -632,7 +638,7 @@ def ask_sentence(app, req):
     text, before = texts(req, "text", "before")
     if not text or len(text) > TEXT_MAX:
         raise HttpError(400, tr("要翻譯的內容是空的，或太長了。"))
-    pair = app.books.pair(req.book)
+    pair = pair_of(app, req.book, req.lang)
     if pair.same:
         raise HttpError(400, tr("這本書就是你的母語，不用翻譯。"))
     return app.words.translate(text, before, app.rewriter, pair, req.book)
@@ -749,12 +755,19 @@ def story_note(app, req, number_):
     return {}
 
 
-@route("POST", r"/api/story/(\d+)/(done|undo|skip)")
+@route("POST", r"/api/story/(\d+)/(done|undo|skip|keep|zh)")
 def story_end(app, req, number_, how):
     d, number_ = req.json_object(), int(number_)
     if how == "done":
         return app.story.finish(number_, d.get("marks"))
-    app.story.undo(number_, d.get("undo")) if how == "undo" else app.story.skip(number_)
+    if how == "undo":
+        app.story.undo(number_, d.get("undo"))
+    elif how == "zh":
+        app.story.translate(number_)
+    elif how == "skip":
+        app.story.skip(number_)
+    else:
+        app.story.keep(number_)
     return {}
 
 
@@ -963,7 +976,7 @@ def prompts_save(app, req):
             words, seconds = app.prep.seconds(keys, kind)
             old = {"old": len(keys), "words": words, "seconds": seconds}
         else:
-            old = {"old": app.words.old(kind, version, pair)}
+            old = {"old": 0 if kind == STORY else app.words.old(kind, version, pair)}     # 寫好的短文不重做
         if old["old"]:
             return {"ask": old}
     app.prompts.save(kind, pair, text, bool(redo))
@@ -979,7 +992,7 @@ def prompts_try(app, req):
     kind, passage, word = d.get("kind"), d.get("passage"), d.get("word", "")
     pair = asked_pair(app, d.get("lang"))
     system = app.prompts.system(kind, pair, app.prompts.check(kind, pair, d.get("text")))
-    if not isinstance(passage, str) or not isinstance(word, str) or not passage.strip():
+    if kind == STORY or not isinstance(passage, str) or not isinstance(word, str) or not passage.strip():
         raise HttpError(400, tr("還沒填要試的那一段。"))
     passage, word = segment.normal(passage), segment.normal(word)
     count = segment.words(passage, pair.book)

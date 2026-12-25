@@ -10,7 +10,7 @@ import { api } from './store.js';
 import { countWords, readable } from './tongue.js';
 import { caretAt, findWord, looseSentence, said, wordAt } from './words.js';
 
-const DOUBLE_MS = 300;     // 等這麼久確定不是點兩下，才加入單詞本、才問模型
+export const DOUBLE_MS = 300;     // 等這麼久確定不是點兩下，才加入單詞本、才問模型
 const GAP_PX = 8, EDGE_PX = 8;
 const MIN_H = 120;         // 卡片至少要這麼高才放得進去
 const SOURCE_W = 672;      // 原文卡片最寬 8 格
@@ -45,6 +45,7 @@ export class Card {
     voice(); // 語音清單要先問過一次，瀏覽器才開始載
   }
 
+  get chapter() { return this.view.lastLocation?.tocItem?.label?.trim() ?? ''; }
   get open() { return !this.node.hidden; }
   close() {
     clearTimeout(this.away);
@@ -207,11 +208,11 @@ export class Card {
         this.place();
       })
       : this.ask(mine, this.zh, tr`翻譯中`, '/api/ask/sentence', { text: word, before: where.before }));
-    const save = { word, book_id: flow.bookId, title: flow.title, chapter: this.view.lastLocation?.tocItem?.label?.trim() ?? '', cfi: where.cfi, sentence: where.text, shown: where.shown, level: where.level };
+    const save = { word, book_id: flow.bookId, title: flow.title, chapter: this.chapter, lang: flow.lang, cfi: where.cfi, sentence: where.text, shown: where.shown, level: where.level };
     const begin = performance.now();
     let found = null;
     if (phrase) {
-      try { found = await api('GET', `/api/dict?w=${encodeURIComponent(word)}&book=${this.flow.bookId}`); } catch (e) { console.error('[gr] 查不了詞典', e); }
+      try { found = await api('GET', `/api/dict?w=${encodeURIComponent(word)}${this.flow.bookId ? `&book=${this.flow.bookId}` : `&lang=${this.flow.lang}`}`); } catch (e) { console.error('[gr] 查不了詞典', e); }
       if (this.now !== mine) return;
       const has = found && this.dictionary(dict, tone, found, auto);
       if (!has) { label.textContent = tr`模型解釋`; label.hidden = false; }
@@ -307,7 +308,7 @@ export class Card {
     this.wait(line, waiting);
     this.unready = false;
     try {
-      const r = await api('POST', url, { ...body, book_id: this.flow.bookId });
+      const r = await api('POST', url, { ...body, book_id: this.flow.bookId, lang: this.flow.lang });
       if (this.now !== mine) return null;
       if (r.zh) { line.textContent = homeText(r.zh); delete line.dataset.wait; } else this.wait(line, tr`模型沒有回答`);
       this.zhText = r.zh;
@@ -363,7 +364,7 @@ export class Card {
     return this.now;
   }
   rects(range) {
-    const f = range.startContainer.ownerDocument.defaultView.frameElement.getBoundingClientRect();
+    const f = range.startContainer.ownerDocument.defaultView.frameElement?.getBoundingClientRect() ?? { left: 0, top: 0 }; // 短文就在這一頁上，沒有框
     return [...range.getClientRects()].filter((r) => r.width).map((r) => ({ left: r.left + f.left, right: r.right + f.left, top: r.top + f.top, bottom: r.bottom + f.top }));
   }
   /** 對照時那個字在哪一欄。 */

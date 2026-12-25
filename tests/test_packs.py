@@ -70,7 +70,7 @@ def wrong(d, where, change):
 def run():
     got = digest(lambda t: segment.analyse(t, EN), lambda lv, s, o: quotes.fix(lv, s, o, EN, ZH_HANT))
     check("英文的切句、算字、引號跟以前一模一樣", got == WAS, got)
-    check("種類與順序", prompts.kinds(PAIR) == ["A2", "B1", "B2", "C1", "ZH", "SENSE", "SENTENCE"] and PAIR.work == ["A2", "B1", "B2", "C1", "ZH"])
+    check("種類與順序", prompts.kinds(PAIR) == ["A2", "B1", "B2", "C1", "ZH", "SENSE", "SENTENCE", "STORY"] and PAIR.work == ["A2", "B1", "B2", "C1", "ZH"])
     check("翻譯的提示詞填上書的語言", all("{" not in prompts.default(k, PAIR) + prompts.locked(k, PAIR) and "English" in prompts.default(k, PAIR) for k in ("ZH", "SENSE", "SENTENCE")))
     check("書就是母語寫的：只有改寫", packs.Pair(EN, type("N", (), {"code": "en", "tag": "T-en"})()).work == EN.levels)
 

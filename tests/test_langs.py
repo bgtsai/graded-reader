@@ -211,7 +211,7 @@ def shelf(c, en, eo):
     app.prep.changed()
     # 提示詞的對話框可以換語言
     s, d = (lambda r: (r.status, r.json()))(pg.request.get(f"{c.base}/api/prompts?lang=eo"))
-    ok("提示詞：那種語言有自己的幾種", s == 200 and list(d["prompts"]) == ["L1", "L2", "L3", "ZH", "SENSE", "SENTENCE"] and "Testish" in d["prompts"]["SENSE"]["text"], list(d["prompts"]))
+    ok("提示詞：那種語言有自己的幾種", s == 200 and list(d["prompts"]) == ["L1", "L2", "L3", "ZH", "SENSE", "SENTENCE", "STORY"] and "Testish" in d["prompts"]["SENSE"]["text"], list(d["prompts"]))
     bad = pg.request.put(f"{c.base}/api/settings", data=json.dumps({"levels": {"eo": "B1"}}), headers={"Origin": c.base, "Content-Type": "application/json"})
     ok("那種語言沒有的級數不收", bad.status == 400)
 

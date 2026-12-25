@@ -22,4 +22,13 @@ html,body{margin:0;min-height:100%}
 .v-done{text-align:center}
 .v-done p{margin:0 0 var(--gr-s2)}
 @media (hover:none){.v-keys{display:none}}
-@media (max-width:480px){.v-card{padding:var(--gr-s4)}}
+
+/* 短文 */
+.v-text{margin-top:var(--gr-s3);font-size:var(--gr-fs-sec);line-height:var(--gr-lh-page);-webkit-touch-callout:none}
+.v-text p{margin:var(--gr-s3) 0 0}
+.v-text .v-turned{margin-top:var(--gr-s1);font-size:var(--gr-fs);line-height:var(--gr-lh-sec);color:var(--gr-dim)}
+.v-note{margin-top:var(--gr-s4)}
+.v-list{margin-top:var(--gr-s4);padding:var(--gr-s4) var(--gr-s6)}
+.v-next{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}
+.read-card{position:fixed;z-index:3;overflow-y:auto;overscroll-behavior:contain}
+@media (max-width:480px){.v-card,.v-list{padding:var(--gr-s4)}}
