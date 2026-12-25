@@ -479,8 +479,11 @@ export class Compare {
   }
 
   show(at, reason, stop) {
-    const same = this.start && !before(this.start, at) && !before(at, this.start);
+    const same = this.start && !before(this.start, at) && !before(at, this.start), { page } = this;
+    // 一句比一頁高時可以捲：只是重排（字型晚到、換了設定），停在原本捲到的地方
+    const down = same && reason === 'anchor' && page.dataset.tall !== undefined ? page.scrollTop / page.scrollHeight : 0;
     this.end = this.fill(at, stop);
+    if (down && page.dataset.tall !== undefined) page.scrollTop = down * page.scrollHeight;
     this.start = at;
     this.late();
     this.report(same && reason !== 'navigation' ? 'anchor' : reason);

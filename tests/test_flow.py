@@ -148,6 +148,7 @@ def run(pw, name, tmp, mutant=None):
     try:
         flow(c)
         languages(c)
+        leave(c)
         c.ok("沒有錯誤訊息", not c.errs, c.errs[:4])
     except Exception:
         c.shot("stopped")
@@ -469,7 +470,21 @@ def languages(c):
 
 
 # 每一條改壞一處，後面是該抓到它的檢查（名稱的一部分）；第一條什麼都沒改壞，要全部通過
+def leave(c):
+    """換了難度、模式，馬上離開這一頁（還沒停手的那 0.4 秒）也要記住。"""
+    c.app.settings.update({"mode": "rewrite"})
+    book = c.add(fx.rich_epub(c.tmp / "leave.epub", unique=True))
+    c.open(book)
+    want = c.js("() => { const to = F.level === 'A2' ? 'B2' : 'A2'; F.setLevel(to); F.setMode('compare'); location.href = '/words'; return to; }")
+    end = time.time() + 5
+    while time.time() < end and (c.app.books.state(book).get("level") != want or c.app.settings.get("mode") != "compare"):
+        c.rest(50)
+    c.ok("換難度後馬上離開：記住了", c.app.books.state(book).get("level") == want, (want, c.app.books.state(book).get("level")))
+    c.ok("換模式後馬上離開：記住了", c.app.settings.get("mode") == "compare", c.app.settings.get("mode"))
+
+
 MUTANTS = [
+    ("flow.js", "addEventListener('pagehide', () => this.keepLevel());", "", "換難度後馬上離開"),
     ("flow.js", "error: this.cut ? this.error : ''", "error: ''", "訊息還在"),
     ("flow.js", "let busy = false;", "let busy = false; // 沒有改壞", None),
     ("flow.js", "renderer.page <= renderer.pages - 2) this.swap();", "false) this.swap();", "下一頁直接是改寫"),

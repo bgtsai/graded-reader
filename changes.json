@@ -6,7 +6,9 @@
    "刪掉的改寫又做了一點新的時，現在刪得掉；刪掉之後 30 天內都能復原。",
    "放大的首字也算在句子裡：滑鼠移過去會一起標底色，選取時不再變成「W hen」。",
    "音標：有兩種唸法的字分開寫，例如 live 是 [liv, laiv]，不再黏在一起；字也放大了，重音看得清楚。",
-   "設定、人名、單詞本、要準備什麼：按鈕、選單和說明文字都對齊了；垃圾桶改成〔刪掉〕。"
+   "設定、人名、單詞本、要準備什麼：按鈕、選單和說明文字都對齊了；垃圾桶改成〔刪掉〕。",
+   "換了難度馬上離開那本書，也會記住。",
+   "對照：一句比一頁還高、捲到一半時，換設定或字型晚到，不會再跳回最上面。"
   ],
   "en": [
    "Shelf: the row for the level of the original is now a raised band, no longer squeezed in with the progress bar. The blocks under each cover now have a thin edge.",
@@ -14,7 +16,9 @@
    "A deleted rewrite that has since been partly redone can be deleted again; after deleting, you can bring it back for 30 days.",
    "The enlarged first letter now belongs to its sentence: it is highlighted with it, and selecting no longer gives “W hen”.",
    "Phonetics: words with two pronunciations now show both, such as [liv, laiv] for live, no longer run together. They are also larger, so stress marks are easy to see.",
-   "Settings, names, word list and “What to prepare”: buttons, menus and notes now line up, and the bin icon is a “Delete” button."
+   "Settings, names, word list and “What to prepare”: buttons, menus and notes now line up, and the bin icon is a “Delete” button.",
+   "Changing the level and leaving the book right away now keeps the new level.",
+   "Facing: when a sentence is taller than the page and you have scrolled partway, a new setting or a late font no longer jumps back to the top."
   ]
  },
  "1.0.0": {

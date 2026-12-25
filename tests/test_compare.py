@@ -62,6 +62,18 @@ def opened(c, book):
     c.rest(200)
 
 
+def still(c):
+    """等對照頁定下來：量到的框跟排版用的一樣、字型到了、沒有等著重排的，連續 0.3 秒都沒變。電腦忙的時候固定等 0.5 秒不夠。"""
+    now, since, end = None, time.time(), time.time() + 10
+    while time.time() < end:
+        got = c.js("() => !C.on || !C.start || C.waiting || C.measure().key !== C.geometry || C.doc.fonts.status !== 'loaded' ? null : JSON.stringify([C.geometry, C.start, C.end, C.page.scrollHeight, C.frame.getBoundingClientRect(), innerWidth, innerHeight, drawn()])")
+        if got is None or got != now:
+            now, since = got, time.time()
+        elif time.time() - since > .3:
+            return
+        c.rest(50)
+
+
 def click_at(c, side, i, n, k=0):
     """點對照頁上第 i 段第 n 句的第 k 個字。"""
     x, y = c.js("""([side, i, n, k]) => { const s = C.find2({ i, n }).find((x) => x.side === side).el, r = C.doc.createRange(), w = C.doc.createTreeWalker(s, 4), all = [];
@@ -305,7 +317,7 @@ def steps(c):
     js("F.flip()")
     c.rest(200)
     pg.set_viewport_size({"width": 1300, "height": 620})
-    c.rest(500)
+    still(c)
     ok("改視窗大小：頁首不變", js("C.start") == at, (at, js("C.start")))
     sound(c, "改大小後")
     pg.set_viewport_size({"width": 860, "height": 800})
@@ -325,8 +337,9 @@ def steps(c):
     js("() => { T.r.setStyles?.('p,li,div,h1,td{font-size:58px!important;line-height:1.5!important}'); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })) }")
     c.rest(700)
     js("T.v.goTo('OEBPS/text/c1.xhtml')")
-    c.rest(400)
-    order, tall, stay = [], 0, True
+    c.rest(100)
+    still(c)
+    order, tall, stay, kept = [], 0, True, None
     for _ in range(40):
         d = js("drawn()")
         if not order or order[-1] != d:
@@ -337,10 +350,13 @@ def steps(c):
         if room:
             tall += 1
             stay = stay and js("drawn()") == d and js("C.page.scrollTop > 0")
+            if kept is None:  # 字型晚到、改了設定都會重排
+                kept = js("async () => { const was = C.page.scrollTop; C.again(); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); return [was, C.page.scrollTop]; }")
     flat = [u for d in order for u in d]
     ok("一句比一頁高：可以捲、翻頁先捲完、不會卡住", tall > 0 and len(order) > 5 and flat == units[:len(flat)], (tall, len(order), flat[:12]))
     c.shot("6_tall")
     ok("還沒捲到底，按下一頁是往下捲", stay)
+    ok("捲到一半時重排，停在原本的地方", kept and kept[0] > 0 and abs(kept[0] - kept[1]) <= 2, kept)
 
 
 def touch(c):
@@ -380,7 +396,8 @@ def cap(c):
             for size, width, height in ((100, 1100, 800), (180, 1024, 690), (290, 1024, 690)):
                 c.pg.set_viewport_size({"width": width, "height": height})
                 c.js("(n) => { for (const t of Object.values(__cwfm.settings.grType)) t.lineSpacing = 1.5; T.r.setStyles?.(`html{font-size:${n}%!important}p,li,div{line-height:1.5!important}`); document.dispatchEvent(new CustomEvent('cwfm:gm-set', { detail: { key: 'cwfm-settings', value: __cwfm.settings } })) }", size)
-                c.rest(500)
+                c.rest(100)
+                still(c)
                 got = c.js("""() => { const row = C.rowsNow()[0], f = C.frame.getBoundingClientRect(); return [...row.children].map((cell) => {
                   const big = cell.querySelectorAll('gr-big'), r = big[0]?.getBoundingClientRect(), p = cell.querySelector('p'), line = parseFloat(C.doc.defaultView.getComputedStyle(p).lineHeight);
                   return r && { n: big.length, text: big[0].textContent, up: r.top - C.top, lines: r.height / line, x: f.left + r.left, y: f.top + r.top, w: r.width, h: r.height, word: p.textContent.trim().slice(0, 12) } }) }""")
@@ -446,10 +463,11 @@ def odd(c):
 def arrow(c):
     """翻頁時的箭頭：外框三角形的重心停在留白正中央、最寬占一半、左右對稱，跟點擊區多寬無關。對照看左右留白，單頁量內文真正的邊。"""
     c.pg.set_viewport_size({"width": 1100, "height": 800})
-    ink = """async () => { const out = [], half = innerWidth / 2, box = (from) => { const a = document.querySelector('.cwfm-page-anim'), k = a.width / innerWidth, w = Math.round(half * k), d = a.getContext('2d').getImageData(from ? a.width - w : 0, 0, w, a.height).data; let l = 1e9, r = -1, top = 1e9, low = -1;
-            for (let i = 3; i < d.length; i += 4) if (d[i] > 60) { const p = (i - 3) / 4, x = p % w, y = Math.floor(p / w); l = Math.min(l, x); r = Math.max(r, x); top = Math.min(top, y); low = Math.max(low, y); }
+    # 門檻看最深的那一點：最外面那一排像素剛好是它的四分之一，門檻不能切在附近；箭頭約 0.53 秒才長到最後的大小
+    ink = """async () => { const out = [], half = innerWidth / 2, box = (from) => { const a = document.querySelector('.cwfm-page-anim'), k = a.width / innerWidth, w = Math.round(half * k), d = a.getContext('2d').getImageData(from ? a.width - w : 0, 0, w, a.height).data; let most = 0; for (let i = 3; i < d.length; i += 4) most = Math.max(most, d[i]); let l = 1e9, r = -1, top = 1e9, low = -1;
+            for (let i = 3; i < d.length; i += 4) if (d[i] > most * .12) { const p = (i - 3) / 4, x = p % w, y = Math.floor(p / w); l = Math.min(l, x); r = Math.max(r, x); top = Math.min(top, y); low = Math.max(low, y); }
             return r < 0 ? null : { side: from ? 'right' : 'left', edge: (from ? w - 1 - r : l) / k, wide: (r - l + 1) / k, tall: (low - top + 1) / k }; };
-          for (const next of [true, false]) { (next ? F.mod.turnRight : F.mod.turnLeft)(); const end = performance.now() + 560; while (performance.now() < end) { await new Promise(requestAnimationFrame); } out.push(box(next)); await new Promise((d) => setTimeout(d, 900)); }
+          for (const next of [true, false]) { (next ? F.mod.turnRight : F.mod.turnLeft)(); const end = performance.now() + 620; while (performance.now() < end) { await new Promise(requestAnimationFrame); } out.push(box(next)); await new Promise((d) => setTimeout(d, 900)); }
           return out; }"""
 
     # 畫布上真的畫出來的像素，重心離那一側的邊緣多遠（用透明度加權，不看程式怎麼算）
@@ -535,6 +553,7 @@ def cold(c):
 
 # 每一條改壞一處，後面是該抓到它的檢查；第一條什麼都沒改壞，要全部通過
 MUTANTS = [
+    ("compare.js", "if (down && page.dataset.tall !== undefined)", "if (false)", "捲到一半時重排"),
     ("compare.js", "this.trail = [];\n    this.showBefore(now, 'page');", "this.trail = []; // 沒有改壞\n    this.showBefore(now, 'page');", None),
     ("compare.js", "if (before(this.fill(spots[k]), to)) hi = k; else lo = k;", "lo = k;", "中間沒有漏"),
     ("compare.js", "end = at + k < this.count(b) ? { b, n: at + k } : { b: b + 1, n: 0 };", "end = { b: b + 1, n: 0 };", "一路翻到底"),
@@ -551,7 +570,7 @@ MUTANTS = [
     ("words.js", "if (next) text =", "if (false) text =", "沒有多一個空白"),
     ("compare.js", "if (style.big && !from && !top.querySelector('gr-wait')) enlarge(", "if (false) enlarge(", "首字放大"),
     ("input.js", "|| by === 'mouse') return false;", "|| e.pointerType === 'mouse') return false;", "手指點右邊"),
-    ("compare.js", "top.classList.add('gr-plain');", "", "首字放大"),
+    ("compare.js", "top.classList.add('gr-plain');", "", "字頭跟第一行對齊"),
     ("compare.js", "forEach(fitLetter);", "forEach(() => {});", "字頭跟第一行對齊"),
     ("compare.js", " || !(font || HAN.test(m[2])))", " || true)", "首字也用同一種"),
     ("compare.js", "f.className = 'read-compare';", "f.className = 'read-compare'; setInterval(() => { const a = document.querySelector('.cwfm-page-anim'); a?.style.setProperty('z-index', '50', 'important'); }, 5);", "手指翻頁也會閃箭頭"),

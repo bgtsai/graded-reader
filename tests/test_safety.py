@@ -330,7 +330,7 @@ def page_test(tmp):
                 if name == "chromium":
                     ctx.grant_permissions(["clipboard-read", "clipboard-write"])
                 pg = ctx.new_page()
-                pg.set_default_timeout(6000)
+                pg.set_default_timeout(15000)  # 好幾支一起跑時，6 秒內可能連一格畫面都還沒畫出來
                 pg.goto(url)
                 pg.get_by_role("button", name="設定", exact=True).click()
                 pg.locator(".gr-sides-item[data-at=model]").click()

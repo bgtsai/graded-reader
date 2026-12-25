@@ -113,6 +113,7 @@ export class Flow {
     if (this.mode === 'compare') this.cmp.open(renderer.getVisibleRange());
     this.listen();
     for (const kind of ['beforeunload', 'pagehide']) addEventListener(kind, () => { this.leaving = true; });
+    addEventListener('pagehide', () => this.keepLevel());
     addEventListener('pageshow', () => { this.leaving = false; });
   }
 
@@ -528,11 +529,18 @@ export class Flow {
     this.update();
     clearTimeout(this.levelTimer);
     this.levelTimer = setTimeout(() => this.settle().catch((e) => this.trouble(e)), LEVEL_WAIT_MS);
+    this.unsaved = true;
+  }
+  /** 停手了才存：存了背景準備會跟著換，連按時中間那幾級不能每級都換一次。還沒停手就離開這一頁，離開時存。 */
+  keepLevel() {
+    if (!this.unsaved) return;
+    this.unsaved = false;
+    api('PUT', `/api/books/${this.bookId}/state`, { level: this.level }).catch((e) => console.error('[gr] 難度沒有存到', e));
   }
 
   async settle() {
     const { level, ch } = this;
-    api('PUT', `/api/books/${this.bookId}/state`, { level }).catch((e) => console.error('[gr] 難度沒有存到', e));
+    this.keepLevel();
     if (!ch?.paras) return;
     const key = ch.paras[this.pages[0][0]]?.key;
     if (key) api('POST', '/api/feedback', { kind: 'level', level, key, book_id: this.bookId }).catch((e) => console.error('[gr]', e));
