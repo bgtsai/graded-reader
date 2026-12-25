@@ -390,9 +390,37 @@ def cap(c):
                     ink = [k for k in range(im.height) if min(im.crop((0, k, im.width, k + 1)).tobytes()) < 90]
                     c.ok(f"{name}：字沒有凸出去、也沒有變太小", ink and ink[0] >= 12 - g["h"] * .05 and ink[-1] - ink[0] > g["h"] * .5, (ink[:1], ink[-1:], g))
         c.shot(f"7_cap_{way}")
+        whole(c, way)
         sound(c, "首字放大")
     odd(c)
     cold(c)
+
+
+def whole(c, way):
+    """放大的首字也是句子的一部分：滑鼠標底色、拖曳選取、點單字都要算進去；底色跟後面的字中間不能有縫。"""
+    c.pg.set_viewport_size({"width": 1100, "height": 800})
+    c.rest(500)
+    at = """(k) => { const cell = [...C.rowsNow()[0].children].find((x) => x.dataset.side === 'original'), s = cell.querySelector('gr-s'), big = s.querySelector('gr-big'), f = C.frame.getBoundingClientRect(), r = big.getBoundingClientRect();
+      if (k === 'spot') return [f.left + r.left + r.width / 3, f.top + r.top + r.height / 2];
+      const d = C.doc, css = (e) => d.defaultView.getComputedStyle(e).backgroundColor;
+      if (k === 'look') { const w = d.createTreeWalker(s, 4), range = d.createRange(); let t = w.nextNode(); while (big.contains(t) || !t.data) t = w.nextNode(); range.setStart(t, 0); range.setEnd(t, 1); return { over: s.className, big: css(big), line: css(s), gap: range.getClientRects()[0].left - r.right }; }
+      const range = d.createRange(), sel = d.getSelection(); range.selectNodeContents(s); sel.removeAllRanges(); sel.addRange(range); __gr.card.selection(sel); sel.removeAllRanges(); return [s.textContent.trim(), document.querySelector('.read-card').innerText]; }"""
+    c.pg.mouse.move(5, 5)
+    x, y = c.js(at, "spot")
+    c.pg.mouse.move(x, y)
+    c.pg.mouse.move(x + 2, y)
+    c.rest(300)
+    got = c.js(at, "look")
+    c.ok(f"滑鼠移到放大的字：整句標起來，包括那個字（{way}）", "gr-over" in got["over"] and got["big"] == got["line"] != "rgba(0, 0, 0, 0)" and abs(got["gap"]) < 1, got)
+    c.shot(f"7_over_{way}")
+    said, card = c.js(at, "pick")
+    c.ok(f"選取一句：放大的字後面沒有多一個空白（{way}）", said[:12] in card.replace("\n", " "), (said, card))
+    c.js("__gr.card.close()")
+    c.pg.mouse.click(x, y)
+    c.rest(500)
+    first = said.split()[0].strip("“”.,")
+    c.ok(f"點放大的字：查的是整個字（{way}）", c.js("document.querySelector('.read-card').innerText").lower().lstrip().startswith(first.lower()), (first, c.js("document.querySelector('.read-card').innerText")))
+    c.js("__gr.card.close()")
 
 
 def odd(c):
@@ -518,6 +546,8 @@ MUTANTS = [
     ("flow.js", "const compared = this.cmp.on, at = compared ? this.cmp.leaveAt() : this.pageStart();", "const compared = this.cmp.on, at = null;", "那一句還在畫面上"),
     ("card.js", "flatMap((e) => findWord(e, word)) : [];", "flatMap(() => []) : [];", "字兩邊都標"),
     ("compare.js", "for (const [k, v] of [['width', `${w}px`], ['height', 'auto'], ['aspect-ratio', `${w} / ${h}`]]) x.style.setProperty(k, v, 'important');", "", "倒著翻回章首"),
+    ("position.js", "gr-s.gr-over gr-big[data-lines]{background:var(--gr-over)!important}", "", "包括那個字"),
+    ("words.js", "if (next) text =", "if (false) text =", "沒有多一個空白"),
     ("compare.js", "if (style.big && !from && !top.querySelector('gr-wait')) enlarge(", "if (false) enlarge(", "首字放大"),
     ("input.js", "|| by === 'mouse') return false;", "|| e.pointerType === 'mouse') return false;", "手指點右邊"),
     ("compare.js", "top.classList.add('gr-plain');", "", "首字放大"),

@@ -1,9 +1,12 @@
 """自己做的下拉選單（gr-ui.js 的 openMenu）、〔設定〕六類、書架的深淺色。
 python3 tests/test_menu.py [引擎…] [--shots 資料夾] [--mutants]"""
+import io
 import os
 import pathlib
 import sys
 import tempfile
+
+from PIL import Image
 
 from test_flow import ENGINES, Case, sync_playwright
 from test_position import BAD, check
@@ -25,9 +28,28 @@ def run(pw, engine, mutant=None):
             settings(c)
             touch(c)
             reading(c)
+            every(c)
             c.ok("沒有錯誤", not c.errs, c.errs[:3])
         finally:
             c.close()
+
+
+def lined(c, pg, s, where):
+    """清單開著：選中那一項的字跟選單上的字左邊切齊，勾勾在字的右邊。量截圖上真正的筆畫，瀏覽器給選單多加的內距才算得到。"""
+    box, item = s.bounding_box(), pg.locator(".gr-menu-item[aria-selected=true]").bounding_box()
+    im = Image.open(io.BytesIO(pg.screenshot())).convert("L")
+    k = im.width / pg.viewport_size["width"]
+
+    def ink(b):  # 有筆畫的那幾欄，離選單左邊多遠
+        x, y = b["x"] + 3, b["y"] + b["height"] / 2
+        a = im.crop([round(n * k) for n in (x, y - 6, b["x"] + b["width"] - 3, y + 6)])
+        ground, w = max(a.getcolors(9999))[1], a.width
+        dots = a.tobytes()
+        return [i / k + x - box["x"] for i in range(w) if any(abs(dots[r * w + i] - ground) > 50 for r in range(a.height))]
+    top, low = ink(box), ink(item)
+    mark = item["x"] + item["width"] - 24 - box["x"]
+    c.ok(f"{where}：展開時字不會左右移位", top and low and abs(top[0] - low[0]) <= 1.01, (top[:2], low[:2]))
+    c.ok(f"{where}：勾勾在右邊", low and low[-1] > mark, (low[-2:], mark))
 
 
 def menus(c):
@@ -39,10 +61,11 @@ def menus(c):
     names = s.evaluate("(e) => [...e.options].map((o) => o.label)")
     js("document.querySelectorAll('select')[1].addEventListener('change', (e) => { window.changed = (window.changed ?? 0) + 1; })")
     s.click()
-    ok("按一下打開自己的清單", js(f"[...{LIST}.querySelectorAll('.gr-menu-item')].map((e) => e.textContent)") == names, names)
+    ok("按一下打開自己的清單", js(f"[...({LIST}?.querySelectorAll('.gr-menu-item') ?? [])].map((e) => e.textContent)") == names, names)
     ok("至少跟選單一樣寬、在下面", js(f"(() => {{ const a = document.querySelectorAll('select')[1].getBoundingClientRect(), b = {LIST}.getBoundingClientRect(); return b.width >= a.width - 1 && b.top >= a.bottom && b.left >= 0 && b.right <= innerWidth; }})()"))
     ok("選中的打勾", js(f"{LIST}.querySelectorAll('[aria-selected=true]').length") == 1)
     c.shot("menu")
+    lined(c, pg, s, "單詞本")
     pg.locator(".gr-menu-item").nth(1).hover()
     ok("滑到的有底色", js(AT) == names[1])
     pg.locator(".gr-menu-item").nth(1).click()
@@ -148,6 +171,7 @@ def touch(c):
     s = pg.locator("select").nth(1)
     s.tap()
     c.ok("手指點：打開", pg.locator(".gr-menu").count() == 1)
+    lined(c, pg, s, "觸控")
     pg.locator(".gr-menu-item").nth(1).tap()
     c.ok("手指選", pg.locator(".gr-menu").count() == 0 and s.evaluate("(e) => e.selectedIndex") == 1)
     s.tap()
@@ -177,6 +201,7 @@ def reading(c):
     ok("閱讀器的選單也是自己的清單", js(f"{LIST}?.querySelectorAll('.gr-menu-item').length ?? 0") == n, n)
     ok("清單在最上面", js(f"{LIST}.contains(document.elementFromPoint({LIST}.getBoundingClientRect().left + 20, {LIST}.getBoundingClientRect().top + 20))"))
     c.shot("reader")
+    lined(c, pg, s, "閱讀的設定")
     was = s.evaluate("(e) => e.selectedIndex")
     pg.locator(".gr-menu-item:not([aria-disabled])").nth(0 if was else 1).click()
     c.rest(200)
@@ -188,16 +213,37 @@ def reading(c):
 
 
 MUTANTS = [
+    ("ui/gr-ui.css", "28px var(--gr-s1) var(--gr-s1);border-radius", "28px var(--gr-s1) var(--gr-s4);border-radius", "展開時字不會左右移位"),
+    ("ui/gr-ui.css", "right:11px;top:50%;width:5px", "left:11px;top:50%;width:5px", "勾勾在右邊"),
     ("ui/gr-ui.js", "// 進度光圈", "// 進度光圈 ", "什麼都沒改壞"),
     ("ui/gr-ui.js", "  if (s) { e.preventDefault(); openMenu(s); }\n});\non('pointerup'", "  if (s) e.preventDefault();\n});\non('pointerup'", "按一下打開自己的清單"),
     ("ui/gr-ui.js", "if (k === 'Escape' || e.altKey", "if (e.altKey", "Esc 不選"),
     ("ui/gr-ui.js", "from.closest('dialog[open]') ?? document.body", "document.body", "對話框裡的清單在對話框裡"),
     ("ui/gr-ui.js", "up = size.height > below && above > below", "up = false", "下面放不下就往上"),
     ("ui/gr-ui.js", "if (eaten) { eaten = false; eat(e); closeMenu(); }", "if (eaten) { eaten = false; closeMenu(); }", "點外面只關清單"),
-    ("ui/gr-ui.js", "if (mine(e)) { eat(e); return take(menu, row(e)); }", "if (mine(e)) return take(menu, row(e));", "選得到、面板還開著"),
+    ("ui/gr-ui.js", "if (mine(e)) { eat(e); return take(menu, row(e)); }", "if (mine(e)) return take(menu, row(e));", "Locator.click"),  # 點下去沒擋住，後面就點不到了，走不到「面板還開著」
     ("web/theme.js", "own === 'book' ? read(KEY) : own", "read(KEY)", "深色：馬上換"),
     ("ui/gr-ui.css", ".gr-sided:not([data-in]) .gr-sides-room,", "", "窄的：先只有分類"),
 ]
+
+
+def every(c):
+    """書架、語言頁、「要準備什麼」、單詞本：看得到的每一個選單都打開量一次，勾勾都在右邊。"""
+    pg = c.pg
+    for where, go in {"書架": "/", "語言": "/#set=language", "模型": "/#set=model", "單詞本": "/words"}.items():
+        pg.goto("about:blank")
+        pg.goto(c.base + go)
+        c.until("document.querySelector('select')", 5)
+        c.rest(500)
+        found = pg.locator("dialog[open] select:visible" if "#" in go else "select:visible")
+        for i in range(found.count()):
+            s = found.nth(i)
+            if s.is_disabled() or s.get_attribute("aria-disabled") == "true":
+                continue
+            s.scroll_into_view_if_needed()
+            s.click()
+            lined(c, pg, s, f"{where} 第 {i + 1} 個選單")
+            pg.keyboard.press("Escape")
 
 
 def main():

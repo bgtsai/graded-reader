@@ -26,5 +26,7 @@ sec('5 書本',b);
 sec('6 數字',stepper({min:1,max:10},2,()=>{},'頁數').node,stepper({min:0,max:10000,step:500,unit:1000},1000,()=>{},'秒數').node);
 const li=el('ul','gr-box gr-list');li.style.width='480px';for(const [w,n,k] of [['reluctant',5],['other',3],['make',0],['and',5,true]]){const x=el('li'),i=el('div','gr-item'),t=el('div','gr-row');t.style.padding='0 16px';t.append(el('span','',w),level(n,k));i.append(t,icon('trash','移除',()=>{}));x.append(i);li.append(x)}
 sec('7 清單、熟練程度',li);
+const lift=(own,state,p,n)=>{const t=el('div','gr-tile gr-tile-press');t.style.width='154px';for(const [k,s,w,x,up] of [['A2','none',0,'—'],['B1',state,p,n,own==='B1'],['B2','none',0,'—'],['C1','none',0,'',own==='C1'],['中文','ok',100,'✓']]){const r=el('div','gr-ready-row'+(up?' gr-lift':'')),m=el('span','gr-ready-mid'),b=el('span','gr-bar'),f=el('span');r.dataset.state=s;f.style.width=w+'%';b.append(f);m.append(up&&!w?el('span','','原文'):b);r.append(el('span','',k),m,el('span','gr-ready-n',x));t.append(r)}return t};
+sec('8 清單裡浮起來的一列（gr-lift）',lift('C1','busy',35,'35%'),lift('B1','idle',8,'8%'),lift('B1','busy',42,'42%'),lift('B1','ok',100,'✓'));
 const r=ring();document.body.append(r.node);r.set(q.get('ring')||'busy',Number(q.get('p')||.4));window.__ring=r;
 </script></body></html>

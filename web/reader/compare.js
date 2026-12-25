@@ -115,8 +115,8 @@ function enlarge(root, big, font) {
   put('font-size', `${size}em`);
   put('height', `${tall / size}em`);
   put('line-height', `${tall / size}em`);
-  put('margin', `0 ${big.gap}em 0 0`);
-  put('padding', '0');
+  put('margin', '0');
+  put('padding', `0 ${big.gap}em 0 0`); // 跟後面的字的距離算在裡面，標底色時才會連成一塊
   box.dataset.lines = lines;
 }
 
@@ -135,7 +135,7 @@ function fitLetter(box) {
   put('font-size', big);
   put('height', n * line);
   put('line-height', Math.max(0, 2 * base + (a.below - a.above) * big)); // 行高怎麼給，基線才會剛好落在 base
-  put('margin-right', big * parseFloat(box.style.marginRight));
+  put('padding-right', big * parseFloat(box.style.paddingRight));
 }
 
 /** 抄出來的東西：不能帶程式，也不能有重複的 id。圖片先寫好尺寸，不然載好之前量到的高度是錯的，頁界會跑掉。

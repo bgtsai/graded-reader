@@ -1,4 +1,18 @@
 {
+ "1.0.1": {
+  "zh-Hant": [
+   "書架：原文是哪一級，那一列改成浮起來的色塊，不再跟進度條擠在一起。",
+   "下拉選單的勾勾移到右邊，展開時字不會左右移位。",
+   "刪掉的改寫又做了一點新的時，現在刪得掉；刪掉之後 30 天內都能復原。",
+   "放大的首字也算在句子裡：滑鼠移過去會一起標底色，選取時不再變成「W hen」。"
+  ],
+  "en": [
+   "Shelf: the row for the level of the original is now a raised band, no longer squeezed in with the progress bar.",
+   "The check mark in menus is on the right, so the text does not shift when a menu opens.",
+   "A deleted rewrite that has since been partly redone can be deleted again; after deleting, you can bring it back for 30 days.",
+   "The enlarged first letter now belongs to its sentence: it is highlighted with it, and selecting no longer gives “W hen”."
+  ]
+ },
  "1.0.0": {
   "zh-Hant": [
    "第一個正式版。",

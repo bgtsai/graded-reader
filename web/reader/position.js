@@ -8,6 +8,7 @@ import { between, gapOf } from './tongue.js';
 import { fill, runsOf } from './marks.js';
 import { isNote, offsetIn, paraText, pointAt } from './paras.js';
 
+// 首字放大的字（gr-big）是浮動的，句子的底色鋪不到它，要自己鋪一塊
 export const CSS = `gr-o{display:none!important}
 gr-s.gr-over{background:var(--gr-over)!important;border-radius:4px}
 gr-s.gr-over *{background:transparent!important}
@@ -19,6 +20,8 @@ gr-s.gr-gap{text-decoration:underline dashed 2px var(--gr-gap)!important;text-un
 ::highlight(gr-word){background-color:var(--gr-word)}
 gr-s.gr-lit{background:var(--gr-mark)!important}
 gr-s.gr-lit *{background:transparent!important}
+gr-s.gr-over gr-big[data-lines]{background:var(--gr-over)!important}
+gr-s:is(.gr-lit,.gr-mark:not(.gr-fade)) gr-big[data-lines]{background:var(--gr-mark)!important}
 ::highlight(gr-sentence){background-color:var(--gr-mark)}
 @media (prefers-reduced-motion:reduce){gr-s.gr-mark{transition:none}}`;
 const isEl = (n) => n?.nodeType === 1;

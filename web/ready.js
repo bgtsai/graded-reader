@@ -61,9 +61,9 @@ export function readyBox(title, pack, onOpen, onRun, onFirst) {
     const mine = r.rows.find((x) => x.own);
     if (mine) { const say = tr`原文大約就是 ${mine.kind}`; list.title = `${say}\n${list.title}`; list.setAttribute('aria-label', joined(tr`${say}。`, list.getAttribute('aria-label'))); }
     r.rows.forEach((x, i) => {
-      const { row, own, bar, full, n } = rows[i], idle = x.own && !x.want && !x.percent; // 原文就是這一級：圈起來寫「原文」，真的要改寫才有進度條
-      row.toggleAttribute('data-own', x.own);
-      own.hidden = !x.own;
+      const { row, own, bar, full, n } = rows[i], idle = x.own && !x.want && !x.percent; // 原文就是這一級：整列浮起來；沒有改寫才寫「原文」，有進度條就不寫
+      row.classList.toggle('gr-lift', x.own);
+      own.hidden = !idle;
       bar.hidden = idle;
       row.dataset.state = x.percent === 100 ? 'ok' : x.want ? 'busy' : x.percent ? 'idle' : 'none';
       full.style.width = `${x.percent}%`;
@@ -100,7 +100,9 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
   };
   /** 刪掉這一種做好的（做到一半的也算）；放 30 天，可以復原。刪了就不再準備這一種，不然馬上又重做；復原時把原本的選擇也放回去。 */
   const before = {};
-  async function throwAway(kind, undo = false) {
+  let turn = Promise.resolve(); // 一件做完才做下一件：復原要送兩次，中間又刪了別的，後到的那一次會把剛刪的又打開
+  const throwAway = (...what) => (turn = turn.then(() => binned(...what)));
+  async function binned(kind, undo = false) {
     const r = rows.find((x) => x.kind === kind), was = { mode: now().mode, kinds: now().kinds }, held = [r.drop, r.back].includes(document.activeElement);
     try {
       onPrep(await api(undo ? 'POST' : 'DELETE', `/api/books/${book.id}/made/${kind}${undo ? '/restore' : ''}`));
@@ -135,7 +137,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       if (v) picked.add(kind); else picked.delete(kind);
       changed();
     }, long(kind));
-    // 刪掉與復原放同一個位置，兩顆都一直在，只換要露出哪一顆
+    // 一種只露出一顆：平常是刪掉；刪了、還沒做新的，就是復原（跟對話框關過沒有無關，放 30 天）；做了新的又變回刪掉
     const drop = icon('trash', tr`刪掉做好的${long(kind)}`, () => throwAway(kind), 'gr-raised r-drop'), back = icon('undo', tr`復原刪掉的${long(kind)}`, () => throwAway(kind, true), 'gr-raised gr-good r-back');
     bar.append(full);
     text.append(name, bar, note);
@@ -180,12 +182,12 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       r.sw.set(on);
       r.full.style.width = `${p}%`;
       r.li.dataset.state = p === 100 ? 'ok' : on ? 'busy' : 'idle';
-      const gone = (it.gone?.[r.kind] ?? 0) > have; // 刪掉的比現在有的多，才值得復原
+      const gone = !have && !!it.gone?.[r.kind];
       r.back.hidden = !gone;
       r.drop.hidden = gone;
       setOff(r.drop, !have, tr`還沒有做好的可以刪`);
       if (have) r.drop.title = tr`刪掉做好的${long(r.kind)}`;
-      r.note.textContent = p === 100 ? tr`準備好了` : gone ? tr`已刪掉，30 天內可以復原${have ? tr`；新的做好 ${p}%` : ''}` : tr`做好 ${p}%，還要${write(n) || tr`做 ${words.toLocaleString()} 字`}`;
+      r.note.textContent = p === 100 ? tr`準備好了` : gone ? tr`已刪掉，30 天內可以復原` : tr`做好 ${p}%，還要${write(n) || tr`做 ${words.toLocaleString()} 字`}`;
       if (!on && !have && !gone && it.grade && KINDS.indexOf(it.grade) <= KINDS.indexOf(r.kind) && !translated(r.kind)) { // 要強行改寫就從這裡
         const cost = write(n) || tr`要做 ${words.toLocaleString()} 字`;
         r.note.textContent = it.grade === r.kind ? tr`原文大約就是 ${r.kind}，通常不用改寫。還是要改寫就打開，${cost}` : tr`原文比 ${r.kind} 簡單，通常不用改寫。還是要改寫就打開，${cost}`;

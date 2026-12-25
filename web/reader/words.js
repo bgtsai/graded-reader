@@ -69,3 +69,19 @@ export function looseSentence(node, offset) {
   b = Math.min(b, a + LOOSE_SENTENCE_MAX);
   return b > a ? { text: text.slice(a, b).replace(/\s+/g, ' '), range: rangeOf(nodes, a, b) } : null;
 }
+
+/** 拖曳選到的字。放大的首字是浮動的，瀏覽器會在它後面多一個空白（W hen），接回去。 */
+export function said(sel, range) {
+  let text = sel.toString().replace(/\s+/g, ' ').trim();
+  const top = range.commonAncestorContainer, doc = top.ownerDocument, css = doc.defaultView;
+  for (const e of top.querySelectorAll?.('*') ?? []) {
+    const letter = e.textContent.trim();
+    if (!letter || letter.length > 3 || !range.intersectsNode(e) || css.getComputedStyle(e).cssFloat === 'none') continue;
+    const walk = doc.createTreeWalker(top, 4);
+    let t = walk.nextNode();
+    while (t && (e.contains(t) || !(e.compareDocumentPosition(t) & 4) || !t.data)) t = walk.nextNode();
+    const next = t && !/\s$/.test(e.textContent) ? /^\S+/.exec(t.data)?.[0] : '';
+    if (next) text = text.replace(`${letter} ${next}`, letter + next);
+  }
+  return text;
+}

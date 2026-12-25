@@ -7,7 +7,7 @@
 .gr,.gr-dress{
  --gr-s1:4px;--gr-s2:8px;--gr-s3:12px;--gr-s4:16px;--gr-s6:24px;
  --gr-fs-page:20px;--gr-lh-page:28px;--gr-fs-sec:16px;--gr-lh-sec:24px;
- --gr-fs:14px;--gr-lh:20px;--gr-fs-sm:13px;--gr-lh-sm:18px;
+ --gr-fs:14px;--gr-lh:20px;--gr-fs-sm:13px;--gr-lh-sm:18px;--gr-lh-row:22px;
  --gr-h:28px;--gr-name:28px;--gr-book:calc(var(--gr-col)*2 + var(--gr-s2));--gr-r:8px;--gr-r-box:12px;--gr-r-panel:14px;--gr-col:73px;
  --gr-bg:var(--cwfm-detail-bg,#ffffff);--gr-page:var(--cwfm-nav-bg,#f2f2f2);
  --gr-fg:var(--cwfm-text,#242424);--gr-dim:var(--cwfm-text-secondary,#6b6b6b);
@@ -18,6 +18,8 @@
  --gr-raise-sh-press:0 0 0 1px rgba(0,0,0,.16);
  --gr-panel-sh:0 0 0 1px rgba(0,0,0,.08),0 8px 24px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.08);
  --gr-shade:rgba(0,0,0,.4);--gr-pick:rgba(255,255,255,.92);
+ /* 清單裡浮起來的一列（gr-lift）：底色不透明，上面的字、勾勾、進度條的底各有配這個底色的顏色 */
+ --gr-lift:#ffffff;--gr-lift-fg:#111111;--gr-lift-ok:#0e5c2f;--gr-lift-track:rgba(0,0,0,.12);--gr-lift-sh:0 0 0 1px rgba(0,0,0,.08),0 1px 4px rgba(0,0,0,.24);
  --gr-knob:#ffffff;--gr-knob-sh:0 0 0 1px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.25);
  --gr-busy:#1765cc;--gr-ok:#187a41;--gr-warn:#9a5b00;--gr-bad:#c8372d;--gr-idle:#8a8a86}
 .gr.gr-dark,.gr-dress.gr-dark{
@@ -29,6 +31,7 @@
  --gr-raise-sh-hov:var(--cwfm-raise-sh-hover,inset 0 1px 0 rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.5));
  --gr-raise-sh-press:0 1px 1px rgba(0,0,0,.4);
  --gr-panel-sh:inset 0 0 0 1px rgba(255,255,255,.10),0 8px 24px rgba(0,0,0,.5);--gr-shade:rgba(0,0,0,.6);--gr-pick:rgba(40,40,40,.92);
+ --gr-lift:#444444;--gr-lift-fg:#ffffff;--gr-lift-ok:#86e8a9;--gr-lift-track:rgba(255,255,255,.2);--gr-lift-sh:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.45);
  --gr-busy:#5ab0ff;--gr-ok:#4cd07d;--gr-warn:#ffbf47;--gr-bad:#ff8078;--gr-idle:#8a8a86}
 /* 疊在書頁上的東西（光圈、句子標記）看「書頁底色」深淺，不看介面主題：書頁底色是使用者自己選的 */
 .gr-paper,.gr{
@@ -74,6 +77,7 @@
 .gr .gr-btn2{width:calc(var(--gr-col)*2 + var(--gr-s2))}
 .gr .gr-btn[aria-disabled="true"]{opacity:.45;cursor:default;box-shadow:inset 0 0 0 1px var(--gr-line);background:none}
 .gr .gr-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--gr-h);height:var(--gr-h);padding:0;border-radius:var(--gr-r);cursor:pointer}
+.gr .gr-icon.gr-raised[aria-disabled="true"]{opacity:.45;cursor:default;box-shadow:inset 0 0 0 1px var(--gr-line);background:none} /* 跟停用的文字鈕一樣 */
 .gr .gr-input{flex:1 1 0;min-width:0;height:var(--gr-h);padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 /* 系統自己畫的下拉清單：淺色用系統的，深色要指定，不然白底白字 */
 .gr select.gr-input{cursor:pointer}
@@ -82,11 +86,11 @@
 /* 展開的清單（gr-ui.js 的 openMenu）：跟面板同一種框 */
 .gr-menu{position:fixed;z-index:1000003;max-width:calc(100vw - 16px);padding:var(--gr-s1);border-radius:var(--gr-r-box);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y:auto;overscroll-behavior:contain;outline:none;user-select:none;-webkit-user-select:none}
 .gr.gr-menu:focus-visible{outline:none}
-.gr-menu-item{position:relative;display:flex;align-items:center;min-height:32px;padding:var(--gr-s1) var(--gr-s4) var(--gr-s1) 28px;border-radius:var(--gr-r);cursor:pointer}
+.gr-menu-item{position:relative;display:flex;align-items:center;min-height:32px;padding:var(--gr-s1) 28px var(--gr-s1) var(--gr-s1);border-radius:var(--gr-r);cursor:pointer} /* 字跟選單上的字在同一條線：清單的 4 加這裡的 4＝選單的 8 */
 .gr-menu-item.gr-at{background:var(--gr-tile-hov)}
 .gr-menu-item[aria-disabled=true]{color:var(--gr-off);cursor:default}
-.gr-menu-item[aria-selected=true]::before{content:"";position:absolute;left:11px;top:50%;width:5px;height:10px;margin-top:-7px;border:solid var(--gr-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
-.gr-menu-name{padding:var(--gr-s2) var(--gr-s2) var(--gr-s1);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
+.gr-menu-item[aria-selected=true]::before{content:"";position:absolute;right:11px;top:50%;width:5px;height:10px;margin-top:-7px;border:solid var(--gr-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.gr-menu-name{padding:var(--gr-s2) var(--gr-s1) var(--gr-s1);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 @media (pointer:coarse){.gr-menu-item{min-height:44px;font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}}
 .gr .gr-input::placeholder{color:var(--gr-dim);opacity:1}
 /* 好幾行的輸入框；gr-fixed＝同樣的框，只能看 */
@@ -342,21 +346,24 @@
 .gr-fact>.gr-much{display:flex;align-items:center;gap:var(--gr-s2);font-variant-numeric:tabular-nums}
 .gr-much>.gr-bar{flex:1 1 0;margin:0}
 .gr-much>:last-child{flex:0 0 32px;text-align:right}
+/* 清單裡特別的那一列：整列浮起來，直角、左右鋪到 gr-tile 的邊，裡面的字還是跟別列對齊。
+   不加框、不換成別的顏色的字：靠底色跟影子就分得出來 */
+.gr-lift{position:relative;z-index:1;margin-inline:calc(var(--gr-s2)*-1);padding-inline:var(--gr-s2);color:var(--gr-lift-fg);background:var(--gr-lift);box-shadow:var(--gr-lift-sh)}
+.gr-lift .gr-bar{background:var(--gr-lift-track)}
+.gr-lift[data-state="ok"]>:last-child{color:var(--gr-lift-ok)}
 /* 一本書準備了什麼：封面下面的一塊。上面是狀態與一顆按鈕，下面每種一列（名稱、進度、數字），那一塊可以按 */
 .gr .gr-ready-rows{display:block;width:calc(100% + var(--gr-s2)*2);margin:var(--gr-s1) calc(var(--gr-s2)*-1) calc(var(--gr-s2)*-1);padding:var(--gr-s1) var(--gr-s2) var(--gr-s2);border:0;text-align:left;cursor:pointer}
-.gr-ready-row{display:grid;grid-template-columns:var(--gr-name) 1fr 32px;align-items:center;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
+.gr-ready-row{display:grid;grid-template-columns:var(--gr-name) 1fr 32px;align-items:center;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-row)}
 .gr-ready-row .gr-bar{display:block;flex:1 1 0;margin:0}
 .gr-ready-mid{display:flex;align-items:center;gap:var(--gr-s2);min-width:0}
-.gr-ready-mid>:first-child{margin:0 auto} /* 「原文」代替進度條時在進度條的正中間；兩個都有時進度條長滿，字回到左邊 */
-/* 原文本來就是這一級：整列圈起來，左右讓出去 4，裡面的字還是跟別列對齊 */
-.gr-ready-row[data-own]{margin:0 -4px;padding:0 4px;border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim)}
+.gr-ready-mid>:first-child{margin:0 auto} /* 「原文」代替進度條，在別列進度條的正中間 */
 /* 圈起來的短標籤，接在名稱後面 */
 .gr-own{display:inline-block;margin-left:var(--gr-s2);padding:0 var(--gr-s2);border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 .gr-ready-n{text-align:right;font-variant-numeric:tabular-nums}
 .gr-ready-foot{margin-top:var(--gr-s2);padding-top:calc(var(--gr-s2) - 1px);border-top:1px solid var(--gr-line)} /* 只有排隊的書有，放最下面，上面幾列才對得齊 */
-[data-state="ok"]>.gr-ready-n{color:var(--gr-ok)}
+[data-state="ok"]:not(.gr-lift)>.gr-ready-n{color:var(--gr-ok)}
 [data-state="ok"] .gr-bar>span{background:var(--gr-ok)}
-[data-state="none"].gr-ready-row:not([data-own]){color:var(--gr-dim);opacity:.6}
+[data-state="none"].gr-ready-row:not(.gr-lift){color:var(--gr-dim);opacity:.6}
 [data-state="idle"] .gr-bar>span{background:var(--gr-idle)}
 
 .gr-notes{margin:var(--gr-s2) 0 0;padding:0 0 0 var(--gr-s4)} /* 這一版改了什麼：一句一點 */

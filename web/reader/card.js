@@ -8,7 +8,7 @@ import { namesDo, swapped } from '../names.js';
 import { speaker, voice } from '../say.js';
 import { api } from './store.js';
 import { countWords, readable } from './tongue.js';
-import { caretAt, findWord, looseSentence, wordAt } from './words.js';
+import { caretAt, findWord, looseSentence, said, wordAt } from './words.js';
 
 const DOUBLE_MS = 300;     // 等這麼久確定不是點兩下，才加入單詞本、才問模型
 const GAP_PX = 8, EDGE_PX = 8;
@@ -131,7 +131,7 @@ export class Card {
   }
 
   selection(sel) {
-    const range = sel.getRangeAt(0).cloneRange(), text = sel.toString().replace(/\s+/g, ' ').trim();
+    const range = sel.getRangeAt(0).cloneRange(), text = said(sel, range);
     if (!readable(text)) return;
     const start = range.startContainer.nodeType === 3 ? range.startContainer : null;
     const where = start ? this.where(start, range.startOffset) : { text, shown: text, before: '', level: '', cfi: '', range };

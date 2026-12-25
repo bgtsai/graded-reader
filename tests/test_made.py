@@ -146,7 +146,18 @@ def steps(c):
     c.rest(500)
     pg.locator(f"[data-book='{a}'] .gr-ready-rows").click()
     back("改寫 B1").wait_for()
-    ok("重新打開還能復原", True)
+    ok("關掉再打開還能復原", back("改寫 B1").is_visible() and not drop("改寫 B1").count())
+    # 刪掉之後又做了一點新的：變回刪掉，不管開關有沒有開；刪了新的，連舊的一起可以復原
+    c.ctl(delay=0.25, wrap=True)
+    app.prep.choose(a, "pick", ["B1", "ZH"])
+    until(lambda: have("B1") > 0, 20)
+    app.prep.choose(a, "pick", ["ZH"])
+    until(lambda: not app.rewriter._running, 5)
+    c.ctl(delay=0, wrap=True)
+    ok("刪掉後又做了一點：開關關著也刪得掉", 0 < have("B1") < total and c.until("!document.querySelectorAll('.r-drop')[1].hidden", 5) and drop("改寫 B1").get_attribute("aria-disabled") == "false" and not back("改寫 B1").count(), (have("B1"), top.inner_text()))
+    c.shot("3_new")
+    drop("改寫 B1").click()
+    ok("新做的那一點刪掉後，又可以復原", until(lambda: have("B1") == 0 and back("改寫 B1").is_visible(), 5), d())
     back("改寫 B1").click()
     ok("復原：全部回來", until(lambda: have("B1") == total and not d()["gone"], 5), d())
     ok("復原後不多也不少", app.db.one("SELECT count(*) n FROM rewrite_bin")["n"] == 0)
@@ -256,6 +267,7 @@ MUTANTS = [
     ("db.py", "    quotes.repair,\n", "    'SELECT 1',\n", "以前做好的也整理"),
     ("quotes.py", 'if out and "{" in out and "{" not in source:', "if False:", "大括號"),
     ("rewrite.py", "quotes.fix(level, s, part.get(j), plan.pair.book, plan.pair.native)", "part.get(j)", "新做的存檔前就整理好"),
+    ("web/ready.js", "const gone = !have && !!it.gone?.[r.kind];", "const gone = (it.gone?.[r.kind] ?? 0) > have;", "開關關著也刪得掉"),
     ("prep.py", "if not back and kind in self.kinds(b):", "if False:", "不會馬上又重做"),
     # r["dropped"] 防的是「刪掉的那一刻剛好有一句正在收」，時間太短造不出來，沒有反證
     ("rewrite.py", "INSERT OR IGNORE INTO rewrite", "INSERT OR REPLACE INTO rewrite", "留新的"),
@@ -271,7 +283,7 @@ def mutate():
         with tempfile.TemporaryDirectory() as t:
             home = pathlib.Path(t) / "r"
             shutil.copytree(ROOT, home, ignore=shutil.ignore_patterns(".git", "__pycache__", "web-old"))
-            p = home / "graded_reader" / file
+            p = home / file if "/" in file else home / "graded_reader" / file
             code = p.read_text(encoding="utf-8")
             assert code.count(old) == 1, old
             p.write_text(code.replace(old, new), encoding="utf-8")

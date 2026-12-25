@@ -24,6 +24,7 @@ JS_CONTRAST = """() => {
  const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
  const s=getComputedStyle(document.querySelector('.gr')),v=n=>s.getPropertyValue(n).trim(),o={};
  for(const n of ['fg','dim','warn','bad','ok','busy','accent'])for(const b of ['bg','page'])o[n+'/'+b]=cr(over(v('--gr-'+b),v('--gr-'+n)),over(v('--gr-'+b)));
+ for(const n of ['fg','ok'])o['fg lift '+n]=cr(over(v('--gr-bg'),v('--gr-lift-'+n)),over(v('--gr-bg'),v('--gr-lift')));
  o['fg/raise']=cr(over(v('--gr-bg'),v('--gr-raise'),v('--gr-fg')),over(v('--gr-bg'),v('--gr-raise')));return o}"""
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -52,7 +53,7 @@ with sync_playwright() as pw:
         seg = pg.evaluate("()=>{const g=e=>{const s=getComputedStyle(e);return s.backgroundColor+s.boxShadow};return g(document.querySelector('.gr-seg>[aria-pressed=true]'))===g(document.querySelector('.gr-btn'))}")
         check(f'{theme} 選中格跟按鈕同一種浮起', seg)
         for k, v in pg.evaluate(JS_CONTRAST).items():
-            need = 7 if k.startswith('fg') else 4.5
+            need = 7 if k.startswith('fg') and k != 'fg lift ok' else 4.5
             check(f'{theme} 對比 {k} ≥ {need}', v >= need, round(v, 2))
         hit = pg.evaluate("()=>document.elementFromPoint(600,1)?.closest('.gr-ring')===null")
         check(f'{theme} 光圈不擋點擊', hit)

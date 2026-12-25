@@ -32,7 +32,7 @@ export class Hover {
     if (!key) return;
     if (one) {
       const els = all.map((s) => s.el);
-      this.#rects = () => [...one.el.getClientRects()];
+      this.#rects = () => [one.el, ...one.el.querySelectorAll('gr-big')].flatMap((x) => [...x.getClientRects()]); // 放大的首字是浮動的，不算在句子的範圍裡
       if (!this.#near(e.clientX, e.clientY)) return;
       for (const s of els) s.classList.add('gr-over');
       this.#clear = () => { for (const s of els) s.classList.remove('gr-over'); };
