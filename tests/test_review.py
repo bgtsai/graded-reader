@@ -345,7 +345,7 @@ def listing(c):
     app.lists._purge(time.time() + 99 * 86400)
     was = app.settings.get("review_day")
     box.get_by_role("button", name="每天總共幾個字：增加").click()
-    ok("在這裡改每天幾個，存得到", c.until("document.querySelector('dialog input[role=spinbutton]').value === '45'", 3) and app.settings.get("review_day") == was + 5, app.settings.get("review_day"))
+    ok("在這裡改每天幾個，存得到", c.until("document.querySelector('dialog input[role=spinbutton]').value === '45'", 3) and any(app.settings.get("review_day") == was + 5 or time.sleep(0.05) for _ in range(60)), app.settings.get("review_day"))
     put().click()
     area.wait_for()
     for name, data in (("big5.txt", "candle\t蠟燭\nharbor\t港口".encode("big5")), ("utf16.txt", "candle\t蠟燭\nharbor\t港口".encode("utf-16"))):

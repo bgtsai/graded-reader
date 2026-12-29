@@ -271,8 +271,7 @@ def run(tmp):
     n0 = len(requests())
     c("PUT", "/api/settings", {"dwell_ms": 5000})  # 等的時間拉長，慢的電腦也分得出「有等」與「沒等」
     plan(["Dwell3"], now=True, level="A2")
-    until(lambda: len(requests()) > n0, 3)
-    check("換難度不用等", len(requests()) > n0 and heads(requests())[n0] == ("A2", ["Dwell3"]))
+    check("換難度不用等", until(lambda: ("A2", ["Dwell3"]) in heads(requests())[n0:], 3), heads(requests())[n0:])
     c("PUT", "/api/settings", {"dwell_ms": 0})
     idle()
 

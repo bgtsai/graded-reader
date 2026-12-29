@@ -195,6 +195,7 @@ def steps(c):
     c.rest(1200)
     low = pages(c)
     ok("視窗變矮：又變多", low[1] > big[1], (big, low))
+    js("() => { __gr.counter.off = true; }")  # 背景先不排：機器快的話一下就全部換成真的，看不到估的時候翻頁準不準
     pg.set_viewport_size({"width": 1100, "height": 800})
     c.rest(1200)
     end = walk(c, "重估以後往後", "T.v.next()", 1)
@@ -204,6 +205,9 @@ def steps(c):
     js("() => { for (const t of Object.values(__cwfm.settings.grType)) t.fontSize = 120; __gr.type.load(__cwfm.settings); __gr.panel.apply(); F.settings.compare_left = 'original'; F.settings.compare_right = 'zh'; F.setMode('compare'); }")
     c.until("F.cmp.start", 10)
     go(c, "T.v.goTo(0)", 900)
+    walk(c, "對照還沒排過往後", "T.v.next()", 1, most=12)
+    go(c, "T.v.goTo(0)", 900)
+    js("() => { __gr.counter.off = false; __gr.counter.again(); }")
     ok("對照：書的開頭是第 1 頁", pages(c)[0] == 1 and pages(c)[1] > 5, pages(c))
     c.shot("2_compare")
     begin = time.time()
@@ -276,12 +280,12 @@ MUTANTS = [
     ("counter.js", "    this.known.set(index, at.all);\n", "    this.known.clear(); this.known.set(index, at.all);\n", "翻一頁就是一頁"),
     ("counter.js", "if (key !== this.key) this.reset(key);", "this.key = key;", "字變大"),
     ("counter.js", "this.write(+pick.value, this.total, this.about); });", "});", "拖著的時候"),
-    ("counter.js", "Math.max(2, mine.now + Math.sign(at.start - mine.at.start))", "Math.max(2, Math.round(at.start / per * 1.2) + 1)", "對照往後"),
+    ("counter.js", "Math.max(2, mine.now + Math.sign(at.start - mine.at.start))", "Math.max(2, Math.round(at.start / per * 1.2) + 1)", "對照還沒排過往後"),
     ("counter.js", "BYTES[type.book] * FULL", "BYTES[type.book] * 4", "從書名頁估"),
     ("ui/gr-ui.js", "px * k >= RULER_NEAREST", "true", "刻度變疏"),
     ("ui/gr-ui.js", "    pen.innerHTML = out.join('');", "    for (let q = 0; q > -4; q--) put(q, 'small');\n    pen.innerHTML = out.join('');", "刻度只畫在"),
     ("ui/gr-ui.js", "if (Math.abs(c - at) > half) out", "out", "字都不相疊"),
-    ("ui/gr-ui.js", "digit / 2 + 2; if", "digit / 2 + 60; if", "只藏被線穿過的"),
+    ("ui/gr-ui.js", "long(q) / 2 + 2; if", "long(q) / 2 + 60; if", "只藏被線穿過的"),
     ("ui/gr-ui.js", "Math.max(0, Math.min(room.offsetWidth - mine, at - room.offsetLeft - mine / 2))", "at - room.offsetLeft - mine / 2", "字都不相疊"),
     ("ui/gr-ui.js", "Math.abs(e.clientX - pin.getBoundingClientRect().left) <= RULER_PAD", "true", "滑鼠指著藍色的線"),
     ("ui/gr-ui.js", "{ held = true; keyed = false; tell(); }", "{}", "拖著的時候寫第幾頁"),

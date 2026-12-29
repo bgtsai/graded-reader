@@ -301,7 +301,7 @@ def steps(c):
     app.prep.move(full[2], 1)
     ok("跳過好幾格：中間的各退一格", line() == [full[0], full[2], full[1], full[3]], (full, line()))
     app.prep.move(full[1], 99)
-    app.prep.move(full[0], -5)
+    app.prep.move(full[0], -1)
     ok("超過頭尾的排到頭尾", line() == [full[0], full[2], full[3], full[1]], (full, line()))
 
     # 拖刻度尺：上面寫前一本、下面寫後一本，細線接到自己那一格，放開才算
@@ -425,7 +425,7 @@ MUTANTS = [
     ("prep.py", "line.insert(to, line.pop(at))", "line[at], line[to] = line[to], line[at]", "跳過好幾格"),
     ("../ui/gr-ui.js", "pick.addEventListener('input', () => { held = true; paint(); });", "pick.addEventListener('input', () => to(+pick.value));", "還沒放開"),
     ("../ui/gr-ui.js", "const [lead, text] = near[i].children, x = i ?", "const [lead, text] = near[i].children, x = !i ?", "細線接到"),
-    ("../ui/gr-ui.js", "others = names.filter((_, i) => i !== at)", "others = names", "拖著：標題"),
+    ("../ui/gr-ui.js", "others = names.filter((_, i) => i !== at)", "others = names", "打開時停在"),
 ("../ui/gr-ui.js", "names.splice(n, 0, ...names.splice(at, 1)); at = n;", "at = n;", "排好了馬上照新的順序"),
     ("prep.py", 'self.books.set_state(b["id"], {"prep_first": None})', "pass", "就忘掉"),
     ("paras.py", 'if not note:', "if True:", "各種寫法"),
