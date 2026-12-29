@@ -151,6 +151,15 @@ def steps(c):
     c.rest(700)
     now = pages(c)
     ok("放開就到那一頁", now == half, (half, now))
+    miss = []
+    for q in range(3, end[1], 7):
+        js("(q) => { const i = document.querySelector('.gr-ruler-room input:not([hidden])'); i.value = q; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); }", q)
+        c.rest(350)
+        if pages(c)[0] != q:
+            miss.append((q, pages(c)))
+    ok("拖到哪一頁都剛好到", not miss, miss)
+    js("(q) => { const i = document.querySelector('.gr-ruler-room input:not([hidden])'); i.value = q; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); }", now[0])
+    c.rest(500)
     s = js(LOOK)
     ok("中間：刻度、頁數、藍色的線都在對的地方，字不相疊", s["now"][0] == str(now[0]) and true_place(s, now[1]) and apart(s), s)
     c.shot("1_middle")
@@ -205,7 +214,7 @@ def steps(c):
     js("() => { for (const t of Object.values(__cwfm.settings.grType)) t.fontSize = 120; __gr.type.load(__cwfm.settings); __gr.panel.apply(); F.settings.compare_left = 'original'; F.settings.compare_right = 'zh'; F.setMode('compare'); }")
     c.until("F.cmp.start", 10)
     go(c, "T.v.goTo(0)", 900)
-    walk(c, "對照還沒排過往後", "T.v.next()", 1, most=12)
+    walk(c, "對照還沒排過往後", "T.v.next()", 1, most=45)
     go(c, "T.v.goTo(0)", 900)
     js("() => { __gr.counter.off = false; __gr.counter.again(); }")
     ok("對照：書的開頭是第 1 頁", pages(c)[0] == 1 and pages(c)[1] > 5, pages(c))
@@ -286,7 +295,7 @@ MUTANTS = [
     ("ui/gr-ui.js", "    pen.innerHTML = out.join('');", "    for (let q = 0; q > -4; q--) put(q, 'small');\n    pen.innerHTML = out.join('');", "刻度只畫在"),
     ("ui/gr-ui.js", "if (Math.abs(c - at) > half) out", "out", "字都不相疊"),
     ("ui/gr-ui.js", "long(q) / 2 + 2; if", "long(q) / 2 + 60; if", "只藏被線穿過的"),
-    ("ui/gr-ui.js", "Math.max(0, Math.min(room.offsetWidth - mine, at - room.offsetLeft - mine / 2))", "at - room.offsetLeft - mine / 2", "字都不相疊"),
+    ("ui/gr-ui.js", "Math.max(0, Math.min(room.offsetWidth - mine, at - room.offsetLeft - mine / 2))", "at - room.offsetLeft - mine / 2", "刻度變疏"),
     ("ui/gr-ui.js", "Math.abs(e.clientX - pin.getBoundingClientRect().left) <= RULER_PAD", "true", "滑鼠指著藍色的線"),
     ("ui/gr-ui.js", "{ held = true; keyed = false; tell(); }", "{}", "拖著的時候寫第幾頁"),
     ("ui/gr-ui.js", "() => { keyed = true; tell(); }", "() => {}", "用鍵盤移的時候也寫"),
@@ -294,7 +303,7 @@ MUTANTS = [
     ("measure.js", "(before + b.width) / r.size", "(before + b.width) / r.size * 1.4", "不再是估的"),
     ("measure.js", "(doc.head ?? doc.documentElement).append(sheet(css.at(-1)), sheet(CSS));", "", "不再是估的"),
     ("counter.js", "if (slips > SLIPS_MAX) throw e;", "throw e;", "再試就好"),
-    ("counter.js", "all[i] > 1 ? left / (all[i] - 1) : 0", "left / all[i]", "放開就到那一頁"),
+    ("counter.js", "all[i] > 1 ? left / (all[i] - 1) : 0", "left / all[i]", "拖到哪一頁都剛好到"),
 ]
 
 
