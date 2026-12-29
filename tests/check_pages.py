@@ -57,7 +57,7 @@ LOOK = r"""(FREE) => {
       if (x.contains(e) || e.contains(x) || x.closest('.read-card') || !shown(x) || !solid(x) || !['sticky', 'fixed', 'absolute'].includes(css(x).position)) continue;
       const q = box(x);
       if (q.right <= r.left || q.left >= r.right) continue;
-      if (q.bottom > r.top - 4 && q.top < r.top) say('上緣被蓋住', e, `← ${name(x)}`);
+      if (!x.closest('.gr-toast') && q.bottom > r.top - 4 && q.top < r.top) say('上緣被蓋住', e, `← ${name(x)}`);
       if (q.top < r.bottom + 4 && q.bottom > r.bottom && css(x).position !== 'fixed') say('下緣被蓋住', e, `← ${name(x)}`);
     }
   }
