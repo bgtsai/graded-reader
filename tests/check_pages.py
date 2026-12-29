@@ -188,6 +188,21 @@ LOOK = r"""(FREE) => {
       if (!on(r.left) || !on(r.right)) say('不在書架的格線上', e, `${r.left.toFixed(1)}～${r.right.toFixed(1)}；格線 ${lines.map((l) => l.toFixed(0)).join(' ')}`);
     }
   }
+  // 5b10. 分段選項不能只量外框：上面或下面緊鄰（48 以內）一排兩個以上的控制項時，那一排的每一個都要對得上裡面的某一格（選中的那一格比外框縮進 4，所以容許 5）
+  const single = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised:not(.gr-pick),.gr-seg,.gr-step,.gr-input') && !x.parentElement.closest('.gr-seg,.gr-step,.gr-cover,.gr-trio')), across = (r, q) => q.left < r.right && q.right > r.left;
+  if (!wide) for (const g of all.filter((x) => x.matches('.gr-seg'))) for (const up of [true, false]) {
+    const r = box(g), rows = single.filter((x) => x !== g && area(x) === area(g) && across(r, box(x)) && (up ? r.top - box(x).bottom : box(x).top - r.bottom) >= 0 && (up ? r.top - box(x).bottom : box(x).top - r.bottom) <= 48);
+    const near = rows.filter((x) => Math.abs(box(x).top - (up ? Math.max(...rows.map((y) => box(y).top)) : Math.min(...rows.map((y) => box(y).top)))) < 4);
+    if (near.length < 2) continue;
+    const cells = [...g.children].filter(shown), bad = near.find((x) => !cells.some((c) => Math.abs(box(x).left - box(c).left) <= 5 && Math.abs(box(x).right - box(c).right) <= 5));
+    if (bad) say('選項裡面沒對齊', bad, `${box(bad).left.toFixed(0)}～${box(bad).right.toFixed(0)}；${name(g)}的每一格是 ${cells.map((x) => `${box(x).left.toFixed(0)}～${box(x).right.toFixed(0)}`).join('、')}`);
+  }
+  // 5b11. 並排的控制項一樣高（正中央在同一條線上、一左一右的）
+  single.forEach((a, i) => { for (const b of single.slice(i + 1)) {
+    const r = box(a), q = box(b);
+    if (area(a) !== area(b) || across(r, q) || Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) < Math.min(r.height, q.height) / 2) continue;
+    if (Math.abs(r.height - q.height) > 1) { say('並排的不一樣高', b, `${r.height.toFixed(0)}、${q.height.toFixed(0)}；旁邊是 ${name(a)}`); return; }
+  } });
   // 5c. 上下兩個能按的東西至少隔 6（同一個元件裡的不算）
   const press = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input') && !x.parentElement.closest('.gr-seg,.gr-step'));
   for (const a of press) for (const b of press) {
@@ -514,6 +529,9 @@ def run(c):
         return
     c.pg.set_viewport_size({"width": 1280, "height": 860})
     # 後面三個是使用者或自己真的看過的樣子
+    SORT = """() => { const s = document.querySelector('.s-order'), g = document.createElement('div'); g.className = 'gr-seg gr-full'; g.style.gridColumn = '-3/-1';
+      for (const t of ['最近', '書名', '作者']) { const b = document.createElement('button'); b.textContent = t; g.append(b); } g.firstChild.className = 'gr-raised'; g.firstChild.setAttribute('aria-pressed', 'true');
+      document.querySelector('.s-find').style.gridColumn = '1/-4'; document.querySelector('.s-lang').style.gridColumn = '-4'; s.replaceWith(g); }"""  # 使用者看出來的：外框切齊，裡面三格跟上面四顆按鈕對不起來，又比旁邊的高
     for name, rule, spoil in [
         ("單詞本", None, "() => {}"),
         (f"閱讀的設定 {next(n for n in PANEL if '改寫' in n)}", "說明太貼近", "() => document.querySelectorAll('.read-set .gr-row+.gr-sm').forEach((e) => { e.style.marginTop = '0'; })"),
@@ -536,6 +554,8 @@ def run(c):
         ("書架 浮出的卡片", "浮出的卡片離書不對", "() => { document.querySelector('.gr-peek:not([hidden])').style.marginLeft = '-12px'; }"),
         ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
         ("書架", "不在書架的格線上", "() => { document.querySelector('.s-lang').style.width = '120px'; }"),
+        ("書架", "選項裡面沒對齊", SORT),
+        ("書架", "並排的不一樣高", SORT),
         ("設定 語言", "沒有對齊", "() => { const e = document.querySelector('#s-pack').parentElement.querySelector('.gr-btn'); e.style.position = 'relative'; e.style.left = '5px'; document.querySelector('#s-make').style.marginLeft = '9px'; document.querySelector('#s-make').style.marginRight = '9px'; }"),
         ("設定", "沒有對齊", TWO),
         ("設定", "上下錯開", TWO),

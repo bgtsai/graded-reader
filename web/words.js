@@ -1,5 +1,5 @@
 // 單詞本：清單、搜尋、依書篩選、排序；點開看每次點的句子。
-import { btn, dialog, el, icon, ipa, level, seg, setOff, toaster } from '/ui/gr-ui.js';
+import { btn, dialog, el, icon, ipa, level, setOff, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -64,10 +64,12 @@ const tongue = el('select', 'gr-input w-tongue');
 tongue.setAttribute('aria-label', tr`依語言篩選`);
 tongue.hidden = true;
 tongue.addEventListener('change', () => draw());
-const order = seg([['recent', tr`最近`], ['most', tr`常查`], ['letter', tr`字母`]], sort, (v) => { sort = v; draw(); });
-order.node.setAttribute('aria-label', tr`排序`);
-order.node.classList.add('gr-full', 'w-order');
-tools.append(find, tongue, books, kind, order.node);
+const order = el('select', 'gr-input w-order');
+order.setAttribute('aria-label', tr`排序`);
+order.append(...[['recent', tr`最近查過`], ['most', tr`常查的在前`], ['letter', tr`字母順序`]].map(([v, text]) => new Option(text, v)));
+order.value = sort;
+order.addEventListener('change', () => { sort = order.value; draw(); });
+tools.append(find, tongue, books, kind, order);
 // 選取時，搜尋與篩選照樣能用：先篩出常見字，再全選、一次處理
 const batch = el('div', 'gr-cells w-batch'), many = el('span', ''), acts = [
   btn(tr`全選`, () => { const all = shown.every((w) => picked.has(w.id)); for (const w of shown) all ? picked.delete(w.id) : picked.add(w.id); mark(); }),

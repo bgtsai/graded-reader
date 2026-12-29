@@ -4,7 +4,7 @@ body{background:#1a1a1a}
 .read-center{position:absolute;inset:var(--gr-status,0px) auto auto 0;height:48px}
 .read-center>*{position:absolute;top:0}
 .read-center>:not(.gr-seg){height:48px;display:flex;align-items:center;gap:var(--gr-s2);width:max-content}
-.gr.read-center>.gr-seg{top:6px}
+.gr.read-center>.gr-seg{top:10px}
 .gr .gr-pill.read-wide>span:last-child{width:auto}
 .read-down{width:0;height:0;border:4px solid transparent;border-top-color:var(--gr-dim);border-bottom:0}
 /* 左頁、右頁放什麼：寬 2 格 */

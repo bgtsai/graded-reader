@@ -41,7 +41,7 @@ export class Bar {
     this.pill.set('idle', 'B1');
     const modes = () => seg([['single', tr`單頁`], ['compare', tr`對照`]], 'single', (m) => { this.flow?.setMode(m === 'single' ? this.flow.other : m); });
     this.seg = modes();
-    this.seg.node.classList.add('gr-seg-s');
+    this.seg.node.classList.add('gr-seg-s', 'gr-slim');
     this.segInPanel = modes();
     this.center = el('div', 'gr read-center');
     this.buildPages();

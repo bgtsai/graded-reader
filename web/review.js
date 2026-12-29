@@ -43,7 +43,7 @@ const ways = seg([['read', tr`認字`], ['type', tr`拼字`], ['story', tr`短�
   if (other) { now = last = null; answered = 0; begin(); } else if (now) { open = false; draw(); }
 });
 ways.node.setAttribute('aria-label', tr`練習方式`);
-const phone = matchMedia('(max-width:480px)'), widen = () => ways.node.classList.toggle('gr-full', phone.matches); // 手機上自成一列，拉到滿寬
+const phone = matchMedia('(max-width:480px)'), widen = () => { ways.node.classList.toggle('gr-full', phone.matches); ways.node.classList.toggle('gr-slim', !phone.matches); }; // 手機上自成一列，拉到滿寬
 phone.addEventListener('change', widen);
 widen();
 const fresh = el('div', 'v-new');
@@ -284,6 +284,7 @@ async function start() {
     const step = stepper({ ...spec.review_day, step: 5 }, values.review_day, async (v) => {
       try { await api('PUT', '/api/settings', { review_day: v }); daily.now = v; if (way === 'story' && !aside) story.look(true); else if (!open) load(); } catch (e) { sorry(e); }
     }, tr`每天總共幾個字`);
+    step.node.classList.add('gr-slim');
     daily = { spec: spec.review_day, step, now: values.review_day };
     fresh.prepend(el('span', '', tr`每天總共`), step.node);
   } catch (e) { console.error('[gr]', e); }
