@@ -475,6 +475,11 @@ def outside(tmp):
     check("用量記成短文", used == {"STORY", "STORY-ZH"}, used)
     time.sleep(0.6)
     check("外部 API 不會自己先寫下一篇", len(api.posts()) == 2 and app.db.one("SELECT count(*) n FROM story")["n"] == 1, len(api.posts()))
+    app.db.run("UPDATE story SET translated=0")      # 上次翻到一半就關掉
+    app.rewriter.wake()
+    time.sleep(0.6)
+    check("外部 API 不會自己先寫，沒翻完的也不會自己補", len(api.posts()) == 2, len(api.posts()))
+    app.db.run("UPDATE story SET translated=1")
     api.rules = {"story": {"short": True}}
     c("POST", f"/api/story/{d['story']['id']}/skip", {})
     c("POST", "/api/story", {})

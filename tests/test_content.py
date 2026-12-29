@@ -165,7 +165,10 @@ def pages(c):
     until(lambda: app.db.one("SELECT 1 FROM grade WHERE key=?", (f"b{en}",)))
     pg.reload()
     pg.locator(f'[data-book="{fr}"] .gr-rung').first.wait_for()
+    was = app.settings.get("prep")
+    app.settings.update({"prep": True})     # 關著的話本來就什麼都不做，看不出來
     ok("還沒重看：照標的，但不會先開始處理", app.books.code_of(fr) == "en" and fr not in {b["id"] for b in app.prep._wanted(app.prep._books())})
+    app.settings.update({"prep": was})
     pg.locator(".s-lang").select_option("fr")
     ok("照標的：篩選法文看到的是標錯的那本", until(lambda: listed() == [en]), listed())
     app.books.changed()

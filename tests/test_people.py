@@ -74,6 +74,28 @@ def data(tmp):
             check("恢復預設只動自己的", app.settings.get("review_day") == 40)
         check("別人恢復預設，我的還在", app.settings.get("review_day") == 7)
 
+        import threading
+        stop, busy = time.time() + 1.5, []
+
+        def tune():
+            with who.acting(mei):
+                while time.time() < stop:
+                    app.settings.update({"review_day": 9, "levels": {}})
+                    app.settings.reset(["review_day"])
+
+        def shelve():
+            while time.time() < stop:
+                with app.db.tx():
+                    app.settings.get("levels")   # 書架那邊存東西的時候常常要問設定
+        for fn in (tune, shelve, tune):
+            busy.append(threading.Thread(target=fn, daemon=True))
+            busy[-1].start()
+        for t in busy:
+            t.join(8)
+        check("一個人改設定、同時有人在存書：不會互相卡住", not any(t.is_alive() for t in busy))
+        if BAD:
+            os._exit(print("測試中斷", BAD, flush=True) or 1)   # 真的卡住了，連關都關不掉
+
         # 改書的語言是全家的事：每個人看哪一級各自收好、各自接回來
         with who.acting(mei):
             app.books.set_state(one, {"level": "A2"})
@@ -324,6 +346,7 @@ MUTANTS = [
     ("settings.py", "return who.me() != who.FIRST and key in PERSONAL", "return False", "別人恢復預設，我的還在"),
     ("settings.py", 'rows = [r for r in rows if r["key"] not in PERSONAL] + ', "rows = rows + ", "設定是預設的，不是別人改過的"),
     ("books.py", "            for state in self._everyone(book_id):\n                self._put(book_id, self._levels(book_id, was, state))\n", "            self._put(book_id, self._levels(book_id, was, self.state(book_id)))\n", "書的語言改了，大家一起變"),
+    ("settings.py", "        for tx, keys in self._split(changes):\n            with tx():\n                for k in keys:", "        for keys in [list(changes)]:\n            with self.db.tx():\n                for k in keys:", "一個人改設定、同時有人在存書：不會互相卡住"),
     ("books.py", 'if not self.db.one("SELECT 1 FROM person_book WHERE book_id=? AND person<>?', 'if True or not self.db.one("SELECT 1 FROM person_book WHERE book_id=? AND person<>?', "別人還在看，清空也不刪書檔"),
     ("books.py", "self._purge(0, who.me())", "self._purge(0)", "清空自己的，不會清到別人的"),
     ("prep.py", "self._turn.get(x[0][\"person\"], 0)", "0", "好幾個人都有書要做：輪流"),

@@ -197,10 +197,17 @@ class Settings:
     def update(self, changes):
         for k, v in changes.items():
             check(k, v)  # 全部合法才寫，不寫一半
-        with self.db.tx():
-            for k, v in changes.items():
-                self.update_one(k, v)
+        for tx, keys in self._split(changes):
+            with tx():
+                for k in keys:
+                    self.update_one(k, changes[k])
         return self.all()
+
+    def _split(self, keys):
+        """[(哪個資料庫的交易, 要寫在那裡的)]。兩個分開做、不能一個包著另一個：存書時是先握著書架的鎖再來問設定，順序相反就會互相等。"""
+        mine = [k for k in keys if self._mine(k)]
+        ours = [k for k in keys if k not in mine]
+        return [x for x in ((self.db.tx, ours), (self.main.tx if mine else None, mine)) if x[1]]
 
     def update_one(self, k, v):
         if self._mine(k):
@@ -216,10 +223,11 @@ class Settings:
         for k in keys:
             if k not in SPEC:
                 raise BadSetting(tr("沒有這個設定：{0}", k))
-        with self.db.tx():
-            for k in keys:
-                if self._mine(k):
-                    self.main.run("DELETE FROM person_setting WHERE person=me() AND key=?", (k,))
-                else:
-                    self.db.run("DELETE FROM setting WHERE key=?", (k,))
+        for tx, some in self._split(keys):
+            with tx():
+                for k in some:
+                    if self._mine(k):
+                        self.main.run("DELETE FROM person_setting WHERE person=me() AND key=?", (k,))
+                    else:
+                        self.db.run("DELETE FROM setting WHERE key=?", (k,))
         return self.all()

@@ -2,6 +2,7 @@
 元件展示頁（check_ui.py）看不出這些：元件本身沒錯，放進頁面才出錯。使用者看出來的每一種問題都加成一條規則。
 python3 tests/check_pages.py [--shots 資料夾] [--mutants] [--lang en|long]。--lang 換一種母語，只看淺色：en＝英文；long＝假的語言，每句比中文長、沒有空白以外的斷點，畫面上還有中文就是漏了。
 --mutants 把以前真的發生過的樣子放回去，每一條規則都要抓得到。"""
+import faulthandler
 import json
 import os
 import pathlib
@@ -587,6 +588,7 @@ def run(c):
 
 
 if __name__ == "__main__":
+    faulthandler.dump_traceback_later(20 * 60, exit=True)   # 平常最多 14 分鐘。卡住時印出每條執行緒停在哪一行，不要等到整關被砍掉什麼都沒有
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw, tempfile.TemporaryDirectory() as t:
