@@ -270,20 +270,39 @@ def pages(c, book):
                 fx.epub(lib / f"{i}.epub", title=f"Book {i}", chapters=[f"This is book {i}. It is short."], cover=False)
         c.app.settings.update({"folder_path": str(lib), "library_rows": 1})
 
+    was = {}
+
     def queued(on=True):
-        """兩本在排：最下面多〔往前〕〔往後〕。模型沒開，所以停在那裡。"""
-        if not (c.tmp / "second.epub").exists():
-            fx.epub(c.tmp / "second.epub", title="Second", chapters=["The second book has its own words, and they are not the same. " * 20])
-        second = c.add(c.tmp / "second.epub")
-        c.app.settings.update({"prep": on})
-        for i in (book, second):
-            c.app.prep.choose(i, "pick" if on else "auto", ["C1"] if on else [])
-        end = time.time() + 10
-        while on and len(c.app.prep._line()) < 2 and time.time() < end:
-            c.app.prep.changed()
-            c.rest(100)
-        if not on:
-            c.app.books.remove(second)
+        """兩本在排：最下面多〔往前〕〔往後〕。模型沒開，所以停在那裡。用自己的兩本書，用完整個拿掉，別的頁面才不受影響。"""
+        app = c.app
+        if on:
+            queued(False)  # 深色那一次接著來，記的要是原本的樣子
+            was.update(ready=app.engine.ready, prep=app.settings.get("prep"), hold=app.books.state(book).get("prep_hold", ""), ids=[])
+            app.prep.run(book, False)
+            if was["ready"]:  # 假的模型一下子就做完，看不到在排隊
+                app.engine.pause()
+            for n in (1, 2):
+                path = c.tmp / f"line{n}.epub"
+                if not path.exists():
+                    fx.epub(path, title=f"Line {n}", chapters=[f"The book number {n} has its own words, and they are not the same. " * 20])
+                was["ids"].append(c.add(path))
+            app.settings.update({"prep": True})
+            for i in was["ids"]:
+                app.prep.choose(i, "pick", ["C1"])
+            end = time.time() + 10
+            while len(app.prep._line()) < 2 and time.time() < end:
+                app.prep.changed()
+                c.rest(100)
+        elif was:
+            for i in was["ids"]:
+                app.books.remove(i)
+                app.db.run("DELETE FROM book WHERE id=?", (i,))
+            app.settings.update({"prep": was["prep"]})
+            app.books.set_state(book, {"prep_hold": was["hold"]})
+            app.prep._again()
+            if was["ready"]:
+                app.start_engine()
+            was.clear()
 
     def undone():
         for t in ("review", "review_log"):
