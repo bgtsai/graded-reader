@@ -141,6 +141,7 @@ jobs:
           name: parts
       - run: pip install -q -r requirements.txt playwright cryptography && python -m playwright install --with-deps chromium && sudo apt-get install -y -qq fonts-noto-cjk
       - run: python tests/check_design.py --mutants
+      - run: python tests/check_mutants.py
       - run: python tests/check_strings.py --mutants
       - run: python tests/check_ui.py
       - run: python -u tests/test_update.py chromium

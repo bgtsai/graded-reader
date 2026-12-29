@@ -65,7 +65,7 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
 STATIC = {"ui": "ui", "web": "web", "old": "web-old"}  # 網址第一段 → 程式資料夾裡的位置
 
 
-MINE = re.compile(r"/(?:read|api/books|api/reader/book|api/shelf)/(\d{1,18})(?=/|$)")   # 網址裡有書號的：要是自己書架（或回收桶）裡的，別人在讀什麼看不到
+MINE = re.compile(r"/(?:api/books|api/reader/book|api/shelf)/(\d{1,18})(?=/|$)")   # 網址裡有書號的：要是自己書架（或回收桶）裡的，別人在讀什麼看不到
 
 
 class HttpError(Exception):
@@ -648,7 +648,7 @@ def words_js(app, req):
 def read_page(app, req, book_id):
     """名稱與圖示要一開始就在頁面裡：放到 iPad 主畫面時，Safari 看的是這裡。"""
     page = in_native(app, (resource_dir() / "web" / "read.html").read_text(encoding="utf-8"))
-    row = app.db.one("SELECT title FROM book WHERE id=?", (int(book_id),))
+    row = app.db.one("SELECT title FROM book WHERE id=?", (int(book_id),)) if app.books.mine(int(book_id)) else None   # 不是自己的：頁面照開，由它說沒有這本書
     if row:
         title = html.escape(re.split(r"\s*[:：(（]", row["title"])[0].strip() or row["title"], quote=True)
         icon = f"/icon/{int(book_id)}-{app.books.icon_sign(book_id)}.png"

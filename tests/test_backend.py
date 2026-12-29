@@ -454,7 +454,7 @@ MUTANTS = [
     ("calibre.py", 'safe="/:"', 'safe="/:#%"', "唯讀網址 Windows"),
     ("books.py", 'return b["uuid"] or', 'return b["title"] or', "改書名後還是同一本"),
     ("books.py", 'if not (old and old["file_stamp"] == stamp and', "if not (old and", "換過檔就重抄"),
-    ("books.py", "marks = json.loads(r[\"value\"]) if r else {}", "marks = {}", "書籤逐筆新增、修改"),
+    ("books.py", "marks = self.state(book_id).get(\"bookmarks\", {})", "marks = {}", "書籤逐筆新增、修改"),
     ("epub.py", 'e.get("Algorithm") not in FONT_OBFUSCATION', "True", "字型混淆不算 DRM"),
     ("epub.py", "    return sum(w in book.common", "    return True or sum(w in book.common", "沒標語言的法文書不算英文"),
     ("dictionary.py", 'found.sort(key=lambda e: (_only_form(e), e["rank"] or 10**9))', "pass", "查字 saw"),

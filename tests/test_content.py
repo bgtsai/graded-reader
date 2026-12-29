@@ -192,7 +192,7 @@ MUTANTS = [
     ("graded_reader/packs.py", 'return info.get("guess") or info.get("lang") or ""', 'return info.get("lang") or info.get("guess") or ""', "→ 法文"),
     ("graded_reader/epub.py", "for i in range(SAMPLE_PIECES))", "for i in range(1))", "看整本"),
     ("graded_reader/books.py", 'self._put(book_id, {"prep": {**state["prep"], "paid": False}})', "pass", "外部 API"),
-    ("graded_reader/books.py", "            self._put(book_id, self._levels(book_id, was, state))\n        if state.get", "            pass\n        if state.get", "收著"),
+    ("graded_reader/books.py", "            self._put(book_id, self._levels(book_id, was, state))\n            if state.get", "            pass\n            if state.get", "收著"),
     ("graded_reader/books.py", "if self.looked(old) or", "if False or", "不再讀"),
     ("graded_reader/books.py", "            except BadEpub:\n                new = {}\n", "            except ZeroDivisionError:\n                new = {}\n", "都重看過"),
     ("graded_reader/prep.py", 'if b["looked"] and not', "if not", "不會先開始"),

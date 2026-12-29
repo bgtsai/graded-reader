@@ -315,7 +315,7 @@ def _until(fn, seconds):
 # 改壞小程式或頁面的一處；第一條沒有改壞
 MUTANTS = [
     ("graded_reader/lan.py", "WRONG_MAX, LOCK_S = 10, 600", "WRONG_MAX, LOCK_S = 10, 600  # 沒有改壞", None),
-    ("graded_reader/lan.py", "self._fresh()  # 一組只能用一次", "pass", "QR 只能用一次"),
+    ("graded_reader/lan.py", "self._fresh(person)  # 一組只能用一次", "pass", "QR 只能用一次"),
     ("graded_reader/lan.py", 'self._wrong, self._locked = 0, now + LOCK_S', "self._wrong = 0", "鎖"),
     ("graded_reader/lan.py", "self._cache = {h: i for h, i in self._cache.items() if i != device}", "pass", "移除後"),
     ("graded_reader/lan.py", 'k not in HIDDEN}', "True}", "看不到路徑設定"),

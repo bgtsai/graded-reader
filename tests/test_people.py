@@ -188,8 +188,11 @@ def doors(tmp):
         with who.acting(mei):
             two = add(app, b)
         check("裝置照配對的人看到各自的書架", [x["title"] for x in get(1, "/api/shelf")["books"]] == ["Alpha"] and [x["title"] for x in get(mei, "/api/shelf")["books"]] == ["Beta"], get(mei, "/api/shelf"))
-        closed = [go("GET", f"/api/books/{one}{x}", cookie=cookies[mei])[0] for x in ("", "/cover", "/file.epub", "/names")] + [go("GET", p, cookie=cookies[mei])[0] for p in (f"/read/{one}", f"/api/reader/book/{one}")]
-        check("別人的書打不開", closed == [404] * 6 and go("GET", f"/api/books/{two}", cookie=cookies[mei])[0] == 200, closed)
+        closed = [go("GET", f"/api/books/{one}{x}", cookie=cookies[mei])[0] for x in ("", "/cover", "/file.epub", "/names")] + [go("GET", f"/api/reader/book/{one}", cookie=cookies[mei])[0]]
+        check("別人的書打不開", closed == [404] * 5 and go("GET", f"/api/books/{two}", cookie=cookies[mei])[0] == 200, closed)
+        pages = {p: go("GET", f"/read/{one}", cookie=cookies[p]) for p in (1, mei)}
+        check("別人的書：頁面照開，但看不到書名與封面", pages[1][0] == pages[mei][0] == 200 and "Alpha" in pages[1][1] and "/icon/" in pages[1][1] and "Alpha" not in pages[mei][1] and "/icon/" not in pages[mei][1])
+        check("沒有這本書也開得出頁面", go("GET", "/read/999", cookie=cookies[1])[0] == 200)
         check("反過來也一樣", here("GET", f"/api/books/{two}")[0] == 404 and here("GET", f"/api/books/{one}")[0] == 200)
         s, d, _ = go("PUT", "/api/settings", {"review_day": 11}, cookie=cookies[mei])
         check("改自己的設定", s == 200 and json.loads(d)["values"]["review_day"] == 11 and app.settings.get("review_day") == 40)
@@ -334,6 +337,7 @@ MUTANTS = [
     ("server.py", "if mine and not self.app.books.mine(int(mine[1])):", "if False:", "別人的書打不開"),
     ("server.py", 'app.hub.send("place", person=who.me(), ', 'app.hub.send("place", ', "讀到哪裡只告訴自己的頁面"),
     ("rewrite.py", 'if doing and doing["person"] not in (None, person):', "if False:", "別人在讀什麼不講"),
+    ("server.py", " if app.books.mine(int(book_id)) else None", "", "別人的書：頁面照開，但看不到書名與封面"),
     ("export.py", " AND {MINE}", "", "匯出紀錄只有自己的書"),
     ("who.py", "WHERE gone_at IS NULL ORDER BY id", "ORDER BY id", "移除的人的書不再處理"),
 ]

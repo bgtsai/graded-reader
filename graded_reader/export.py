@@ -5,7 +5,7 @@ import zipfile
 
 from .text import mark, tr
 
-MINE = "(book_id IS NULL OR book_id IN (SELECT book_id FROM person_book WHERE person=me()))"   # 紀錄裡有書名與內文，別人在讀什麼不匯出
+MINE = "(book_id IS NULL OR book_id NOT IN (SELECT book_id FROM person_book WHERE person<>me()) OR book_id IN (SELECT book_id FROM person_book WHERE person=me()))"   # 紀錄裡有書名與內文：只有別人有的書不匯出
 NOTE = mark("""batches.jsonl　一行一批：原文（段落, 第幾句, 文字）、每次送出後模型的原始輸出、檢查結果、秒數、模型、提示詞版本
 feedback.jsonl 使用者按過的重新改寫、換難度、回報
 prompts.json　 提示詞版本 → 全文
