@@ -12,10 +12,11 @@ import { type } from './type.js';
 
 const STATS_MS = 3000;
 const WIDE_WAIT_MS = 400, WIDE_STEP = 5; // 改完設定等書重排好再量；點擊區寬度每一格是 5
-const NUMBERS = { // 設定名稱 → [說明, 每按一下加多少, 畫面上的 1 等於多少]
+const PAUSE_MS = 280; // 拖滑桿時停多久才重排，跟閱讀器的一樣
+const NUMBERS = { // 設定名稱 → [說明, 每按一下加多少, 畫面上的 1 等於多少, 滑桿一格多少]
   pages_first: [tr`先備好幾頁`, 1], pages_stock: [tr`最多備幾頁`, 1], near_levels: [tr`上下各備幾級`, 1], near_pages: [tr`相鄰難度多備幾頁`, 1],
   dwell_ms: [tr`停留幾秒才開始`, 500, 1000], batch_words: [tr`一批約幾個字`, 50], retries: [tr`漏句重送幾次`, 1], mark_seconds: [tr`句子標記留幾秒`, 1],
-  compare_ratio: [tr`左邊佔幾 %`, 5], compare_gap: [tr`中間空隙`, 8], compare_margin: [tr`左右邊距`, 8], compare_edge: [tr`上下邊距`, 8], compare_dim: [tr`原文調淡幾 %`, 10],
+  compare_ratio: [tr`左邊佔幾 %`, 5, 1, 1], compare_gap: [tr`中間空隙`, 8, 1, 4], compare_margin: [tr`左右邊距`, 8, 1, 4], compare_edge: [tr`上下邊距`, 8, 1, 4], compare_dim: [tr`原文調淡幾 %`, 10, 1, 5],
 };
 const KEYS = { key_easier: tr`更簡單`, key_harder: tr`更難`, key_compare: tr`開關對照`, key_swap: tr`換成改寫` };
 const keyName = (k) => ({ ' ': tr`空白鍵`, ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' })[k] ?? k;
@@ -40,8 +41,33 @@ export function setupGroup(panel, flow, spec) {
 
   const number = (parent, key) => {
     const [name, step, unit] = NUMBERS[key];
-    controls[key] = stepper({ ...spec[key], step, unit }, settings[key], (v) => save({ [key]: v }), name);
+    controls[key] = stepper({ ...spec[key], step, unit }, settings[key], (v) => { controls[key].set(v); save({ [key]: v }); }, name);
     row(parent, name, controls[key].node);
+  };
+  /** 要邊調邊看畫面的（大小、留白、濃淡）：滑桿＋數字。本來就知道要填多少的（幾秒、幾次、幾頁）用 number。按住時的刻度尺是閱讀器的那一支。 */
+  const slide = (parent, key) => {
+    const [name, , , step] = NUMBERS[key], { min, max, default: usual } = spec[key], bar = el('input', 'gr-range'), { ruler } = panel;
+    number(parent, key);
+    const box = controls[key], put = box.set;
+    let wait = 0;
+    Object.assign(bar, { type: 'range', min, max, step, value: settings[key] });
+    bar.setAttribute('aria-label', name);
+    box.set = (v) => { put(v); bar.value = v; };
+    const keep = () => { clearTimeout(wait); save({ [key]: Number(bar.value) }); };
+    bar.addEventListener('input', () => { put(Number(bar.value)); clearTimeout(wait); wait = setTimeout(keep, PAUSE_MS); }); // 一直拖就只動數字
+    bar.addEventListener('change', keep);
+    bar.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button) return;
+      e.preventDefault();
+      const jumped = e.pointerType === 'mouse' && ruler.jump(bar, e.clientX);
+      ruler.peek(true);
+      ruler.show(bar, e, name, usual, jumped);
+      if (e.pointerType === 'mouse') bar.focus({ preventScroll: true });
+    });
+    bar.addEventListener('mousedown', (e) => { if (!e.button) e.preventDefault(); });
+    bar.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false }); // iOS 要在這裡擋，不然原生的滑桿會跟著手指跳
+    box.node.before(bar);
+    box.node.parentElement.classList.add('gr-slide');
   };
   const onOff = (parent, key, name) => {
     controls[key] = toggle(settings[key], (v) => save({ [key]: v }), name);
@@ -96,10 +122,10 @@ export function setupGroup(panel, flow, spec) {
   row(sides, tr`左右對調`, btn(tr`對調`, () => { flow.flip(); show(); }));
   compare.append(sides);
   const room = part(compare, tr`寬度與留白`);
-  for (const k of ['compare_ratio', 'compare_gap', 'compare_margin', 'compare_edge']) number(room, k);
+  for (const k of ['compare_ratio', 'compare_gap', 'compare_margin', 'compare_edge']) slide(room, k);
   room.append(el('div', 'gr-sm', tr`上下邊距 0＝跟單頁一樣。`));
   const faint = part(compare, tr`原文`);
-  number(faint, 'compare_dim');
+  slide(faint, 'compare_dim');
   reset(compare, tr`對照的版面回到預設`, ['compare_left', 'compare_right', 'compare_ratio', 'compare_gap', 'compare_margin', 'compare_edge', 'compare_dim']);
   boxes.colorEnd.append(panel.link(tr`對照時把原文調淡`, tr`版面`, 'gr_layout', 'compare_dim'));
   boxes.colorEnd.lastChild.querySelector('button').addEventListener('click', () => panel.go('gr_layout', () => controls.compare_dim.node.closest('.gr-row'), 'compare'));

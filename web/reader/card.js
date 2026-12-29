@@ -12,7 +12,7 @@ import { caretAt, findWord, looseSentence, said, wordAt } from './words.js';
 
 export const DOUBLE_MS = 300;     // 等這麼久確定不是點兩下，才加入單詞本、才問模型
 const GAP_PX = 8, EDGE_PX = 8;
-const MIN_H = 120;         // 卡片至少要這麼高才放得進去
+const ROOM_H = 320;        // 剛打開時內容還沒到齊：先挑至少有這麼高的那一邊，之後長出來才不會被截斷
 const SOURCE_W = 672;      // 原文卡片最寬 8 格
 const DICT_LINES = 3;
 const AWAY_MS = 200;       // 滑鼠離開卡片這麼久才關，手滑出去一下不算
@@ -35,6 +35,7 @@ export class Card {
     document.body.append(this.node, this.peek);
     // 滑鼠進過卡片再離開就關掉（兩張都算卡片）。正在拖曳選字、寫回報的時候不關
     for (const n of [this.node, this.peek]) {
+      n.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true }); // 閱讀器在最外層聽滾輪翻頁：在卡片上捲的是卡片
       n.addEventListener('pointerenter', () => clearTimeout(this.away));
       n.addEventListener('pointerleave', (e) => {
         if (e.pointerType !== 'mouse' || e.buttons || this.node.querySelector('input')) return;
@@ -388,14 +389,15 @@ export class Card {
     const w = node.offsetWidth, h = node.offsetHeight, inside = cell && cell.right - cell.left >= w ? cell : { left: EDGE_PX, right: vw - EDGE_PX };
     const left = Math.round(Math.max(inside.left, Math.min(spot.wide ? Math.min(...this.rects(spot.keep).map((r) => r.left)) : (on.left + on.right) / 2 - w / 2, inside.right - w)));
     node.style.left = `${left}px`;
-    if (!spot.side || (spot.side.room < h && spot.side.room < MIN_H * 2)) {
+    // 內容長到放不下就重新挑一邊；滑鼠已經在卡片裡時不換，按到一半會跑掉
+    if (!spot.side || (spot.side.room < h && !node.matches(':hover'))) {
       // 跟卡片左右有重疊的那幾行才會被蓋到；別頁的不算
       const near = this.rects(spot.keep).filter((r) => r.right > left && r.left < left + w && r.bottom > 0 && r.top < vh);
       const lines = near.length ? near : [on], low = Math.max(...lines.map((r) => r.bottom)), high = Math.min(...lines.map((r) => r.top));
       const sides = [['below', low], ['above', high], ['below', on.bottom], ['above', on.top]]
         .map(([way, y]) => ({ way, y, room: (way === 'below' ? vh - y : y) - GAP_PX - EDGE_PX }));
-      const need = Math.max(h, MIN_H);
-      spot.side = sides.find((s) => s.room >= need) ?? sides.reduce((a, b) => (b.room > a.room ? b : a));
+      const clear = sides.slice(0, 2), first = !spot.side && !spot.wide; // 前兩個不蓋住那一句
+      spot.side = ((first && (clear.find((s) => s.room >= Math.max(h, ROOM_H)) ?? clear.sort((a, b) => b.room - a.room).find((s) => s.room >= h))) || sides.find((s) => s.room >= h)) ?? sides.reduce((a, b) => (b.room > a.room ? b : a));
     }
     const { way, y, room } = spot.side;
     node.style.maxHeight = `${Math.floor(room)}px`;

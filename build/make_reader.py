@@ -84,7 +84,8 @@ APP = [
     ("設定面板：重新分類", "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版",
      "        window.__gr.panel.arrange({ panel, nav: secNav, wrap: fieldsWrap, sections, settings, select: selectSection,\n"
      "            begin: (key) => { beginGroup(key); return panelTarget; }, reread: () => panelRefreshers.forEach((fn) => fn()),\n"
-     "            apply: () => { saveSettings(settings); applySettings(settings); }, fresh: () => cwfmBuiltinProfileValues('text').grType });\n"
+     "            apply: () => { saveSettings(settings); applySettings(settings); }, fresh: () => cwfmBuiltinProfileValues('text').grType,\n"
+     "            ruler: { show: cwfmSliderMagnify, jump: cwfmSliderJumpTo, peek: cwfmPanelPeek } });\n"
      "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版"),
     ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || document.querySelector('.read-pop:not([hidden])')) return;"),
     ("上方工具列", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);\n        window.__gr.toolbar(bar, spacer);"),

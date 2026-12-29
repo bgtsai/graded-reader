@@ -69,6 +69,22 @@ def mouse(c):
     b = card()
     c.rest(500)
     ok("滑鼠還沒進卡片，不會自己關", js("card()") != "")
+    # ---- 內容比放得下的多：換到放得下的那一邊；滾輪捲的是卡片，不是翻頁 ----
+    line = "(n) => { const c = document.querySelector('.read-card'); for (let i = 0; i < n; i++) { const d = document.createElement('div'); d.textContent = '多一行解釋'; c.append(d); } __gr.card.place(); return { ...cardBox(), h: c.clientHeight, all: c.scrollHeight }; }"
+    big = js(line, 4)
+    ok("卡片長高了也整張看得到", big["all"] <= big["h"] + 1 and big["t"] >= 0 and big["b"] <= 800, big)
+    big, at_ = js(line, 60), js("document.querySelector('.cwfm-progress-wrap input').value")
+    ok("再長也不超出螢幕", big["t"] >= 0 and big["b"] <= 800 and big["all"] > big["h"], big)
+    pg.mouse.move((big["l"] + big["r"]) / 2, (big["t"] + big["b"]) / 2, steps=3)
+    for _ in range(3):
+        pg.mouse.wheel(0, 120)
+        c.rest(150)
+    c.rest(700)
+    ok("在卡片上轉滾輪：捲卡片，不翻頁", js("document.querySelector('.read-card').scrollTop") > 50 and js("document.querySelector('.cwfm-progress-wrap input').value") == at_, [js("document.querySelector('.read-card')?.scrollTop"), at_])
+    pg.keyboard.press("Escape")
+    c.rest(400)
+    b = card()
+    c.rest(300)
     x, y = (b["l"] + b["r"]) / 2, (b["t"] + b["b"]) / 2
     pg.mouse.move(x, y, steps=4)
     c.rest(500)
@@ -471,6 +487,7 @@ MUTANTS = [
     ("input.js", "z === over && word ? 'none' : ''", "''", "小視窗第"),
     ("card.js", "this.unready && engine.state === 'ready'", "false", "模型好了"),
     ("card.js", "const near = this.rects(spot.keep)", "const near = [on]", "卡片不蓋住那一句"),
+    ("card.js", "n.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });", "", "在卡片上轉滾輪"),
     ("words.js", "if ([...range.getClientRects()].some(", "if (true || [...range.getClientRects()].some(", "點縮排的空白不查"),
     ("card.js", "sentence: where.shown, simpler", "sentence: where.text, simpler", "問的是眼前那一句"),
     ("card.js", "{ text: where.text, before: where.before });\n    this.askZh();", "{ text: where.shown, before: where.before });\n    this.askZh();", "從原文翻"),
