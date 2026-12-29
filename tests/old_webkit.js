@@ -85,6 +85,7 @@ const cut = () => {
     if (await p.$('.gr-dialog')) { await shot('3_tips'); await p.click('.gr-dialog [aria-label="關閉"]'); }
     check('打開書、換成改寫', await p.waitForFunction(() => document.body && __gr.flow.pages[0].some((i) => __gr.flow.shown.get(__gr.flow.ch.els[i])), null, { timeout: 8000 }).then(() => true, () => false));
     await shot('4_read');
+    check('背景把每一章都排過，尺畫得出來', await p.waitForFunction(() => __gr.counter.ready && !__gr.counter.off && document.querySelectorAll('.gr-ruler>svg text').length > 1 && +document.querySelector('.gr-ruler-now').textContent >= 1, null, { timeout: 20000 }).then(() => true, () => false), await p.evaluate(() => [__gr.counter.ready, __gr.counter.off, document.querySelector('.gr-ruler-at')?.textContent, document.querySelectorAll('.gr-ruler>svg text').length]));
     const first = await p.evaluate(() => __gr.flow.pages[0].join());
     await p.touchscreen.tap(1050, 400);
     await wait(900);
