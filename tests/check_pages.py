@@ -277,7 +277,7 @@ def pages(c, book):
         app = c.app
         if on:
             queued(False)  # 深色那一次接著來，記的要是原本的樣子
-            was.update(ready=app.engine.ready, prep=app.settings.get("prep"), hold=app.books.state(book).get("prep_hold", ""), ids=[])
+            was.update(ready=app.engine.state in ("loading", "warming", "ready"), prep=app.settings.get("prep"), hold=app.books.state(book).get("prep_hold", ""), ids=[])
             app.prep.run(book, False)
             if was["ready"]:  # 假的模型一下子就做完，看不到在排隊
                 app.engine.pause()
