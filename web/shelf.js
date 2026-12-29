@@ -1,5 +1,5 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、加入書籍。
-import { btn, dialog, el, icon, scale, seg, setOff, toaster } from '/ui/gr-ui.js';
+import { btn, dialog, el, fold, icon, scale, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { authors, locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -10,7 +10,7 @@ import { opensPlain } from './plain.js';
 import { langName, langSelect, openReady, readyBox, readyOf } from './ready.js';
 import { followScheme } from './theme.js';
 
-const CHUNK = 60;           // 一次畫這麼多本，捲到底再畫下一批
+const MOST_ROWS = 10;       // 一頁最多選到幾列
 const LOOK_AGAIN_MS = 3000; // 書庫很慢，過一下再問
 const by = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 const SORTS = {
@@ -21,7 +21,7 @@ const SORTS = {
 const SHELF_SORTS = { title: (a, b) => by.compare(a.title, b.title), author: (a, b) => by.compare(a.author, b.author) || by.compare(a.title, b.title) };
 const LOCKED = tr`這本書有加密（DRM），打不開。`;
 const app = document.getElementById('app');
-let shelf = [], all = null, shown = [], drawn = 0, problem = null, reading = null, sort = 'added', lang = '', packs = [], langs = [], engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
+let shelf = [], all = null, shown = [], problem = null, reading = null, sort = 'added', lang = '', packs = [], langs = [], engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
 
 followScheme(document.body);
 const packOf = (code) => packs.find((p) => p.code === code); // 勾選的、看得了書的語言：{ code, name, levels, level 預設的那一級 }
@@ -49,26 +49,92 @@ find.placeholder = tr`搜尋書名、作者、系列`;
 find.setAttribute('aria-label', tr`搜尋書名、作者、系列`);
 const which = el('select', 'gr-input s-lang');
 which.setAttribute('aria-label', tr`語言`);
-const order = seg([['added', tr`最近`], ['title', tr`書名`], ['author', tr`作者`]], sort, (v) => { sort = v; keep({ shelf_sort: v }); drawShelf(); drawAll(); });
+const order = seg([['added', tr`最近`], ['title', tr`書名`], ['author', tr`作者`]], sort, (v) => { sort = v; keep({ shelf_sort: v }); afresh(); });
 order.node.setAttribute('aria-label', tr`排序`);
 order.node.classList.add('gr-full', 's-order');
 tools.append(find, which, order.node);
 head.append(top, tools);
 
-function part(title) {
-  const sec = el('section', 's-part'), row = el('div', 'gr-cols'), name = el('div', 'gr-row gr-start s-name'), count = el('span', 'gr-sm'), note = el('div', 's-note'), grid = el('div', 'gr-cols gr-books');
-  name.append(el('h2', 'gr-t-sec', title), count);
+/** 一區：標題（按了折疊）、第幾頁、書。key＝存哪個設定（折不折、一頁幾列，每台裝置各記各的）；drawTile＝怎麼畫一本。
+    一頁用列數算：一列幾本跟著視窗變，算本數的話最後一列常常缺一塊。first＝這一頁的第一本是第幾本，視窗變寬變窄時還看得到它。 */
+function part(title, key, drawTile) {
+  const sec = el('section', 's-part'), row = el('div', 'gr-cols gr-four s-heads'), name = el('div', 'gr-row gr-start s-name'), count = el('span', 'gr-sm'), note = el('div', 's-note'), grid = el('div', 'gr-cols gr-books');
+  const me = { sec, row, name, count, note, grid, list: [], first: 0, rows: 1, open: true, cols: 0 };
+  const heading = fold(title, true, (open) => {
+    if (find.value.trim()) me.peek = open; else { me.open = open; keep({ [`${key}_fold`]: !open }); } // 搜尋時的開合只管這一次
+    me.show();
+  });
+  const h = el('h2', 'gr-t-sec');
+  h.append(heading.node);
+  name.append(h, count);
   row.append(name);
-  sec.append(row, note, grid);
-  return { sec, row, name, count, note, grid };
+
+  // 上下各一組：書多的時候看完一頁不用捲回去。一頁幾列只放上面
+  const rows = el('select', 'gr-input'), rowsName = el('label', 'gr-line1', tr`每頁`);
+  rows.append(...Array.from({ length: MOST_ROWS }, (_, i) => new Option(tr`${i + 1} 列`, i + 1)));
+  rows.id = `s-rows-${key}`;
+  rowsName.htmlFor = rows.id;
+  rows.setAttribute('aria-label', tr`${title}：每頁幾列`);
+  rows.addEventListener('change', () => { me.rows = +rows.value; keep({ [`${key}_rows`]: me.rows }); me.show(); });
+  const turners = [0, 1].map((below) => {
+    const at = el('input', 'gr-input s-at'), all = el('span', 'gr-line1');
+    const go = (n) => { me.turn(n); if (below) scrollTo(0, scrollY + sec.getBoundingClientRect().top - head.offsetHeight); }; // 上面黏著的那一塊要讓開
+    const back = btn(tr`上一頁`, () => go(me.page - 1)), next = btn(tr`下一頁`, () => go(me.page + 1));
+    at.type = 'text';
+    at.inputMode = 'numeric';
+    at.setAttribute('aria-label', tr`${title}：第幾頁`);
+    at.addEventListener('focus', () => at.select());
+    at.addEventListener('change', () => { const n = parseInt(at.value, 10); if (n) go(n - 1); else at.value = me.page + 1; });
+    return { at, all, back, next, cells: [half('s-c2', at, all), half('s-c1', back, next)] };
+  });
+  const pager = [half('s-c3', rowsName, rows), ...turners[0].cells], foot = el('div', 'gr-cols gr-four s-foot');
+  foot.append(...turners[1].cells);
+  sec.append(row, note, grid, foot);
+
+  Object.defineProperty(me, 'per', { get: () => me.rows * (me.cols || 1) });
+  Object.defineProperty(me, 'page', { get: () => Math.floor(me.first / me.per) });
+  me.turn = (n) => { me.first = Math.max(0, n) * me.per; me.show(); }; // 超過最後一頁由 show() 收回來
+  /** 換一批書。stay＝同一批的內容更新，留在這一頁。 */
+  me.set = (list, stay) => { me.list = list; if (!stay) me.first = 0; me.show(); };
+  me.show = () => {
+    me.before?.();
+    const open = find.value.trim() ? me.peek ?? true : me.open; // 搜尋時一律打開，不然找到了也看不到
+    heading.set(open);
+    sec.toggleAttribute('data-shut', !open);
+    if (!open) { grid.replaceChildren(); return; }
+    me.cols = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    const { per, list } = me, pages = Math.max(1, Math.ceil(list.length / per)), page = Math.min(pages - 1, me.page);
+    me.first = page * per;
+    grid.replaceChildren(...list.slice(me.first, me.first + per).map(drawTile));
+    rows.value = me.rows;
+    for (const x of pager) x.hidden = list.length <= me.cols; // 一列就放完了，沒有什麼好翻的
+    if (me.bar) me.bar.hidden = pager[0].hidden;
+    foot.hidden = pages < 2;
+    for (const t of turners) {
+      t.at.value = page + 1;
+      t.at.readOnly = pages < 2;
+      t.all.textContent = tr`/ ${pages.toLocaleString()} 頁`;
+      setOff(t.back, !page, tr`已經是第一頁`);
+      setOff(t.next, page === pages - 1, tr`已經是最後一頁`);
+    }
+  };
+  /** 視窗寬度變了：一列放的本數不同才重畫。 */
+  me.fit = () => { if (!sec.hasAttribute('data-shut') && !sec.hidden && getComputedStyle(grid).gridTemplateColumns.split(' ').length !== me.cols) me.show(); };
+  return Object.assign(me, { pager });
 }
-const mine = part(tr`我的書架`), rest = part(tr`全部書籍`), end = el('div'), drop = el('div', 's-drop gr-t-page', tr`放開就加入書架`);
+const mine = part(tr`我的書架`, 'shelf', (b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, mine: [reached(b), entering(b)], ready: ready(b) }, () => openBook(b), (keys) => remove(b, keys)));
+const rest = part(tr`全部書籍`, 'library', (b) => tile({ ...b, speaks: b.lang, row: b.id, pick: b.book_id ? 'in' : 'add', cover: b.has_cover ? `/api/calibre/books/${b.id}/cover` : '' },
+  async () => openBook(shelf.find((x) => x.id === b.book_id) ?? await put(b)),
+  () => put(b).then(() => toast.say(tr`已加入 ${b.title}`))));
+const drop = el('div', 's-drop gr-t-page', tr`放開就加入書架`);
 drop.hidden = true;
-app.append(head, mine.sec, rest.sec, end);
+app.append(head, mine.sec, rest.sec);
 document.body.append(toast.node, drop);
-find.addEventListener('input', () => { drawShelf(); drawAll(); });
-which.addEventListener('change', () => { lang = which.value; keep({ shelf_lang: lang }); drawShelf(); drawAll(); });
-const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) more(); }, { rootMargin: '900px' });
+/** 換了搜尋、語言、排序：兩區都從第一頁開始。 */
+const afresh = () => { drawShelf(); drawAll(); };
+find.addEventListener('input', () => { if (!find.value.trim()) mine.peek = rest.peek = undefined; afresh(); });
+which.addEventListener('change', () => { lang = which.value; keep({ shelf_lang: lang }); afresh(); });
+new ResizeObserver(() => { mine.fit(); rest.fit(); }).observe(app);
 const keep = (d) => api('PUT', '/api/settings', d).catch((e) => console.error('[gr] 沒有存到', e));
 
 // ---- 一本書 ----
@@ -167,7 +233,7 @@ function entering(b) {
       const v = pick.value, was = { level: b.level, view: b.view }, now = v === 'original' ? { view: 'original' } : { level: v, view: 'rewrite' };
       Object.assign(b, now); // 先記著，還沒存好就重畫也不會變回去
       show();
-      api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); drawShelf(); toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); });
+      api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); drawShelf({ stay: true }); toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); });
     });
     return fact('s-enter', tr`打開`, pick);
   }
@@ -212,25 +278,32 @@ function drawUsual() {
   usual.replaceChildren(...p.levels.map((l) => new Option(l, l)));
   usual.value = p.level;
 }
-mine.row.classList.add('gr-four', 's-mine');
 mine.row.append(half('s-c3', usualName, usual), half('s-c2', whole.acts[0], whole.acts[1]), half('s-c1', whole.acts[2], bin));
 mine.row.append(whole.said);
 whole.said.classList.add('s-said');
-const readies = () => { whole.show(prep, blocks.size > 0); for (const box of blocks.values()) box.show(); for (const show of entries.values()) show(); };
+// 我的書架標題那一列已經放滿了，頁數自己一列；全部書籍的放在標題右邊
+const mineTurn = el('div', 'gr-cols gr-four s-turn');
+mineTurn.append(...mine.pager);
+mine.row.after(mine.bar = mineTurn);
+mine.before = () => { blocks.clear(); entries.clear(); };
+rest.row.append(...rest.pager);
+mine.row.classList.add('s-mine');
+rest.row.classList.add('s-lib');
+let able = false; // 書架上有沒有可以準備的書（不只看這一頁）
+const readies = () => { whole.show(prep, able); for (const box of blocks.values()) box.show(); for (const show of entries.values()) show(); };
 
-function drawShelf() {
-  blocks.clear();
-  entries.clear();
+function drawShelf({ stay = false } = {}) {
   drawUsual();
   const list = shelf.filter((b) => inLang(b.speaks) && matches(b.title, b.author));
   if (sort !== 'added') list.sort(SHELF_SORTS[sort]); // 最近＝小程式給的順序：剛讀過的在前
-  mine.grid.replaceChildren(...list.map((b) => tile({ ...b, book: b.id, pick: 'out', cover: `/api/books/${b.id}/cover`, mine: [reached(b), entering(b)], ready: ready(b) }, () => openBook(b), (keys) => remove(b, keys))));
-  whole.show(prep, blocks.size > 0);
+  able = list.some((b) => b.info.kind === 'text' && b.pack);
+  mine.sec.hidden = !list.length && !!shelf.length;
+  mine.set(list, stay);
+  whole.show(prep, able);
   const total = shelf.filter((b) => inLang(b.speaks)).length;
   mine.count.textContent = total ? count(list.length, total) : '';
   mine.note.replaceChildren();
   if (!shelf.length) mine.note.append(el('p', 'gr-sm', tr`還沒有書。點下面任何一本就能開始讀，也可以按〔加入書籍〕，或把 EPUB 拖進這個視窗。`));
-  mine.sec.hidden = !list.length && !!shelf.length;
   nothing();
 }
 const count = (n, total) => (n === total ? tr`${total.toLocaleString()} 本` : tr`${total.toLocaleString()} 本裡的 ${n.toLocaleString()} 本`);
@@ -252,17 +325,16 @@ function langList() {
   which.value = lang;
 }
 function drawAll({ stay = false } = {}) {
-  const y = scrollY, n = drawn;
-  rest.grid.replaceChildren();
-  drawn = 0;
+  const y = scrollY;
   if (all) {
     const some = all.filter((b) => inLang(b.lang));
     shown = some.filter((b) => matches(b.title, b.author, b.series)).sort(SORTS[sort]);
     rest.count.textContent = count(shown.length, some.length);
   } else { shown = []; rest.count.textContent = ''; }
   rest.note.replaceChildren(...(problem ? trouble() : reading !== null && all ? [el('p', 'gr-sm', tr`正在看資料夾裡的書${reading ? tr`，還有 ${reading.toLocaleString()} 個檔` : ''}`)] : !all ? [el('p', 'gr-sm', tr`正在讀書庫`)] : !all.length ? [el('p', 'gr-sm', tr`這個書庫裡沒有 EPUB 的書。`)] : []));
-  more();
-  if (stay) { while (drawn < Math.min(n, shown.length)) more(); scrollTo(0, y); }
+  rest.sec.hidden = false; // 量得到一列幾本才畫得出來；要不要藏由 nothing() 決定
+  rest.set(shown, stay);
+  if (stay) scrollTo(0, y);
   nothing();
 }
 function trouble() {
@@ -274,16 +346,6 @@ function nothing() {
   if (none && !rest.note.childElementCount) rest.note.append(el('p', 'gr-sm', lang ? tr`沒有符合的書。換個字找，或把語言改成「全部語言」。` : tr`沒有符合的書，換個字找。`));
   // 書架有找到、書庫沒有：不用另外佔一塊
   rest.sec.hidden = none && !mine.sec.hidden && !!shelf.length;
-}
-function more() {
-  const now = shown.slice(drawn, drawn + CHUNK);
-  drawn += now.length;
-  rest.grid.append(...now.map((b) => tile({ ...b, speaks: b.lang, row: b.id, pick: b.book_id ? 'in' : 'add', cover: b.has_cover ? `/api/calibre/books/${b.id}/cover` : '' },
-    async () => openBook(shelf.find((x) => x.id === b.book_id) ?? await put(b)),
-    () => put(b).then(() => toast.say(tr`已加入 ${b.title}`)))));
-  // 只有「靠近／離開」改變時才會通知：畫完一批還是很近（螢幕很大、一開始就捲到底）要重新問一次
-  near.unobserve(end);
-  if (drawn < shown.length) near.observe(end);
 }
 
 // ---- 上架、下架 ----
@@ -390,7 +452,7 @@ async function loadShelf() {
   const here = new Set(shelf.map((b) => b.id));
   for (const b of all ?? []) if (!here.has(b.book_id)) b.book_id = null;
   langList();
-  drawShelf();
+  drawShelf({ stay: true });
   drawAll({ stay: true });
 }
 /** 勾選、匯入、移除語言之後，開著的書架跟著變。 */
@@ -428,6 +490,7 @@ async function settings(open = openProgram, at) {
     here = local;
     others.hidden = !here;
     ({ shelf_sort: sort, shelf_lang: lang } = values);
+    for (const [x, key] of [[mine, 'shelf'], [rest, 'library']]) { x.open = !values[`${key}_fold`]; x.rows = values[`${key}_rows`]; }
     await loadPacks();
     order.set(sort);
     await loadShelf();

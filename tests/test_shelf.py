@@ -18,7 +18,6 @@ import fixtures as fx
 from graded_reader import place  # noqa: E402 — 路徑在 test_position 裡設好了
 
 MANY = 200
-FIRST = 60  # 一次畫幾本
 
 
 def big_library(folder):
@@ -44,6 +43,67 @@ def big_library(folder):
 
 
 TITLES = "(n) => [...document.querySelectorAll('.s-part')[n].querySelectorAll('.gr-name')].map((e) => e.textContent)"
+
+
+def turning(c, rest):
+    """全部書籍有好幾頁：一頁幾列、翻頁、跳頁、折疊、換寬度、換排序。"""
+    pg, js, ok, until = c.pg, c.js, c.ok, c.until
+    sec = pg.locator(".s-part").nth(1)
+    cols = lambda: js("getComputedStyle(document.querySelectorAll('.gr-books')[1]).gridTemplateColumns.split(' ').length")
+    at = lambda: [int(sec.locator(".s-at").first.input_value()), int("".join(x for x in sec.locator(".s-c2>span").first.inner_text() if x.isdigit()))]
+    press = lambda name, k=0: sec.get_by_role("button", name=name, exact=True).nth(k).click()
+    kept = lambda k: c.app.settings.get(k)
+    n, per = MANY + 5, cols() * 3
+    first = rest()
+    ok("一頁剛好三列，每列都滿", len(first) == per and at() == [1, -(-n // per)], (len(first), per, at()))
+    ok("第一頁：〔上一頁〕停用", js("[...document.querySelectorAll('.s-part')[1].querySelectorAll('.s-c1>.gr-btn')].map((b) => b.getAttribute('aria-disabled')).join()") in ("true,false,true,false", "true,null,true,null"))
+    seen = list(first)
+    for _ in range(at()[1] - 1):
+        press("下一頁")
+        seen += rest()
+    ok("翻到最後：每本出現一次、不漏", len(seen) == n and at()[0] == at()[1], (len(seen), n, at()))
+    ok("最後一頁：〔下一頁〕停用", sec.get_by_role("button", name="下一頁", exact=True).first.get_attribute("aria-disabled") == "true")
+    box = sec.locator(".s-at").first
+    box.fill("2")
+    box.press("Enter")
+    ok("打頁數直接跳", at()[0] == 2 and rest() == seen[per:per * 2], at())
+    box.fill("999")
+    box.press("Enter")
+    ok("打太大就到最後一頁", at()[0] == at()[1], at())
+    press("上一頁", 1)
+    c.rest(200)
+    top = js("document.querySelectorAll('.s-part')[1].querySelector('.gr-fold').getBoundingClientRect().top - document.querySelector('.s-head').getBoundingClientRect().bottom")
+    ok("用下面那一組翻：回到這一區的開頭，標題沒被蓋住", 0 <= top < 60, top)
+    box.fill("2")
+    box.press("Enter")
+    mark = rest()[0]
+    pg.set_viewport_size({"width": 700, "height": 800})
+    ok("視窗變窄：重新排滿，原本那一頁的第一本還看得到", until(f"getComputedStyle(document.querySelectorAll('.gr-books')[1]).gridTemplateColumns.split(' ').length < {per // 3}") and until(f"document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length === {cols() * 3}") and mark in rest(), (mark, rest()[:3]))
+    pg.set_viewport_size({"width": 1100, "height": 800})
+    ok("變回來也一樣", until(f"document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length === {per}") and mark in rest(), rest()[:3])
+    pg.get_by_label("全部書籍：每頁幾列", exact=True).select_option("1")
+    ok("改成一列：還在同一本附近，記住了", len(rest()) == per // 3 and mark in rest() and until("true") and (c.rest(200) or kept("library_rows") == 1), (rest(), kept("library_rows")))
+    pg.get_by_role("button", name="書名", exact=True).click()
+    ok("換排序：回第一頁", at()[0] == 1)
+    press("下一頁")
+    pg.get_by_label("搜尋書名、作者、系列").fill("filler")
+    ok("搜尋：回第一頁", at()[0] == 1 and len(rest()) == per // 3, at())
+    pg.get_by_label("搜尋書名、作者、系列").fill("")
+    # 折疊
+    pg.get_by_role("button", name="全部書籍", exact=True).click()
+    c.rest(200)
+    ok("折起來：只剩標題與幾本，記住了", rest() == [] and not sec.locator(".s-at").first.is_visible() and str(n) in sec.inner_text() and kept("library_fold") is True and kept("shelf_fold") is False, sec.inner_text())
+    pg.reload()
+    ok("重新整理還是折著", until(f"/{n}/.test(document.querySelectorAll('.s-part')[1].innerText)") and rest() == [])
+    pg.get_by_label("搜尋書名、作者、系列").fill("jane eyre")
+    ok("折著也搜尋得到：先打開給你看", rest() == ["Jane Eyre"], rest())
+    ok("只有一列就不顯示翻頁", not sec.locator(".s-at").first.is_visible())
+    pg.get_by_label("搜尋書名、作者、系列").fill("")
+    ok("清掉搜尋又折回去", rest() == [])
+    pg.get_by_role("button", name="全部書籍", exact=True).click()
+    pg.get_by_label("全部書籍：每頁幾列", exact=True).select_option("3")
+    pg.get_by_role("button", name="最近", exact=True).click()
+    ok("打開就回來", len(rest()) == per and kept("library_fold") is False or c.rest(200) or kept("library_fold") is False, len(rest()))
 
 
 def shelf(c):
@@ -81,15 +141,7 @@ def shelf(c):
 
     # ---- 全部書籍 ----
     ok("換書庫馬上列出來", until("document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > 0"))
-    n = len(rest())
-    ok("只先畫一批", FIRST <= n < MANY, n)
-    c.shot("1_all")
-    js("scrollTo(0, document.body.scrollHeight)")
-    ok("捲到底再畫", until(f"document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > {n}"))
-    pg.set_viewport_size({"width": 2560, "height": 3000})
-    pg.reload()
-    ok("螢幕很大、一批畫不滿：自己接著畫", until(f"document.querySelectorAll('.s-part')[1].querySelectorAll('.gr-book').length > {n}"), len(rest()))
-    pg.set_viewport_size({"width": 1100, "height": 800})
+    turning(c, rest)
     ok("後畫的封面還沒載入", js("[...document.querySelectorAll('.gr-cover img')].every((i) => i.loading === 'lazy')"))
     js("scrollTo(0, 0)")
     ok("先列全部的語言", str(MANY + 5) in js("document.querySelectorAll('.s-part')[1].querySelector('.gr-cols').innerText"), js("document.querySelectorAll('.s-part')[1].querySelector('.gr-cols').innerText"))
@@ -589,9 +641,14 @@ def run(pw, name, tmp, mutant=None):
 
 SHELF, SETUP = "web/shelf.js", "web/reader/setup.js"
 MUTANTS = [
-    (SHELF, "const CHUNK = 60;", "const CHUNK = 60 ;", None),
-    (SHELF, "if (e.isIntersecting) more();", "", "捲到底再畫"),
-    (SHELF, "if (drawn < shown.length) near.observe(end);", "", "螢幕很大、一批畫不滿"),
+    (SHELF, "const MOST_ROWS = 10;", "const MOST_ROWS = 10 ;", None),
+    (SHELF, "if (!stay) me.first = 0; ", "", "回第一頁"),
+    (SHELF, "new ResizeObserver(() => { mine.fit(); rest.fit(); }).observe(app);", "", "視窗變窄"),
+    (SHELF, "me.first = page * per;", "me.first = 0;", "翻到最後"),
+    (SHELF, "Math.min(pages - 1, me.page)", "me.page", "打太大"),
+    (SHELF, "if (below) scrollTo(0, scrollY + sec.getBoundingClientRect().top - head.offsetHeight);", "", "用下面那一組翻"),
+    (SHELF, "find.value.trim() ? me.peek ?? true : me.open;", "me.open;", "折著也搜尋得到"),
+    (SHELF, "x.open = !values[`${key}_fold`];", "", "重新整理還是折著"),
     (SHELF, "lang === NONE ? code === '' : code === lang", "code === lang", "沒標語言的自己一項"),
     (SHELF, "if (e.type === 'packs') loadPacks()", "if (false) loadPacks()", "馬上多一項"),
     (SHELF, ".normalize('NFD').replace(/\\p{M}/gu, '')", "", "搜尋：不分重音"),

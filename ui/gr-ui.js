@@ -18,6 +18,16 @@ export function btn(text, onClick, { wide = false } = {}) {
   b.addEventListener('click', (e) => { if (!off(b)) onClick?.(e); });
   return b;
 }
+/** 可以折疊的標題：整個標題是一顆按鈕，箭頭在字的後面（字的左緣才跟下面的東西對齊）。放在 h2／h3 裡。 */
+export function fold(title, open, onChange) {
+  const b = el('button', 'gr-fold', title);
+  b.type = 'button';
+  b.append(el('i', 'gr-chev'));
+  const set = (v) => b.setAttribute('aria-expanded', String(open = v));
+  b.addEventListener('click', () => { set(!open); onChange(open); });
+  set(open);
+  return { node: b, set };
+}
 /** 刻度表：names 每一段的名字，at＝落在哪一點（0～段數，整數是交界）。快到交界時說明會寫靠近哪一段。 */
 export function scale(names, at, what, note = '') {
   const i = Math.min(names.length - 1, Math.floor(at)), part = at - i, near = part < .2 ? names[i - 1] : part > .8 ? names[i + 1] : '';

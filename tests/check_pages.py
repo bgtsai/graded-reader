@@ -261,6 +261,15 @@ def pages(c, book):
             app.story._save(got, "due", targets, pair, "B1", "", "m")
             app.db.run("UPDATE story SET translated=1")
 
+    def many():
+        """全部書籍有好幾頁：上下兩組頁數都要看得到。"""
+        lib = c.tmp / "many"
+        if not lib.exists():
+            lib.mkdir()
+            for i in range(24):
+                fx.epub(lib / f"{i}.epub", title=f"Book {i}", chapters=[f"This is book {i}. It is short."], cover=False)
+        c.app.settings.update({"folder_path": str(lib), "library_rows": 1})
+
     def undone():
         for t in ("review", "review_log"):
             c.app.db.run(f"DELETE FROM {t}")
@@ -302,6 +311,7 @@ def pages(c, book):
             c.rest(300)
     return {
         "書架": lambda: go("/"),
+        "書架 好幾頁": lambda: (many(), go("/"), c.pg.locator(".s-foot .gr-btn").last.wait_for(), c.rest(300), c.js("document.querySelectorAll('.s-part')[1].scrollIntoView()"), c.rest(100), c.app.settings.update({"folder_path": "", "library_rows": 3})),
         "書架 滑鼠在封面上": lambda: (go("/"), c.pg.locator(".gr-book").first.hover(), c.rest(200)),
         "書架 回收桶": lambda: (go("/"), click(tr("回收桶")), c.rest(300)),
         "設定": lambda: (source(0), sets("model")),

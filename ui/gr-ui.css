@@ -173,6 +173,10 @@
 .gr .gr-sides-back{display:none;align-items:center;gap:var(--gr-s2);min-height:36px;margin:0 0 var(--gr-s2);padding:0 var(--gr-s3) 0 0;border:0;background:none;color:var(--gr-accent);cursor:pointer}
 .gr-chev{flex:0 0 auto;width:7px;height:7px;margin:0 3px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg);opacity:.6}
 .gr-sides-back>.gr-chev{transform:rotate(-135deg);opacity:1}
+/* 可以折疊的標題（gr-ui.js 的 fold）：打開時箭頭朝下，折起來朝右 */
+.gr .gr-fold{display:inline-flex;align-items:center;gap:var(--gr-s2);min-height:var(--gr-h);padding:0;border:0;border-radius:var(--gr-s1);background:none;white-space:nowrap;cursor:pointer}
+.gr-fold[aria-expanded="true"]>.gr-chev{transform:rotate(135deg)}
+@media (hover:hover){.gr .gr-fold:hover>.gr-chev{opacity:1}}
 @media (min-width:720px){.gr-sides-item>.gr-chev{display:none}.gr .gr-sides-item[aria-current=true]{background:var(--gr-tile-hov)}}
 @media (max-width:719px){
  .gr-dialog.gr-sided{height:fit-content;max-height:calc(100vh - 32px)}

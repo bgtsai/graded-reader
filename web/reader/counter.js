@@ -50,8 +50,13 @@ class Counter {
   /** 還沒看過夠長的章節：照版面大小與字級估一頁幾個位元組。 */
   guess() {
     const { renderer } = this.view, o = renderer.getBoundingClientRect(), { fontSize, lineSpacing } = type.of(window.__cwfm.settings, type.book), px = 16 * fontSize / 100;
-    const wide = this.flow.cmp.on ? o.width / 2 : o.width;
-    return Math.max(200, wide * o.height / (px * px * lineSpacing) * BYTES[type.book] * FULL);
+    let wide = o.width / 2 - this.flow.settings.compare_margin, high = o.height;
+    if (!this.flow.cmp.on) { // 真的放字的那一塊：幾欄、一欄多寬問排版的結果，留白不算
+      const root = renderer.getContents()[0].doc.documentElement, css = getComputedStyle(root), column = parseFloat(css.columnWidth);
+      wide = column ? column * Math.max(1, Math.round(renderer.size / (column + (parseFloat(css.columnGap) || 0)))) : root.clientWidth;
+      if (column) high = root.clientHeight || high;
+    }
+    return Math.max(200, wide * high / (px * px * lineSpacing) * BYTES[type.book] * FULL);
   }
 
   /** 這一章的第幾頁、一共幾頁。 */

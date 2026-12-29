@@ -166,6 +166,15 @@ def steps(c):
     else:
         ok("捲動模式沒有打開", False, js("__cwfm.settings.flow"))
 
+    # ---- 第一章是書名頁：還沒看過長的章節，照版面與字級估 ----
+    long_ = " ".join(f"This is sentence {i} of a rather ordinary chapter about the weather." for i in range(700))
+    c.open(c.add(fx.epub(c.tmp / "b.epub", title="Short start", chapters=["A Novel", long_, long_ + " End.", long_ + " Last."])))
+    c.rest(700)
+    guess = pages(c)
+    go(c, "T.v.goToFraction(0.999)", 900)
+    real = pages(c)
+    ok("從書名頁估的總頁數，差不到三成", guess[0] == 1 and abs(guess[1] - real[1]) < real[1] * .3, (guess, real))
+
     # ---- 深色、手機、平板 ----
     for label, size in (("平板", (820, 1100)), ("手機", (360, 740))):
         pg.set_viewport_size({"width": size[0], "height": size[1]})
@@ -183,10 +192,10 @@ MUTANTS = [
     ("counter.js", "    this.nodes = []; // 跟著深淺色換的", "    this.nodes = []; // 沒有改壞", None),
     ("counter.js", "const all = r.pages - 2;", "const all = r.pages;", "剛好數完"),
     ("counter.js", "    this.known.set(index, at.all);\n", "    this.known.clear(); this.known.set(index, at.all);\n", "翻一頁就是一頁"),
-    ("counter.js", "if (key !== this.key) this.reset(key);", "this.key = key;", "重估以後"),
+    ("counter.js", "if (key !== this.key) this.reset(key);", "this.key = key;", "字變大"),
     ("counter.js", "    slider.addEventListener('input', () => this.drag(+slider.value));\n", "", "拖著的時候"),
     ("counter.js", "Math.max(2, mine.now + Math.sign(at.start - mine.at.start))", "Math.max(2, Math.round(at.start / per * 1.2) + 1)", "對照往後"),
-    ("counter.js", "BYTES[type.book] * FULL", "BYTES[type.book] * 4", "不到一成五"),
+    ("counter.js", "BYTES[type.book] * FULL", "BYTES[type.book] * 4", "從書名頁估"),
     ("ui/gr-ui.js", "const every = [1, 2, 5, 10].find((k) => w * k / 100 >= RULER_NEAREST) ?? 10", "const every = 1", "刻度變疏"),
 ]
 
