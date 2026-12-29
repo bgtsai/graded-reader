@@ -124,9 +124,9 @@ def cards(c):
     pg.mouse.move(3, 3)
     c.rest(WAIT_MS + 200)
     ok("只是經過：不跳", js(OPEN) == 0)
-    cover(order[0]).hover()
-    c.rest(100)
-    pg.locator(f'[data-book="{order[0]}"] .gr-name').hover()
+    over, name = cover(order[0]).bounding_box(), pg.locator(f'[data-book="{order[0]}"] .gr-name').bounding_box()  # 位置先量好：機器忙的時候，兩次之間隔太久就不算「經過」
+    pg.mouse.move(over["x"] + 40, over["y"] + 60)
+    pg.mouse.move(name["x"] + 40, name["y"] + 10)
     c.rest(WAIT_MS + 200)
     ok("經過封面、停在書名上：不跳", js(OPEN) == 0)
     pg.mouse.move(3, 3)

@@ -204,7 +204,14 @@ def run(tmp, schema):
 
     # 書庫不見（NAS 關機）
     away = tmp / "away"
-    lib.rename(away)
+    for left in range(50, -1, -1):  # Windows：背景剛好在讀裡面的書時改不了名稱
+        try:
+            lib.rename(away)
+            break
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.1)
     check("書庫不在，書架照樣能開", c("POST", f"/api/books/{k['id']}/open")[0] == 200)
     s, d = c("GET", "/api/calibre/books")
     check("書庫不在時全部書籍寫明原因", s == 503 and d["error"] == "library_missing", d)

@@ -405,7 +405,7 @@ MUTANTS = [
     ("prep.py", "kind = min(first, key=lambda k: (first[k], kinds.index(k)))", "kind = next(iter(first))", "改寫和中文輪流"),
     ("prep.py", "ORDER BY b.read_at IS NULL, b.read_at DESC,", "ORDER BY b.read_at IS NOT NULL,", "先做最近讀的那本"),
     ("prep.py", 'if info.get("kind") != "text" or not code:', "if False:", "先做最近讀的那本"),
-    ("prep.py", 'fraction >= FINISHED,', "False,", "讀完的不做"),
+    ("prep.py", 'fraction >= FINISHED,', "False,", "讀完的"),
     ("rewrite.py", '                if self._front():', "                if False:", "馬上讓開"),
     ("rewrite.py", "elif not self.prep.still(r[\"plan\"]):", "elif False:", "那一批也停"),
     ("rewrite.py", 'self.prep.place(plan.book_id, plan.paras[plan.pages[0][0]]["key"])', "pass", "從新的位置做"),
