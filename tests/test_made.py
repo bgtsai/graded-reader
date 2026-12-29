@@ -124,7 +124,7 @@ def steps(c):
     total, others = have("B1"), have("B1", b)
     pg.goto(c.base + "/")
     c.until("/✓/.test(document.querySelector('.gr-ready')?.innerText)", 5)
-    pg.locator(f"[data-book='{a}'] .gr-more").click()
+    pg.locator(f"[data-book='{a}'] .gr-trio-set").click()
     top = pg.locator("dialog").last
     drop, back = (lambda k: top.get_by_role("button", name=f"刪掉做好的{k}", exact=True)), (lambda k: top.get_by_role("button", name=f"復原刪掉的{k}", exact=True))
     drop("改寫 B1").wait_for()
@@ -142,9 +142,9 @@ def steps(c):
     ok("鍵盤的位置沒有不見", js("document.activeElement.getAttribute('aria-label')") == "復原刪掉的改寫 B1", js("document.activeElement.outerHTML.slice(0, 200)"))
     c.shot("2_dropped")
     pg.reload()
-    c.until("document.querySelector('.gr-more')", 5)
+    c.until("document.querySelector('.gr-trio-set')", 5)
     c.rest(500)
-    pg.locator(f"[data-book='{a}'] .gr-more").click()
+    pg.locator(f"[data-book='{a}'] .gr-trio-set").click()
     back("改寫 B1").wait_for()
     ok("關掉再打開還能復原", back("改寫 B1").is_visible() and not drop("改寫 B1").count())
     # 刪掉之後又做了一點新的：變回刪掉，不管開關有沒有開；刪了新的，連舊的一起可以復原

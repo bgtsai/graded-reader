@@ -13,14 +13,14 @@ from test_position import BAD, check
 
 import fixtures as fx
 
-ALL = ["read", "grade", "state", "own", "zh", "move"]
+ALL = ["read", "grade", "state", "own", "zh"]
 WAIT_MS = 300  # 定案：滑鼠停 0.3 秒才跳出來
 OPEN = "document.querySelectorAll('.gr-peek:not([hidden])').length"
 # 每一樣資訊在哪裡：書卡上（on）還是卡片裡（in），都沒有是空的
 WHERE = """(id) => {
   const book = document.querySelector(`[data-book="${id}"]`), at = (e) => (!e || e.closest('[hidden]:not(.gr-peek)') ? '' : e.closest('.gr-peek') ? 'in' : 'on');
-  const mark = book.querySelector('.gr-read'), told = [...book.querySelectorAll('.gr-peek .gr-join')].map((e) => e.innerText || e.textContent).join();
-  return { read: told ? 'in' : mark && !('dots' in mark.dataset) ? 'on' : '', grade: at(book.querySelector('.s-grade')), state: at(book.querySelector('.gr-more')), own: at(book.querySelector('.gr-rungs[role=radiogroup]')), zh: at(book.querySelector('.gr-rungs[role=img]')), move: at(book.querySelector('.gr-ready-foot')) };
+  const told = [...book.querySelectorAll('.gr-peek .gr-join')].map((e) => e.innerText || e.textContent).join();
+  return { read: told ? 'in' : book.querySelector('.gr-band-read') ? 'on' : '', grade: at(book.querySelector('.s-grade')), state: at(book.querySelector('.gr-trio-set')), own: at(book.querySelector('.gr-rungs[role=radiogroup]')), zh: at(book.querySelector('.gr-rungs[role=img]')) };
 }"""
 
 
@@ -50,7 +50,7 @@ def cards(c):
     def start(*hide, page=pg):
         app.settings.update({"shelf_hide": list(hide)})
         page.goto(c.base + "/")
-        page.wait_for_function("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-rungs').length > 7 && !document.querySelector('.gr-more').textContent.includes('還沒')")
+        page.wait_for_function("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-rungs').length > 7 && !document.querySelector('.gr-trio-now').textContent.includes('還沒')")
         page.wait_for_timeout(200)
 
     # ---- 沒有收起來的東西 ----
@@ -62,7 +62,14 @@ def cards(c):
     cover(first).hover()
     c.rest(WAIT_MS + 300)
     ok("沒有收起來的：停著也不跳卡片", js(OPEN) == 0)
-    ok("狀態露出來時不畫藍線", js("document.querySelectorAll('.gr-cover[data-busy]').length") == 0)
+    LAMPS = "[...document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-lamp')].map((e) => [+e.closest('.gr-book').dataset.book, e.hidden ? '' : 'busy' in e.dataset ? 'busy' : 'wait'])"
+    lamps = lambda: {i: v for i, v in js(LAMPS)}
+    ok("燈號：正在處理的藍、排隊的灰", lamps()[first] == "busy" and lamps()[order[1]] == "wait", lamps())
+    ok("燈號是書名的第一個字，跟第一行對齊；沒有燈的書名從最左邊開始", js("""(() => {
+      const edge = (n) => { const r = document.createRange(); r.selectNodeContents(n.lastChild); const [a, b] = r.getClientRects(), o = n.getBoundingClientRect(); return [a.left - o.left, b ? b.left - o.left : 0, a.top + a.height / 2]; };
+      return [...document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-name')].every((n) => { const e = n.querySelector('.gr-lamp'), r = e.getBoundingClientRect(), [x, x2, mid] = edge(n);
+        return Math.abs(x2) < 1 && (e.hidden ? Math.abs(x) < 1 : Math.abs(x - 16) < 1 && r.left === n.getBoundingClientRect().left && r.width === 8 && Math.abs(r.top + 4 - mid) <= 2); });
+    })()"""))
 
     # ---- 開關 ----
     pg.get_by_role("button", name="書卡上要顯示什麼").click()
@@ -83,13 +90,11 @@ def cards(c):
     start(*ALL)
     ok("全部收起來：書卡上沒有空的框", js("[...document.querySelectorAll('.gr-book>.gr-tile')].filter((e) => e.offsetHeight).length") == 0)
     ok("重新打開頁面還是收著", where(first) == dict.fromkeys(ALL, "in"), where(first))
-    line = lambda: js("[...document.querySelectorAll('.gr-cover[data-busy]')].map((e) => +e.closest('.gr-book').dataset.book)")
-    ok("正在處理的那一本，封面底邊有藍線", line() == [first], line())
-    bar = js("(() => { const e = document.querySelector('.gr-cover[data-busy]'), s = getComputedStyle(e, '::after'), m = e.closest('.gr-book').querySelector('.gr-read'); return [parseFloat(s.height), s.bottom, e.offsetHeight - m.offsetTop - m.offsetHeight]; })()")
-    ok("藍線貼著底邊、不碰到圓圈", bar[1] == "0px" and bar[0] < bar[2], bar)
+    line = lambda: [i for i, v in lamps().items() if v == "busy"]
+    ok("狀態收起來，燈號照樣在", line() == [first] and lamps()[order[1]] == "wait", lamps())
     work["id"] = order[1]
     start(*ALL)
-    ok("換一本做，藍線跟著換", line() == [order[1]], (line(), order))
+    ok("換一本做，藍燈跟著換", line() == [order[1]], (line(), order))
 
     cover(order[0]).hover(position={"x": 30, "y": 40})
     c.rest(WAIT_MS - 200)
@@ -107,7 +112,7 @@ def cards(c):
     ok("滑鼠移到卡片上還在", js(OPEN) == 1)
     pg.locator(f'[data-book="{order[0]}"] .gr-peek .gr-rung').filter(has_text="C1").first.click()
     ok("卡片裡選難度照樣有用", fx_until(lambda: app.books.state(order[0]).get("level") == "C1") and js(OPEN) == 1, app.books.state(order[0]))
-    pg.locator(f'[data-book="{order[0]}"] .gr-peek .gr-more').click()
+    pg.locator(f'[data-book="{order[0]}"] .gr-peek .gr-trio-set').click()
     ok("卡片裡〔要處理什麼〕打得開", until("!!document.querySelector('dialog[open]')"))
     pg.keyboard.press("Escape")
     until("!document.querySelector('dialog[open]')")
@@ -164,13 +169,11 @@ def cards(c):
     ok("移到下一本：換成下一本的", js(OPEN) == 1 and js("document.querySelector('.gr-peek:not([hidden])').parentElement.dataset.book") != was)
 
     # ---- 電腦上的圓圈 ----
-    ok("電腦上沒有「⋯」", js("[...document.querySelectorAll('.gr-read[data-dots]')].every((e) => getComputedStyle(e).display === 'none')"))
+    ok("電腦上沒有「⋯」", js("[...document.querySelectorAll('.gr-read')].every((e) => getComputedStyle(e).display === 'none')"))
     start("grade")
     pg.mouse.move(3, 3)
-    c.pg.locator(f'[data-book="{first}"] .gr-read').hover(force=True)
-    ok("電腦上圓圈是封面的一部分：停在上面也跳", until(f"{OPEN} === 1", 2) and where(first) == {**dict.fromkeys(ALL, "on"), "grade": "in"}, where(first))
-    pg.mouse.click(*js("(() => { const r = document.querySelector('.gr-read:not([data-dots])').getBoundingClientRect(); return [r.x + 18, r.y + 18]; })()"))
-    ok("電腦上點圓圈＝點封面，打開書", until("location.pathname.startsWith('/read/')"))
+    cover(first).click(position={"x": 8, "y": 8})
+    ok("點封面打開書", until("location.pathname.startsWith('/read/')"))
 
     # ---- 手指 ----
     if c.name == "firefox":  # Playwright 的 Firefox 不能當成手機
@@ -185,10 +188,11 @@ def cards(c):
         ph.on("pageerror", lambda e: c.errs.append(str(e)) if not any(x in str(e) for x in QUIET) else None)
         dots = lambda: ph.evaluate("[...document.querySelectorAll('.gr-read')].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.textContent)")
         start(page=ph)
-        ok("手機、沒有收起來的：只有數字，沒有「⋯」", dots() == ["42"], dots())
+        ok("手機、沒有收起來的：沒有「⋯」", dots() == [], dots())
+        ok("讀到哪裡：封面底邊的色帶", ph.evaluate("(() => { const e = [...document.querySelectorAll('.gr-band-read')].find((x) => !x.hidden), a = e.getBoundingClientRect(), b = e.parentNode.getBoundingClientRect(); return [document.querySelectorAll('.gr-band-read:not([hidden])').length, Math.round(100 * e.firstChild.getBoundingClientRect().width / a.width), a.width === b.width, a.bottom === b.bottom].join(); })()") == "1,42,true,true")
         start("grade", page=ph)
         shown = ph.evaluate("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length")
-        ok("手機、有收起來的：還沒讀的寫「⋯」", sorted(dots()) == sorted(["42"] + ["⋯"] * (shown - 1)), dots())
+        ok("手機、有收起來的：每本都有「⋯」", dots() == ["⋯"] * shown, dots())
         ph.touchscreen.tap(*ph.evaluate("(() => { const r = document.querySelectorAll('.gr-read')[1].getBoundingClientRect(); return [r.x + 18, r.y + 18]; })()"))
         ph.wait_for_timeout(200)
         ok("點圓圈打開卡片，不是打開書", ph.evaluate(OPEN) == 1 and ph.url.rstrip("/") == c.base, ph.url)
@@ -242,13 +246,14 @@ MUTANTS = [
     (UI, "if (keyed) me.open();", "", "用鍵盤移到封面"),
     (UI, "if (e.key === 'Escape' && !document.querySelector('dialog[open]')) peeking?.close();", "", "Esc 收起來"),
     (UI, "if (beside(e)) peeking.close();", "", "點外面收起來"),
-    (CSS, ".gr .gr-read{pointer-events:none}", "", "點圓圈＝點封面"),
-    (CSS, " .gr .gr-read[data-more]{pointer-events:auto;cursor:pointer}", "", "點圓圈打開卡片"),
-    (CSS, ".gr .gr-read[data-dots]{display:none;", ".gr .gr-read[data-dots]{", "電腦上沒有"),
-    (CSS, " .gr .gr-read[data-more][data-dots]{display:grid}", "", "還沒讀的寫"),
+    (CSS, ".gr-lamp{display:inline-block;", ".gr-lamp{display:block;", "書名的第一個字"),
+    (CSS, ".gr .gr-read{display:none;", ".gr .gr-read{", "電腦上沒有"),
+    (CSS, " .gr .gr-read[data-more]{display:grid;cursor:pointer}", "", "每本都有"),
+    (UI, "bar.style.width = `${percent}%`;", "", "封面底邊的色帶"),
     (CSS, ".gr-peek::before{content:\"\";", ".gr-peek::before{", "滑鼠移到卡片上還在"),
-    (SHELF, "working && away.has('state')", "working", "不畫藍線"),
-    (SHELF, "working && away.has('state')", "false", "封面底邊有藍線"),
+    (SHELF, "lamp.hidden = !light;", "", "燈號"),
+    (SHELF, "lamp.toggleAttribute('data-busy', light === 'busy');", "", "正在處理的藍"),
+    (READY, "at: prep.queue?.[id], last: prep.more, waits: true };", "at: prep.queue?.[id], last: prep.more };", "排隊的灰"),
     (SHELF, "    for (const x of values.shelf_hide) away.add(x);", "", "還是收著"),
     (SHELF, "      keep({ shelf_hide: [...away] });\n", "", "存起來了"),
     (SHELF, "if (read !== null && away.has('read')) tucked.push(readTile(read));", "", "只有它進卡片"),

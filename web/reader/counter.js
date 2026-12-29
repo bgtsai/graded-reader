@@ -1,5 +1,5 @@
 // 最下面的進度：把閱讀器的那一條換成一把刻度尺，刻度寫頁數；最右邊寫百分比與「第幾頁/共幾頁」。
-// EPUB 沒有固定的頁數：看過的章節用真的頁數，還沒看過的先照它的檔案大小、每一頁大約放多少估（寫 ≈），
+// EPUB 沒有固定的頁數：看過的章節用真的頁數，還沒看過的先照它的檔案大小、每一頁大約放多少估，
 // 停下來時在背景一章一章排過（measure.js），全部排完一次換成真的。字型、大小、視窗、單頁對照一變就全部重來。
 import { tr } from '/ui/text.js';
 import { el, ruler } from '/ui/gr-ui.js';
@@ -184,7 +184,8 @@ class Counter {
   }
   /** about＝總頁數還是估的。 */
   write(now, all, about) {
-    const page = Math.min(now, all), text = `${page}/${about ? '≈' : ''}${all}`;
+    const page = Math.min(now, all), text = `${page}/${all}`;
+    this.pages.parentNode.toggleAttribute('data-about', !!about); // 畫面上不寫，給測試與除錯看
     Object.assign(this, { total: all, about });
     this.slider.max = all;
     if (!this.dragging) this.slider.value = page;

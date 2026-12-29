@@ -42,57 +42,10 @@ export function scale(names, at, what, note = '') {
   node.append(tip, ...names.map((n, k) => { const e = el('span', '', n); if (k === i) e.dataset.on = ''; return e; }));
   return node;
 }
-/* 選中那一格的玻璃：玻璃是不透明的，裡面照後面真的色帶與三角形自己再畫一份，靠近邊緣的每一點往外取一點點，看起來就是有厚度、會折光。
-   不用 backdrop-filter：接濾鏡做折射只有 Chromium 有，自己畫三種瀏覽器都一樣。
-   往外取、最多 3 px（使用者選的 1-B）：照真的凸透鏡往裡取，三角形落在交界時框裡那一半會不見；取太多，三角形會變兩個。 */
-const PANE_RIM = 6, PANE_BEND = 3, PANE_ROUND = 8, PANE_FINE = 3; // 離邊緣多遠開始折、最多折多少、角的半徑（px）；每個像素取 FINE×FINE 點
-const panes = new WeakMap(); // 刻度表 → 玻璃
-const rgb = (node) => getComputedStyle(node).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
-/** 玻璃後面現在有什麼：玻璃的大小、色帶與三角形相對於玻璃的位置與顏色。看不到、沒有選中就是 null。 */
-function behind(node) {
-  const pane = panes.get(node), box = pane?.isConnected && pane.getBoundingClientRect();
-  if (!box || !box.width) return null;
-  const tip = node.querySelector(':scope>i:not([hidden])'), at = tip?.getBoundingClientRect();
-  return { pane, wide: box.width, high: box.height, bands: [...node.querySelectorAll('.gr-rung:not([hidden])>b')].map((b) => { const r = b.getBoundingClientRect(); return { from: r.left - box.left, to: r.right - box.left, top: r.top - box.top, end: r.bottom - box.top, color: rgb(b) }; }),
-    tip: tip && { x: (at.left + at.right) / 2 - box.left, half: at.width / 2, top: at.top - box.top, end: at.bottom - box.top, color: rgb(tip) } };
-}
-function bend({ pane, wide, high, bands, tip }) {
-  const canvas = pane.firstChild, z = devicePixelRatio || 1, w = Math.round(wide * z), h = Math.round(high * z), cx = wide / 2, cy = high / 2, all = PANE_FINE ** 2;
-  const hit = (x, y) => (tip && y >= tip.top && y < tip.end && Math.abs(x - tip.x) <= tip.half * (tip.end - y) / (tip.end - tip.top) ? tip.color : bands.find((b) => y >= b.top && y < b.end && x >= b.from && x < b.to)?.color);
-  const tops = [...bands, ...(tip ? [tip] : [])], from = Math.max(0, Math.floor((Math.min(...tops.map((t) => t.top)) - PANE_BEND) * z)), to = Math.min(h, Math.ceil((Math.max(...tops.map((t) => t.end)) + PANE_BEND) * z)); // 折最多 BEND，上下其他地方一定是空的
-  canvas.width = w; canvas.height = h; // 設尺寸就清空了
-  const pen = canvas.getContext('2d'), image = pen.createImageData(w, Math.max(1, to - from));
-  for (let j = from; j < to; j++) for (let i = 0; i < w; i++) {
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let k = 0; k < all; k++) {
-      let x = (i + (k % PANE_FINE + .5) / PANE_FINE) / z, y = (j + (Math.floor(k / PANE_FINE) + .5) / PANE_FINE) / z;
-      const px = Math.abs(x - cx) - (cx - PANE_ROUND), py = Math.abs(y - cy) - (cy - PANE_ROUND), ox = Math.max(px, 0), oy = Math.max(py, 0), far = Math.hypot(ox, oy);
-      const t = Math.min(1, 1 - (PANE_ROUND - far - Math.min(Math.max(px, py), 0)) / PANE_RIM); // 0＝還沒到會折的地方，1＝最邊緣
-      if (t > 0) {
-        const push = PANE_BEND * (1 - Math.sqrt(1 - t * t));
-        x += Math.sign(x - cx) * push * (far ? ox / far : px > py ? 1 : 0);
-        y += Math.sign(y - cy) * push * (far ? oy / far : px > py ? 0 : 1);
-      }
-      const c = hit(x, y);
-      if (c) { r += c[0]; g += c[1]; b += c[2]; n++; }
-    }
-    if (n) image.data.set([r / n, g / n, b / n, 255 * n / all], 4 * ((j - from) * w + i));
-  }
-  pen.putImageData(image, 0, from);
-}
-const rebend = (nodes) => [...nodes].map(behind).filter(Boolean).forEach(bend); // 先全部量完再畫，不要一邊畫一邊量
-const stale = new Set();
-/** 內容變了：這一格畫面畫出來之前重畫一次，同一輪改很多本只畫一次。 */
-function bendSoon(node) { if (!stale.size) requestAnimationFrame(() => { const nodes = [...stale]; stale.clear(); rebend(nodes); }); stale.add(node); }
-const sized = new ResizeObserver((list) => rebend(list.map((x) => x.target))); // 剛放進畫面、從藏起來變成看得到、寬度變了
-const everyPane = () => rebend(document.querySelectorAll('.gr-rungs'));
-addEventListener('gr:scheme', everyPane); // 換深淺（web/theme.js）
-let dense = devicePixelRatio;
-addEventListener('resize', () => { if (dense !== devicePixelRatio) { dense = devicePixelRatio; everyPane(); } }); // 瀏覽器縮放、拖到另一個螢幕
-/** 一種語言做到哪裡：每一級一格（色帶、名字、數字），格子不重做、只改內容。onPick(第幾格) 有給的才能按，選中的那一格壓著一塊玻璃（連數字一起）。
+/** 一種語言做到哪裡：每一級一格（色帶、名字、數字），格子不重做、只改內容。onPick(第幾格) 有給的才能按，選中的那一格用浮起來的底圈住（連數字一起）。
     set([{ state 'ok'｜'busy'｜'wait'｜'none', n 數字, say 給讀螢幕軟體的, hidden, on 選中 }], at 三角形指在第幾格的哪裡，沒有就不畫)。 */
 export function rungs(names, what, onPick) {
-  const node = el('div', 'gr-rungs'), tip = el('i'), pane = el('i', 'gr-pane'), cells = names.map((name, i) => {
+  const node = el('div', 'gr-rungs'), tip = el('i'), cells = names.map((name, i) => {
     const cell = el(onPick ? 'button' : 'span', 'gr-rung'), n = el('span', 'gr-rung-n');
     cell.append(el('b'), el('span', '', name), n);
     if (onPick) { cell.type = 'button'; cell.setAttribute('role', 'radio'); cell.addEventListener('click', () => onPick(i)); }
@@ -101,9 +54,6 @@ export function rungs(names, what, onPick) {
   node.setAttribute('role', onPick ? 'radiogroup' : 'img');
   node.setAttribute('aria-label', what);
   node.append(tip, ...cells.map((c) => c.cell));
-  pane.append(el('canvas'));
-  panes.set(node, pane);
-  sized.observe(node);
   return { node, set(list, at = null) {
     const shown = list.filter((x) => !x.hidden).length;
     tip.hidden = at === null;
@@ -119,16 +69,13 @@ export function rungs(names, what, onPick) {
       cell.setAttribute('aria-label', x.say);
       cell.title = x.say;
     });
-    const on = cells[list.findIndex((x) => x.on && !x.hidden)]?.cell;
-    if (!on) pane.remove(); else if (pane.parentNode !== on) on.append(pane);
-    bendSoon(node);
     if (!onPick) { const say = list.find((x) => x.say)?.say ?? what; node.setAttribute('aria-label', say); node.title = say; }
   } };
 }
-/** 刻度尺：bar 整條就是一把尺，room＝中間放滑桿的那一格，slider＝第 1 頁到最後一頁（min 1、max 頁數、step 1）。
-    刻度寫頁數，多久一條照寬度挑；只有這一段有刻度，箭頭與右邊的數字底下不畫。回傳的函式在頁數變了之後叫一次。 */
-const RULER_PAD = 20, RULER_NEAREST = 6, RULER_APART = 12, RULER_WORDS = 24, RULER_STEPS = [1, 2, 5].flatMap((k) => [k, k * 10, k * 100, k * 1000, k * 1e4]).sort((a, b) => a - b); // PAD＝第 1 頁離格線多遠，樣式裡把手寬的一半
-export function ruler(bar, room, slider) {
+/** 刻度尺：bar 整條就是一把尺，room＝中間放滑桿的那一格，slider＝第 1 頁到最後一頁（min 1、max 頁數、step 1；min 是 0 的是排隊的順序，zero＝第 0 格寫什麼）。
+    刻度寫頁數，多久一條照寬度挑；只有這一段有刻度，箭頭與右邊的數字底下不畫。回傳的函式在頁數變了之後叫一次；它的 x(第幾格)＝那一格離 bar 的左邊多遠。 */
+const RULER_PAD = 20, RULER_NEAREST = 6, RULER_WORDS = 24, RULER_STEPS = [1, 2, 5].flatMap((k) => [k, k * 10, k * 100, k * 1000, k * 1e4]).sort((a, b) => a - b); // PAD＝第 1 頁離格線多遠，樣式裡把手寬的一半
+export function ruler(bar, room, slider, zero = '') {
   const pen = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), pin = el('i', 'gr-ruler-pin'), now = el('span', 'gr-ruler-now');
   pen.setAttribute('aria-hidden', 'true');
   bar.prepend(pen);
@@ -137,23 +84,94 @@ export function ruler(bar, room, slider) {
   pin.hidden = true;
   const draw = () => {
     if (!on) return;
-    const left = room.offsetLeft + RULER_PAD, wide = room.offsetWidth - 2 * RULER_PAD, h = bar.offsetHeight, all = +slider.max, page = +slider.value;
+    const left = room.offsetLeft + RULER_PAD, wide = room.offsetWidth - 2 * RULER_PAD, h = bar.offsetHeight, first = +slider.min, all = +slider.max, page = +slider.value;
     if (wide <= 0 || !h) return;
-    const px = all > 1 ? wide / (all - 1) : 0, x = (q) => Math.round(left + px * (q - 1) - 0.5), digit = 8, need = String(all).length * digit + RULER_WORDS;
+    const px = all > first ? wide / (all - first) : 0, x = (q) => Math.round(left + px * (q - first) - 0.5), digit = 8, say = (q) => (q ? String(q) : zero), long = (q) => (q ? String(q).length * digit : zero.length * 14), need = String(all).length * digit + RULER_WORDS;
     const big = RULER_STEPS.find((k) => px * k >= need) ?? all, small = RULER_STEPS.find((k) => big % k === 0 && px * k >= RULER_NEAREST) ?? big, at = x(page) + 0.5;
-    now.textContent = page;
-    const mine = now.offsetWidth, flip = at + RULER_APART + mine > left + wide + RULER_PAD - 4, from = flip ? at - RULER_APART - mine : at + RULER_APART;
+    draw.x = (q) => x(q) + 0.5;
+    now.textContent = say(page);
+    const mine = now.offsetWidth;
     pin.style.left = `${at - room.offsetLeft}px`;
-    now.style.left = `${from - room.offsetLeft}px`;
-    const out = [], ends = [1, all], put = (q, kind) => out.push(`<rect x="${x(q)}" y="${h - { small: 9, big: 18 }[kind]}" width="1" height="${{ small: 9, big: 18 }[kind]}" data-${kind}=""/>`);
-    const word = (q) => { const c = x(q) + 0.5, half = String(q).length * digit / 2 + 3; if (Math.abs(c - at) > half + 6 && (c + half < from || c - half > from + mine)) out.push(`<text x="${c}" y="24">${q}</text>`); };
-    for (let q = small; px && q <= all; q += small) if (x(q) - x(1) >= RULER_NEAREST - 1 && x(all) - x(q) >= RULER_NEAREST - 1) put(q, q % big ? 'small' : 'big'); // 太靠近頭尾的不畫，不然黏成一條粗的
-    for (let q = big; px && q < all; q += big) if (q > 1 && ends.every((e) => Math.abs(x(e) - x(q)) >= (String(e).length + String(q).length) * digit / 2 + RULER_APART)) word(q);
+    now.style.left = `${Math.max(0, Math.min(room.offsetWidth - mine, at - room.offsetLeft - mine / 2))}px`; // 頭尾往內推，不超出這一格
+    const out = [], ends = [first, all], put = (q, kind) => out.push(`<rect x="${x(q)}" y="${h - { small: 9, big: 18 }[kind]}" width="1" height="${{ small: 9, big: 18 }[kind]}" data-${kind}=""/>`);
+    const word = (q) => { const c = x(q) + 0.5, half = long(q) / 2 + 2; if (Math.abs(c - at) > half) out.push(`<text x="${c}" y="24">${say(q)}</text>`); };
+    for (let q = small; px && q <= all; q += small) if (x(q) - x(first) >= RULER_NEAREST - 1 && x(all) - x(q) >= RULER_NEAREST - 1) put(q, q % big ? 'small' : 'big'); // 太靠近頭尾的不畫，不然黏成一條粗的
+    for (let q = big; px && q < all; q += big) if (q > first && ends.every((e) => Math.abs(x(e) - x(q)) >= (long(e) + long(q)) / 2 + (first ? 12 : 6))) word(q);
     for (const q of new Set(ends)) { put(q, 'big'); word(q); }
     pen.innerHTML = out.join('');
   };
   new ResizeObserver(draw).observe(bar);
-  return () => { on = true; pin.hidden = false; draw(); };
+  // 滑鼠指著指標、或按著拖的時候才寫第幾頁。放開時手指已經離開，滑鼠還在就留著
+  let held = false, near = false;
+  const tell = () => bar.toggleAttribute('data-told', on && (held || near));
+  room.addEventListener('pointerdown', () => { held = true; tell(); });
+  for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, () => { held = false; tell(); });
+  room.addEventListener('pointermove', (e) => { near = e.pointerType === 'mouse' && Math.abs(e.clientX - pin.getBoundingClientRect().left) <= RULER_PAD; tell(); });
+  room.addEventListener('pointerleave', () => { near = false; tell(); });
+  const again = () => { on = true; pin.hidden = false; draw(); };
+  again.x = (q) => draw.x?.(q) ?? 0;
+  return again;
+}
+/** 排第幾：對話框裡一把刻度尺（第 0 格＝現在做的），拖到第幾格就排第幾，放開才算。
+    前一本的書名在尺的上面、後一本的在下面，各用一條細線接到自己那一格，不用另外寫「前」「後」。
+    title＝這本的書名，words＝{ zero 第 0 格, slider 滑桿的名稱, prev, next 兩顆箭頭, at(n) 排第幾, top 排到最前面時上面寫什麼, end 排到最後面時下面寫什麼 }；
+    now()＝[排第幾, [照順序的書名]]，不在排隊了給 null；onMove(n)＝放開之後。回傳 { event }，順序變了叫它重畫。 */
+const LINE_STEP = 14, LINE_SLACK = 10; // 每一格至少多寬（放得下的話）、細線離指標至少多遠
+export function lineup(title, words, now, onMove, onClose) {
+  const d = dialog(title, () => { removeEventListener('resize', place); onClose?.(); }), said = el('div', 'gr-line-t'), bar = el('div', 'gr gr-ruler'), room = el('div', 'gr-ruler-room'), pick = el('input'), near = [el('div', 'gr-line-near'), el('div', 'gr-line-near')];
+  let [at, names] = now(), held = false;
+  d.node.classList.add('gr-line');
+  Object.assign(pick, { type: 'range', min: 0, max: names.length - 1, step: 1, value: at });
+  pick.setAttribute('aria-label', words.slider);
+  const to = (n) => {
+    n = Math.max(0, Math.min(names.length - 1, n));
+    held = false;
+    pick.value = n;
+    if (n !== at) { names = [...names]; names.splice(n, 0, ...names.splice(at, 1)); at = n; onMove(n); } // 先照新的順序畫，不等回應
+    paint();
+  };
+  const turn = (name, says, step) => { const b = icon(name, says, () => to(+pick.value + step)); b.className = 'gr-ruler-turn'; return b; };
+  const prev = turn('left', words.prev, -1), next = turn('right', words.next, 1);
+  for (const x of near) x.append(el('i'), el('span', 'gr-line1'));
+  room.append(pick);
+  bar.append(prev, room, next);
+  d.node.append(said, near[0], bar, near[1]);
+  const draw = ruler(bar, room, pick, words.zero);
+  function paint() {
+    const n = +pick.value, others = names.filter((_, i) => i !== at), last = names.length - 1;
+    bar.classList.toggle('gr-dark', !!document.querySelector('body.gr-dark'));
+    pick.setAttribute('aria-valuetext', [words.at(n), others[n - 1] ?? words.top, others[n] ?? words.end].join(', '));
+    reword(said, words.at(n));
+    setOff(prev, !n);
+    setOff(next, n === last);
+    draw();
+    [[n - 1, others[n - 1], words.top], [n + 1, others[n], words.end]].forEach(([q, name, none], i) => {
+      const [lead, text] = near[i].children, x = i ? Math.max(draw.x(q), draw.x(n) + LINE_SLACK) : Math.min(draw.x(q), draw.x(n) - LINE_SLACK);
+      lead.hidden = name === undefined;
+      text.toggleAttribute('data-none', name === undefined);
+      text.textContent = name === undefined ? none : `${q || words.zero}\u2002${name}`;
+      const want = name === undefined ? draw.x(n) - text.offsetWidth / 2 : x - LINE_SLACK;
+      if (name !== undefined) lead.style.left = `${x}px`;
+      text.style.left = `${Math.max(0, Math.min(near[i].offsetWidth - text.offsetWidth, want))}px`; // 靠右邊時往左推，線還是接在那一格
+    });
+  }
+  /** 一格夠寬才拖得準：排的書多就拉長，最長到視窗。 */
+  function place() { d.node.style.minWidth = `min(100vw - 32px, ${(names.length - 1) * LINE_STEP + 160}px)`; paint(); }
+  addEventListener('resize', place);
+  pick.addEventListener('input', () => { held = true; paint(); });
+  pick.addEventListener('change', () => to(+pick.value));
+  d.open();
+  pick.focus({ preventScroll: true }); // 方向鍵馬上能用
+  place();
+  return { event() {
+    const got = now();
+    if (!got) { d.close(); return; } // 剛好做完，或在別的地方暫停了
+    if (held) return; // 還在拖，等放開
+    [at, names] = got;
+    pick.max = names.length - 1;
+    pick.value = at;
+    place();
+  } };
 }
 /** 提示：滑鼠移上去、鍵盤移到、或手指點一下就跳出來，點別的地方就收起來。回傳的函式設定要寫什麼。
     瀏覽器自己的 title 在手機、平板上叫不出來，所以自己畫；觸控點過之後瀏覽器會當成滑鼠一直停在上面，所以不能只靠 :hover。 */
@@ -336,15 +354,44 @@ export function toggle(value, onChange, label) {
   return { node: b, set };
 }
 
-const ICON = { minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9' };
+const ICON = { left: 'm14 7-5 5 5 5', right: 'm10 7 5 5-5 5', minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9', tune: 'M4 8h8M18 8h2M4 16h2M12 16h8M15 5.5v5M9 13.5v5', play: 'M8 5.5v13l10.5-6.5z', pause: 'M8.5 6v12M15.5 6v12' };
+const FULL = new Set(['play']); // 實心的
+const picture = (name) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="${FULL.has(name) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name]}"/></svg>`;
 export function icon(name, label, onClick, cls = 'gr-raised') {
   const b = el('button', `gr-icon ${cls}`);
   b.type = 'button';
-  b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name]}"/></svg>`;
+  b.innerHTML = picture(name);
   b.setAttribute('aria-label', label);
   b.title = label;
   b.addEventListener('click', (e) => { if (!off(b)) onClick?.(e); });
   return b;
+}
+/** 圖示鈕換一張圖（▶ ⇄ ⏸）。元素留著只改內容，按下去到放開之間換掉的話不算按到。 */
+export function reicon(b, name, label) {
+  const path = b.querySelector('path');
+  if (path.getAttribute('d') !== ICON[name]) { path.setAttribute('d', ICON[name]); path.parentNode.setAttribute('fill', FULL.has(name) ? 'currentColor' : 'none'); }
+  b.dataset.icon = name;
+  b.setAttribute('aria-label', label);
+  if (!off(b)) b.title = label;
+}
+/** 三格合成一條（書架上的狀態）：左邊設定、中間現在怎樣（能調整的時候才按得動）、右邊開始或暫停。位置固定，每一本都對得齊。 */
+export function trio(set, go, onNow) {
+  const node = el('div', 'gr-trio gr-raised'), b = el('button', 'gr-trio-now'), text = el('span', 'gr-line1');
+  b.type = 'button';
+  b.append(text);
+  b.addEventListener('click', () => { if (!off(b)) onNow(); });
+  set.className = 'gr-trio-set';
+  go.className = 'gr-trio-go';
+  node.append(set, b, go);
+  return { node, now: b, text };
+}
+/** 讀到哪裡：封面底邊的色帶。沒讀過的不畫。 */
+export function readBand(percent) {
+  const node = el('span', 'gr-band-read'), bar = el('i');
+  node.hidden = !percent;
+  bar.style.width = `${percent}%`;
+  node.append(bar);
+  return node;
 }
 /** 國旗，放在語言名稱前面。country＝國碼（ui/flags/ 裡有的），沒有就寫語言代碼。Windows 的 Chrome 不畫國旗表情符號，所以用圖檔。 */
 export function flag(country, code) {

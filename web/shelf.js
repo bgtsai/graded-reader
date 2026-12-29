@@ -1,5 +1,5 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、加入書籍。
-import { btn, dialog, el, flag, fold, hint, icon, named, peek, scale, seg, setOff, toaster, toggle } from '/ui/gr-ui.js';
+import { btn, dialog, el, flag, fold, hint, icon, named, peek, readBand, scale, seg, setOff, toaster, toggle } from '/ui/gr-ui.js';
 import { authors, locale, native, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -7,7 +7,7 @@ import { openLan } from './lan.js';
 import { openProgram } from './program.js';
 import { prepAll } from './prep.js';
 import { opensPlain } from './plain.js';
-import { langName, langSelect, openReady, readyBox, readyOf } from './ready.js';
+import { langName, langSelect, openLine, openReady, readyBox, readyOf } from './ready.js';
 import { putSide, sidesOf, untranslated } from './sides.js';
 import { followScheme } from './theme.js';
 
@@ -200,7 +200,8 @@ function tile({ book, title, author, series = '', cover, mine, read = null, pick
   if (read !== null) face.setAttribute('aria-description', tr`讀到 ${read}%`);
   const [picture, label, hint] = PICKS[kind], pick = icon(picture, label(title), (e) => busy(node, () => onPick(e.detail === 0)), `gr-pick gr-pick-${kind}`);
   if (kind === 'in') setOff(pick, true, hint); else pick.title = hint;
-  node.append(face, pick, el('div', 'gr-name', title));
+  const name = el('div', 'gr-name', title);
+  node.append(face, pick, name);
   const graded = !speaks || speaks === 'en'; // 原文分級只有英文書有
   if (book) {
     const below = [], tucked = [], put = (what, x) => (away.has(what) ? tucked : below).push(x); // 收起來的放進浮出的卡片
@@ -209,19 +210,22 @@ function tile({ book, title, author, series = '', cover, mine, read = null, pick
     node.append(...below);
     if (mine) { const why = el('div', 'gr-facts gr-tile'); why.append(mine); node.append(why); }
     if (ready) { node.append(ready.node); tucked.push(ready.more); }
-    const number = read !== null && !away.has('read'), mark = el('button', 'gr-read', number ? String(read) : '⋯'), has = () => tucked.some((x) => !x.hidden);
+    if (read !== null && !away.has('read')) face.append(readBand(read));
+    const mark = el('button', 'gr-read', '⋯'), lamp = el('i', 'gr-lamp'), has = () => tucked.some((x) => !x.hidden);
     mark.type = 'button';
     mark.tabIndex = -1; // 用鍵盤的移到封面就打開了
-    mark.toggleAttribute('data-dots', !number);
+    lamp.setAttribute('role', 'img');
+    lamp.hidden = true;
     face.after(mark);
+    name.prepend(lamp); // 書名的第一個字，換行時第二行照樣靠左
     const card = peek(node, face, mark, { has, top: () => head.getBoundingClientRect().bottom });
     card.box.append(...tucked);
     const look = () => {
       mark.toggleAttribute('data-more', has());
-      if (has()) { mark.removeAttribute('aria-hidden'); mark.setAttribute('aria-label', number ? tr`${title}：讀到 ${read}%。看其他資訊` : tr`${title}：看其他資訊`); } else mark.setAttribute('aria-hidden', 'true');
+      if (has()) { mark.removeAttribute('aria-hidden'); mark.setAttribute('aria-label', tr`${title}：看其他資訊`); } else mark.setAttribute('aria-hidden', 'true');
       card.look();
     };
-    if (ready) ready.changed = (working) => { face.toggleAttribute('data-busy', working && away.has('state')); look(); };
+    if (ready) ready.changed = (light) => { lamp.hidden = !light; lamp.toggleAttribute('data-busy', light === 'busy'); lamp.title = light === 'busy' ? tr`正在處理` : tr`還有要處理的`; lamp.setAttribute('aria-label', lamp.title); look(); };
     look();
     blocks.get(book)?.show();
     return node;
@@ -267,7 +271,7 @@ function plainly(b) {
   if (b.info.kind === 'picture') return fact('s-enter', tr`圖片書`);
   if (b.pack) return null;
   if (!packs.length) return fact('s-enter', tr`沒有語言包`);
-  const pick = langSelect([{ code: '', name: tr`選語言` }, ...packs], '');
+  const pick = langSelect([{ code: '', name: b.tag ? langName(b.tag) : tr`選語言` }, ...packs], ''); // 看得出語言、但還沒有那種語言的包：寫出是哪一種，認錯了照樣能改
   pick.classList.replace('gr-w3', 'gr-small');
   pick.setAttribute('aria-label', tr`${b.title} 是哪種語言`);
   pick.addEventListener('change', () => speaks(b, pick.value));
@@ -276,14 +280,16 @@ function plainly(b) {
 
 /** 改一本書的語言：級數、做好的內容都跟著換成那種語言的，原本的留著，改回來就會再出現。 */
 const speaks = (b, code) => api('PUT', `/api/books/${b.id}/state`, { lang: code }).then(loadShelf).catch((e) => toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`));
+/** 在排隊的書號，照順序；第一個是現在做的。沒有在排是空的。 */
+const queueOf = (p) => (p.book_id === undefined ? [] : [p.book_id, ...Object.keys(p.queue ?? {}).sort((a, b) => p.queue[a] - p.queue[b]).map(Number)]);
 /** 封面下面那一塊：準備了哪幾種、各做了多少。 */
 const blocks = new Map();
 function ready(b) {
   if (b.info.kind !== 'text' || !b.pack) return null;
   const send = (what) => api('PUT', `/api/books/${b.id}/prep`, what).then(took).catch((e) => toast.say(e.message));
-  const box = readyBox(b.title, b.pack, { open: () => prep.detail?.[b.id] && choose(b), move: (move) => send({ move }), level: (v) => enter(b, v),
+  const box = readyBox(b.title, b.pack, { open: () => prep.detail?.[b.id] && choose(b), order: () => settings((o) => openLine(b.title, { ...o, now: () => { const q = queueOf(prep), at = q.indexOf(b.id); return at < 0 || q.length < 2 ? null : [at, q.map((i) => shelf.find((x) => x.id === i)?.title ?? '')]; }, onMove: (move) => send({ move }) })), level: (v) => enter(b, v),
     run: (run) => (run && engine.source && !prep.detail[b.id].kinds.length ? choose(b) : send({ run })) }, away); // 外部 API 要錢，還沒選過的先選
-  blocks.set(b.id, { show: () => { const working = box.show(readyOf(prep, b.id, b.pack), entryOf(b), gradeOf(b)); box.changed?.(working); } });
+  blocks.set(b.id, { show: () => { const light = box.show(readyOf(prep, b.id, b.pack), entryOf(b), gradeOf(b)); box.changed?.(light); } });
   return box; // 第一次由 tile() 畫：那時才知道哪些收進卡片
 }
 const took = (p) => { if (p.n >= (prep.n ?? 0)) { prep = p; readies(); } }; // 按了之後的回應可能比後來推的還晚到，舊的不要蓋掉新的
@@ -342,12 +348,11 @@ mine.row.classList.add('s-mine');
 rest.row.classList.add('s-lib');
 /** 書卡上的每一樣資訊：[代碼, 名稱, 說明]。關掉的放進浮出的卡片。 */
 const SHOWS = [
-  ['read', tr`閱讀進度`, tr`封面右下角的數字`],
+  ['read', tr`閱讀進度`, tr`封面底邊的色帶`],
   ['grade', tr`原文難度`, ''],
-  ['state', tr`處理狀態`, tr`跟〔開始〕〔暫停〕一起。關掉後改在封面底邊畫藍線`],
+  ['state', tr`處理狀態`, tr`設定、排第幾、開始與暫停。關掉後，書名前面的燈照樣看得到`],
   ['own', tr`改寫的難度`, tr`做到哪裡、打開時看哪一級`],
   ['zh', tr`翻譯的難度`, ''],
-  ['move', tr`處理順序`, tr`〔提前〕〔延後〕，不只一本在排的時候才有`],
 ];
 function openShows() {
   if (document.querySelector('dialog[open]')) return;
@@ -363,7 +368,7 @@ function openShows() {
     li.append(item);
     return li;
   }));
-  box.node.append(el('div', 'gr-sm', tr`關掉的不會不見，會放進浮出的卡片：滑鼠在封面上停一下就出現；手機、平板點封面右下角的圓圈。每台裝置各記各的。`), list);
+  box.node.append(el('div', 'gr-sm', tr`關掉的不會不見，會放進浮出的卡片：滑鼠在封面上停一下就出現；手機、平板點封面右下角的圓圈（有關掉的才會出現）。每台裝置各記各的。`), list);
   box.open();
 }
 const telling = () => whole.tell(engine, doing, prep);

@@ -183,8 +183,8 @@ def steps(c):
     levels = lambda i: [x[1] for x in rows(i) if x[1] != "原文"]
     ok("每一級固定都列，沒有跑的不寫數字", levels(a) == levels(b) == ["A2", "B1", "B2", "C1", "中文"] and ["none", "C1", ""] in rows(b), rows(b))
     c.shot("3_shelf")
-    box = pg.locator(f'[data-book="{a}"] .gr-more').bounding_box()
-    js("window.hits = 0; document.querySelector('.gr-more').addEventListener('click', (e) => { window.hits++; e.stopImmediatePropagation(); }, { capture: true, once: true })")
+    box = pg.locator(f'[data-book="{a}"] .gr-trio-set').bounding_box()
+    js("window.hits = 0; document.querySelector('.gr-trio-set').addEventListener('click', (e) => { window.hits++; e.stopImmediatePropagation(); }, { capture: true, once: true })")
     c.ctl(delay=0.004)
     pg.mouse.move(box["x"] + 20, box["y"] + 14)
     pg.mouse.down()
@@ -197,7 +197,7 @@ def steps(c):
     pick = lambda name: top.get_by_role("button", name=name, exact=True).click()
     c.rest(600)  # 剛打開的頁面還會重畫一次書架
     c.until("/\\d+%/.test(document.querySelector('.gr-ready')?.innerText)", 3)
-    tile(a).locator('.gr-more').click()
+    tile(a).locator('.gr-trio-set').click()
     ok("按下去：現在是自動", c.until("document.querySelector('.r-list')", 3) and js("document.querySelector('.r-set [aria-pressed=true]').textContent") == "照通用" and "難度是 B2" in top.inner_text(), js("document.querySelector('dialog')?.innerText"))
     top.get_by_role("switch", name="改寫 A2", exact=True).click()
     ok("打開 A2：變成自己選，原本的照留", until(lambda: want()["mode"] == "pick" and want()["kinds"] == ["A2", "B2", "ZH"]), want())
@@ -223,11 +223,11 @@ def steps(c):
     app.books.set_state(a, {"level": "C1"})
     app.prep.choose(a, "auto", [])
     app.prep.choose(b, "pick", ["A2", "B2", "C1"])
-    state = lambda i: js("(i) => { const e = document.querySelector(`[data-book='${i}'] .gr-ready .gr-row`); return [e.children[0].textContent, e.children[1].textContent].join() }", i)
+    state = lambda i: js("(i) => { const e = document.querySelector(`[data-book='${i}'] .gr-trio`); return [e.children[1].textContent, { play: '開始', pause: '暫停' }[e.children[2].dataset.icon]].join() }", i)
     says = lambda **w: until(lambda: all(state({"a": a, "b": b}[k]) == v for k, v in w.items()), 5)
     both = lambda: (state(a), state(b), {i: want(i)["hold"] for i in (a, b)}, app.settings.get("prep"))
     going = lambda: until(lambda: sorted((state(a), state(b))) == ["排第 1,暫停", "處理中,暫停"], 5)  # 手上那一批會做完，先做哪本不一定
-    one = lambda i: pg.locator(f"[data-book='{i}'] .gr-ready>.gr-row:first-child .gr-btn").click()
+    one = lambda i: pg.locator(f"[data-book='{i}'] .gr-trio-go").click()
     whole = lambda name: pg.locator(".s-mine").get_by_role("button", name=name, exact=True)
     can = lambda *names: until(lambda: [n for n in ("全部暫停", "接續之前", "全部開始") if whole(n).get_attribute("aria-disabled") == "false"] == list(names), 3)
     working_on = lambda *ids: until(lambda: {x["id"] for x in app.prep._wanted(app.prep._list)} == set(ids) and (r := app.rewriter._running) and r["stage"] == "book" and r["plan"].book_id in ids, 8)
@@ -254,7 +254,7 @@ def steps(c):
     whole("全部開始").click()
     ok("全部開始：單獨暫停的也開始", going() and working_on(a, b), both())
 
-    # ---- 提前、延後：一次一格 ----
+    # ---- 排第幾：按中間那一格，拖刻度尺 ----
     now_on = lambda: (r := app.rewriter._running) and r["stage"] == "book" and r["plan"].book_id
     app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), a))  # 最近讀的是 a，照平常 a 先
     app.books.set_state(a, {"prep_first": None})
@@ -263,24 +263,32 @@ def steps(c):
     app.books.set_state(b, {"prep_first": None})
     app.prep.changed()
     until(lambda: now_on() == a, 30)
-    press = lambda i, name: pg.locator(f"[data-book='{i}'] .gr-ready-foot").get_by_role("button", name=name).click()
-    usable = lambda i: js("(i) => [...document.querySelectorAll(`[data-book='${i}'] .gr-ready-foot button`)].filter((x) => x.offsetWidth).map((x) => x.getAttribute('aria-disabled') === 'false').join()", i)
-    ok("在做的只能往後、最後一本只能往前", says(a="處理中,暫停", b="排第 1,暫停") and usable(a) == "false,true" and usable(b) == "true,false", (both(), usable(a), usable(b)))
+    tail = lambda i, what: pg.locator(f"[data-book='{i}'] {what}")
+    asked = pg.locator("dialog.gr-line")
+
+    def press(i, step):
+        if not asked.count():
+            tail(i, ".gr-trio-now").click()
+        asked.locator(".gr-ruler-turn").nth(int(step > 0)).click()
+        pg.keyboard.press("Escape")
+
+    near = lambda: js("[...document.querySelectorAll('.gr-line-near>span')].map((e) => e.textContent.replace(/\\s+/g, ' ')).join('|')")
+    ok("在排隊的才能調整", says(a="處理中,暫停", b="排第 1,暫停") and [tail(i, ".gr-trio-now").get_attribute("aria-disabled") for i in (a, b)] == ["false", "false"], both())
     c.shot("5b_queue")
     was = app.rewriter._running
-    press(b, "提前")
-    ok("排隊第 1 按〔提前〕：畫面馬上換成處理中", until(lambda: state(b) == "處理中,暫停" and state(a) == "排第 1,暫停", 1), both())
+    press(b, -1)
+    ok("往前一格：畫面馬上換成處理中", until(lambda: state(b) == "處理中,暫停" and state(a) == "排第 1,暫停", 1), both())
     ok("手上那本停下來換它", until(lambda: now_on() == b, 6) and bool(stopped("別本要先做")), now_on())
     app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time() + 1, a))
     app.prep.changed()
     was = app.rewriter._running
     ok("開始讀別本不會打亂", until(lambda: app.rewriter._running is not was and now_on(), 20) == b and says(a="排第 1,暫停"), both())
-    press(b, "延後")
-    ok("正在做的按〔延後〕：退到第 1，換下一本", until(lambda: now_on() == a, 2) and says(b="排第 1,暫停"), both())
+    press(b, 1)
+    ok("正在做的往後一格：退到第 1，換下一本", until(lambda: now_on() == a, 2) and says(b="排第 1,暫停"), both())
     app.engine.pause()
     says(a="等模型,暫停")
-    press(b, "提前")
-    ok("模型停著時按〔提前〕也馬上換", says(b="等模型,暫停", a="排第 1,暫停"), both())
+    press(b, -1)
+    ok("模型停著時也馬上換", says(b="等模型,暫停", a="排第 1,暫停"), both())
     # 三本以上：只有相鄰的兩本對調，沒換到最前面就不動手上那本
     line = lambda: [x["id"] for x, _ in app.prep._line()]
     extra = [c.add(fx.epub(c.tmp / f"more{n}.epub", title=f"More {n}", chapters=[f"The extra book {n} has its own words in part {k}. " * 9 for k in range(4)])) for n in (1, 2)]
@@ -288,16 +296,54 @@ def steps(c):
     until(lambda: len(line()) == 4, 10)
     full = line()
     app.prep._jump = None
-    app.prep.move(full[3], -1)
-    ok("最後一本往前一格：只跟前一本對調，手上那本不動", line() == [full[0], full[1], full[3], full[2]] and app.prep._jump is None, (full, line()))
-    app.prep.move(full[1], 1)
-    ok("中間的往後一格", line() == [full[0], full[3], full[1], full[2]], (full, line()))
-    app.prep.move(full[0], -1)
+    app.prep.move(full[3], 2)
+    ok("最後一本往前一格：手上那本不動", line() == [full[0], full[1], full[3], full[2]] and app.prep._jump is None, (full, line()))
     app.prep.move(full[2], 1)
-    ok("到頭到尾再按：不動", line() == [full[0], full[3], full[1], full[2]], (full, line()))
+    ok("跳過好幾格：中間的各退一格", line() == [full[0], full[2], full[1], full[3]], (full, line()))
+    app.prep.move(full[1], 99)
+    app.prep.move(full[0], -5)
+    ok("超過頭尾的排到頭尾", line() == [full[0], full[2], full[3], full[1]], (full, line()))
+
+    # 拖刻度尺：上面寫前一本、下面寫後一本，細線接到自己那一格，放開才算
+    names = {x["id"]: x["title"] for x in app.books.shelf()}
+    me = full[1]
+    pg.goto(c.base + "/")  # 剛加的兩本要出現在書架上
+    c.until("document.querySelectorAll('.gr-trio').length >= 4")
+    until(lambda: state(me) == "排第 3,暫停", 5)
+    tail(me, ".gr-trio-now").click()
+    c.rest(200)
+    ok("打開時停在現在的位置，寫出前一本，沒有後一本", near() == f"2 {names[full[3]]}|這是最後一本", near())
+    LINES = """() => { const q = (s) => document.querySelector(`dialog.gr-line ${s}`), mid = (e) => { const r = e.getBoundingClientRect(); return (r.left + r.right) / 2; }, wrap = document.querySelector('dialog.gr-line').getBoundingClientRect(), left = q('.gr-ruler>svg').getBoundingClientRect().left;
+      const ticks = [...document.querySelectorAll('dialog.gr-line .gr-ruler rect[data-big]')].map((r) => left + +r.getAttribute('x') + .5).sort((x, y) => x - y), at = (x) => ticks.findIndex((t) => Math.abs(t - x) <= 1);
+      const rows = [...document.querySelectorAll('.gr-line-near')], ruler = q('.gr-ruler').getBoundingClientRect(), box = (e) => e.getBoundingClientRect();
+      return { pin: at(mid(q('.gr-ruler-pin'))), leads: rows.map((r) => (r.children[0].hidden ? null : at(mid(r.children[0])))), title: q('.gr-line-t').textContent, touch: Math.abs(box(rows[0].children[0]).bottom - ruler.top) <= 1 && Math.abs(box(rows[1].children[0]).top - ruler.bottom) <= 1,
+        middle: Math.abs(wrap.left + wrap.right - innerWidth) <= 2 && Math.abs(wrap.top + wrap.bottom - innerHeight) <= 2, name: q('h2').textContent,
+        inside: wrap.left >= 8 && wrap.right <= innerWidth - 8 && rows.every((r) => box(r.children[1]).left >= wrap.left && box(r.children[1]).right <= wrap.right), above: box(rows[0].children[1]).bottom <= ruler.top && box(rows[1].children[1]).top >= ruler.bottom }; }"""
+    r = asked.locator(".gr-ruler-room").bounding_box()
+    spot = lambda n: r["x"] + 20 + (r["width"] - 40) * n / 3
+    pg.mouse.move(spot(3), r["y"] + 30)
+    pg.mouse.down()
+    pg.mouse.move(spot(1), r["y"] + 30, steps=6)
+    c.rest(100)
+    look = js(LINES)
+    ok("拖著：標題、前一本、後一本都跟著變", look["title"] == "這本排第 1" and near() == f"現在 {names[full[0]]}|2 {names[full[2]]}", (look, near()))
+    ok("細線接到前後那兩格，書名一上一下，都在框裡", look["pin"] == 1 and look["leads"] == [0, 2] and look["touch"] and look["above"] and look["inside"], look)
+    ok("在畫面正中央，標題是這本的書名", look["middle"] and look["name"] == names[me], look)
+    ok("還沒放開，順序不動", line()[3] == me, line())
+    c.shot("5c_line")
+    pg.mouse.up()
+    ok("排好了馬上照新的順序寫", near() == f"現在 {names[full[0]]}|2 {names[full[2]]}", near())
+    ok("放開才排過去", until(lambda: line() == [full[0], me, full[2], full[3]], 3) and until(lambda: state(me) == "排第 1,暫停", 3), (line(), state(me)))
+    ok("排好了還開著，可以再調", asked.count() == 1)
+    asked.get_by_role("button", name="關閉").click()
+    ok("右上角可以關閉", asked.count() == 0)
+    tail(me, ".gr-trio-now").click()
+    pg.mouse.click(5, 5)
+    ok("點外面也關閉", asked.count() == 0)
+    app.prep.move(me, 3)
     app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time() + 9, full[2]))
     app.prep._again()
-    ok("排過之後讀了最後一本：前面排好的不變", line()[:2] == [full[0], full[3]], (full, line()))
+    ok("排過之後讀了最後一本：前面排好的不變", line()[:2] == [full[0], full[2]], (full, line()))
     for i in extra:
         app.books.remove(i)
     app.prep._again()
@@ -363,7 +409,7 @@ MUTANTS = [
     ("rewrite.py", '                if self._front():', "                if False:", "馬上讓開"),
     ("rewrite.py", "elif not self.prep.still(r[\"plan\"]):", "elif False:", "那一批也停"),
     ("rewrite.py", 'self.prep.place(plan.book_id, plan.paras[plan.pages[0][0]]["key"])', "pass", "從新的位置做"),
-    ("prep.py", 'return [b for b in books if not b["hold"] and', "return [b for b in books if", "暫停一本"),
+    ("prep.py", 'if b["looked"] and not b["hold"] and', 'if b["looked"] and', "暫停一本"),
     ("prep.py", '"prep_hold": ALL}', '"prep_hold": SELF}', "只有它會跑"),
     ("prep.py", 'if do == "resume" and not self.on:', "if False:", "只恢復剛才在跑的"),
     ("prep.py", '"resume": (ALL,)', '"resume": (ALL, SELF)', "只恢復後者"),
@@ -371,11 +417,16 @@ MUTANTS = [
     ("prep.py", '"n": self._n}', '"n": self._n + 9}', "全部暫停時選"),
     ("prep.py", "key=lambda b: -b[\"first\"]", "key=lambda b: 0", "開始讀別本不會打亂"),
     ("prep.py", "self._now = self._jump = line[0]", "self._now = line[0]", "手上那本停下來換它"),
-    ("prep.py", "self._now = self._jump = line[0]", "self._jump = line[0]", "模型停著時按"),
+    ("prep.py", "self._now = self._jump = line[0]", "self._jump = line[0]", "模型停著時"),
     ("prep.py", "            if line[0] != top:\n", "            if True:\n", "手上那本不動"),
     ("prep.py", "most + last - n}", "most}", "手上那本停下來換它"),
-    ("prep.py", "enumerate(line[:last + 1])", "enumerate(line[:1])", "只跟前一本對調"),
-    ("prep.py", "if not 0 <= at + step < len(line):", "if not at + step < len(line):", "到頭到尾"),
+    ("prep.py", "enumerate(line[:last + 1])", "enumerate(line[:1])", "手上那本不動"),
+    ("prep.py", "max(0, min(len(line) - 1, to))", "to", "超過頭尾"),
+    ("prep.py", "line.insert(to, line.pop(at))", "line[at], line[to] = line[to], line[at]", "跳過好幾格"),
+    ("../ui/gr-ui.js", "pick.addEventListener('input', () => { held = true; paint(); });", "pick.addEventListener('input', () => to(+pick.value));", "還沒放開"),
+    ("../ui/gr-ui.js", "const [lead, text] = near[i].children, x = i ?", "const [lead, text] = near[i].children, x = !i ?", "細線接到"),
+    ("../ui/gr-ui.js", "others = names.filter((_, i) => i !== at)", "others = names", "拖著：標題"),
+("../ui/gr-ui.js", "names.splice(n, 0, ...names.splice(at, 1)); at = n;", "at = n;", "排好了馬上照新的順序"),
     ("prep.py", 'self.books.set_state(b["id"], {"prep_first": None})', "pass", "就忘掉"),
     ("paras.py", 'if not note:', "if True:", "各種寫法"),
 ]

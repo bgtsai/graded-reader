@@ -508,7 +508,7 @@ def book_prep(app, req, book_id):
     if isinstance(d.get("run"), bool):  # 暫停、開始：不會多做沒選過的，所以其他裝置也可以按
         app.prep.run(int(book_id), d["run"])
         return app.prep.tell()
-    if d.get("move") in (-1, 1) and not isinstance(d["move"], bool):  # 排隊往前、往後一格
+    if isinstance(d.get("move"), int) and not isinstance(d["move"], bool):  # 改成排第幾，0＝現在就做
         app.prep.move(int(book_id), d["move"])
         return app.prep.tell()
     if req.device and app.engine.outside and d.get("mode") != "off":

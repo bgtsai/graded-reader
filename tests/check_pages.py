@@ -287,7 +287,7 @@ def pages(c, book):
     was = {}
 
     def queued(on=True):
-        """兩本在排：最下面多〔提前〕〔延後〕。模型沒開，所以停在那裡。用自己的兩本書，用完整個拿掉，別的頁面才不受影響。"""
+        """兩本在排：中間寫排第幾，按得開。模型沒開，所以停在那裡。用自己的兩本書，用完整個拿掉，別的頁面才不受影響。"""
         app = c.app
         if on:
             queued(False)  # 深色那一次接著來，記的要是原本的樣子
@@ -358,7 +358,7 @@ def pages(c, book):
             c.app.books.speak(book, "fr")
             c.app.prep.changed()
         go("/")
-        c.pg.locator(".gr-more").first.click()
+        c.pg.locator(".gr-trio-set").first.click()
         c.rest(300)
         c.pg.locator(".gr-dialog .gr-row", has_text=tr("人名")).last.get_by_role("button", name=tr("打開"), exact=True).click()
         c.pg.locator("[data-name]").first.wait_for()
@@ -383,11 +383,11 @@ def pages(c, book):
         "書架 好幾頁": lambda: (many(), go("/"), c.pg.locator(".s-foot .gr-btn").last.wait_for(), c.rest(300), c.js("document.querySelectorAll('.s-part')[1].scrollIntoView()"), c.rest(100), c.app.settings.update({"folder_path": "", "library_rows": 3})),
         "書架 滑鼠在封面上": lambda: (go("/"), c.pg.locator(".gr-book").first.hover(), c.rest(200)),
         "書架 收起來": lambda: (tucked("read", "grade", "own"), go("/"), c.rest(200), tucked()),
-        "書架 浮出的卡片": lambda: (queued(), tucked("read", "grade", "state", "own", "zh", "move"), go("/"), out(), tucked()),
+        "書架 浮出的卡片": lambda: (queued(), tucked("read", "grade", "state", "own", "zh"), go("/"), out(), tucked()),
         "書架 浮出的卡片 右邊": lambda: (queued(), tucked("grade", "state", "own", "zh"), go("/"), out(1), tucked()),
         "書架 通用設定": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").first.click(), c.rest(400)),
         "書架 顯示什麼": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").last.click(), c.rest(300)),
-        "書架 排隊": lambda: (queued(), go("/"), c.pg.locator(".gr-ready-foot:not([hidden])").nth(1).wait_for(), c.rest(200), c.js("document.querySelector('.gr-ready-foot:not([hidden])').scrollIntoView({ block: 'end' })"), c.rest(100)),  # 下一頁才復原，量的時候要還在排
+        "書架 排隊": lambda: (queued(), go("/"), c.until("document.querySelectorAll('.gr-trio-now[aria-disabled=\"false\"]').length > 1"), c.pg.locator('.gr-trio-now[aria-disabled="false"]').nth(1).click(), c.rest(300)),  # 下一頁才復原，量的時候要還在排
         "書架 模型狀態": lambda: (queued(), go("/"), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
         "書架 模型狀態 處理中": lambda: (queued(), go("/"), working(), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
         "書架 回收桶": lambda: (queued(False), go("/"), click(tr("回收桶")), c.rest(300)),
@@ -404,12 +404,12 @@ def pages(c, book):
         "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), sets("library"), c.rest(800), c.app.settings.update({"folder_path": ""})),
         "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 用外部 API": lambda: (source(1), sets("model"), source(0)),
-        "要處理什麼": lambda: (go("/"), c.pg.locator(".gr-more").first.click(), c.rest(300)),
+        "要處理什麼": lambda: (go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300)),
         "人名": lambda: (names(), c.pg.locator("[data-name]").first.wait_for(), c.rest(200)),
         "人名 改到一半": lambda: (names(), c.pg.locator("[data-name] input").first.fill("X"), c.js("() => { const d = [...document.querySelectorAll('dialog')].at(-1); d.scrollTo(0, 9999); }"), c.rest(200)),
-        "要處理什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-more").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
-        "要處理什麼 另存": lambda: (go("/"), c.pg.locator(".gr-more").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
-        "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-more").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
+        "要處理什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
+        "要處理什麼 另存": lambda: (go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
+        "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
         "新增外部 API": lambda: (sets("model"), click(tr("新增"), True)),
         "編輯外部 API": lambda: (sets("model"), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),
@@ -523,7 +523,7 @@ def run(c):
         ("要處理什麼", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '照通用'); b.textContent = '正在讀的'; }"),
         ("設定", "按鈕太滿", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-btn:not(.gr-btn2)').textContent = '複製這份紀錄'; }"),
         ("設定", "右緣沒對齊", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-sw').style.marginRight = '12px'; }"),
-        ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-ready .gr-btn').forEach((e) => { e.style.position = 'relative'; e.style.top = '6px'; })"),
+        ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-ready .gr-trio').forEach((e) => { e.style.position = 'relative'; e.style.top = '6px'; })"),
         ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-facts .s-grade>:first-child').forEach((e) => { e.style.alignSelf = 'flex-end'; })"),
         ("書架", "名稱與內容沒對齊", "() => document.querySelectorAll('.gr-facts').forEach((f) => { const e = f.querySelector('.gr-scale'); if (!e) return; const x = f.firstElementChild.cloneNode(true); x.children[1].style.marginLeft = '9px'; f.append(x); })"),
         ("書架", "上下兩塊沒對齊", "() => document.querySelectorAll('.gr-tile.s-grade').forEach((e) => { e.style.paddingLeft = '0'; })"),

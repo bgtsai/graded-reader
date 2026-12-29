@@ -166,7 +166,7 @@ def steps(c):
     c.ctl(delay=0, calls=calls)
     again()
     pg.goto(c.base + "/")
-    pg.locator(".gr-more").first.click()
+    pg.locator(".gr-trio-set").first.click()
     c.rest(500)
     row = pg.locator(".gr-dialog .gr-row", has_text="人名").last
     ok("要處理什麼：寫幾個", "4 個" in row.inner_text(), row.inner_text())

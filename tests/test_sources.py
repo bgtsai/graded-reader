@@ -417,7 +417,7 @@ def pages(pw, name, tmp):
         c.rest(1200)
         ok("換成外部 API：沒有選過的書不會自己做，連自動的也不會", not api.posts() and app.prep.status()["detail"][book]["kinds"] == [], app.prep.status()["detail"])
         ok("書架上還是看得到以前做好的", until_("/不處理[^]*B1[^]*✓/.test(document.querySelector('.gr-ready').innerText)"), js("document.querySelector('.gr-ready')?.innerText"))
-        pg.locator(".gr-more").click()
+        pg.locator(".gr-trio-set").click()
         until_("document.querySelector('.r-list')")
         ok("用外部 API 沒有自動", js("[...document.querySelectorAll('.r-set .gr-seg button')].map((b) => b.textContent)") == ["自己選", "不要"])
         pg.get_by_role("switch", name="改寫 C1", exact=True).click()
@@ -455,7 +455,7 @@ MUTANTS = [
     ("remote.py", "if full and self.state == \"ready\":", "if False:", "到了上限就停"),
     ("remote.py", "if self.sent:  #", "if self.sent and self.finish:  #", "中斷的那次也記"),
     ("rewrite.py", "return {**s, \"near_levels\": 0} if self.engine.outside", "return s if self.engine.outside", "上下各一級不預先做"),
-    ("rewrite.py", "        if self.source.outside:\n            return self._ask_outside(messages, max_tokens, slot, book_id)\n", "", "查字沒有打斷"),
+    ("rewrite.py", "        if self.source.outside:\n            return self._ask_outside(messages, max_tokens, slot, book_id, note)\n", "", "查字沒有打斷"),
     ("rewrite.py", "except Down as e:  # 不是這一段的問題，不算它失敗\n            status, reason = \"interrupted\"", "except Down as e:\n            status, reason = \"failed\"", "不算這一段失敗"),
     ("rewrite.py", "return self._new_engine or self.engine", "return self.engine", "還沒停下來"),
     ("prep.py", "if self.rewriter.source.outside and not c.get(\"paid\"):", "if False:", "只做親手選的書"),

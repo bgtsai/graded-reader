@@ -192,7 +192,7 @@ def shelf(c, en, eo):
     ok("背景處理照那本書的級數做", until(lambda: app.prep.status()["detail"].get(eo, {}).get("level") == "L3" and app.prep.status()["detail"][eo]["share"]["L3"][0] > 0, 10), app.prep.status()["detail"].get(eo))
     pg.locator(".s-lang").select_option("")
     # 改語言：做好的都留著，改回來就在
-    pg.locator(f'[data-book="{eo}"] .gr-more').click()
+    pg.locator(f'[data-book="{eo}"] .gr-trio-set').click()
     pg.locator("#r-lang").select_option("en")
     ok("把一本改成英文", until(lambda: app.books.public(eo)["pack"]["code"] == "en") and until(lambda: rows(eo) == ["A2", "B1", "B2", "C1", "中文"]), rows(eo))
     ok("以前選的級數不在裡面：照英文的通用設定", "level" not in app.books.state(eo) and js(fx.CARD, eo)["on"] == "B1", app.books.state(eo))
@@ -206,7 +206,7 @@ def shelf(c, en, eo):
     c.until("document.querySelectorAll('.gr-ready').length === 2")
     app.books.set_state(eo, {"lang": "en"})
     app.prep.changed()
-    pg.locator(f'[data-book="{eo}"] .gr-more').click()
+    pg.locator(f'[data-book="{eo}"] .gr-trio-set').click()
     c.rest(600)
     ok("這一頁還不知道換了語言：對話框照樣打得開", not [e for e in c.errs if "calibre/books" not in e] and pg.locator("#r-lang").is_visible(), c.errs[-2:])
     app.books.set_state(eo, {"lang": None})

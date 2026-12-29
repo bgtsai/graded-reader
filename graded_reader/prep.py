@@ -233,7 +233,7 @@ class Prep:
         if not on:
             self.books.set_state(book_id, {"prep_hold": SELF})
             return self._again()
-        enough = tr("原文大約是 {0}，不用改寫。要改寫就按左邊那行字，把那一級打開。", b["grade"])
+        enough = tr("原文大約是 {0}，不用改寫。要改寫就按左邊的設定，把那一級打開。", b["grade"])
         if self.mode(b) == "off":
             if self.rewriter.source.outside:
                 raise BadChoice(tr("用外部 API 要花錢，先選要處理哪幾種。"))
@@ -256,17 +256,17 @@ class Prep:
             self.settings.update({"prep": True})
         return self._again()
 
-    def move(self, book_id, step):
-        """〔往前〕（step＝-1）〔往後〕（1）：跟隔壁那本對調，正在做的是第 0 本，換到第 0 本就馬上做。
+    def move(self, book_id, to):
+        """改成排第幾：正在做的是第 0 本，換到第 0 本就馬上做；中間的各退（或各進）一格。
         排過的位置（和它前面每一本的）記在書上，之後讀別本不會打亂；一本做完就忘掉它的。"""
         line = [b["id"] for b, _ in self._line()]
         if not self.on or book_id not in line:
             raise BadChoice(tr("這本現在沒有在排隊。"))
-        at = line.index(book_id)
-        if not 0 <= at + step < len(line):  # 按的時候前面那本剛好做完
+        at, to = line.index(book_id), max(0, min(len(line) - 1, to))  # 拖的時候前面那本剛好做完，就排到最後
+        if at == to:
             return
-        top, last = line[0], max(at, at + step)
-        line[at], line[at + step] = line[at + step], line[at]
+        top, last = line[0], max(at, to)
+        line.insert(to, line.pop(at))
         most = max(time.time(), max(b["first"] for b in self._books())) + 1  # 電腦的時鐘往回調過也要排得到前面
         with self._lock:  # 順序跟「換它」要一起改，中間被挑走工作的話會挑到別本
             for n, i in enumerate(line[:last + 1]):

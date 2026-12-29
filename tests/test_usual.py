@@ -94,7 +94,7 @@ def pages(c):
     app.settings.update({"sides": {**app.settings.get("sides"), "fr": ["original", "zh"]}})
 
     def says(i):
-        pg.locator(f'[data-book="{i}"] .gr-more').click()
+        pg.locator(f'[data-book="{i}"] .gr-trio-set').click()
         pg.locator(".r-set").wait_for()
         return js("document.querySelector('.r-set .gr-tell').parentElement.innerText").replace(" ", "")
     text = says(a)
