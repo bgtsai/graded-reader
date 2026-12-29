@@ -1,5 +1,5 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、加入書籍。
-import { btn, dialog, el, fold, hint, icon, scale, seg, setOff, toaster } from '/ui/gr-ui.js';
+import { btn, dialog, el, fold, hint, icon, peek, scale, seg, setOff, toaster, toggle } from '/ui/gr-ui.js';
 import { authors, locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -21,6 +21,7 @@ const SORTS = {
 const SHELF_SORTS = { title: (a, b) => by.compare(a.title, b.title), author: (a, b) => by.compare(a.author, b.author) || by.compare(a.title, b.title) };
 const LOCKED = tr`這本書有加密（DRM），打不開。`;
 const app = document.getElementById('app');
+const away = new Set(); // 書卡上收起來的資訊（SHOWS 的代碼）
 let shelf = [], all = null, shown = [], problem = null, reading = null, sort = 'added', lang = '', packs = [], langs = [], engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
 
 followScheme(document.body);
@@ -161,6 +162,13 @@ function gradeTile(grade) {
   node.append(line, grade ? scale(names, grade.at, tr`原文`, GUESS) : scale(names, null, tr`原文`));
   return node;
 }
+/** 收起來的閱讀進度，放在浮出的卡片裡。 */
+function readTile(read) {
+  const node = el('div', 'gr-tile gr-join'), line = el('div', 'gr-lang');
+  line.append(el('span', '', tr`讀到`), el('span', '', `${read}%`));
+  node.append(line);
+  return node;
+}
 const told = new Map(), gradeOf = (b) => told.get(`b${b.id}`) ?? b.grade;
 function graded({ book, row, grade }) {
   told.set(book ? `b${book}` : row, grade); // 清單可能還在路上，拿到的是算好以前的
@@ -178,7 +186,7 @@ function tile({ book, title, author, series = '', cover, mine, read = null, pick
   const face = el('button', 'gr-cover', title);
   face.type = 'button';
   face.setAttribute('aria-label', tr`閱讀 ${title}`);
-  face.title = [title, authors(author), series].filter(Boolean).join('\n');
+  face.title = [title, authors(author), series, read === null ? '' : tr`讀到 ${read}%`].filter(Boolean).join('\n');
   face.addEventListener('click', () => busy(node, onOpen));
   if (cover) {
     const img = el('img');
@@ -188,20 +196,33 @@ function tile({ book, title, author, series = '', cover, mine, read = null, pick
     img.src = cover;
     face.append(img);
   }
-  if (read !== null) {
-    const mark = el('span', 'gr-read', String(read));
-    mark.title = tr`讀到 ${read}%`;
-    face.append(mark);
-    face.setAttribute('aria-description', mark.title);
-  }
+  if (read !== null) face.setAttribute('aria-description', tr`讀到 ${read}%`);
   const [picture, label, hint] = PICKS[kind], pick = icon(picture, label(title), (e) => busy(node, () => onPick(e.detail === 0)), `gr-pick gr-pick-${kind}`);
   if (kind === 'in') setOff(pick, true, hint); else pick.title = hint;
   node.append(face, pick, el('div', 'gr-name', title));
   const graded = !speaks || speaks === 'en'; // 原文分級只有英文書有
   if (book) {
-    if (graded && ready) node.append(gradeTile(told.get(`b${book}`) ?? grade));
+    const below = [], tucked = [], put = (what, x) => (away.has(what) ? tucked : below).push(x); // 收起來的放進浮出的卡片
+    if (graded && ready) put('grade', gradeTile(told.get(`b${book}`) ?? grade));
+    if (read !== null && away.has('read')) tucked.push(readTile(read));
+    node.append(...below);
     if (mine) { const why = el('div', 'gr-facts gr-tile'); why.append(mine); node.append(why); }
-    if (ready) node.append(ready);
+    if (ready) { node.append(ready.node); tucked.push(ready.more); }
+    const number = read !== null && !away.has('read'), mark = el('button', 'gr-read', number ? String(read) : '⋯'), has = () => tucked.some((x) => !x.hidden);
+    mark.type = 'button';
+    mark.tabIndex = -1; // 用鍵盤的移到封面就打開了
+    mark.toggleAttribute('data-dots', !number);
+    face.after(mark);
+    const card = peek(node, face, mark, { has, top: () => head.getBoundingClientRect().bottom });
+    card.box.append(...tucked);
+    const look = () => {
+      mark.toggleAttribute('data-more', has());
+      if (has()) { mark.removeAttribute('aria-hidden'); mark.setAttribute('aria-label', number ? tr`${title}：讀到 ${read}%。看其他資訊` : tr`${title}：看其他資訊`); } else mark.setAttribute('aria-hidden', 'true');
+      card.look();
+    };
+    if (ready) ready.changed = (working) => { face.toggleAttribute('data-busy', working && away.has('state')); look(); };
+    look();
+    blocks.get(book)?.show();
     return node;
   }
   node.append(el('div', 'gr-sm gr-line1', authors(author) || '　'));
@@ -253,10 +274,9 @@ function ready(b) {
   if (b.info.kind !== 'text' || !b.pack) return null;
   const send = (what) => api('PUT', `/api/books/${b.id}/prep`, what).then(took).catch((e) => toast.say(e.message));
   const box = readyBox(b.title, b.pack, { open: () => prep.detail?.[b.id] && choose(b), move: (move) => send({ move }), level: (v) => enter(b, v),
-    run: (run) => (run && engine.source && !prep.detail[b.id].kinds.length ? choose(b) : send({ run })) }); // 外部 API 要錢，還沒選過的先選
-  blocks.set(b.id, { show: () => box.show(readyOf(prep, b.id, b.pack), entryOf(b), gradeOf(b)) });
-  blocks.get(b.id).show();
-  return box.node;
+    run: (run) => (run && engine.source && !prep.detail[b.id].kinds.length ? choose(b) : send({ run })) }, away); // 外部 API 要錢，還沒選過的先選
+  blocks.set(b.id, { show: () => { const working = box.show(readyOf(prep, b.id, b.pack), entryOf(b), gradeOf(b)); box.changed?.(working); } });
+  return box; // 第一次由 tile() 畫：那時才知道哪些收進卡片
 }
 const took = (p) => { if (p.n >= (prep.n ?? 0)) { prep = p; readies(); } }; // 按了之後的回應可能比後來推的還晚到，舊的不要蓋掉新的
 const choose = (b) => settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: took, langs: packOf(b.pack.code) ? packs : [...packs, { ...b.pack, name: langName(b.pack.code, b.pack.own) }], onLang: (code) => speaks(b, code) }));
@@ -277,17 +297,45 @@ function drawUsual() {
   usual.replaceChildren(...p.levels.map((l) => new Option(l, l)));
   usual.value = p.level;
 }
-mine.row.append(half('s-c3', usualName, usual), half('s-c2', whole.acts[0], whole.acts[1]), half('s-c1', whole.acts[2], bin));
+const showing = btn(tr`顯示`, () => openShows());
+showing.setAttribute('aria-label', tr`書卡上要顯示什麼`);
+mine.row.append(half('s-c4', showing), half('s-c3', usualName, usual), half('s-c2', whole.acts[0], whole.acts[1]), half('s-c1', whole.acts[2], bin));
 mine.row.append(whole.said);
 whole.said.classList.add('s-said');
 // 我的書架標題那一列已經放滿了，頁數自己一列；全部書籍的放在標題右邊
 const mineTurn = el('div', 'gr-cols gr-four s-turn');
 mineTurn.append(...mine.pager);
 mine.row.after(mine.bar = mineTurn);
-mine.before = () => blocks.clear();
+mine.before = () => { blocks.clear(); showing.hidden = !shelf.length; };
 rest.row.append(...rest.pager);
 mine.row.classList.add('s-mine');
 rest.row.classList.add('s-lib');
+/** 書卡上的每一樣資訊：[代碼, 名稱, 說明]。關掉的放進浮出的卡片。 */
+const SHOWS = [
+  ['read', tr`閱讀進度`, tr`封面右下角的數字`],
+  ['grade', tr`原文難度`, ''],
+  ['state', tr`處理狀態`, tr`跟〔開始〕〔暫停〕一起。關掉後改在封面底邊畫藍線`],
+  ['own', tr`改寫的難度`, tr`做到哪裡、打開時看哪一級`],
+  ['zh', tr`翻譯的難度`, ''],
+  ['move', tr`處理順序`, tr`〔提前〕〔延後〕，不只一本在排的時候才有`],
+];
+function openShows() {
+  if (document.querySelector('dialog[open]')) return;
+  const box = dialog(tr`書卡上顯示什麼`), list = el('ul', 'gr-list gr-open');
+  list.append(...SHOWS.map(([what, name, note]) => {
+    const li = el('li'), item = el('div', 'gr-item'), text = el('div');
+    text.append(el('div', '', name), ...(note ? [el('div', 'gr-sm', note)] : []));
+    item.append(text, toggle(!away.has(what), (on) => {
+      if (on) away.delete(what); else away.add(what);
+      keep({ shelf_hide: [...away] });
+      drawShelf({ stay: true });
+    }, name).node);
+    li.append(item);
+    return li;
+  }));
+  box.node.append(el('div', 'gr-sm', tr`關掉的不會不見，會放進浮出的卡片：滑鼠在封面上停一下就出現；手機、平板點封面右下角的圓圈。每台裝置各記各的。`), list);
+  box.open();
+}
 let able = false; // 書架上有沒有可以準備的書（不只看這一頁）
 const readies = () => { whole.show(prep, able); for (const box of blocks.values()) box.show(); };
 
@@ -489,6 +537,7 @@ async function settings(open = openProgram, at) {
     here = local;
     others.hidden = !here;
     ({ shelf_sort: sort, shelf_lang: lang } = values);
+    for (const x of values.shelf_hide) away.add(x);
     for (const [x, key] of [[mine, 'shelf'], [rest, 'library']]) { x.open = !values[`${key}_fold`]; x.rows = values[`${key}_rows`]; }
     await loadPacks();
     order.set(sort);

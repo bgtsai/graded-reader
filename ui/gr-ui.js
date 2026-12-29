@@ -134,6 +134,46 @@ export function hint(node) {
   node.addEventListener('blur', () => { if (bubbleOf === node) hideHint(); });
   return (t) => { text = t; node.setAttribute('aria-label', t); if (bubbleOf === node) show(); };
 }
+/** 浮出的卡片：放平常收起來的東西，貼在 host 旁邊、箭頭指著 cover。滑鼠在 cover 上停一下、鍵盤移到 cover、或按 opener 就打開；
+    離開 host（卡片算在裡面）、點外面、Esc 就收起來。內容放進 box；has()＝現在有沒有東西可以看，沒有就不打開；top()＝上面黏著的頁首到哪裡。
+    收起來時是 display:none：最右邊那一本的卡片只是看不見的話，整頁還是會多出一截可以左右捲。 */
+const PEEK_MS = 300, PEEK_EDGE = 8, PEEK_TIP = 20; // TIP＝箭頭離卡片上下緣至少多遠
+let peeking = null, keyed = false;
+export function peek(host, cover, opener, { has, top = () => 0 }) {
+  const node = el('div', 'gr-peek'), box = el('div', 'gr-peek-in'), tip = el('i');
+  let timer = 0;
+  node.hidden = true;
+  node.append(tip, box);
+  host.append(node);
+  const place = () => {
+    const h = host.getBoundingClientRect(), c = cover.getBoundingClientRect(), w = node.offsetWidth, tall = node.offsetHeight, gap = 16;
+    node.toggleAttribute('data-left', h.right + gap + w > document.documentElement.clientWidth - PEEK_EDGE && h.left - gap - w >= 0);
+    const at = Math.max(top() + PEEK_EDGE, Math.min(h.top, innerHeight - PEEK_EDGE - tall)), mid = (Math.max(c.top, top()) + Math.min(c.bottom, innerHeight)) / 2; // 箭頭指著封面看得見的那一段的中間
+    node.style.top = `${Math.round(at - h.top)}px`;
+    tip.style.top = `${Math.round(Math.max(PEEK_TIP, Math.min(tall - PEEK_TIP, mid - at)))}px`;
+  };
+  const me = { host, close() { clearTimeout(timer); if (peeking === me) peeking = null; node.hidden = true; opener.setAttribute('aria-expanded', 'false'); }, open() {
+    clearTimeout(timer);
+    if (peeking === me || !has()) return;
+    peeking?.close();
+    peeking = me;
+    node.hidden = false;
+    opener.setAttribute('aria-expanded', 'true');
+    place();
+  } };
+  for (const x of [cover, opener]) {
+    x.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse') return; clearTimeout(timer); timer = setTimeout(me.open, PEEK_MS); });
+    x.addEventListener('pointerleave', () => clearTimeout(timer));
+  }
+  host.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') me.close(); });
+  cover.addEventListener('focus', () => { if (keyed) me.open(); });
+  host.addEventListener('focusout', (e) => { if (e.relatedTarget && !host.contains(e.relatedTarget) && !e.relatedTarget.closest('dialog')) me.close(); });
+  opener.addEventListener('click', () => { if (peeking === me) me.close(); else me.open(); });
+  return { box, close: me.close, /** 內容變了：沒東西就收起來，長短變了重新放。 */ look() { if (peeking === me) { if (has()) place(); else me.close(); } } };
+}
+const beside = (e) => peeking && !document.querySelector('dialog[open]') && !(e.target instanceof Node && peeking.host.contains(e.target));
+addEventListener('keydown', (e) => { keyed = true; if (e.key === 'Escape' && !document.querySelector('dialog[open]')) peeking?.close(); }, true);
+addEventListener('pointerdown', (e) => { keyed = false; if (beside(e)) peeking.close(); }, true);
 // 停用用 aria-disabled 不用 disabled：停用的按鈕仍要收得到滑鼠，才能顯示原因
 export function setOff(b, on, why = '') {
   b.setAttribute('aria-disabled', String(!!on));

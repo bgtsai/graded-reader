@@ -37,6 +37,7 @@ FREE = {
     ".cwfm-toolbar-top *,.cwfm-toolbar-bottom *,.read-bar *": "閱讀器的工具列：中間那一組對齊書頁，不是對齊別的按鈕",
     ".v-acts *,.v-grade *,.v-more *": "複習的答案按鈕置中，跟著卡片",
     ".v-done>*": "複習頁只有一段話的時候，標題、說明、按鈕整塊置中",
+    ".gr-peek *": "浮出的卡片貼在書的旁邊，左右跟著那一本",
     ".read-card *": "查字卡片浮在點到的字旁邊，左右跟著那個字",
 }
 
@@ -114,23 +115,34 @@ LOOK = r"""(FREE) => {
   }
   // 5b4. 封面下面一塊一塊的（gr-tile）：裡面的東西左右各一條線；塊跟上面的字要分得開
   for (const b of all.filter((x) => x.matches('.gr-book'))) {
-    const tiles = [...b.querySelectorAll('.gr-tile')].filter(shown);
-    if (tiles.length < 2) continue;
+   for (const card of [false, true]) { // 浮出的卡片自己一組，不跟封面下面的比
+    const tiles = [...b.querySelectorAll('.gr-tile')].filter((x) => shown(x) && !!x.closest('.gr-peek') === card);
+    if (tiles.length < (card ? 1 : 2)) continue;
     const rows = tiles.flatMap((t) => [...t.querySelectorAll('.gr-fact,.gr-row,.gr-lang')].filter((r) => r.children.length > 1 && [...r.children].every(shown)));
     const off = (f) => new Set(rows.map((r) => Math.round(f(r)))).size > 1;
     if (off((r) => box(r.children[0]).left) || off((r) => box([...r.children].at(-1)).right)) say('上下兩塊沒對齊', b);
+    if (card) continue;
     const gap = box(tiles[0]).top - box(b.querySelector('.gr-name')).bottom;
     if (gap < 7.5) say('離上面的字太近', tiles[0], gap.toFixed(1));
+   }
+  }
+  // 5b4b. 浮出的卡片：整張在畫面裡、在書的旁邊隔 16、箭頭碰得到卡片又指著那一本的封面
+  for (const e of all.filter((x) => x.matches('.gr-peek'))) {
+    const r = box(e), h = box(e.parentElement), t = box(e.querySelector('i')), c = box(e.parentElement.querySelector('.gr-cover')), left = r.left < h.left;
+    if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight && r.height < innerHeight - 200) say('浮出的卡片超出畫面', e, [r.left, r.top, r.right, r.bottom].map(Math.round).join());
+    if (Math.abs((left ? h.left - r.right : r.left - h.right) - 16) > 1) say('浮出的卡片離書不對', e);
+    const mid = (t.top + t.bottom) / 2;
+    if (mid < Math.max(r.top, c.top) || mid > Math.min(r.bottom, c.bottom) || (left ? t.right <= r.right : t.left >= r.left)) say('箭頭沒有指著封面', e, `${mid.toFixed(0)}`);
   }
   // 5b5. 對齊：左緣或右緣至少有一邊，跟別列的東西或內容的邊界同一條線。理由寫在 FREE。只比看得見的邊：說明文字的框會撐滿，右緣是空的，所以只用字的左緣
   const parts = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised:not(.gr-pick),.gr-pill,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input,textarea,.gr-t-page,.gr-t-sec,.gr-choice,.gr-tile,.gr-flag,.gr-item>.gr-tell') && !x.parentElement.closest('.gr-seg,.gr-step,.gr-cover') && !x.matches('.gr-dialog>.gr-row:first-child *'));
   const wide = document.documentElement.hasAttribute('data-wide'); // 字比中文長的語言，按鈕寬度跟著字變（規則 23）：各列本來就切不齊，只量列尾往左一格的那條線
   const words = (e) => e.matches('.gr-tell,.gr-t-page,.gr-t-sec,.w-book'), edges = (e) => { const r = box(e); if (!words(e)) return [r.left, r.right]; const t = document.createRange(); t.selectNodeContents(e); return [t.getBoundingClientRect().left, NaN]; };
-  const ROOM = 'main,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-settings-panel', holds = [top, ...all].filter((x) => x?.matches(ROOM)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
+  const ROOM = 'main,.gr-book,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-settings-panel', holds = [top, ...all].filter((x) => x?.matches(ROOM)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
   const near = (a, b) => Math.abs(a - b) <= 1.01, off = [], refs = [...parts, ...[...(top ?? document).querySelectorAll('.cwfm-field,.cwfm-sec-item,.m-now,.w-book')].filter(shown)]; // 拿來比的還有閱讀器自己的欄位與分類、佔一格的〔使用中〕、單詞本書名那一欄的字
   const free = (e) => Object.keys(FREE).some((k) => e.matches(k));
   for (const e of parts) {
-    if (free(e)) continue;
+    if (free(e) || !top && document.querySelector('.gr-books') && e.matches('.gr-four .gr-btn,.gr-four .gr-input')) continue; // 書架上面那幾列由 5b6 量：左右兩緣都要在書的格線上，比這一條嚴
     const r = box(e), [left, right] = edges(e), other = refs.filter((x) => x !== e && !x.contains(e) && !e.contains(x) && (box(x).bottom <= r.top + 1 || box(x).top >= r.bottom - 1));
     const room = holds.filter((h) => h.e !== e && h.e.contains(e));
     if (![...other.map(edges).flatMap(([l, q]) => [[l, left], [q, right]]), ...room.flatMap((h) => [[h.l, left], [h.r, right], ...(h.e.matches('.gr-list') ? [[h.l + 16, left], [h.r - 16, right]] : []), ...(wide ? [[h.r - 81, right]] : [])])].some(([a, b]) => near(a, b))) off.push(e); // 清單框裡的內容自己縮進 16
@@ -190,7 +202,7 @@ LOOK = r"""(FREE) => {
     const r = box(e), x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
     const hit = document.elementFromPoint(x, y);
-    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.gr-toast') && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
+    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.gr-toast') && !(hit.closest('.gr-peek') && !e.closest('.gr-peek')) && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
   }
   // 8. 深色時字色要跟著換（<dialog> 不繼承頁面的字色）
   const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); return .3 * r + .6 * g + .1 * b; };
@@ -304,6 +316,19 @@ def pages(c, book):
                 app.start_engine()
             was.clear()
 
+    def tucked(*what):
+        """書卡上收起來的資訊。用完要還原，別的頁面才照平常的樣子量。"""
+        c.app.settings.update({"shelf_hide": list(what)})
+
+    def out(nth=0):
+        """叫出第幾本的卡片：等到真的跳出來。"""
+        c.pg.mouse.move(3, 3)
+        c.pg.locator(".gr-ready").first.wait_for(state="attached")
+        b = c.pg.locator(".s-part").first.locator(".gr-cover")
+        b.nth(min(nth, b.count() - 1)).hover(position={"x": 40, "y": 60})
+        c.pg.locator(".gr-peek:visible").wait_for()
+        c.rest(250)
+
     def undone():
         for t in ("review", "review_log"):
             c.app.db.run(f"DELETE FROM {t}")
@@ -347,6 +372,10 @@ def pages(c, book):
         "書架": lambda: go("/"),
         "書架 好幾頁": lambda: (many(), go("/"), c.pg.locator(".s-foot .gr-btn").last.wait_for(), c.rest(300), c.js("document.querySelectorAll('.s-part')[1].scrollIntoView()"), c.rest(100), c.app.settings.update({"folder_path": "", "library_rows": 3})),
         "書架 滑鼠在封面上": lambda: (go("/"), c.pg.locator(".gr-book").first.hover(), c.rest(200)),
+        "書架 收起來": lambda: (tucked("read", "grade", "own"), go("/"), c.rest(200), tucked()),
+        "書架 浮出的卡片": lambda: (queued(), tucked("read", "grade", "state", "own", "zh", "move"), go("/"), out(), tucked()),
+        "書架 浮出的卡片 右邊": lambda: (queued(), tucked("grade", "state", "own", "zh"), go("/"), out(1), tucked()),
+        "書架 顯示什麼": lambda: (queued(False), go("/"), c.pg.locator(".s-c4 .gr-btn").click(), c.rest(300)),
         "書架 排隊": lambda: (queued(), go("/"), c.pg.locator(".gr-ready-foot:not([hidden])").nth(1).wait_for(), c.rest(200), c.js("document.querySelector('.gr-ready-foot:not([hidden])').scrollIntoView({ block: 'end' })"), c.rest(100)),  # 下一頁才復原，量的時候要還在排
         "書架 回收桶": lambda: (queued(False), go("/"), click(tr("回收桶")), c.rest(300)),
         "設定": lambda: (source(0), sets("model")),
@@ -411,6 +440,8 @@ def fill(c):
         c.app.settings.update({"native": "eo" if LANG == "long" else LANG})
         text.use(c.app.packs.words)
     fx.library(c.tmp / "lib")
+    # 夠長才估得出原文難度：「全部書籍」要看得到刻度表（書架上的改成另一種以後，兩條反證沒有東西可以改壞）
+    fx.epub(c.tmp / "lib/Jane Austen/Pride and Prejudice (1)/pp.epub", chapters=["He was not at all inclined to acknowledge the extraordinary impropriety of her behaviour. " * 80])
     c.app.settings.update({"library_path": str(c.tmp / "lib"), "prep": True})
     path = fx.rich_epub(c.tmp / "a.epub", unique=True)
     (c.tmp / "other").mkdir()  # 別的資料夾裡也有一份書架
@@ -477,6 +508,11 @@ def run(c):
         ("書架", "上下兩塊沒對齊", "() => document.querySelectorAll('.gr-tile.s-grade').forEach((e) => { e.style.paddingLeft = '0'; })"),
         ("書架", "離上面的字太近", "() => document.querySelectorAll('.gr-book .gr-tile').forEach((e) => { e.style.marginTop = '4px'; })"),
         ("書架", "淺底沒有邊", "() => document.querySelectorAll('.gr-tile').forEach((e) => { e.style.boxShadow = 'none'; })"),
+        ("書架 浮出的卡片", None, "() => {}"),
+        ("書架 浮出的卡片", "上下兩塊沒對齊", "() => { [...document.querySelectorAll('.gr-peek:not([hidden]) .gr-lang')].at(-1).style.paddingLeft = '6px'; }"),
+        ("書架 浮出的卡片", "箭頭沒有指著封面", "() => { document.querySelector('.gr-peek:not([hidden])>i').style.top = '340px'; }"),
+        ("書架 浮出的卡片", "浮出的卡片超出畫面", "() => { document.querySelector('.gr-peek:not([hidden])').style.top = '-400px'; }"),
+        ("書架 浮出的卡片", "浮出的卡片離書不對", "() => { document.querySelector('.gr-peek:not([hidden])').style.marginLeft = '-12px'; }"),
         ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
         ("書架", "不在書架的格線上", "() => { document.querySelector('.s-lang').style.width = '120px'; }"),
         ("設定 語言", "沒有對齊", "() => { const e = document.querySelector('#s-pack').parentElement.querySelector('.gr-btn'); e.style.position = 'relative'; e.style.left = '5px'; document.querySelector('#s-make').style.marginLeft = '9px'; document.querySelector('#s-make').style.marginRight = '9px'; }"),

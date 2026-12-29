@@ -1422,5 +1422,22 @@
  "on 不對": "Invalid on",
  "沒有這一級的單字。": "There are no words for this level.",
  "這一級已經在學了。": "You are already studying this level.",
- "{0} 單字": "{0} words"
+ "{0} 單字": "{0} words",
+ "讀到": "Read to",
+ "閱讀進度": "Reading progress",
+ "{0}：讀到 {1}%。看其他資訊": "{0}: read to {1}%. Show more",
+ "{0}：看其他資訊": "{0}: show more",
+ "顯示": "Display",
+ "書卡上要顯示什麼": "What to show under each book",
+ "封面右下角的數字": "The number at the bottom right of the cover",
+ "原文難度": "Level of the original",
+ "處理狀態": "Processing status",
+ "跟〔開始〕〔暫停〕一起。關掉後改在封面底邊畫藍線": "With “Start” and “Pause”. When off, a blue line on the cover marks the book being processed",
+ "改寫的難度": "Rewrite levels",
+ "做到哪裡、打開時看哪一級": "How far each level is, and which one opens",
+ "翻譯的難度": "Translation",
+ "處理順序": "Processing order",
+ "〔提前〕〔延後〕，不只一本在排的時候才有": "“Sooner” and “Later”, only when more than one book is waiting",
+ "書卡上顯示什麼": "What to show under each book",
+ "關掉的不會不見，會放進浮出的卡片：滑鼠在封面上停一下就出現；手機、平板點封面右下角的圓圈。每台裝置各記各的。": "What you turn off moves to a card that pops out: rest the mouse on a cover for a moment, or tap the circle at the bottom right of a cover on a phone or tablet. Each device keeps its own choice."
 }

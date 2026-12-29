@@ -9,7 +9,7 @@
  --gr-fs-page:20px;--gr-lh-page:28px;--gr-fs-sec:16px;--gr-lh-sec:24px;
  --gr-fs:14px;--gr-lh:20px;--gr-fs-sm:13px;--gr-lh-sm:18px;--gr-lh-row:22px;
  --gr-face:"Segoe UI","Microsoft JhengHei UI","Microsoft JhengHei",system-ui,sans-serif;
- --gr-h:28px;--gr-name:28px;--gr-book:calc(var(--gr-col)*2 + var(--gr-s2));--gr-r:8px;--gr-r-box:12px;--gr-r-panel:14px;--gr-col:73px;
+ --gr-h:28px;--gr-name:28px;--gr-book:calc(var(--gr-col)*2 + var(--gr-s2));--gr-cover-h:224px;--gr-r:8px;--gr-r-box:12px;--gr-r-panel:14px;--gr-col:73px;
  --gr-bg:var(--cwfm-detail-bg,#ffffff);--gr-page:var(--cwfm-nav-bg,#f2f2f2);
  --gr-fg:var(--cwfm-text,#242424);--gr-dim:var(--cwfm-text-secondary,#6b6b6b);
  --gr-line:rgba(0,0,0,.12);--gr-track:rgba(0,0,0,.05);--gr-tile:rgba(0,0,0,.035);--gr-tile-hov:rgba(0,0,0,.07);--gr-off:#c7c7c7;--gr-accent:#0069b5;
@@ -21,6 +21,8 @@
  --gr-shade:rgba(0,0,0,.4);--gr-pick:rgba(255,255,255,.92);
  /* 選中的那一格浮起來的底（gr-rung）：底色不透明，上面的字有配這個底色的顏色 */
  --gr-lift:#ffffff;--gr-lift-fg:#111111;--gr-lift-sh:0 0 0 1px rgba(0,0,0,.08),0 1px 4px rgba(0,0,0,.24);
+ /* 浮出的卡片（gr-peek）的陰影：用 filter，卡片跟箭頭才是同一塊的影子 */
+ --gr-peek-bg:#ffffff;--gr-peek-sh:drop-shadow(0 0 1px rgba(0,0,0,.4)) drop-shadow(0 1px 1px rgba(0,0,0,.14)) drop-shadow(0 6px 12px rgba(0,0,0,.24));
  /* 封面上半透明的深色圓（gr-read）：封面什麼顏色都有，深淺主題用同一組 */
  --gr-on-cover:#ffffff;--gr-glass:linear-gradient(160deg,rgba(70,70,76,.72),rgba(14,14,18,.8));--gr-glass-sh:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.32);
  --gr-knob:#ffffff;--gr-knob-sh:0 0 0 1px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.25);
@@ -34,6 +36,7 @@
  --gr-raise-sh-hov:var(--cwfm-raise-sh-hover,inset 0 1px 0 rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.5));
  --gr-raise-sh-press:0 1px 1px rgba(0,0,0,.4);
  --gr-panel-sh:inset 0 0 0 1px rgba(255,255,255,.10),0 8px 24px rgba(0,0,0,.5);--gr-shade:rgba(0,0,0,.6);--gr-pick:rgba(40,40,40,.92);
+ --gr-peek-bg:#1f1f1f;--gr-peek-sh:drop-shadow(0 0 1px rgba(255,255,255,.6)) drop-shadow(0 1px 1px rgba(0,0,0,.6)) drop-shadow(0 6px 12px rgba(0,0,0,.8));
  --gr-lift:#444444;--gr-lift-fg:#ffffff;--gr-lift-sh:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.45);
  --gr-busy:#5ab0ff;--gr-ok:#4cd07d;--gr-warn:#ffbf47;--gr-bad:#ff8078;--gr-idle:#8a8a86;--gr-later:#2f5f8f}
 /* 疊在書頁上的東西（光圈、句子標記）看「書頁底色」深淺，不看介面主題：書頁底色是使用者自己選的 */
@@ -158,7 +161,7 @@
 [data-wide] .gr-row:has(>.gr-seg){flex-wrap:wrap}[data-wide] .gr-row>.gr-seg{max-width:100%} /* 名稱加選項放不下：選項換到下一列，不把名稱擠掉 */
 [data-wide] .gr-level{width:132px}
 [data-wide] .gr{--gr-name:52px}
-@media (min-width:481px){[data-wide] .gr{--gr-book:calc(var(--gr-col)*2 + var(--gr-s2)*4)}[data-wide] .gr-book .gr-cover{height:256px}} /* 名稱那一欄變寬，書也跟著寬一點 */
+@media (min-width:481px){[data-wide] .gr{--gr-book:calc(var(--gr-col)*2 + var(--gr-s2)*4)}[data-wide] .gr{--gr-cover-h:256px}} /* 名稱那一欄變寬，書也跟著寬一點 */
 
 /* 對話框：內容寬 6 格 */
 .gr-dialog{width:calc(var(--gr-col)*6 + var(--gr-s2)*5 + var(--gr-s4)*2);max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);margin:auto;padding:var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);overflow-y:auto;overscroll-behavior:contain}
@@ -356,7 +359,7 @@
  .gr .gr-book .gr-pick.gr-pick-out:hover{color:var(--gr-bad)}
 }
 .gr-line1{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.gr-book .gr-cover{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:224px;padding:var(--gr-s3);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:var(--gr-raise-sh);overflow:hidden;cursor:pointer;text-align:center}
+.gr-book .gr-cover{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:var(--gr-cover-h);padding:var(--gr-s3);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:var(--gr-raise-sh);overflow:hidden;cursor:pointer;text-align:center}
 .gr-book .gr-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .gr-book .gr-name{margin-top:var(--gr-s2);height:calc(var(--gr-lh)*2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 /* 刻度表：每一段一樣寬，下面是名字，三角形的尖角指著落在哪一點 */
@@ -404,8 +407,30 @@
 .gr-more::after{content:"";display:inline-block;width:5px;height:5px;margin-left:var(--gr-s1);border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);vertical-align:2px}
 @media (hover:hover){.gr .gr-more:hover{color:var(--gr-fg)}}
 /* 讀到百分之幾：封面右下角一顆半透明的圓，只有數字。深淺封面上都要看得清楚，所以底是固定的深色、不跟主題 */
-.gr-read{position:absolute;right:var(--gr-s2);bottom:var(--gr-s2);display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--gr-on-cover);background:var(--gr-glass);-webkit-backdrop-filter:blur(10px) saturate(1.5);backdrop-filter:blur(10px) saturate(1.5);box-shadow:var(--gr-glass-sh);font-size:var(--gr-fs-sm);line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
-.gr-ready-foot{margin-top:var(--gr-s2);padding-top:calc(var(--gr-s2) - 1px);border-top:1px solid var(--gr-line)} /* 不只一本在排才有，放最下面，上面幾列才對得齊 */
+.gr .gr-read{position:absolute;right:var(--gr-s2);top:calc(var(--gr-cover-h) - 36px - var(--gr-s2));padding:0;border:0;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--gr-on-cover);background:var(--gr-glass);-webkit-backdrop-filter:blur(10px) saturate(1.5);backdrop-filter:blur(10px) saturate(1.5);box-shadow:var(--gr-glass-sh);font-size:var(--gr-fs-sm);line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+/* 有東西收在卡片裡時，手指點它就打開（data-more）；平常只是數字，點下去是點到封面。data-dots＝沒有數字可寫，只有手指能用的裝置才看得到 */
+.gr .gr-read{pointer-events:none}
+.gr .gr-read[data-dots]{display:none;font-size:var(--gr-fs-page)}
+@media (any-pointer:coarse){
+ .gr .gr-read[data-more]{pointer-events:auto;cursor:pointer}
+ .gr .gr-read[data-more][data-dots]{display:grid}
+ .gr .gr-read[data-more]::after{content:"";position:absolute;inset:-8px} /* 點得到的範圍 52 */
+}
+/* 處理狀態收起來時，正在處理的那一本：封面底邊一條藍線。白邊是給藍色封面的 */
+.gr-book .gr-cover[data-busy]::after{content:"";position:absolute;inset:auto 0 0;height:5px;border-top:1px solid var(--gr-on-cover);background:var(--gr-busy)}
+/* 浮出的卡片（gr-ui.js 的 peek）：跟書一樣寬，貼在書的旁邊，箭頭指著封面 */
+.gr-peek{position:absolute;z-index:1;left:calc(100% + var(--gr-s4));width:100%;filter:var(--gr-peek-sh);animation:gr-peek .12s}
+.gr-peek[data-left]{left:auto;right:calc(100% + var(--gr-s4))}
+.gr-peek-in{position:relative;border-radius:var(--gr-r);background:var(--gr-peek-bg)}
+.gr-peek>i{position:absolute;left:-6px;width:14px;height:14px;margin-top:-7px;border-radius:3px;background:var(--gr-peek-bg);transform:rotate(45deg)}
+.gr-peek[data-left]>i{left:auto;right:-6px}
+.gr-peek::before{content:"";position:absolute;inset:0 100% 0 calc(var(--gr-s4)*-1)} /* 中間的空隙也算在裡面，滑鼠移過去不會收起來 */
+.gr-peek[data-left]::before{inset:0 calc(var(--gr-s4)*-1) 0 100%}
+.gr-peek .gr-tile{margin:0;border-radius:0;background:none;box-shadow:none}
+.gr-peek .gr-tile:not([hidden])~.gr-tile:not([hidden]){border-top:1px solid var(--gr-line)}
+.gr-peek .gr-tile:not([hidden])~.gr-tile.gr-join:not([hidden]){padding-top:0;border-top:0} /* 跟上面那一塊講同一件事 */
+@keyframes gr-peek{from{opacity:0}}
+.gr-ready-foot:not(:first-child){margin-top:var(--gr-s2);padding-top:calc(var(--gr-s2) - 1px);border-top:1px solid var(--gr-line)} /* 不只一本在排才有，放最下面，上面幾列才對得齊 */
 .gr .gr-ready-foot>.gr-btn{flex:1 1 0;width:auto;min-width:0} /* 兩顆平分這一塊，一格寬的放不下 */
 [data-state="ok"] .gr-bar>span{background:var(--gr-ok)}
 [data-state="idle"] .gr-bar>span{background:var(--gr-idle)}

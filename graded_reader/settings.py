@@ -70,6 +70,7 @@ SPEC = {
     "shelf_lang": _text(),                  # 選書頁只列這種語言的書（語言包的代碼），空的＝全部，none＝沒標語言的
     "shelf_fold": _bool(False), "library_fold": _bool(False),        # 我的書架、全部書籍折起來了嗎
     "shelf_rows": _int(2, 1, 10), "library_rows": _int(3, 1, 10),   # 一頁幾列
+    "shelf_hide": _codes(),                 # 書卡上收起來的資訊（web/shelf.js 的 SHOWS），改放在浮出的卡片
     "library_path": _text(),                # Calibre 書庫
     "folder_path": _text(),                 # 一般的資料夾，裡面的 EPUB 也列在全部書籍
     "model_path": _text(), "llama_path": _text(),
