@@ -31,6 +31,7 @@ ALLOW = [(m, re.compile(p)) for m, p in [
     ("GET", r"/api/reader/book/\d+"), ("PUT", r"/api/reader/book/\d+/(navhist|bookmark/[\w-]{1,80})"), ("DELETE", r"/api/reader/book/\d+/bookmark/[\w-]{1,80}"),
     ("POST", r"/api/text/split|/api/rewrite/(get|redo)|/api/ask/(sense|sentence)|/api/feedback"), ("PUT", r"/api/rewrite/plan|/api/prep"),
     ("POST", r"/api/words|/api/words/state|/api/words/\d+/(restore|explain)|/api/lists|/api/lists/look|/api/lists/\d+/restore|/api/review|/api/review/undo|/api/review/more|/api/story|/api/story/\d+/(done|undo|skip|keep|zh)"), ("PUT", r"/api/story/\d+|/api/story/ahead|/api/lists/\d+"), ("DELETE", r"/api/words/\d+|/api/lists/\d+"),
+    ("POST", r"/api/help/(hello|state|said|bye)"), ("GET", r"/api/help/next"),
     ("POST", r"/api/engine/(start|pause)|/api/notice/\d+/seen"),
 ]]
 OPEN = re.compile(r"/pair|/text\.js|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f]{24}\.png")  # 還沒配對也能拿：配對頁、畫面上的字、本來就公開的程式檔，以及網址猜不到的主畫面圖示
@@ -40,7 +41,7 @@ OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "side
 OWN_FRESH = {"reader", "review_type", "tips_seen"}  # 第一次用時不沿用電腦的：電腦大螢幕的排版放到平板、手機上不合適
 SHARED = {"levels", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "mark_seconds",
           "redo_on_back", "review_day", "story_genres", "story_size", "auto_add"}
-HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port"}
+HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port", "helping"}
 
 
 def addresses():

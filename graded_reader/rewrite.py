@@ -227,6 +227,16 @@ def _errand(note, idle=None):
     return {"what": "story" if (note or {}).get("kind", "").startswith("STORY") else "words" if idle else "ask"}
 
 
+class Answer(str):
+    """模型的回答；model＝是哪一個模型回答的（好幾個一起做時不一定是使用者選的那個）。"""
+    model = ""
+
+    def __new__(cls, text, model):
+        out = super().__new__(cls, text)
+        out.model = model
+        return out
+
+
 class Rewriter:
     def __init__(self, db, settings, engine, hub, dictionary, said, pair_of):
         self.store, self.db, self.settings, self.hub, self.dict, self.prompts = Store(db, said), db, settings, hub, dictionary, said
@@ -356,6 +366,17 @@ class Rewriter:
         寫存檔、紀錄用 engine；問「現在要不要錢、能不能問」一律用這個，不然剛換過去選的書會記成沒付錢的。"""
         return self._new_engine or self.engine
 
+    @property
+    def ready(self):
+        """有沒有哪一個模型可以用：使用者選的，或別台來幫忙的。"""
+        return any(lane.source.ready for lane in self.lanes)
+
+    @property
+    def wanted(self):
+        """有人在這台電腦上等模型：正在看的頁、查字。閒著時自己找的事、背景處理不算（hand.py 用）。"""
+        with self._cv:
+            return any(not a.on_done for a in self._asks) or any(lane.taken and not lane.idling == "idle" and not (lane.running and lane.running["stage"] == "book") for lane in self.lanes)
+
     def _swap(self, lane):
         if lane.new:
             lane.engine, lane.new = lane.new, None
@@ -412,7 +433,7 @@ class Rewriter:
             return self._ask_outside(messages, max_tokens, slot, book_id, note)
         a = Ask(messages, max_tokens, slot, note=note)
         with self._cv:
-            if not any(lane.source.ready for lane in self.lanes):
+            if not self.ready:
                 raise NotReady(tr("模型還沒好。"))
             for old in [x for x in self._asks if slot and x.slot == slot]:
                 self._asks.remove(old)
@@ -468,7 +489,7 @@ class Rewriter:
             self._side.append(side)
         self._doing()
         try:
-            return call.text().strip()
+            return Answer(call.text().strip(), engine.model)
         except Cancelled as e:
             raise Superseded(tr(SUPERSEDED)) from e
         except Down as e:
@@ -759,16 +780,22 @@ class Rewriter:
         self._doing(lane, what)
         call = self._begin(lane, {"story": "複習短文", "words": "補單詞本的中文", "ask": "查字或整句"}[what["what"]], a.messages, a.max_tokens, a.note)
         try:
-            a.answer = call.text().strip()
+            a.answer = Answer(call.text().strip(), lane.engine.model)
         except Cancelled:
             a.error = SUPERSEDED
+            with self._cv:
+                if lane.gone and not self._stop and not a.on_done and any(x.source.ready for x in self.lanes):  # 幫忙的那台忽然走了，有人在等：給別人接
+                    a.error = None
+                    self._asks.insert(0, a)
+                    self._cv.notify_all()
         except ModelError as e:
             a.error = tr("模型沒有回答，再試一次。")
             self._trouble(lane, e)
         finally:
             self._end_call(lane)
             lane.idling = ""
-            a.done.set()
+            if a.error or a.answer is not None:
+                a.done.set()
         if a.on_done and a.error is not SUPERSEDED:
             a.on_done(a.answer)
 
@@ -938,13 +965,42 @@ class Rewriter:
             take(parser.finish(call.finish not in (None, "length")))
             if ask:
                 self.names.asked(ask)
-                self.names.learn(job["plan"].book_id, parser.zero, [(sents[n - 1], t) for n, t in got.items()], pair)
+                clash = self.names.learn(job["plan"].book_id, parser.zero, [(sents[n - 1], t) for n, t in got.items()], pair)
+                if clash:
+                    self._agree(job, level, units, got, clash)
             if fresh:
                 self._better(job, level, units, got)
         finally:
             self._end_call(lane)
             record.update(raw=parser.raw, extra=parser.extra, finish=call.finish, timings=call.timings, seconds=round(time.monotonic() - begin, 2),
                           tok_s=round(call.timings.get("predicted_per_second", 0), 1) or None)
+
+    def _agree(self, job, level, units, got, clash):
+        """別的模型剛好先回報了同一個名字、寫法不一樣：這一批照先到的改。段落可能已經存檔、也推給頁面了。"""
+        plan, change = job["plan"], {}
+        for n, u in enumerate(units, 1):
+            text = got.get(n)
+            new = text and self.names.swap(u[2], text, clash)
+            if new and new != text:
+                got[n] = new
+                change[u[0], u[1]] = new
+        with self._cv:
+            if job.get("dropped"):
+                return
+            for (key, j), text in change.items():
+                part = self._partial.get((key, level))
+                if part and j in part:
+                    part[j] = text
+            for key in dict.fromkeys(k for k, _ in change):
+                sents = next(p["sents"] for p in plan.paras if p["key"] == key)
+                if (key, len(sents) - 1) not in job["result"]:
+                    continue
+                out = [quotes.fix(level, s, change[key, j], plan.pair.book, plan.pair.native) if (key, j) in change else job["result"][key, j] for j, s in enumerate(sents)]
+                self.store.save(key, level, job["model"], job["version"], out)
+                if self.on_chinese:
+                    self.on_chinese(sents, out, job["model"], job["version"], plan.pair)
+                job["result"].update({(key, j): t for j, t in enumerate(out)})
+                self.hub.send("para", level=level, key=key, out=out)
 
     def _named(self, job, unit, text, fresh):
         """譯文裡的人名照表上寫。連原文的寫法都找不到的先扣著，重送那一句一次；還是沒有就用原本的。"""

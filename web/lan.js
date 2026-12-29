@@ -55,14 +55,15 @@ export async function openLan(onClose) {
         parts.push(more);
       }
       parts.push(el('div', 'gr-sm', tr`第一次打開時，Windows 會問要不要允許，選〔允許〕（私人網路）。連不上多半是這一步按了取消，或兩邊不在同一個 Wi-Fi。`),
-        el('div', 'gr-sm', tr`傳送的內容沒有加密，只在自己家的 Wi-Fi 用。開著的時候，小程式不會自動結束。`));
+        el('div', 'gr-sm', tr`傳送的內容沒有加密，只在自己家的 Wi-Fi 用。開著的時候，小程式不會自動結束。`),
+        el('div', 'gr-sm', tr`有顯示卡的另一台電腦也可以來幫忙處理書：在它的〔設定〕、「模型」的「借給另一台電腦」填上面的網址與配對碼。`));
     } else if (info.on) parts.push(el('div', 'gr-sm gr-is-bad', tr`這台電腦沒有連上網路。連上之後重新打開這裡。`));
     if (info.devices.length) {
       const sec = el('div', 'gr-sec');
       sec.append(el('h3', 'gr-t-sec', tr`配對過的裝置`));
       for (const d of info.devices) {
         const one = el('div', 'gr-row'), name = el('div');
-        name.append(el('div', '', d.name), el('div', 'gr-sm', ago(d.seen_at)));
+        name.append(el('div', '', d.name), el('div', 'gr-sm', d.helper ? (d.helper.state === 'ready' ? tr`正在借模型給這台用：${d.helper.model.replace(/:\d+$/, '')}` : tr`連著，但模型現在不能用：${d.helper.message || tr`還沒準備好`}`) : ago(d.seen_at)));
         one.append(name, btn(tr`移除`, async () => {
           try { await api('DELETE', `/api/lan/devices/${d.id}`); } catch (e) { wrong.textContent = e.message; }
         }));
@@ -76,8 +77,10 @@ export async function openLan(onClose) {
   await draw();
   box.open();
   return { event: async (e) => {
-    if (e.type !== 'lan' || turn < 0) return;
+    if (e.type !== 'lan' && e.type !== 'engine' || turn < 0) return;
+    const was = JSON.stringify(info.devices);
     try { info = await api('GET', '/api/lan'); } catch { return; }
+    if (e.type === 'engine' && JSON.stringify(info.devices) === was) return; // 模型的狀態常常變，跟裝置無關的不重畫
     if (turn >= 0) draw();
   } };
 }

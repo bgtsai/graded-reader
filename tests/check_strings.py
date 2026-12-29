@@ -17,7 +17,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "build")]
 import make_strings as ms  # noqa: E402
 
 # 紀錄檔、當機記錄、主控台：拿來查問題的，每種語言都要一樣
-LOGS = re.compile(r"(^|\.)(console\.\w+|print|journal\.\w+|step\.end|_interrupt|_begin|_line|_write|Journal)$")
+LOGS = re.compile(r"(^|\.)(console\.\w+|print|journal\.\w+|step\.end|_interrupt|_make_room|_begin|_line|_write|Journal)$")
 FILES = {
     "graded_reader/journal.py": "當機記錄",
     "graded_reader/swap.py": "換檔時的紀錄；要給使用者看的由 update.py 說",

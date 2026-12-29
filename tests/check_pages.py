@@ -248,6 +248,15 @@ def pages(c, book):
         (b.last if last else b.first).click()
         c.rest(400)
 
+    def lend(state, message=""):
+        """這台的模型借給別台了（不真的連）。"""
+        c.app.settings.update({"helping": {"on": True, "url": "http://192.168.1.20:43217"} if state != "off" else {}})
+        c.app.hand.state, c.app.hand.message = state, message
+
+    def alone():
+        """只留「借給另一台電腦」那一段：前面的幾段別的畫面看過了，捲到一半會被標題蓋住。"""
+        c.js("() => { const sec = document.querySelector('#s-host').closest('.gr-sec'); for (const x of [...sec.parentElement.children]) if (x !== sec && x.matches('.gr-sec')) x.remove(); }")
+
     def sets(key=None):
         """書架的〔設定〕，直接換到某一類；None＝剛打開的樣子（手機是分類清單）。"""
         go("/")
@@ -419,6 +428,9 @@ def pages(c, book):
         "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), sets("library"), c.rest(800), c.app.settings.update({"folder_path": ""})),
         "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 用外部 API": lambda: (source(1), sets("model"), source(0)),
+        "設定 借給主機": lambda: (source(0), sets("model"), c.rest(300), alone()),
+        "設定 借給主機 配對過": lambda: (source(0), lend("ready"), sets("model"), c.rest(300), alone(), lend("off")),
+        "設定 借給主機 連不上": lambda: (source(0), lend("connecting", tr("連不上主機，過一會再試。（{0}）", "timed out")), sets("model"), c.rest(300), alone(), lend("off")),
         "要處理什麼": lambda: (go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300)),
         "人名": lambda: (names(), c.pg.locator("[data-name]").first.wait_for(), c.rest(200)),
         "人名 改到一半": lambda: (names(), c.pg.locator("[data-name] input").first.fill("X"), c.js("() => { const d = [...document.querySelectorAll('dialog')].at(-1); d.scrollTo(0, 9999); }"), c.rest(200)),

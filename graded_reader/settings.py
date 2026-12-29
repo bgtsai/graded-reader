@@ -84,6 +84,7 @@ SPEC = {
     "vram": {"default": {}, "type": "json"},  # 每個模型實際占多少顯示卡記憶體（MB）；程式自己更新
     "setup_done": _bool(False), "tips_seen": _bool(False),
     "lan": _bool(False),                    # 讓同一個 Wi-Fi 的其他裝置連
+    "helping": {"default": {}, "type": "json"},  # 這台電腦的模型借給哪台主機：{on, url, sealed 加密過的通行碼}，只從 hand.py 改
     "port": _int(0, 0, 65535),              # 0＝用預設值
     "prompts": {"default": {}, "type": "json"},  # 使用者改過的提示詞，只從 prompts.py 改
     # 閱讀器（mod）自己的整包設定，內容由閱讀器管

@@ -233,8 +233,9 @@ class Names:
         return text, miss
 
     def learn(self, book_id, raw, done, pair):
-        """模型回報的。只收對得上的：原文真的有這個名字、那一句的譯文真的這樣寫。使用者的、已經有的不動。"""
-        now, book = time.time(), pair.book
+        """模型回報的。只收對得上的：原文真的有這個名字、那一句的譯文真的這樣寫。使用者的、已經有的不動。
+        回傳 {名字: (這次的寫法, 表上的寫法)}：好幾個模型同時碰到同一個新名字，後回報的要改成先到的。"""
+        now, book, clash = time.time(), pair.book, {}
         with self._lock:
             table = self._table(book_id, pair.tag)
             gone = {r["name"] for r in self.db.all("SELECT name FROM name WHERE book_id=? AND gone_at IS NOT NULL", (book_id,))}
@@ -243,17 +244,31 @@ class Names:
                 name, said = name.strip(EDGE), rest[0].strip(EDGE) if rest else ""
                 if pair.native.post == "zh-hant" and self.dict:
                     said = self.dict.traditional(said)
-                if not name or not said or len(name) > NAME_MAX or len(said) > SAID_MAX or name in table or name in gone:
+                if not name or not said or len(name) > NAME_MAX or len(said) > SAID_MAX or name in gone:
+                    continue
+                if name in table and table[name] == said:
                     continue
                 if book.names is not None and (not name[0].isupper() or name in book.names or name in book.titles):
                     continue
                 if not any(t and found(name, s) and said in t for s, t in done):
+                    continue
+                if name in table:
+                    clash[name] = said, table[name]
                     continue
                 with self.db.tx():
                     self._add(book_id, name)
                     self.db.run("INSERT OR IGNORE INTO name_said VALUES(?,?,?,?,0,?)", (book_id, name, pair.tag, said, now))
                 self._tables.pop((book_id, pair.tag), None)
                 table = self._table(book_id, pair.tag)
+        return clash
+
+    @staticmethod
+    def swap(source, text, clash):
+        """這一句的譯名換成表上的。原文真的有那個名字才換。"""
+        for name, (was, said) in clash.items():
+            if found(name, source):
+                text = text.replace(was, said)
+        return text
 
     def _add(self, book_id, name, seen=None):
         if not self.db.one("SELECT 1 FROM name WHERE book_id=? AND name=?", (book_id, name)):

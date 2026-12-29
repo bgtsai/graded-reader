@@ -335,7 +335,7 @@ class Stories:
         with self._lock:
             if self._now:
                 return
-            if not self.rewriter.source.ready:
+            if not self.rewriter.ready:
                 raise NotReady(tr("模型還沒好。"))
             targets = self.pick(source, lang)
             if not targets:
@@ -364,13 +364,14 @@ class Stories:
             ask, most, pair, level, note = self._ask(targets, genres)
             best = None
             for _ in range(1 if self.rewriter.source.outside else 2):   # 外部 API 重寫要再付一次錢，不自己重來
-                got = self._good(self._patient(ask, most, note), targets, pair, genres)
+                raw = self._patient(ask, most, note)
+                got = self._good(raw, targets, pair, genres)
                 best = max((x for x in (best, got) if x), key=lambda x: x[0], default=None)
                 if best and best[0] >= ENOUGH:
                     break
             if not best:
                 raise NotReady(tr("模型寫的不能用，再試一次。"))
-            number = self._save(best[1], source, targets, pair, level, ask[0]["content"], self.rewriter.source.model)
+            number = self._save(best[1], source, targets, pair, level, ask[0]["content"], raw.model)
             self._done()
             if not pair.same:
                 self._translate(number)
@@ -393,7 +394,7 @@ class Stories:
             story = self._rows("id=?", number)[0]
             ask, size, sents, pair, system = self._zh_ask(story)
             raw = self._patient(ask, size, {"kind": "STORY-ZH", "words": near(sum(segment.words(s, pair.book) for s in sents))})
-            self._zh_save(story, raw, sents, pair, system, self.rewriter.source.model)
+            self._zh_save(story, raw, sents, pair, system, raw.model)
         except (NotReady, Superseded):
             pass        # 還是讀得了；閒著時再補，使用者也可以按〔看翻譯〕再要一次
         finally:
@@ -406,7 +407,7 @@ class Stories:
         story = self._open(number)
         if story["translated"]:
             return
-        if not self.rewriter.source.ready:
+        if not self.rewriter.ready:
             raise NotReady(tr("模型還沒好。"))
         threading.Thread(target=self._translate, args=(number,), daemon=True).start()
 
@@ -509,7 +510,7 @@ class Stories:
         targets = [] if story else self.pick(source, lang, now)
         queue = self.review.queue(lang=lang, now=now)
         source_ = self.rewriter.source
-        return {"story": self._public(story, now) if story else None, "writing": writing, "error": error, "ready": source_.ready, "words": len(queue["cards"]), "quick": sum(c["quick"] for c in queue["cards"]), "langs": queue["langs"], "next": [w["word"] for w in targets],
+        return {"story": self._public(story, now) if story else None, "writing": writing, "error": error, "ready": self.rewriter.ready, "words": len(queue["cards"]), "quick": sum(c["quick"] for c in queue["cards"]), "langs": queue["langs"], "next": [w["word"] for w in targets],
                 "outside": source_.outside, "price": self.price(source, lang) if source_.outside else None,
                 "genres": [{"id": g, "name": tr(name)} for g, (name, _) in GENRES.items()]}
 

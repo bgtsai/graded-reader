@@ -103,6 +103,7 @@ class Prep:
         self._list, self._out, self._bad = [], {}, {}
         self._now = {}             # 哪一條線正在做哪本書
         self._chapters = {}        # (書, 種類, 章) → 哪個模型在做：一章只用同一個模型，文筆才不會忽然變
+        self.lent = False          # 這台的模型借給主機用了（hand.py）：自己的書先不處理
         self._jump = None          # 剛排到最前面的書：手上是別本就停下來換它
         self._told, self._tell, self._n = None, threading.Lock(), 0
         self._stop, self._look = False, threading.Event()
@@ -150,7 +151,7 @@ class Prep:
 
     @property
     def on(self):
-        return self.settings.get("prep")
+        return self.settings.get("prep") and not self.lent
 
     # ---- 有哪些書 ----
     def _books(self):
@@ -467,7 +468,7 @@ class Prep:
                 continue
             have, total, _ = self._count(b, o)
             shares[b["id"]] = 100 if have >= total else min(99, int(100 * have / max(1, total)))
-        state = "none" if not shares else "done" if not left else "work" if self.rewriter.source.ready else "wait"
+        state = "none" if not shares else "done" if not left else "work" if self.rewriter.ready else "wait"
         out = {"state": state, "books": shares, **more}
         if left:
             b, eta = left[0]
@@ -487,7 +488,7 @@ class Prep:
 
     def busy(self):
         """還有事做：不自動結束、不讓電腦睡著。"""
-        return self.on and self.rewriter.source.state in BUSY_ENGINE and (self._told or {}).get("state") in ("work", "wait")
+        return self.on and (self.rewriter.ready or self.rewriter.source.state in BUSY_ENGINE) and (self._told or {}).get("state") in ("work", "wait")
 
 
 def _stamp(path):

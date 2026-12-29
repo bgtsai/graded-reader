@@ -5,6 +5,7 @@ import { about } from './about.js';
 import { api } from './reader/store.js';
 import { prepRows } from './prep.js';
 import { carryModel } from './carry.js';
+import { lendModel } from './lend.js';
 import { modelSources } from './models.js';
 import { dataPlace } from './place.js';
 import { languages } from './packs.js';
@@ -79,8 +80,11 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   awake.hidden = !here;
   ahead.append(awake, wrong);
   rows.tell(prep());
+  // ---- 借給主機 ----
+  if (here) live.lend = lendModel(part('model', tr`借給另一台電腦`, tr`家裡另一台電腦（主機）的書，也可以用這台的模型來處理。你在這台看書、查字永遠優先；借出去的時候，這台的背景處理先停。`));
   live.event = (e) => {
     if (here) from.event(e);
+    live.lend?.event(e);
     live.place?.event(e);
     if (e.type === 'carrying') live.carry?.paint(e);
     if (e.type === 'hello' || e.type === 'prep') rows.tell(e.type === 'hello' ? e.prep : e);
@@ -96,7 +100,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   const { min, max } = spec.idle_quit_min;
   row(tr`頁面全關幾分鐘後結束`, stepper({ min, max, step: 5 }, values.idle_quit_min, (v) => put({ idle_quit_min: v }, said), tr`頁面全關幾分鐘後結束`).node);
   said.hidden = true;
-  run.append(said, el('div', 'gr-sm', tr`不管設幾分鐘，這些時候都不會結束：背景處理還在做、正在下載或搬資料、開著〔其他裝置〕。做完或關掉之後才開始計時。`), el('div', 'gr-sm', tr`設成 0 就不會自動結束，要自己從右下角的小圖示按〔結束〕。`));
+  run.append(said, el('div', 'gr-sm', tr`不管設幾分鐘，這些時候都不會結束：背景處理還在做、正在下載或搬資料、開著〔其他裝置〕、模型借給別台。做完或關掉之後才開始計時。`), el('div', 'gr-sm', tr`設成 0 就不會自動結束，要自己從右下角的小圖示按〔結束〕。`));
 
   // ---- 匯出 ----
   const out = part('data', tr`改寫紀錄`), exp = el('div', 'gr-row');

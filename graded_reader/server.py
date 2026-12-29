@@ -29,6 +29,8 @@ from .events import Hub
 from .folder import ID_FROM
 from .getpack import ZIP_MAX, BadZip, GetPack, fetch, found
 from .grade import Grades
+from .hand import BadHost, Hand
+from .helpers import BadHelper, Helpers, WAIT_S, end_of
 from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
@@ -107,7 +109,7 @@ class App:
         self.download = Downloader(self.place.models, self._download_changed, self._downloaded)
         self.carry = Carry(self)
         self.update = Updater(self, program)
-        self.rewriter = None
+        self.rewriter = self.helpers = self.hand = None
         self.local = self.engine = Engine(self.settings, self.journal, self._engine_changed)  # engine＝現在用的那一個來源
         self.sources = Sources(self.db, self.journal)
         self.engine = self.sources.remote(self.settings.get("source"), self._engine_changed) or self.local
@@ -135,6 +137,22 @@ class App:
         self.grades.start()
         self.books.start()
         self.lan = Lan(self, lambda port: Server(("0.0.0.0", port), type("LanHandler", (Handler,), {"app": self, "lan": True})))
+        self.helpers, self.hand = Helpers(self), Hand(self)
+
+    def engine_now(self):
+        """現在能不能用模型（給頁面看的）。這台的沒開、但有別台在幫忙，也算能用。"""
+        own, helpers = self.engine.snapshot(), [h.snapshot() for h in self.helpers.all()] if self.helpers else []
+        if own["state"] != "ready" and any(h["state"] == "ready" for h in helpers):
+            return {**own, "state": "ready", "message": tr("用別台電腦的模型：{0}", tr("、").join(h["name"] for h in helpers if h["state"] == "ready")), "own": own["state"], "helpers": helpers}
+        return {**own, "helpers": helpers}
+
+    def helpers_changed(self):
+        """來幫忙的電腦多了、少了、好了、停了。"""
+        if self._closed:
+            return
+        self.hub.send("engine", **self.engine_now())
+        self.rewriter.wake()
+        self.prep.changed()
 
     def _seen(self, turned):
         """書架上有一本用內文核對過語言了，在等它的可以開始；turned＝語言變了，開著的書架也要跟著變。"""
@@ -201,7 +219,7 @@ class App:
         self.start_engine()
 
     def _engine_changed(self):
-        self.hub.send("engine", **self.engine.snapshot())
+        self.hub.send("engine", **self.engine_now())
         self.notice.engine(self.engine.state, self.engine.message)
         if self.rewriter:
             self.rewriter.wake()
@@ -222,6 +240,8 @@ class App:
         if closed:  # 關機時會先收一次
             return
         self.journal.leaving()
+        self.hand.close()
+        self.helpers.close()
         self.lan.stop()
         self.hub.close()
         self.download.stop()
@@ -259,7 +279,7 @@ def status(app, req):
 
 @route("GET", r"/api/settings")
 def get_settings(app, req):
-    return {"values": app.lan.settings(req.device) if req.device else app.settings.all(), "spec": SPEC, "here": req.device is None, "last": app.books.last()}
+    return {"values": app.lan.settings(req.device) if req.device else own_values(app.settings.all()), "spec": SPEC, "here": req.device is None, "last": app.books.last()}
 
 
 @route("PUT", r"/api/settings")
@@ -272,7 +292,9 @@ def put_settings(app, req):
     d = merged(d, app.settings.all())
     if "native" in d or "languages" in d:
         d["languages"] = list(dict.fromkeys([*d.get("languages", app.packs.chosen), d.get("native", app.packs.native.code)]))
-    values = app.settings.update(d)
+    if "helping" in d:
+        raise BadSetting(tr("這個不能這樣改。"))
+    values = own_values(app.settings.update(d))
     use(app.packs.words)
     if "languages" in d:
         app.hub.send("packs")
@@ -281,6 +303,11 @@ def put_settings(app, req):
     app.rewriter.wake()  # 要備幾頁可能變了
     app.prep.changed()
     return {"values": values}
+
+
+def own_values(values):
+    """給自己電腦上的頁面看的：連主機用的通行碼不給。"""
+    return {**values, "helping": {k: v for k, v in values["helping"].items() if k != "sealed"}}
 
 
 def merged(d, now):
@@ -334,7 +361,7 @@ def reset_settings(app, req):
         app.settings.reset(shared)
         values = app.lan.settings(req.device)
     else:
-        values = app.settings.reset(keys)
+        values = own_values(app.settings.reset([k for k in keys if k != "helping"]))
     app.rewriter.wake()
     app.prep.changed()
     return {"values": values}
@@ -893,7 +920,7 @@ def words_page(app, req):
 @route("POST", r"/api/engine/(start|pause)")
 def engine_do(app, req, what):
     app.start_engine() if what == "start" else app.engine.pause()
-    return app.engine.snapshot()
+    return app.engine_now()
 
 
 # ---- 模型來源。只有在電腦上能看、能改（lan.py 沒有列） ----
@@ -923,7 +950,7 @@ def source_use(app, req, number):
     if int(number) and not app.sources.row(int(number)):
         raise HttpError(404, tr("這一組已經不在了。"), "not_found")
     app.use_source(int(number))
-    return {**sources_list(app, req), "engine": app.engine.snapshot()}
+    return {**sources_list(app, req), "engine": app.engine_now()}
 
 
 @route("POST", r"/api/sources/models")
@@ -1199,7 +1226,7 @@ def rewrite_get(app, req):
 
 @route("PUT", r"/api/rewrite/plan")
 def rewrite_plan(app, req):
-    return {"progress": app.rewriter.set_plan(req.json_object(), req.device or 0), "engine": app.engine.snapshot()}
+    return {"progress": app.rewriter.set_plan(req.json_object(), req.device or 0), "engine": app.engine_now()}
 
 
 @route("POST", r"/api/rewrite/redo")
@@ -1300,7 +1327,13 @@ def export_records(app, req):
 # ---- 其他裝置 ----
 @route("GET", r"/api/lan")
 def lan_info(app, req):
-    return app.lan.info()
+    return lan_now(app)
+
+
+def lan_now(app):
+    helping = {h.device: h.snapshot() for h in app.helpers.all()}
+    d = app.lan.info()
+    return {**d, "devices": [{**x, "helper": helping.get(x["id"])} for x in d["devices"]]}
 
 
 @route("PUT", r"/api/lan")
@@ -1309,7 +1342,7 @@ def lan_set(app, req):
     if not isinstance(on, bool):
         raise HttpError(400, tr("on 要是 true 或 false"))
     app.lan.set(on)
-    return app.lan.info()
+    return lan_now(app)
 
 
 @route("POST", r"/api/lan/invite")
@@ -1354,6 +1387,63 @@ def pair(app, req):
     return {"name": got[1]}
 
 
+# ---- 別台電腦來幫忙跑模型（主機這一邊）。配對過的電腦連過來，自己這台不會叫到 ----
+def helper_of(app, req, d):
+    return app.helpers.of(req.device, d.get("id") if isinstance(d.get("id"), str) else "")
+
+
+@route("POST", r"/api/help/hello")
+def help_hello(app, req):
+    if not req.device:
+        raise HttpError(404, tr("沒有這個頁面"), "not_found")
+    return {"id": app.helpers.hello(req.device, req.json_object()).id}
+
+
+@route("POST", r"/api/help/state")
+def help_state(app, req):
+    d = req.json_object()
+    app.helpers.state(helper_of(app, req, d), d)
+    return {}
+
+
+@route("GET", r"/api/help/next")
+def help_next(app, req):
+    """等下一件事。沒有事就等一下才回，那邊馬上再來問。"""
+    wait = req.query.get("wait", "")
+    return {"job": helper_of(app, req, req.query).next(min(WAIT_S, int(wait)) if wait.isdecimal() else WAIT_S)}
+
+
+@route("POST", r"/api/help/said")
+def help_said(app, req):
+    d = req.json_object()
+    h, text = helper_of(app, req, d), d.get("text")
+    return {"go": h.said(d.get("job"), text if isinstance(text, str) else "", end_of(d))}
+
+
+@route("POST", r"/api/help/bye")
+def help_bye(app, req):
+    app.helpers.drop(helper_of(app, req, req.json_object()))
+    return {}
+
+
+# ---- 把這台電腦的模型借給主機（幫手這一邊）。只有在電腦上能改（lan.py 沒有列） ----
+@route("GET", r"/api/hand")
+def hand_info(app, req):
+    return app.hand.snapshot()
+
+
+@route("POST", r"/api/hand/(pair|start|stop|forget)")
+def hand_do(app, req, what):
+    d = req.json_object()
+    if what == "pair":
+        app.hand.pair(d.get("url", ""), d.get("code", ""))
+    elif what == "start":
+        app.hand.start()
+    else:
+        app.hand.stop(forget=what == "forget")
+    return app.hand.snapshot()
+
+
 @route("GET", r"/api/events")
 def events(app, req):
     """開著的頁面一條連線。連上先給完整狀態，之後有變才送；沒事每 PING_S 秒送一行，斷線才發現得了。"""
@@ -1363,7 +1453,7 @@ def events(app, req):
     try:
         req.close_connection = True
         req.start_stream("text/event-stream; charset=utf-8")
-        first = {"type": "hello", "version": __version__, "engine": app.engine.snapshot(), "progress": app.rewriter.progress_of(client), "download": app.download.snapshot(), "prep": app.prep.tell(), "doing": app.rewriter.doing}
+        first = {"type": "hello", "version": __version__, "engine": app.engine_now(), "progress": app.rewriter.progress_of(client), "download": app.download.snapshot(), "prep": app.prep.tell(), "doing": app.rewriter.doing}
         req.wfile.write(sse(first, req.veil))
         while True:
             try:
@@ -1624,6 +1714,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(400, str(e), "bad_story")
         except BadSource as e:
             self._fail(400, str(e), "bad_source")
+        except BadHelper as e:
+            self._fail(409, str(e), e.code)
+        except BadHost as e:
+            self._fail(400, str(e), "bad_host")
         except NotReady as e:
             self._fail(503, str(e), "model_not_ready")
         except Superseded as e:
