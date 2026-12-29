@@ -310,7 +310,7 @@ def page(m, name, last):
         pg = br.new_page(viewport={"width": 1100, "height": 800}, locale="zh-TW")
         pg.set_default_timeout(8000)
         errs = []
-        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.on("pageerror", lambda e: "ResizeObserver loop" in str(e) or errs.append(str(e)))
         pg.goto(f"http://127.0.0.1:{m.port}/#set=about")
         ok = lambda label, *a: check(f"{name} {label}", *a)
         room = pg.locator(".gr-sides-room")

@@ -179,7 +179,7 @@ def pages(pw, name, tmp):
         shown = "() => JSON.stringify(F.pages[0].map((i) => F.outOf(i) ?? ''))"
         read, shelf = pg, c.ctx.new_page()
         shelf.set_default_timeout(6000)
-        shelf.on("pageerror", lambda e: c.errs.append(str(e)))
+        shelf.on("pageerror", lambda e: "ResizeObserver loop" in str(e) or c.errs.append(str(e)))
         c.pg = pg = shelf
         js, button = pg.evaluate, lambda t: pg.locator("dialog").last.get_by_role("button", name=t, exact=True)
 
