@@ -1,5 +1,5 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、加入書籍。
-import { btn, dialog, el, fold, icon, scale, seg, setOff, toaster } from '/ui/gr-ui.js';
+import { btn, dialog, el, fold, hint, icon, scale, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { authors, locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -77,7 +77,7 @@ function part(title, key, drawTile) {
   rows.setAttribute('aria-label', tr`${title}：每頁幾列`);
   rows.addEventListener('change', () => { me.rows = +rows.value; keep({ [`${key}_rows`]: me.rows }); me.show(); });
   const turners = [0, 1].map((below) => {
-    const at = el('input', 'gr-input s-at'), all = el('span', 'gr-line1');
+    const at = el('input', 'gr-input s-at'), all = el('span', 'gr-line1'), howMany = hint(all);
     const go = (n) => { me.turn(n); if (below) scrollTo(0, scrollY + sec.getBoundingClientRect().top - head.offsetHeight); }; // 上面黏著的那一塊要讓開
     const back = btn(tr`上一頁`, () => go(me.page - 1)), next = btn(tr`下一頁`, () => go(me.page + 1));
     at.type = 'text';
@@ -85,7 +85,7 @@ function part(title, key, drawTile) {
     at.setAttribute('aria-label', tr`${title}：第幾頁`);
     at.addEventListener('focus', () => at.select());
     at.addEventListener('change', () => { const n = parseInt(at.value, 10); if (n) go(n - 1); else at.value = me.page + 1; });
-    return { at, all, back, next, cells: [half('s-c2', at, all), half('s-c1', back, next)] };
+    return { at, all, howMany, back, next, cells: [half('s-c2', at, all), half('s-c1', back, next)] };
   });
   const pager = [half('s-c3', rowsName, rows), ...turners[0].cells], foot = el('div', 'gr-cols gr-four s-foot');
   foot.append(...turners[1].cells);
@@ -114,6 +114,7 @@ function part(title, key, drawTile) {
       t.at.value = page + 1;
       t.at.readOnly = pages < 2;
       t.all.textContent = tr`/ ${pages.toLocaleString()} 頁`;
+      t.howMany(tr`共 ${pages.toLocaleString()} 頁`);
       setOff(t.back, !page, tr`已經是第一頁`);
       setOff(t.next, page === pages - 1, tr`已經是最後一頁`);
     }

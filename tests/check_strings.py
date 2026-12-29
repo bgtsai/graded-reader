@@ -29,6 +29,7 @@ ALLOW = [
     ("web/reader/bridge.js", "換改寫", "給閱讀器看的代號"),
     ("web/reader/compare.js", "國", "拿來量字寬的"),
     ("web/reader/compare.js", "Aa中", "拿來載入字型的"),
+    ("web/reader/measure.js", "Aa中", "拿來載入字型的"),
     ("web/reader/flow.js", "下一章", "段落的代號，不顯示"),
     ("web/reader/panel.js", "設定面板找不到", "寫程式的人才看得到"),
     ("web/reader/type.js", "霞鶩文楷", "字型的名字"),

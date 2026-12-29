@@ -208,7 +208,8 @@ export class Flow {
 
   // ---- 哪些段落 ----
   /** 太短的段落（“Yes, sir.”）不改寫，但中文還是要翻。 */
-  wanted(i, kind = 'simple') { const p = this.ch.paras[i]; return (kind === 'zh' ? p.words > 0 : p.rewrite) && !this.blocked; }
+  wanted(i, kind = 'simple') { return this.needs(this.ch.paras[i], kind); }
+  needs(p, kind) { return (kind === 'zh' ? p.words > 0 : p.rewrite) && !this.blocked; }
   ready(i, kind = 'simple') { return !!this.chapters.get(this.ch.paras[i].key, this.levelOf(kind)); }
   /** 已經是該顯示的樣子。 */
   fine(i, kind = 'simple') {
@@ -472,6 +473,7 @@ export class Flow {
         if (e.level) this.progress = e;
       } else if (e.type === 'para') {
         this.chapters.put(e.key, e.level, e.out);
+        this.onMade?.();
         this.renew(e);
         this.restSoon(false);
       } else if (e.type === 'renamed') {

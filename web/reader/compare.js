@@ -44,7 +44,7 @@ const isEl = (n) => n.nodeType === 1;
 const imagesIn = (e) => (e.matches('img') ? [e] : [...e.querySelectorAll('img')]);
 
 /** 整章照順序拆成一塊一塊。i＝可以切句的第幾段；其他的（標題、圖、表格、詩）整塊搬。 */
-function blocksOf(doc, els) {
+export function blocksOf(doc, els) {
   const out = [], index = new Map(els.map((p, i) => [p, i]));
   const some = (nodes) => nodes.some((n) => n.textContent.trim() || (isEl(n) && (n.matches('img,svg,hr') || n.querySelector('img,svg,hr'))));
   const add = (nodes, i) => {

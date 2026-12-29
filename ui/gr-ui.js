@@ -39,24 +39,70 @@ export function scale(names, at, what, note = '') {
   node.append(tip, ...names.map((n, k) => { const e = el('span', '', n); if (k === i) e.dataset.on = ''; return e; }));
   return node;
 }
-/** 刻度尺：把 0～1 的滑桿 slider 畫成一把尺。room＝放滑桿的那一格；刻度 1% 一小格、10% 一條長的，太窄就變疏。 */
-const RULER_THUMB = 23, RULER_NEAREST = 6; // 把手的寬（樣式裡一樣）；刻度最密隔幾 px
-export function ruler(room, slider) {
-  const pen = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+/** 刻度尺：bar 整條就是一把尺，room＝中間放滑桿的那一格，slider＝第 1 頁到最後一頁（min 1、max 頁數、step 1）。
+    刻度寫頁數，多久一條照寬度挑；箭頭與數字底下的只是淡淡地接過去，不代表頁數。回傳的函式在頁數變了之後叫一次。 */
+const RULER_PAD = 20, RULER_NEAREST = 6, RULER_APART = 12, RULER_WORDS = 24, RULER_STEPS = [1, 2, 5].flatMap((k) => [k, k * 10, k * 100, k * 1000, k * 1e4]).sort((a, b) => a - b); // PAD＝第 1 頁離格線多遠，樣式裡把手寬的一半
+export function ruler(bar, room, slider) {
+  const pen = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), pin = el('i', 'gr-ruler-pin'), now = el('span', 'gr-ruler-now');
   pen.setAttribute('aria-hidden', 'true');
-  room.prepend(pen);
+  bar.prepend(pen);
+  room.append(pin, now);
+  let on = false; // 還不知道有幾頁之前什麼都不畫
+  pin.hidden = true;
   const draw = () => {
-    const w = slider.offsetWidth - RULER_THUMB, h = slider.offsetHeight;
-    if (w <= 0) return;
-    const every = [1, 2, 5, 10].find((k) => w * k / 100 >= RULER_NEAREST) ?? 10, lines = [];
-    for (let i = 0; i <= 100; i += every) {
-      const long = i % 10 === 0, x = Math.round(RULER_THUMB / 2 + w * i / 100 - 0.5);
-      lines.push(`<rect x="${x}" y="${h - (long ? 16 : 8)}" width="1" height="${long ? 16 : 8}"${long ? ' data-long=""' : ''}/>`);
-    }
-    pen.innerHTML = lines.join('');
+    if (!on) return;
+    const left = room.offsetLeft + RULER_PAD, wide = room.offsetWidth - 2 * RULER_PAD, full = pen.clientWidth, h = bar.offsetHeight, all = +slider.max, page = +slider.value;
+    if (wide <= 0 || !h) return;
+    const px = all > 1 ? wide / (all - 1) : 0, x = (q) => Math.round(left + px * (q - 1) - 0.5), digit = 8, need = String(all).length * digit + RULER_WORDS;
+    const big = RULER_STEPS.find((k) => px * k >= need) ?? all, small = RULER_STEPS.find((k) => big % k === 0 && px * k >= RULER_NEAREST) ?? big, at = x(page) + 0.5;
+    now.textContent = page;
+    const mine = now.offsetWidth, flip = at + RULER_APART + mine > left + wide + RULER_PAD - 4, from = flip ? at - RULER_APART - mine : at + RULER_APART;
+    pin.style.left = `${at - room.offsetLeft}px`;
+    now.style.left = `${from - room.offsetLeft}px`;
+    const out = [], ends = [1, all], put = (q, kind) => out.push(`<rect x="${x(q)}" y="${h - { far: 7, small: 9, big: 18 }[kind]}" width="1" height="${{ far: 7, small: 9, big: 18 }[kind]}" data-${kind}=""/>`);
+    const word = (q) => { const c = x(q) + 0.5, half = String(q).length * digit / 2 + 3; if (Math.abs(c - at) > half + 6 && (c + half < from || c - half > from + mine)) out.push(`<text x="${c}" y="24">${q}</text>`); };
+    const far = Math.max(RULER_NEAREST + 2, Math.min(12, px * small || 12)); // 尺外面的
+    for (let c = x(1) - far; c > 0; c -= far) out.push(`<rect x="${Math.round(c)}" y="${h - 7}" width="1" height="7" data-far=""/>`);
+    for (let c = x(all) + far; c < full; c += far) out.push(`<rect x="${Math.round(c)}" y="${h - 7}" width="1" height="7" data-far=""/>`);
+    for (let q = small; px && q <= all; q += small) if (x(q) - x(1) >= RULER_NEAREST - 1 && x(all) - x(q) >= RULER_NEAREST - 1) put(q, q % big ? 'small' : 'big'); // 太靠近頭尾的不畫，不然黏成一條粗的
+    for (let q = big; px && q < all; q += big) if (q > 1 && ends.every((e) => Math.abs(x(e) - x(q)) >= (String(e).length + String(q).length) * digit / 2 + RULER_APART)) word(q);
+    for (const q of new Set(ends)) { put(q, 'big'); word(q); }
+    pen.innerHTML = out.join('');
   };
-  new ResizeObserver(draw).observe(slider);
-  draw();
+  new ResizeObserver(draw).observe(bar);
+  return () => { on = true; pin.hidden = false; draw(); };
+}
+/** 提示：滑鼠移上去、鍵盤移到、或手指點一下就跳出來，點別的地方就收起來。回傳的函式設定要寫什麼。
+    瀏覽器自己的 title 在手機、平板上叫不出來，所以自己畫；觸控點過之後瀏覽器會當成滑鼠一直停在上面，所以不能只靠 :hover。 */
+let bubble = null, bubbleOf = null;
+const hideHint = () => { bubble?.remove(); bubbleOf = null; };
+export function hint(node) {
+  let text = '';
+  const show = () => {
+    if (!text) return;
+    if (!bubble) {
+      bubble = el('div', 'gr-hint');
+      bubble.setAttribute('role', 'tooltip');
+      addEventListener('scroll', hideHint, true);
+      addEventListener('keydown', (e) => { if (e.key === 'Escape') hideHint(); });
+      document.addEventListener('pointerdown', (e) => { if (bubbleOf && !bubbleOf.contains(e.target)) hideHint(); });
+    }
+    bubble.textContent = text;
+    bubbleOf = node;
+    (node.closest('dialog') ?? node.closest('.gr')).append(bubble); // 顏色跟著那一塊的深淺
+    const a = node.getBoundingClientRect(), b = bubble.getBoundingClientRect(), gap = 8;
+    bubble.style.left = `${Math.max(gap, Math.min(innerWidth - b.width - gap, a.left + a.width / 2 - b.width / 2))}px`;
+    bubble.style.top = `${a.top - b.height - gap >= gap ? a.top - b.height - gap : a.bottom + gap}px`;
+  };
+  node.classList.add('gr-hinted');
+  node.tabIndex = 0;
+  let finger = -Infinity; // 手指剛點過：接著來的 focus 是同一下，不能又打開一次
+  node.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; finger = performance.now(); if (bubbleOf === node) hideHint(); else show(); });
+  node.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') show(); });
+  node.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideHint(); });
+  node.addEventListener('focus', () => { if (performance.now() - finger > 700 && bubbleOf !== node) show(); });
+  node.addEventListener('blur', () => { if (bubbleOf === node) hideHint(); });
+  return (t) => { text = t; node.setAttribute('aria-label', t); if (bubbleOf === node) show(); };
 }
 // 停用用 aria-disabled 不用 disabled：停用的按鈕仍要收得到滑鼠，才能顯示原因
 export function setOff(b, on, why = '') {

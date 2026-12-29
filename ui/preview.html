@@ -3,7 +3,7 @@
 <style>body{margin:0}#app{min-height:100vh;padding:24px;background:var(--gr-page)}.g{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;margin:12px 0 24px}
 .paper{padding:16px;font:20px/1.8 Georgia,serif;width:700px}.l{background:#fbf7ec;color:#222}.d{background:#1b1b1b;color:#ddd}</style>
 <body><div id="app" class="gr"></div><script type="module">
-import {el,btn,setOff,pill,seg,several,toggle,ring,stepper,icon,level,ruler,fold} from './gr-ui.js';
+import {el,btn,setOff,pill,seg,several,toggle,ring,stepper,icon,level,ruler,fold,hint} from './gr-ui.js';
 const q=new URLSearchParams(location.search),dark=q.has('dark'),app=document.getElementById('app');
 app.classList.toggle('gr-dark',dark);document.documentElement.classList.add('gr-paper');document.documentElement.classList.toggle('gr-paper-dark',dark);
 const sec=(t,...n)=>{app.append(el('h2','gr-t-sec',t));const g=el('div','g');g.append(...n);app.append(g)};
@@ -29,8 +29,8 @@ const li=el('ul','gr-box gr-list');li.style.width='480px';for(const [w,n,k] of [
 sec('7 清單、熟練程度',li);
 const lift=(own,state,p,n)=>{const t=el('div','gr-tile gr-tile-press');t.style.width='154px';for(const [k,s,w,x,up] of [['A2','none',0,'—'],['B1',state,p,n,own==='B1'],['B2','none',0,'—'],['C1','none',0,'',own==='C1'],['中文','ok',100,'✓']]){const r=el('div','gr-ready-row'+(up?' gr-lift':'')),m=el('span','gr-ready-mid'),b=el('span','gr-bar'),f=el('span');r.dataset.state=s;f.style.width=w+'%';b.append(f);m.append(up&&!w?el('span','','原文'):b);r.append(el('span','',k),m,el('span','gr-ready-n',x));t.append(r)}return t};
 sec('8 清單裡浮起來的一列（gr-lift）',lift('C1','busy',35,'35%'),lift('B1','idle',8,'8%'),lift('B1','busy',42,'42%'),lift('B1','ok',100,'✓'));
-const rl=el('div','gr gr-ruler'),rr=el('div','gr-ruler-room'),ri=el('input'),ra=el('div','gr gr-ruler-at');for(const n of [rl,ra])n.classList.toggle('gr-dark',dark);Object.assign(ri,{type:'range',min:0,max:1,step:'any',value:.43});rr.append(ri);for(const t of ['‹','›']){const x=el('button','gr-ruler-turn',t);rl.append(x)}rl.firstChild.after(rr);ra.append(el('span','','43%'),el('span','','250/580'));
-const rb=el('div','gr-row');rb.style.width='900px';rb.append(rl,ra);sec('9 刻度尺（閱讀進度）',rb);ruler(rr,ri);
+const rl=el('div','gr gr-ruler'),rr=el('div','gr-ruler-room'),ri=el('input'),ra=el('div','gr-ruler-at');rl.classList.toggle('gr-dark',dark);Object.assign(ri,{type:'range',min:1,max:571,step:1,value:246});ri.setAttribute('aria-label','第幾頁');rr.append(ri);rl.append(Object.assign(el('button','gr-ruler-turn','‹'),{type:'button'}),rr,Object.assign(el('button','gr-ruler-turn','›'),{type:'button'}),ra);ra.append(el('span','','43%'),el('span','','246/≈571'));
+const rb=el('div','gr-row');rb.style.cssText='width:900px;padding:8px 14px';rb.append(rl);sec('9 刻度尺（閱讀進度）',rb);ruler(rl,rr,ri)();const hs=el('span','gr-line1','/ 1,200…');hint(hs)('共 1,200 頁');sec('10 提示（滑鼠移上去、手指點一下）',hs);
 const fa=el('h2','gr-t-sec'),fb=el('h2','gr-t-sec');fa.append(fold('我的書架',true,()=>{}).node);fb.append(fold('全部書籍',false,()=>{}).node);sec('10 可以折疊的標題',fa,fb);
 const r=ring();document.body.append(r.node);r.set(q.get('ring')||'busy',Number(q.get('p')||.4));window.__ring=r;
 </script></body></html>

@@ -15,11 +15,26 @@ from test_position import BAD, check  # noqa: E402
 
 LOOK = """() => {
   const q = (s) => document.querySelector(s), box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((x) => Math.round(x * 10) / 10); };
-  const input = q('.cwfm-progress-wrap input'), at = q('.gr-ruler-at'), t = [...q('.gr-ruler-room>svg').children].map((r) => [+r.getAttribute('x'), +r.getAttribute('height')]);
-  return { ruler: box(q('.gr-ruler')), prev: box(q('.gr-ruler-turn')), next: box([...document.querySelectorAll('.gr-ruler-turn')].at(-1)), room: box(input), at: box(at), bar: box(q('.cwfm-toolbar-bg')),
-    ticks: t, gap: Math.min(...t.slice(1).map((x, i) => x[0] - t[i][0])), rows: [...at.children].map((e) => [e.textContent, box(e), e.scrollWidth <= e.clientWidth]),
-    round: getComputedStyle(q('.gr-ruler-turn')).borderTopRightRadius, wide: document.documentElement.scrollWidth <= innerWidth };
+  const pick = q('.gr-ruler-room input:not([hidden])'), at = q('.gr-ruler-at'), pen = q('.gr-ruler>svg'), left = pen.getBoundingClientRect().left, turns = [...document.querySelectorAll('.gr-ruler-turn')];
+  const real = [...pen.querySelectorAll('rect:not([data-far])')].map((r) => +r.getAttribute('x') + .5).sort((a, b) => a - b), pin = box(q('.gr-ruler-pin'));
+  return { ruler: box(q('.gr-ruler')), prev: box(turns[0]), next: box(turns.at(-1)), room: box(pick), at: box(at), bar: box(q('.cwfm-toolbar-bg')), lines: turns.map((t) => getComputedStyle(t).boxShadow.split('inset').length - 1),
+    ticks: real, gap: Math.min(...real.slice(1).map((x, i) => x - real[i])), bigs: pen.querySelectorAll('[data-big]').length, pin: (pin[0] + pin[2]) / 2 - left,
+    words: [...pen.querySelectorAll('text')].map((t) => [+t.textContent, +t.getAttribute('x'), box(t)]), now: [q('.gr-ruler-now').textContent, box(q('.gr-ruler-now'))],
+    rows: [...at.children].map((e) => [e.textContent, box(e), e.scrollWidth <= e.clientWidth]), wide: document.documentElement.scrollWidth <= innerWidth };
 }"""
+
+
+def apart(s):
+    """尺上的字（頁數、現在第幾頁）都在自己那一格裡、互不相疊。"""
+    boxes = sorted([w[2] for w in s["words"]] + [s["now"][1]])
+    return boxes[0][0] >= s["prev"][2] and boxes[-1][2] <= s["next"][0] and all(a[2] <= b[0] for a, b in zip(boxes, boxes[1:]))
+
+
+def true_place(s, total):
+    """刻度上寫的頁數、藍色的線，都在照頁數該在的地方。"""
+    a, z = s["ticks"][0], s["ticks"][-1]
+    want = lambda q: a + (z - a) * (q - 1) / (total - 1)  # noqa: E731
+    return all(abs(w[1] - want(w[0])) <= 1.5 for w in s["words"]) and abs(s["pin"] - want(int(s["now"][0]))) <= 1.5
 
 
 def run(pw, name, tmp, mutant=None):
@@ -37,7 +52,12 @@ def run(pw, name, tmp, mutant=None):
 
 def pages(c):
     """[第幾頁, 共幾頁]"""
-    return [int(x) for x in c.js("document.querySelector('.gr-ruler-at>span:last-child').textContent").split("/")]
+    return [int(x) for x in c.js("document.querySelector('.gr-ruler-at>span:last-child').textContent").replace("≈", "").split("/")]
+
+
+def sure(c, seconds=25):
+    """等背景把每一章都排過：總頁數前面的 ≈ 不見。"""
+    return c.until("!document.querySelector('.gr-ruler-at>span:last-child').textContent.includes('≈')", seconds)
 
 
 def bar(c):
@@ -81,26 +101,29 @@ def steps(c):
     book = c.add(fx.rich_epub(c.tmp / "a.epub", repeat=5, unique=True))
     c.open(book)
     c.rest(600)
+    ok("剛打開時總頁數是估的，前面有 ≈", c.until("document.querySelector('.gr-ruler-at>span:last-child').textContent.startsWith('1/≈')", 3))
     bar(c)
 
     # ---- 樣子 ----
     s = js(LOOK)
-    ok("整條高度跟以前一樣（32，工具列 48）", s["ruler"][3] - s["ruler"][1] == 32 and s["bar"][3] - s["bar"][1] == 48, s)
-    ok("箭頭是方的，切在長條的左右兩端", s["prev"][0] == s["ruler"][0] and s["next"][2] == s["ruler"][2] and all(b[2] - b[0] == 32 and b[3] - b[1] == 32 for b in (s["prev"], s["next"])) and s["round"] == "0px", s)
-    ok("刻度尺剛好接在兩個箭頭中間", s["room"][0] == s["prev"][2] and s["room"][2] == s["next"][0], s)
-    ok("一小格 1%、每 10% 一條長的", len(s["ticks"]) == 101 and [i for i, t in enumerate(s["ticks"]) if t[1] == 16] == list(range(0, 101, 10)), s["ticks"][:12])
-    ok("最右邊兩列：上面百分比、下面頁數", s["rows"][0][0].endswith("%") and "/" in s["rows"][1][0] and s["rows"][0][1][3] <= s["rows"][1][1][1] and s["at"][0] > s["ruler"][2] and all(r[2] for r in s["rows"]), s["rows"])
+    ok("整條工具列就是一把尺：左右、上下都鋪滿，高度跟以前一樣 48", s["ruler"][3] - s["ruler"][1] == 48 == s["bar"][3] - s["bar"][1] and s["ruler"][0] == 0 and s["ruler"][1] == s["bar"][1], s)
+    ok("箭頭只有垂直的分割線：左邊一條、右邊兩條", s["lines"] == [1, 2] and s["prev"][0] == s["ruler"][0] and s["prev"][3] - s["prev"][1] == 48, (s["lines"], s["prev"]))
+    ok("尺剛好接在兩個箭頭中間", s["room"][0] == s["prev"][2] and s["room"][2] == s["next"][0], s)
+    ok("刻度寫頁數，從 1 到最後一頁", s["now"][0] == "1" and s["words"][-1][0] == pages(c)[1] and len(s["words"]) >= 3, s["words"])
+    ok("最右邊兩列：上面百分比、下面頁數", s["rows"][0][0].endswith("%") and "/" in s["rows"][1][0] and s["rows"][0][1][3] <= s["rows"][1][1][1] and s["at"][0] >= s["next"][2] and all(r[2] for r in s["rows"]), s["rows"])
     c.shot("1_single")
-
-    # 指針對準刻度：放在 30%，指針的中間就是那一條長刻度
-    pin = js("() => { const i = document.querySelector('.cwfm-progress-wrap input'), t = [...document.querySelectorAll('.gr-ruler-room rect')][30]; return [i.offsetWidth, +t.getAttribute('x') + .5]; }")
-    ok("刻度的位置跟指針同一種算法", abs(23 / 2 + (pin[0] - 23) * .3 - pin[1]) <= 1, pin)
 
     # ---- 單頁 ----
     first = pages(c)
     ok("一打開是第 1 頁，後面有好幾頁", first[0] == 1 and first[1] > 10, first)
+    ok("停下來就在背景把每一章排過，≈ 拿掉", sure(c), pages(c))
+    counted = pages(c)
+    ok("背景用的框用完就拿掉", c.until("!document.querySelector('.read-measure')", 3))
     end = walk(c, "單頁往後", "T.v.next()", 1)
     ok("單頁：最後一頁剛好數完，是 100% 的位置", end[0] == end[1], end)
+    ok("背景算的總頁數，跟真的一頁一頁翻完一樣", counted[1] == end[1], (counted, end))
+    s = js(LOOK)
+    ok("最後一頁：藍色的線在尺的最右邊，頁數換到線的左邊", s["now"][1][2] <= s["pin"] and true_place(s, end[1]) and apart(s), s)
     ok("第一頁估的總頁數，跟真的差不到一成五", abs(first[1] - end[1]) <= end[1] * .15, (first, end))
     front = walk(c, "單頁往前", "T.v.prev()", -1)
     ok("單頁：翻回第 1 頁，總頁數不變", front == [1, end[1]], (front, end))
@@ -110,13 +133,31 @@ def steps(c):
     bar(c)
     pg.mouse.move(r[0] + 40, r[1] + 16)
     pg.mouse.down()
-    pg.mouse.move((r[0] + r[2]) / 2, r[1] + 16, steps=5)
+    pg.mouse.move((r[0] + r[2]) / 2 + 4, r[1] + 16, steps=5)  # 不停在兩頁正中間：那裡差半個像素就換頁
     half = pages(c)
     ok("拖著的時候頁數跟著變", abs(half[0] - end[1] / 2) <= end[1] * .1 and half[1] == end[1], half)
     pg.mouse.up()
     c.rest(700)
     now = pages(c)
-    ok("放開就到那一頁", abs(now[0] - half[0]) <= 2, (half, now))
+    ok("放開就到那一頁", now == half, (half, now))
+    s = js(LOOK)
+    ok("中間：刻度、頁數、藍色的線都在對的地方，字不相疊", s["now"][0] == str(now[0]) and true_place(s, now[1]) and apart(s), s)
+    c.shot("1_middle")
+    bad = []
+    for q in range(1, now[1] + 1):  # 停在每一頁都看一次：藍色的頁數不能蓋到刻度上的數字
+        js("(q) => { const i = document.querySelector('.gr-ruler-room input:not([hidden])'); i.value = q; i.dispatchEvent(new Event('input')); }", q)
+        s = js(LOOK)
+        if not (apart(s) and true_place(s, now[1])):
+            bad.append((q, s["now"], s["words"]))
+    ok("停在每一頁：字都不相疊、位置都對", not bad, bad[:2])
+    js("(q) => { const i = document.querySelector('.gr-ruler-room input:not([hidden])'); i.value = q; i.dispatchEvent(new Event('input')); i.dispatchEvent(new Event('change')); }", now[0])
+    c.rest(500)
+    pg.locator(".gr-ruler-room input:not([hidden])").focus()
+    pg.keyboard.press("ArrowRight")
+    c.rest(500)
+    ok("鍵盤的方向鍵：一次一頁", pages(c)[0] == now[0] + 1, (now, pages(c)))
+    js("() => document.activeElement.blur()")
+    now = pages(c)
     v = js("+document.querySelector('.cwfm-progress-wrap input').value")
     pg.mouse.wheel(0, 120)
     c.rest(500)
@@ -129,6 +170,7 @@ def steps(c):
     js("() => { for (const t of Object.values(__cwfm.settings.grType)) t.fontSize = 170; __gr.type.load(__cwfm.settings); __gr.panel.apply(); }")
     c.rest(900)
     big = pages(c)
+    ok("排版變了：又是估的", js("document.querySelector('.gr-ruler-at>span:last-child').textContent.includes('≈')"))
     ok("字變大：總頁數變多，還在差不多的地方", big[1] > now[1] * 1.3 and abs(big[0] / big[1] - now[0] / now[1]) < .08, (now, big))
     pg.set_viewport_size({"width": 1100, "height": 560})
     c.rest(1200)
@@ -145,10 +187,30 @@ def steps(c):
     go(c, "T.v.goTo(0)", 900)
     ok("對照：書的開頭是第 1 頁", pages(c)[0] == 1 and pages(c)[1] > 5, pages(c))
     c.shot("2_compare")
+    begin = time.time()
+    ok("對照：背景也排得完", c.until("__gr.counter.ready", 40), pages(c))
+    print(f"     對照排完 {pages(c)[1]} 頁，連停下來等的時間 {time.time() - begin:.1f} 秒", flush=True)
+    ok("對照：還有沒翻好的段落，總頁數照樣寫 ≈", not sure(c, 1), pages(c))
+    counted = pages(c)
+    js("""() => { for (const [, ch] of F.chapters.split) for (const p of ch.paras) if (!F.chapters.get(p.key, F.pack.tag)) F.chapters.put(p.key, F.pack.tag, p.sentences.map(() => '這是翻好的一句中文，長度跟平常差不多。')); F.onMade(); }""")
+    ok("對照：全部翻好以後重算，≈ 拿掉", sure(c, 30), pages(c))
+    js("() => { F.swap(); }")
+    go(c, "T.v.goTo(0)", 900)
+    counted = pages(c)
     end = walk(c, "對照往後", "T.v.next()", 1)
-    ok("對照：最後一頁剛好數完", end[0] == end[1], end)
+    ok("對照：最後一頁剛好數完，跟背景算的一樣", end[0] == end[1] == counted[1], (end, counted))
     front = walk(c, "對照往前", "T.v.prev()", -1)
     ok("對照：翻回第 1 頁", front[0] == 1, front)
+
+    # ---- 單頁看翻譯：翻好的段落換上去之後才是真的長度 ----
+    js("() => { F.setMode('zh'); }")
+    c.rest(600)
+    go(c, "T.v.goTo(0)", 700)
+    ok("單頁翻譯：背景排完", sure(c), pages(c))
+    counted = pages(c)
+    end = walk(c, "單頁翻譯往後", "T.v.next()", 1)
+    ok("單頁翻譯：跟背景算的一樣", end[0] == end[1] == counted[1], (end, counted))
+    go(c, "T.v.goTo(0)", 700)
 
     # ---- 捲動 ----
     js("() => { F.setMode('original'); }")
@@ -174,13 +236,14 @@ def steps(c):
     go(c, "T.v.goToFraction(0.999)", 900)
     real = pages(c)
     ok("從書名頁估的總頁數，差不到三成", guess[0] == 1 and abs(guess[1] - real[1]) < real[1] * .3, (guess, real))
+    ok("背景排完：還是在最後一頁", sure(c) and pages(c)[0] == pages(c)[1], pages(c))
 
     # ---- 深色、手機、平板 ----
     for label, size in (("平板", (820, 1100)), ("手機", (360, 740))):
         pg.set_viewport_size({"width": size[0], "height": size[1]})
         c.rest(900)
         s = js(LOOK)
-        ok(f"{label}：刻度變疏但看得出一格一格", s["gap"] >= 5 and len([t for t in s["ticks"] if t[1] == 16]) == 11, (s["gap"], len(s["ticks"])))
+        ok(f"{label}：刻度變疏但看得出一格一格", s["gap"] >= 5 and apart(s), (s["gap"], s["words"], s["now"]))
         ok(f"{label}：放得下，不超出畫面", s["wide"] and s["at"][2] <= size[0] and all(r[2] for r in s["rows"]) and s["room"][2] - s["room"][0] > 120, s)
         pg.mouse.move(100, size[1] - 3)
         c.rest(400)
@@ -193,10 +256,14 @@ MUTANTS = [
     ("counter.js", "const all = r.pages - 2;", "const all = r.pages;", "剛好數完"),
     ("counter.js", "    this.known.set(index, at.all);\n", "    this.known.clear(); this.known.set(index, at.all);\n", "翻一頁就是一頁"),
     ("counter.js", "if (key !== this.key) this.reset(key);", "this.key = key;", "字變大"),
-    ("counter.js", "    slider.addEventListener('input', () => this.drag(+slider.value));\n", "", "拖著的時候"),
+    ("counter.js", "this.write(+pick.value, this.total, this.about); });", "});", "拖著的時候"),
     ("counter.js", "Math.max(2, mine.now + Math.sign(at.start - mine.at.start))", "Math.max(2, Math.round(at.start / per * 1.2) + 1)", "對照往後"),
     ("counter.js", "BYTES[type.book] * FULL", "BYTES[type.book] * 4", "從書名頁估"),
-    ("ui/gr-ui.js", "const every = [1, 2, 5, 10].find((k) => w * k / 100 >= RULER_NEAREST) ?? 10", "const every = 1", "刻度變疏"),
+    ("ui/gr-ui.js", "px * k >= RULER_NEAREST", "true", "刻度變疏"),
+    ("ui/gr-ui.js", "&& (c + half < from || c - half > from + mine)", "", "字都不相疊"),
+    ("measure.js", "(before + b.width) / r.size", "(before + b.width) / r.size * 1.4", "≈ 拿掉"),
+    ("measure.js", "(doc.head ?? doc.documentElement).append(sheet(css.at(-1)), sheet(CSS));", "", "≈ 拿掉"),
+    ("counter.js", "all[i] > 1 ? left / (all[i] - 1) : 0", "left / all[i]", "放開就到那一頁"),
 ]
 
 

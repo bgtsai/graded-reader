@@ -2,6 +2,7 @@ import { btn, el } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { Bar } from './reader/bar.js';
 import { counter } from './reader/counter.js';
+import { Measurer } from './reader/measure.js';
 import { attached, install } from './reader/bridge.js';
 import { enter, Flow, untranslated } from './reader/flow.js';
 import { Panel } from './reader/panel.js';
@@ -74,7 +75,7 @@ async function main() {
       bar.setGroup(setupGroup(panel, flow, settings.spec));
       attachInput(flow, bar, mod.view, card);
       flow.start();
-      counter.connect(flow);
+      counter.connect(flow, new Measurer(flow));
       Object.assign(window.__gr, { flow, card }); // flow：閱讀器問箭頭放哪裡；card：測試用
       if (!settings.values.tips_seen) showTips(settings.values, () => api('PUT', '/api/settings', { tips_seen: true }).catch((e) => console.error('[gr]', e)));
     }).catch((e) => console.error('[gr] 改寫接不上', e));

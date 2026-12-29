@@ -12,6 +12,8 @@
  "{0}：每頁幾列": "{0}: rows per page",
  "{0}：第幾頁": "{0}: page number",
  "/ {0} 頁": "of {0}",
+ "共 {0} 頁": "{0} {0|page|pages}",
+ "第幾頁": "Page number",
  "上一頁": "Previous",
  "下一頁": "Next",
  "已經是第一頁": "This is the first page",

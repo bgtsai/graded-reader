@@ -103,6 +103,7 @@ APP = [
     ("簡繁：轉換表另外放", '= "__CWFM_OPENCC__";', '= "";'),
     ("交出閱讀器", "    // 使用者主動導覽（目錄、書內連結、進度條、書籤/位置跳轉）：先移除標記，恢復章節原本的排版。\n",
      "    window.__gr.attach({ view, restyle: () => applySettings(window.__cwfm.settings), removeMarker: cwfmMarkerRemove, pageStart: cwfmPageStartCfi, turnLeft: cwfmGoLeft, turnRight: cwfmGoRight,\n"
+     "        css: () => window.__gr.type.css(window.__cwfm.settings, getTypographyCSS), dressDoc: (doc, index) => { for (const f of [cwfmRelativizeInlineFontSize, (d) => cwfmS2TOn && cwfmConvertDocS2T(d), cwfmApplyDocDir, (d) => cwfmTextInsertsApply(d, index)]) try { f(doc); } catch (e) { console.error('[gr] 背景算頁數：準備這一章時出錯', e); } },\n"
      "        getLock: () => cwfmLockedAnchorCfi, setLock: (cfi) => { cwfmLockedAnchorCfi = cfi; } });\n"),
 ]
 
@@ -110,6 +111,8 @@ BUNDLE = [
     # 換過簡繁的書字數會差幾個字：以前存的位置可能比現在的節點長，停在最後就好，不能丟例外（那樣整章載不進來）
     ("位置超過長度 1", ": l.setStart(a.node, a.offset),", ": l.setStart(a.node, Math.min(a.offset, a.node.data?.length ?? a.node.childNodes.length)),"),
     ("位置超過長度 2", ": l.setEnd(o.node, o.offset),", ": l.setEnd(o.node, Math.min(o.offset, o.node.data?.length ?? o.node.childNodes.length)),"),
+    # 同一章載入兩次（畫面上一次、背景算頁數一次）：原本第三次起只減不加，會把還在用的圖片收掉
+    ("一章被用了幾次", "i?.includes(t) || (this.#G.set(t, this.#G.get(t) + 1), i ? i.push(t) : this.#V.set(e, [t])),", "e === undefined ? this.#G.set(t, this.#G.get(t) + 1) : i?.includes(t) || (this.#G.set(t, this.#G.get(t) + 1), i ? i.push(t) : this.#V.set(e, [t])),"),
     # 只開 EPUB，不附 PDF 的檔案
     ("PDF 樣式 1", 'await Ac(vc("text_layer_builder.css"))', '""'),
     ("PDF 樣式 2", 'await Ac(vc("annotation_layer_builder.css"))', '""'),

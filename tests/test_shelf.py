@@ -63,6 +63,27 @@ def turning(c, rest):
         seen += rest()
     ok("翻到最後：每本出現一次、不漏", len(seen) == n and at()[0] == at()[1], (len(seen), n, at()))
     ok("最後一頁：〔下一頁〕停用", sec.get_by_role("button", name="下一頁", exact=True).first.get_attribute("aria-disabled") == "true")
+    # 總頁數放不下會截斷：滑鼠移上去、手指點一下、鍵盤移到都寫得出完整的
+    total, says = sec.locator(".s-c2>span").first, f"共 {at()[1]:,} 頁"
+    bubble = lambda: js("document.querySelector('.gr-hint')?.textContent ?? null")
+    total.scroll_into_view_if_needed()
+    total.hover()
+    ok("總頁數：滑鼠移上去有提示，只寫頁數", bubble() == says, (bubble(), says))
+    spot = js("(() => { const r = document.querySelector('.gr-hint').getBoundingClientRect(); return [r.left >= 0, r.right <= innerWidth, r.top >= 0]; })()")
+    ok("提示不超出畫面", all(spot), spot)
+    c.shot("hint") if hasattr(c, "shot") else None
+    pg.mouse.move(3, 3)
+    ok("滑鼠移開就收起來", bubble() is None, bubble())
+    touch = lambda e: e.evaluate("(e) => { for (const k of ['pointerenter', 'pointerdown', 'pointerup', 'pointerleave']) e.dispatchEvent(new PointerEvent(k, { bubbles: true, pointerType: 'touch' })); }")
+    touch(total)
+    ok("手指點一下跳出來，手指離開還在", bubble() == says, bubble())
+    touch(pg.locator("body"))
+    ok("點別的地方就收起來", bubble() is None, bubble())
+    c.rest(800)
+    total.focus()
+    ok("鍵盤移到也有", bubble() == says, bubble())
+    pg.keyboard.press("Escape")
+    ok("Esc 收起來", bubble() is None, bubble())
     box = sec.locator(".s-at").first
     box.fill("2")
     box.press("Enter")
