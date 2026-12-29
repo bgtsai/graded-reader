@@ -219,6 +219,23 @@
 /* 浮在頁面上的框。上方要留間隔：上面若是固定住的頁首，緊貼著會蓋掉上緣的框線與陰影 */
 .gr-box{margin:var(--gr-s3) 0 0;border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
 
+/* 打勾的清單（gr-ui.js 的 ticks）：一列整個能按，勾勾在最左邊；底下的項目往右縮一個勾勾的寬度 */
+.gr-ticks{margin:var(--gr-s3) 0 0}
+.gr-ticks>div+div{margin-top:var(--gr-s1);padding-top:var(--gr-s1);border-top:1px solid var(--gr-line)}
+.gr .gr-tick{display:flex;gap:var(--gr-s2);width:100%;padding:var(--gr-s2) 0;border:0;border-radius:var(--gr-s1);background:none;line-height:var(--gr-lh);text-align:left;cursor:pointer}
+.gr .gr-tick.gr-under{padding-left:calc(18px + var(--gr-s2))}
+.gr-tick>i{position:relative;flex:0 0 18px;height:18px;margin-top:1px;border-radius:var(--gr-s1);background:var(--gr-raise);box-shadow:inset 0 0 0 1.5px var(--gr-idle)}
+.gr-tick>span{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+.gr-tick .gr-sm{display:block}
+.gr-tick .gr-sm>span{display:inline-block;margin-right:var(--gr-s3)}
+.gr-tick:is([aria-checked=true],[aria-checked=mixed])>i{background:var(--gr-accent);box-shadow:none}
+.gr-tick[aria-checked=true]>i::after{content:"";position:absolute;left:6px;top:2px;width:5px;height:10px;box-sizing:border-box;border:solid var(--gr-bg);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.gr-tick[aria-checked=mixed]>i::after{content:"";position:absolute;left:4px;right:4px;top:8px;height:2px;background:var(--gr-bg)}
+.gr .gr-tick[aria-disabled=true]{color:var(--gr-dim);cursor:default}
+.gr-tick[aria-disabled=true]>i{background:none;box-shadow:inset 0 0 0 1.5px var(--gr-off)}
+@media (hover:hover){.gr-tick:not([aria-disabled=true],[aria-checked=true],[aria-checked=mixed]):hover>i{box-shadow:inset 0 0 0 2px var(--gr-accent)}}
+@media (pointer:coarse){.gr .gr-tick{padding:var(--gr-s3) 0}}
+
 /* 清單：一列一個 li，li 裡第一個是 .gr-item（內容＋列尾的圖示鈕），展開的東西接在後面 */
 .gr-list{padding:0;list-style:none;overflow:hidden}
 .gr-list>li+li{border-top:1px solid var(--gr-line)}

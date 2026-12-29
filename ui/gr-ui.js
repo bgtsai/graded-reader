@@ -286,6 +286,44 @@ export function several(options, chosen, onChange, label) {
   }
   return { node: box };
 }
+/** 打勾的清單，分大項：一次選好、按了下面的按鈕才算數時用（馬上生效的用 toggle）。
+    groups＝[{ name, items: [{ key, name, notes 下面的說明一句一格, off 不能勾的原因 }] }]；只有一項而且同名的不另外寫大項。勾大項＝底下全部。 */
+export function ticks(groups, chosen, onChange, label) {
+  const box = el('div', 'gr-ticks'), on = new Set(chosen), heads = [];
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', label);
+  const row = (name, notes, press) => {
+    const b = el('button', 'gr-tick'), text = el('span');
+    b.type = 'button';
+    b.setAttribute('role', 'checkbox');
+    text.append(el('span', '', name));
+    if (notes.length) { const more = el('span', 'gr-sm'); more.append(...notes.map((x) => el('span', '', x))); text.append(more); }
+    b.append(el('i'), text);
+    b.addEventListener('click', () => { if (off(b)) return; press(); for (const paint of heads) paint(); onChange([...on]); });
+    return b;
+  };
+  for (const { name, items } of groups) {
+    const part = el('div'), free = items.filter((x) => !x.off), rows = [], all = () => free.length > 0 && free.every((x) => on.has(x.key));
+    if (items.length > 1 || items[0].name !== name) {
+      const head = row(name, [], () => { const v = !all(); for (const x of free) if (v) on.add(x.key); else on.delete(x.key); });
+      if (!free.length) setOff(head, true, items[0].off);
+      heads.push(() => head.setAttribute('aria-checked', all() ? 'true' : free.some((x) => on.has(x.key)) ? 'mixed' : 'false'));
+      part.append(head);
+    }
+    for (const x of items) {
+      const b = row(x.name, x.off ? [x.off] : x.notes ?? [], () => { if (on.has(x.key)) on.delete(x.key); else on.add(x.key); });
+      b.dataset.key = x.key;
+      if (part.firstChild) b.classList.add('gr-under');
+      if (x.off) setOff(b, true, x.off);
+      heads.push(() => b.setAttribute('aria-checked', String(on.has(x.key))));
+      rows.push(b);
+    }
+    part.append(...rows);
+    box.append(part);
+  }
+  for (const paint of heads) paint();
+  return { node: box };
+}
 export function toggle(value, onChange, label) {
   const b = el('button', 'gr-sw');
   b.type = 'button';

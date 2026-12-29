@@ -363,7 +363,7 @@ def run(c):
     if font.endswith(".ttf"):
         panel("gr_text")
         seg("中日韓").click()
-        pg.locator('.cwfm-settings-panel input[type="file"]').set_input_files(font)
+        pg.locator('.cwfm-settings-panel [data-setting="font"] input[type="file"]').set_input_files(font)
         until("__cwfm.settings.uploadedFonts.length === 1")
         name = js("__cwfm.settings.uploadedFonts[0].name")
         pg.locator('[data-setting="font"] .cwfm-keychip', has_text=name).first.click()

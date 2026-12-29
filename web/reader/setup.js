@@ -8,6 +8,7 @@ import { namesRow } from '../names.js';
 import { prepRows } from '../prep.js';
 import { api } from './store.js';
 import { showTips } from '../tips.js';
+import { Share } from './share.js';
 import { type } from './type.js';
 
 const STATS_MS = 3000;
@@ -246,6 +247,10 @@ export function setupGroup(panel, flow, spec) {
     backText.textContent = tr`${view === 'single' ? tr`單頁` : tr`對照`}的${word}回到預設`;
   };
   panel.wrap.addEventListener('gr:pick', names);
+
+  // ---- 匯出、匯入 ----
+  const labels = { ...Object.fromEntries(Object.entries(NUMBERS).filter(([k]) => k.startsWith('compare_')).map(([k, [name]]) => [k, name])), ...KEYS };
+  new Share(panel, flow, { spec, names: labels, keyName, save, show }).section(part(boxes.profile, tr`匯出、匯入`));
 
   // ---- 關於 ----
   const more = el('div');

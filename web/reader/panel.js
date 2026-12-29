@@ -13,7 +13,8 @@ const NAMES = {
   gr_profile: tr`設定檔`, gr_more: tr`關於`,
 };
 export const LINES = ['gr_color', 'gr_keys', 'gr_words'];
-const MODE = { single: tr`單頁`, compare: tr`對照` }, LANG = { en: tr`西文`, zh: tr`中日韓` }; // 字型照文字分，不照哪一種語言分
+export const MODE = { single: tr`單頁`, compare: tr`對照` };
+export const LANG = { en: tr`西文`, zh: tr`中日韓` }; // 字型照文字分，不照哪一種語言分
 /** 閱讀器原本的名稱把說明也塞在裡面、又偏術語：改成短的名稱，說明放在下面。 */
 const RENAME = {
   fontSize: [tr`大小(%)`], letterSpacing: [tr`字距(em)`], lineSpacing: [tr`行距(倍)`], justify: [tr`左右對齊`], hyphenate: [tr`長單字換行時斷開`],
@@ -35,10 +36,12 @@ const ALSO = {
   flow: tr`捲動 滾動 分頁`, preferBookDirection: tr`直書`, reverseTapZones: tr`反了 左右相反 反轉`, tapZoneEnabled: tr`點擊區`, tapZoneWidthPx: tr`兩側 太寬 蓋到字 擋住`, tapZoneVisible: tr`提示 隱藏 藏起來 色塊 半透明 翻頁區`, pageFlipAnimColor: tr`動畫 特效`, pageFlipDebounceMs: tr`滾輪 翻太多頁 翻太快`,
   autoHideToolbar: tr`擋住 上面那一排 隱藏`, cursorAutoHideEnabled: tr`擋住 隱藏`, customTextColor: tr`字色 太黑`, customBackgroundColor: tr`底色 太亮 太白 護眼 夜間 深色`, scheme: tr`主題 深色 暗色 夜間 護眼 太亮`, [tr`簡體或繁體`]: tr`簡轉繁 繁轉簡 轉換 簡中 繁中`,
   [tr`翻頁方向`]: tr`反了 右翻 左翻 直書`, [tr`左邊`]: tr`左頁 交換 原文 中文 改寫`, [tr`右邊`]: tr`右頁 交換 原文 中文 改寫`, [tr`左右對調`]: tr`交換 反了`, [tr`原文調淡`]: tr`太搶眼 變淡 顏色`, [tr`中間空隙`]: tr`欄距 間距 太擠`, [tr`左右邊距`]: tr`留白`, [tr`上下邊距`]: tr`留白`, [tr`左邊佔`]: tr`比例 寬度 一樣寬`,
-  [tr`難度`]: tr`太難 太簡單 級數 英檢`, [tr`空閒時`]: tr`背景 整本 先做好`, [tr`點單字`]: tr`生字`, [tr`句子標記`]: tr`藍底 底色`, [tr`人名`]: tr`譯名 名字 怎麼翻 翻得不一樣`, [tr`換模型`]: tr`顯示卡 下載 記憶體 金鑰 多少錢 價格 token openai gemini`, [tr`模型`]: tr`顯示卡 下載 calibre 費用`, [tr`加入書籤`]: tr`快捷鍵`, [tr`往左`]: tr`快捷鍵 方向鍵`, [tr`往右`]: tr`快捷鍵 方向鍵`, [tr`更簡單`]: tr`快捷鍵`, [tr`更難`]: tr`快捷鍵`, [tr`開關對照`]: tr`快捷鍵`, [tr`換成改寫`]: tr`快捷鍵`, [tr`文字書`]: tr`備份 整套`, [tr`閱讀頁怎麼操作`]: tr`操作說明 教學`, 'graded-reader': tr`版本 檢查更新 升級`,
+  [tr`難度`]: tr`太難 太簡單 級數 英檢`, [tr`空閒時`]: tr`背景 整本 先做好`, [tr`點單字`]: tr`生字`, [tr`句子標記`]: tr`藍底 底色`, [tr`人名`]: tr`譯名 名字 怎麼翻 翻得不一樣`, [tr`換模型`]: tr`顯示卡 下載 記憶體 金鑰 多少錢 價格 token openai gemini`, [tr`模型`]: tr`顯示卡 下載 calibre 費用`, [tr`加入書籤`]: tr`快捷鍵`, [tr`往左`]: tr`快捷鍵 方向鍵`, [tr`往右`]: tr`快捷鍵 方向鍵`, [tr`更簡單`]: tr`快捷鍵`, [tr`更難`]: tr`快捷鍵`, [tr`開關對照`]: tr`快捷鍵`, [tr`換成改寫`]: tr`快捷鍵`, [tr`匯出設定`]: tr`備份 整套 帶到另一台 分享`, [tr`匯入設定`]: tr`還原備份 從另一台 搬過來`, [tr`閱讀頁怎麼操作`]: tr`操作說明 教學`, 'graded-reader': tr`版本 檢查更新 升級`,
 };
 
 export const nameOf = (key) => NAMES[key];
+/** 一個設定在畫面上的名稱，不帶單位。 */
+export const titleOf = (key) => RENAME[key][0].replace(/\s*\([^)]*\)$/, '');
 
 const textOf = (e) => e.textContent.replace(/\s+/g, ' ').trim();
 
@@ -101,6 +104,7 @@ export class Panel {
     this.boxes.simple = own('gr_simple');
     this.boxes.words = own('gr_words');
     move('gr_profile', 'group_theme');
+    this.boxes.profile = own('gr_profile');
     this.boxes.about = own('gr_more');
     move('gr_more', 'group_reading_behavior', 'group_about');
     this.boxes.moreTop = own('gr_more');
@@ -261,7 +265,7 @@ export class Panel {
         if (!name || seen.has(name)) continue;
         seen.add(name);
         if (row.matches('.gr-row') && row.firstElementChild.matches('.gr-sm')) continue; // 還原、套用
-        const code = row.dataset.setting, first = { font: tr`字型`, scheme: tr`配色` }[code] ?? (key === 'gr_profile' ? tr`設定檔` : '');
+        const code = row.dataset.setting, first = { font: tr`字型`, scheme: tr`配色` }[code] ?? (key === 'gr_profile' && row.matches('.cwfm-field') ? tr`設定檔` : '');
         const view = this.single.contains(row) ? 'single' : this.boxes.compare.contains(row) ? 'compare' : '';
         const also = Object.entries(ALSO).filter(([k]) => k === code || name.startsWith(k)).map(([, v]) => v).join(' ');
         out.push({ name: first || name, key, node: row, view, lang: this.convert.contains(row) ? 'zh' : '', words: `${first || name} ${also} ${NAMES[key]}`.toLowerCase() });

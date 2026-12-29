@@ -85,6 +85,9 @@ APP = [
      "        window.__gr.panel.arrange({ panel, nav: secNav, wrap: fieldsWrap, sections, settings, select: selectSection,\n"
      "            begin: (key) => { beginGroup(key); return panelTarget; }, reread: () => panelRefreshers.forEach((fn) => fn()),\n"
      "            apply: () => { saveSettings(settings); applySettings(settings); }, fresh: () => cwfmBuiltinProfileValues('text').grType,\n"
+     # 匯出、匯入（web/reader/share.js）：現在用的設定檔。寫的時候走閱讀器切換設定檔的同一條路，內建的會自動另存一份
+     "            profile: { values: () => { window.__gr.type.sync(settings); return cwfmThemeSnapshot(settings); }, name: () => cwfmRefName(settings, cwfmBookTrack.ref), builtin: () => CWFM_BUILTIN_REFS.includes(cwfmBookTrack.ref),\n"
+     "                put: (some) => { window.__gr.type.sync(settings); cwfmApplyValuesFull(settings, { ...cwfmThemeSnapshot(settings), ...some }, false); saveSettings(settings); applySettings(settings); window.__cwfm.refreshSettingsPanel?.(); } },\n"
      "            ruler: { show: cwfmSliderMagnify, jump: cwfmSliderJumpTo, peek: cwfmPanelPeek } });\n"
      "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版"),
     ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || window.__gr.held() || document.querySelector('.read-pop:not([hidden])')) return;"),
@@ -124,6 +127,9 @@ BUNDLE = [
     ("CSS 前綴", 'replace(/(?<=[{\\s;])-epub-/gi, "")', 'replace(/([{\\s;])-epub-/gi, "$1")'),
     # 其他裝置用 http 的區域網路網址開，沒有 crypto.subtle（web/boot.js 補）
     ("字型解密", "globalThis.crypto.subtle.digest(", "window.grDigest("),
+    # 換樣式時下一格畫面才讀書頁的底色，那時可能剛好在換章節：新的一章還沒有內文，或整個拿掉了。那一章載入完會自己再換一次
+    ("還沒載入不讀底色", "requestAnimationFrame(() => (this.#kd.style.background = dd(this.#Os.document)))", "requestAnimationFrame(() => { if (this.#Os?.document?.body) this.#kd.style.background = dd(this.#Os.document); })"),
+    ("已經拿掉的不重排", "this.#Os?.document?.fonts?.ready?.then(() => this.#Os.expand())", "this.#Os?.document?.fonts?.ready?.then(() => this.#Os?.expand())"),
     ("還沒載入不排版", "  render() {\n    this.cwfmLayoutChangedAt = Date.now();\n", "  render() {\n    if (this.#Os && !this.#Os.document?.body) return;\n    this.cwfmLayoutChangedAt = Date.now();\n"),
     ("已經拿掉的不排版", "  expand() {\n    this.cwfmLayoutChangedAt = Date.now();\n", "  expand() {\n    if (!this.document?.body) return;\n    this.cwfmLayoutChangedAt = Date.now();\n"),
 ]

@@ -2,6 +2,7 @@
 元件展示頁（check_ui.py）看不出這些：元件本身沒錯，放進頁面才出錯。使用者看出來的每一種問題都加成一條規則。
 python3 tests/check_pages.py [--shots 資料夾] [--mutants] [--lang en|long]。--lang 換一種母語，只看淺色：en＝英文；long＝假的語言，每句比中文長、沒有空白以外的斷點，畫面上還有中文就是漏了。
 --mutants 把以前真的發生過的樣子放回去，每一條規則都要抓得到。"""
+import json
 import os
 import pathlib
 import sys
@@ -435,15 +436,23 @@ def pages(c, book):
         "第一次使用": lambda: go("/setup"),
         "閱讀": reading,
         **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},
+        "閱讀的設定 匯出": lambda: (reading("gr_profile"), c.pg.locator(".read-set").get_by_role("button", name=tr("匯出"), exact=True).click(), c.rest(200)),
+        "閱讀的設定 匯入": lambda: (reading("gr_profile"), c.pg.locator("#read-bring").set_input_files(str(SETS)), c.rest(300)),
+        "閱讀的設定 匯入過": lambda: (c.app.settings.update({"compare_dim": 30}), reading("gr_profile"), c.pg.locator("#read-bring").set_input_files(str(SETS)), c.rest(300), c.pg.locator(".gr-dialog .gr-acts .gr-btn").first.click(), c.rest(500), c.js("document.querySelector('#read-bring').parentElement.scrollIntoView({ block: 'end' })"), c.rest(200)),
     }
 
 
 # 兩列各自排：一列的按鈕後面多一個開關，跟別列的按鈕錯開（語言頁的難度選單真的發生過）
 TWO = "() => { const pane = document.querySelector('.gr-dialog .gr-sides-pane:not([hidden])'), row = [...pane.querySelectorAll('.gr-row')].find((r) => r.lastElementChild.matches('.gr-btn') && r.checkVisibility()); row.append(pane.querySelector('.gr-sw').cloneNode(true)); }"
 PACKS = pathlib.Path(tempfile.gettempdir()) / "some-packs.zip"
+SETS = pathlib.Path(tempfile.gettempdir()) / "some-settings.json"  # 匯出的閱讀設定：有會變的、跟現在一樣的、看不懂的、缺字型的
 
 
 def fill(c):
+    kai = {"fontFamily": "My Kai", "fontSize": 165, "letterSpacing": 0.05, "lineSpacing": 2.1, "justify": False}
+    SETS.write_text(json.dumps({"app": "graded-reader", "kind": "reading-settings", "format": 1, "profile": "iPad", "uploaded": ["My Kai"], "items": {
+        "single_en": kai, "compare_zh": kai, "single": {"horizontalSizeMode": "content", "targetContentWidthPx": 640, "maxColumnCount": 2, "columnGapPx": 9999}, "compare": {"compare_dim": 0},
+        "color": {"activeColorTheme": "sepia", "customTextColor": "#5b4636", "customBackgroundColor": "#f4ecd8"}, "keys": {"pagingKeys": {"prev": ["ArrowLeft", "Ctrl+Shift+k"], "next": [" ", "j"]}, "key_easier": "-"}}}), encoding="utf-8")
     PACKS.write_bytes(zipped({"a/pack.json": pack(by="Someone"), "b/pack.json": "{", "c/pack.json": pack(code="fr", tested="gemma-3-12b: good at B1, sometimes too literal at A2")}))
     if LANG:
         if LANG == "long":
