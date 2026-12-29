@@ -69,7 +69,7 @@ def run(tmp, schema):
     # ---- EPUB 判讀 ----
     def info(**kw):
         with Epub(fx.epub(tmp / "x.epub", **kw)) as e:
-            return e.info(PACKS.books.values())
+            return e.info(PACKS.guess)
     i = info()
     check("EPUB 英文小說", i["kind"] == "text" and i["lang"] == "en" and i["words"] > 200, i)
     with Epub(tmp / "x.epub") as e:
@@ -77,7 +77,8 @@ def run(tmp, schema):
     check("沒標語言的英文書算英文", info(lang="")["guess"] == "en")
     check("沒標語言的法文書不算英文", info(lang="", chapters=[fx.FRENCH])["guess"] != "en")
     check("標 en-US 算英文", PACKS.language(info(lang="en-US")) == "en")
-    check("標 fr 不算英文", PACKS.language(info(lang="fr")) != "en")
+    check("標 fr、內文是法文：不算英文", PACKS.language(info(lang="fr", chapters=[fx.FRENCH])) == "fr")
+    check("標 fr、內文是英文：以內文為準", PACKS.language(info(lang="fr")) == "en")
     check("中文書不算英文", info(lang="", chapters=["從前有一個人住在山上。" * 60])["guess"] == "")
     check("圖片書", info(picture=True)["kind"] == "picture")
     check("DRM", info(drm="http://www.w3.org/2001/04/xmlenc#aes128-cbc")["kind"] == "drm")

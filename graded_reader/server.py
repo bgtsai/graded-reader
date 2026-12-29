@@ -130,9 +130,19 @@ class App:
         self.names.start()
         self.grades = Grades(self.db, self.books, self.dict, self.hub)
         self.books.grade, self.grades.told = self.grades.of, self.prep.changed
+        self.books.seen = self._seen
         self.prep.changed()
         self.grades.start()
+        self.books.start()
         self.lan = Lan(self, lambda port: Server(("0.0.0.0", port), type("LanHandler", (Handler,), {"app": self, "lan": True})))
+
+    def _seen(self, turned):
+        """書架上有一本用內文核對過語言了，在等它的可以開始；turned＝語言變了，開著的書架也要跟著變。"""
+        self.prep.changed()
+        self.names.changed()
+        if turned:
+            self.grades.changed()
+            self.hub.send("packs", what="books")
 
     def _idle(self, model):
         """模型閒著時找一件事。外部 API 要錢，沒有人在等的事都不做，只有短文在使用者打開〔先寫好〕之後才寫；它自己開一條去寫，不佔這裡。"""
@@ -218,6 +228,7 @@ class App:
         self.carry.stop()
         self.update.close()
         self.place.stop()
+        self.books.close()
         self.grades.close()
         self.names.close()
         self.prep.close()
@@ -987,6 +998,7 @@ def packs_changed(app):
     """語言包多了、少了、換了：介面文字、每本書用哪一個都要重看。提示詞不一樣的，做好的照舊、之後新做的用新的。"""
     app.packs.look()
     app.books.layer()
+    app.books.changed()
     use(app.packs.words)
     for pair in {app.packs.pair(c) for c in app.packs.books}:
         for level in pair.work:

@@ -22,6 +22,7 @@ SKIP_SHARE = 0.1         # 前面一成多半是目錄、版權頁
 COVER = 0.95             # 看懂 95% 的字大致就讀得下去
 REST = 2                 # 算一本花幾秒，就休息幾倍的時間
 LOOK_EVERY_S = 60
+OTHER = " other"         # 接在檔案版本後面＝當時不是英文；之後變成英文就會重算
 WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
 
 
@@ -126,7 +127,8 @@ class Grades:
     def _todo(self):
         """(身分, 檔案版本, 在哪裡（要用才問）, 是不是英文, 畫面上是哪一本)"""
         for r in self.db.all("SELECT id, file_stamp, info, g.value AS lang FROM book LEFT JOIN book_state g ON g.book_id=id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC"):
-            yield f"b{r['id']}", r["file_stamp"], lambda r=r: self.books._file(r["id"]), self.books.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None) == "en", {"book": r["id"]}
+            english = self.books.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None) == "en"
+            yield f"b{r['id']}", r["file_stamp"] + ("" if english else OTHER), lambda r=r: self.books._file(r["id"]), english, {"book": r["id"]}
         yield from self.books.library_files()
 
     def _round(self):

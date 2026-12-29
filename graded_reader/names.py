@@ -160,7 +160,7 @@ class Names:
     def ensure(self, book_id):
         """這本還沒掃過（或檔案、語言變了）就掃。掃到的只加不減，使用者改過、拿掉的都留著。"""
         r = self.db.one("SELECT file_stamp, info FROM book WHERE id=?", (book_id,))
-        if not r or json.loads(r["info"]).get("kind") != "text" or not self.books.speaks(book_id):
+        if not r or json.loads(r["info"]).get("kind") != "text" or not self.books.looked(json.loads(r["info"])) or not self.books.speaks(book_id):
             return
         book = self.books.pair(book_id).book
         stamp = f"{VERSION}/{book.code}/{r['file_stamp']}"

@@ -32,7 +32,7 @@ async function main() {
     const [book, settings] = await Promise.all([api('POST', `/api/books/${id}/open`, {}), api('GET', '/api/settings')]);
     document.title = book.title;
     if (book.info.kind === 'drm') throw Object.assign(new Error(tr`這本書有加密（DRM），打不開。`), { code: 'drm' });
-    const { reader, script } = settings.values, tag = book.lang || book.info.lang || '';
+    const { reader, script } = settings.values, tag = book.tag;
     await useScript(script, tag);
     window.__cwfmBoot = {
       bookId: id,

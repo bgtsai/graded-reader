@@ -8,6 +8,7 @@ import shutil
 import tempfile
 import threading
 import time
+import traceback
 
 from . import calibre as cal
 from .db import dumps
@@ -35,6 +36,78 @@ class Books:
         for left in self.files.glob("*.part"):  # 上次抄到一半就關掉的
             left.unlink(missing_ok=True)
         self._lock = threading.RLock()  # 同一本書不同時抄兩次
+        self.seen = lambda turned: None   # 由外面接上：有一本核對過語言了，turned＝語言因此變了
+        self._stop, self._again = threading.Event(), threading.Event()
+        self._thread = threading.Thread(target=self._look_all, daemon=True)
+
+    # ---- 內文是哪種語言 ----
+    def start(self):
+        self._thread.start()
+
+    def close(self):
+        self._stop.set()
+        self._again.set()
+        if self._thread.is_alive():
+            self._thread.join(10)
+
+    def changed(self):
+        """語言包多了、少了：以前看不出來的可能看得出來了。"""
+        self._again.set()
+
+    def _look_all(self):
+        """書架上的書重看一次是哪種語言，看過的不會再看。"""
+        while not self._stop.is_set():
+            self._again.clear()
+            for r in self.db.all("SELECT id FROM book WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC"):
+                if self._stop.is_set():
+                    return
+                try:
+                    self.check(r["id"])
+                except Exception:  # noqa: BLE001 — 一本看不了，別本照看
+                    if not self._stop.is_set():
+                        traceback.print_exc()
+            self._again.wait()
+
+    def looked(self, info):
+        return info.get("looked") == self.packs.sign
+
+    def check(self, book_id):
+        """這本還沒用內文核對過語言就看一次。只補上看到的，其他的照舊。"""
+        with self._lock:
+            r = self.get(book_id)
+            old = json.loads(r["info"])
+            if self.looked(old) or not self._file(book_id).exists():
+                return
+            try:
+                with Epub(self._file(book_id)) as e:
+                    new = e.info(self.packs.guess)
+            except BadEpub:
+                new = {}
+            except OSError:   # 這次讀不到，下次開程式或打開它時再看
+                return
+            with self.db.tx():
+                turned = self._learn(book_id, {**new, **old, "guess": new.get("guess", old.get("guess", ""))})
+        self.seen(turned)
+
+    def _learn(self, book_id, info):
+        """記下書檔看到的（呼叫的人包在 tx 裡）。語言因此變了的話，看哪一級跟使用者自己改語言一樣各記各的，做好的都不動。回傳變了沒有。"""
+        was, code = self.pair(book_id).book, self.code_of(book_id)
+        self.db.run("UPDATE book SET info=? WHERE id=?", (dumps({**info, "looked": self.packs.sign}), book_id))
+        if self.code_of(book_id) == code:
+            return False
+        state = self.state(book_id)
+        if state:
+            self._put(book_id, self._levels(book_id, was, state))
+        if state.get("prep", {}).get("paid"):   # 換了語言等於整本重做，外部 API 要錢，不能自己開始
+            self._put(book_id, {"prep": {**state["prep"], "paid": False}})
+        if info.get("guess") and info.get("lang"):
+            print(f"《{self.get(book_id)['title']}》書檔標的語言是 {info['lang']}，照內文當成 {info['guess']}", flush=True)
+        return True
+
+    def code_of(self, book_id):
+        """這本書用哪一個語言包，None＝沒有合的。"""
+        r = self.get(book_id)
+        return self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
 
     def use(self, folder):
         self.files, self.covers = folder / "books", folder / "covers"
@@ -74,9 +147,13 @@ class Books:
     def speak(self, book_id, lang):
         """改這本書的語言。每種語言看哪一級各自記著，改回來就是原本那一級。"""
         was, state = self.pair(book_id).book, self.state(book_id)
-        levels = {**state.get("levels", {}), **({was.code: state["level"]} if state.get("level") in was.levels else {})}
         self.set_state(book_id, {"lang": lang})
-        self.set_state(book_id, {"levels": levels, "level": levels.get(self.pair(book_id).book.code)})
+        self.set_state(book_id, self._levels(book_id, was, state))
+
+    def _levels(self, book_id, was, state):
+        """語言剛從 was 換掉：原本那一級收起來，拿出現在這種語言的。"""
+        levels = {**state.get("levels", {}), **({was.code: state["level"]} if state.get("level") in was.levels else {})}
+        return {"levels": levels, "level": levels.get(self.pair(book_id).book.code)}
 
     def level_of(self, r):
         """這本單獨改過的級數，None＝照通用設定。換了語言包以後沒有那一級，也當成沒改過。"""
@@ -103,32 +180,39 @@ class Books:
         out["info"] = json.loads(r["info"])
         out["lang"] = json.loads(r["lang"]) if r.get("lang") else None      # 使用者自己選的語言
         out["pack"] = self.packs.public(self.packs.language(out["info"], out["lang"]))
-        out["speaks"] = out["pack"]["code"] if out["pack"] else self.packs.of_tag(out["info"].get("lang"))   # 給書架篩選：沒標語言是空字串，沒有那種語言的包是 None
+        out["tag"] = out["lang"] or self.packs.tag(out["info"])
+        out["speaks"] = out["pack"]["code"] if out["pack"] else self.packs.of_tag(self.packs.tag(out["info"]))   # 給書架篩選：沒標語言是空字串，沒有那種語言的包是 None
         out["position"] = json.loads(r["position"]) if r.get("position") else None
         return out
 
     def calibre_books(self):
         """全部書籍。讀不到時丟 LibraryError，由呼叫端寫明原因。"""
         shelf = {r["source_key"]: r["id"] for r in self.db.all("SELECT id, source_key FROM book WHERE source='calibre' AND on_shelf=1")}
+        speaks = self._speaks()
         out = []
         for b in self.calibre.books(self.library).values():
             row = {k: v for k, v in b.items() if k not in ("path", "file", "uuid")}
             row["book_id"] = shelf.get(self._key(b))
-            row["lang"] = self.packs.of_tags(b["langs"])
+            row["lang"] = speaks.get(row["book_id"]) or self.packs.of_tags(b["langs"])
             row["grade"] = self.grade(self._key(b)) or (self.grade(f"b{row['book_id']}") if row["book_id"] else None)
             out.append(row)
         return out
+
+    def _speaks(self):
+        """書架上每一本是哪種語言。全部書籍裡同一本的跟著它，兩邊的篩選才一樣。"""
+        rows = self.db.all("SELECT b.*, g.value AS lang FROM book b LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1")
+        return {r["id"]: self._public(r)["speaks"] for r in rows}
 
     def folder_books(self):
         folder = self.settings.get("folder_path")
         if not folder:
             raise cal.LibraryError("none")
-        on = {r["id"] for r in self.db.all("SELECT id FROM book WHERE on_shelf=1")}
+        on = self._speaks()
         books, linked = self.folder.books(folder), self.folder.linked()
         out = []
         for b in books.values():
             mine = linked.get(b["path"]) if linked.get(b["path"]) in on else None
-            out.append({**{k: v for k, v in b.items() if k != "path"}, "lang": self.packs.of_tags(b["langs"]), "book_id": mine, "grade": self.grade(f"f{b['id']}") or (self.grade(f"b{mine}") if mine else None)})
+            out.append({**{k: v for k, v in b.items() if k != "path"}, "lang": on.get(mine) or self.packs.of_tags(b["langs"]), "book_id": mine, "grade": self.grade(f"f{b['id']}") or (self.grade(f"b{mine}") if mine else None)})
         return out
 
     def library_files(self):
@@ -230,13 +314,13 @@ class Books:
     def _store(self, source, key, calibre_id, title, author, stamp, part, fallback=""):
         """part＝剛抄好的檔（None＝沿用原本那份）。檔案沒問題才寫資料庫。"""
         try:
-            info = None
+            info = turned = None
             if part and os.path.dirname(part) != str(self.files):  # 等鎖的時候書搬到別的磁碟了，換名字不能跨磁碟
                 stale, part = part, self._copy(part)
                 _remove(stale)
             if part:
                 with Epub(part) as e:
-                    info = e.info(self.packs.books.values())
+                    info = e.info(self.packs.guess)
                     title = title or e.title or fallback or tr("沒有書名")
                     author = e.author if author is None else author
             with self.db.tx():
@@ -257,8 +341,12 @@ class Books:
                         if not self._file(book_id).exists():
                             raise
                     else:
-                        self.db.run("UPDATE book SET info=?, file_stamp=? WHERE id=?", (dumps(info), stamp, book_id))
+                        self.db.run("UPDATE book SET file_stamp=? WHERE id=?", (stamp, book_id))
+                        turned = self._learn(book_id, info) and old
                         self._forget_cover(book_id)
+            self.check(book_id)   # 沿用原本那份檔的
+            if turned:
+                self.seen(True)
             return self.public(book_id)
         finally:
             if part:
@@ -300,6 +388,7 @@ class Books:
                 if not self._file(book_id).exists():
                     raise NotFound(tr("這本書的檔案已經刪掉了，再加入一次就會接回原本的位置。"))
             self.db.run("UPDATE book SET on_shelf=1, removed_at=NULL WHERE id=?", (book_id,))
+            self.check(book_id)
         return self.public(book_id)
 
     def purge(self):
@@ -331,6 +420,7 @@ class Books:
                 pass
         if not self._file(book_id).exists():
             raise NotFound(tr("這本書的檔案不在了。書庫的硬碟或 NAS 沒有開的話，開了再試一次。"))
+        self.check(book_id)   # 背景還沒輪到它：打開之前先看，才不會讀到一半換語言
         self.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), book_id))
         return self.public(book_id)
 
@@ -368,12 +458,15 @@ class Books:
     def set_state(self, book_id, changes):
         self.get(book_id)
         with self.db.tx():
-            for k, v in changes.items():
-                if v is None:
-                    self.db.run("DELETE FROM book_state WHERE book_id=? AND key=?", (book_id, k))
-                else:
-                    self.db.run("INSERT INTO book_state VALUES(?,?,?,?) ON CONFLICT(book_id,key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
-                                (book_id, k, dumps(v), time.time()))
+            self._put(book_id, changes)
+
+    def _put(self, book_id, changes):
+        for k, v in changes.items():
+            if v is None:
+                self.db.run("DELETE FROM book_state WHERE book_id=? AND key=?", (book_id, k))
+            else:
+                self.db.run("INSERT INTO book_state VALUES(?,?,?,?) ON CONFLICT(book_id,key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                            (book_id, k, dumps(v), time.time()))
 
     def set_bookmark(self, book_id, mark, data):
         """書籤逐筆改，不整包蓋掉：同一本書可能開在兩個分頁。data＝None 刪除。"""

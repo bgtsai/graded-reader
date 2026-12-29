@@ -15,6 +15,7 @@ from graded_reader import newbook, packs, paras, segment  # noqa: E402
 from test_flow import BAD, ENGINES, Case, check, fx  # noqa: E402
 
 FR, JA = packs.own("book", "fr"), packs.own("book", "ja")
+PACKS = packs.Packs({"native": "zh-Hant"}, pathlib.Path("/nonexistent"))
 CUT = [  # (語言, 整段, 該切成幾句)
     (FR, "« Bonjour ! » Il partit. « Où vas-tu ? » demanda M. Dupont.", ["« Bonjour ! »", "Il partit.", "« Où vas-tu ? » demanda M. Dupont."]),
     (FR, "— Je pars, dit-elle… Puis elle sortit. Mme de Rênal, etc., rit.", ["— Je pars, dit-elle…", "Puis elle sortit.", "Mme de Rênal, etc., rit."]),
@@ -44,7 +45,7 @@ def backend(tmp):
         fx.epub(p, lang=tag, chapters=[t * 3 for t in words])
         from graded_reader.epub import Epub
         with Epub(p) as b:
-            got = b.info([packs.EN, FR, JA])
+            got = b.info(PACKS.guess)
         check(f"沒標語言也認得出 {code}", got["guess"] == code, got)
 
     # 另存成 EPUB：斜體對到新句子裡同樣的字，句子之間不加空格，注音不留在改寫裡

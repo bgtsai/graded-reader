@@ -10,6 +10,7 @@ from .text import tr
 
 
 SAMPLE_CHARS = 60_000       # 判斷語言只抽這麼多字
+SAMPLE_PIECES = 6           # 從頭到尾平均抽這麼多塊：只看開頭的話，前面放一篇別種語言的導讀就會認錯
 PICTURE_WORDS_PER_PAGE = 40  # 平均每個內文檔少於這麼多字、又幾乎檔檔有圖，當成圖片書
 FONT_OBFUSCATION = ("http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC")
 
@@ -29,6 +30,13 @@ def _find(root, name):
 def _strip(markup):
     markup = re.sub(r"(?is)<(head|script|style)\b.*?</\1\s*>", " ", markup)
     return html.unescape(re.sub(r"(?s)<[^>]*>", " ", markup))
+
+
+def _spread(text):
+    if len(text) <= SAMPLE_CHARS:
+        return text
+    size, step = SAMPLE_CHARS // SAMPLE_PIECES, len(text) / SAMPLE_PIECES
+    return " ".join(text[int(i * step):int(i * step) + size] for i in range(SAMPLE_PIECES))
 
 
 class Epub:
@@ -101,14 +109,13 @@ class Epub:
         return any(e.get("Algorithm") not in FONT_OBFUSCATION for d in _find(root, "EncryptedData")
                    for e in d if _local(e.tag) == "EncryptionMethod")
 
-    def info(self, books):
-        """books＝有哪些書的語言包，書沒標語言時拿來比。"""
+    def info(self, guess):
+        """guess(內文, 標的語言)＝內文看起來是哪種語言，跟標的一樣、看不出來是空字串（packs.py 的 guess）。"""
         lang = self._meta("language").lower().replace("_", "-")
         if self.has_drm():
             return {"kind": "drm", "lang": lang, "guess": "", "words": 0}
         words = docs = with_image = 0
-        sample = []
-        size = 0
+        texts = []
         for name in self.spine():
             try:
                 raw = self._read(name).decode("utf-8", "replace")
@@ -118,16 +125,12 @@ class Epub:
             docs += 1
             with_image += bool(re.search(r"(?i)<(img|image|svg)\b", raw))
             words += len(re.findall(r"[^\W\d_]+(?:['’][^\W\d_]+)*", text))
-            if size < SAMPLE_CHARS:
-                sample.append(text)
-                size += len(text)
+            texts.append(text)
         if not docs:
             raise BadEpub(tr("書裡沒有內文。"))
         picture = words / docs < PICTURE_WORDS_PER_PAGE and with_image / docs > 0.5
-        text = " ".join(sample)
-        # 標的語言由 packs.py 對到語言包；沒標的在這裡猜，先猜英文
-        guess = next((b.code for b in sorted(books, key=lambda b: b.code != "en") if looks_like(text, b)), "") if not lang or lang in ("und", "zxx", "mul") else ""
-        return {"kind": "picture" if picture else "text", "lang": lang, "guess": guess, "words": words}
+        text = _spread(" ".join(" ".join(texts).split()))
+        return {"kind": "picture" if picture else "text", "lang": lang, "guess": guess(text, lang), "words": words}
 
     def cover(self):
         """回傳封面圖的 bytes，沒有就 None。"""
@@ -156,16 +159,27 @@ class Epub:
 SCRIPT = {"latin": "A-Za-z\u00aa\u00ba\u00c0-\u024f\u1e00-\u1eff", "han": "\u3400-\u9fff", "kana": "\u3040-\u30ff", "hangul": "\uac00-\ud7a3\u1100-\u11ff", "cyrillic": "\u0400-\u052f", "greek": "\u0370-\u03ff\u1f00-\u1fff",
           "thai": "\u0e00-\u0e7f", "arabic": "\u0600-\u06ff", "hebrew": "\u0590-\u05ff", "devanagari": "\u0900-\u097f", "ascii": "\x00-\x7f"}
 SHARE = {"kana": 0.2}     # 日文裡漢字也多，假名有兩成就算
+LEAST_LETTERS = 200        # 內文比這少就不判斷
+ONLY = {"kana": "ja", "hangul": "ko", "thai": "th", "greek": "el", "hebrew": "he", "han": "zh"}   # 看文字就知道是哪種語言的
 
 
-def looks_like(text, book):
-    """沒標語言時用：是這種文字，而且常用字佔的比例夠高（英文的這一關擋掉法文、德文）。"""
+def written(text):
+    """只看文字認得出來的語言，沒有那種語言的包也認得（中文書標成英文）。認不出來是空字串。"""
     letters = "".join(c for c in text if c.isalpha())
-    if len(letters) < 200:
+    if len(letters) < LEAST_LETTERS:
+        return ""
+    part = lambda look: len(re.findall(f"[{SCRIPT[look]}]", letters)) / len(letters)
+    return next((lang for look, lang in ONLY.items() if part(look) >= SHARE.get(look, 0.9)), "")
+
+
+def looks_like(text, book, sure=1):
+    """是這種文字，而且常用字佔的比例夠高（英文的這一關擋掉法文、德文）。sure＝要高過語言包寫的幾倍。"""
+    letters = "".join(c for c in text if c.isalpha())
+    if len(letters) < LEAST_LETTERS:
         return False
     if len(re.findall(f"[{SCRIPT[book.look]}]", letters)) / len(letters) < SHARE.get(book.look, 0.9):
         return False
     if not book.common:
         return True
     words = re.findall(r"[a-z']+" if book.look == "ascii" else r"[^\W\d_]+", text.lower())
-    return sum(w in book.common for w in words) / max(1, len(words)) > book.share
+    return sum(w in book.common for w in words) / max(1, len(words)) > book.share * sure

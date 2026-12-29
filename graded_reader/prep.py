@@ -167,7 +167,7 @@ class Prep:
             pair = self.books.packs.pair(code)
             position, grade = json.loads(r["position"]) if r["position"] else None, self.books.grade_of(r)
             fraction = (position or {}).get("fraction") or 0
-            out.append({"id": r["id"], "title": r["title"], "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
+            out.append({"id": r["id"], "title": r["title"], "looked": self.books.looked(info), "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
                         "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": self.books.level_of(r) or self.books.packs.level(pair.book), "own": bool(self.books.level_of(r) or r["view"]), "pair": pair, "grade": grade["level"] if grade else "",
                         "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0, "view": json.loads(r["view"]) if r["view"] else ""})
         return sorted(out, key=lambda b: -b["first"])  # 沒排過的都是 0，順序不變
@@ -179,8 +179,8 @@ class Prep:
         return book["grade"] in levels and levels.index(book["grade"]) <= levels.index(book["level"])
 
     def _wanted(self, books):
-        """照順序，要做的書。"""
-        return [b for b in books if not b["hold"] and self.kinds(b) and (not b["done"] or self.mode(b) == "pick")]
+        """照順序，要做的書。還沒用內文核對過語言的先等一下，不然會照錯的語言做。"""
+        return [b for b in books if b["looked"] and not b["hold"] and self.kinds(b) and (not b["done"] or self.mode(b) == "pick")]
 
     def mode(self, book):
         """這本書要怎麼準備。外部 API 要錢：只有用外部 API 時親手選的才算數。"""

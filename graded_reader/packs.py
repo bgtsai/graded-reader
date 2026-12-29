@@ -9,6 +9,7 @@ import sqlite3
 import sys
 
 from . import paths, segment
+from .epub import ONLY, looks_like, written
 from .text import tr
 
 FORMAT = 2
@@ -24,6 +25,9 @@ LETTERS = ("ascii", "any", "char")   # 只算 A～Z／任何文字、照空格�
 SCRIPTS = ("han", "latin", "kana", "hangul", "cyrillic", "greek", "thai", "arabic", "hebrew", "devanagari")
 POSTS = ("zh-hant",)                 # 程式內建的處理，包裡只能寫名字
 DICTIONARIES = ("en",)
+LOOK = 1                 # 核對語言的做法變了就加一，書架上的全部再看一次
+SURE = 1.3               # 內文要比平常再像這麼多倍，才推翻書檔標的語言
+CHINESE = ("zh", "zho", "chi", "cmn", "yue", "lzh", "nan", "wuu", "hak")   # 都寫漢字，不能因為標得細就算不合
 
 
 class BadPack(ValueError):
@@ -311,10 +315,34 @@ class Packs:
         """這本書用哪一個包，None＝沒有合的。chosen＝使用者在書架上選的；info＝epub.py 看出來的。"""
         if chosen:
             return chosen if chosen in self.books else None
-        code = self.of_tag(info.get("lang"))
-        if code == "":
-            code = info.get("guess") or ("en" if info.get("english") else None)   # 以前上架的只記了是不是英文
+        code = self.of_tag(self.tag(info))
+        if code == "" and info.get("english"):   # 以前上架的只記了是不是英文
+            code = "en"
         return code if code in self.books else None
+
+    @staticmethod
+    def tag(info):
+        """這本書是哪種語言：內文看出來跟標的不合時以內文為準，沒有不合就是書檔標的。"""
+        return info.get("guess") or info.get("lang") or ""
+
+    @property
+    def sign(self):
+        """核對語言時用的是哪些包：多了、少了一種就要再看一次。"""
+        return f"{LOOK}/{','.join(sorted(self.books))}"
+
+    def guess(self, text, tag):
+        """內文看起來是哪種語言。跟書檔標的一樣、看不出來都是空字串，照標的。
+        標了的要更像才算數（SURE）：西班牙文、加泰隆尼亞文的書裡，法文的常用字也不少。"""
+        said, first = self.of_tag(tag), tag.split("-")[0]
+        if said in self.books and looks_like(text, self.books[said]):
+            return ""
+        for b in sorted(self.books.values(), key=lambda b: b.code != "en"):
+            if b.code == said or said != "" and not b.common and b.look not in ONLY:   # 沒寫常用字的包，同一種文字的都會像，不能推翻標的
+                continue
+            if looks_like(text, b, 1 if said == "" else SURE):
+                return b.code
+        got = "" if said == "" else written(text)
+        return "" if got == ("zh" if first in CHINESE else SHORT.get(first, first)) else got
 
     def level(self, book):
         """使用者平常看這種語言的哪一級。"""

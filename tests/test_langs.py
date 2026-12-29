@@ -20,7 +20,7 @@ def fake(folder, code="eo", levels=("L1", "L2", "L3")):
     d = fx.part("en", "book")
     d.update(code=code, name="Testish", self="Testiŝ", say="eo", level=levels[1])
     d["levels"] = [{"id": x, "rules": f"Rules of {x}."} for x in levels]
-    d["detect"] = {"letters": "latin", "common": ["zorp", "blick"], "share": 0.1}
+    d["detect"] = {**d["detect"], "letters": "latin", "share": 0.1}   # 內文借用英文的：標了 eo 的書要認得出是它
     for k in ("grade", "dictionary"):
         d.pop(k)
     p = folder / "packs" / code
