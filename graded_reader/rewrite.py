@@ -179,46 +179,124 @@ class Ask:
         self.dropped = False
 
 
+class Lane:
+    """一個模型一條線：自己的執行緒、自己手上的一批。要做什麼、做好的存在哪裡是大家共用的。
+    第 0 條是使用者選的模型來源，永遠都在；之後的由 join() 加進來。"""
+    def __init__(self, engine):
+        self.engine = engine
+        self.new = None           # 換模型來源：等手上這一批停下來才換
+        self.taken = False        # 手上有事
+        self.running = None       # 正在做的一批
+        self.main = {}            # 在做什麼（給書架看的）
+        self.idling = ""          # idle＝正在做閒著時找的事，誰來都讓；meek＝在寫短文，讓查字與改寫
+        self.call = None
+        self.why = ""             # 中斷原因
+        self.gone = False
+        self.thread = None
+
+    @property
+    def source(self):
+        return self.new or self.engine
+
+    @property
+    def free(self):
+        """馬上就能接新的事：沒事做，或手上的剛被中斷。"""
+        return self.engine.ready and not self.gone and (not self.taken or self.call is not None and self.call.cancelled)
+
+    def holds(self, key, level):
+        return self.running is not None and (key, level) in self.running["busy"]
+
+    def cheap(self):
+        """要請一條線讓開時先挑哪一條：數字小的先。"""
+        if self.idling:
+            return 0 if self.idling == "idle" else 1
+        return {"book": 2, "stock": 3, "near": 4, "next": 5}.get(self.running["stage"], 6) if self.running else 7
+
+
+class Seat:
+    """一台裝置正在看的地方。同一台裝置開好幾頁時，最後翻頁的那一頁算數。"""
+    def __init__(self):
+        self.plan = self.next = None
+        self.served = 0           # 上次輪到它是第幾次，小的先
+
+
+STAGES = ("now", "next", "near", "stock")
+
+
 def _errand(note, idle=None):
     return {"what": "story" if (note or {}).get("kind", "").startswith("STORY") else "words" if idle else "ask"}
 
 
 class Rewriter:
     def __init__(self, db, settings, engine, hub, dictionary, said, pair_of):
-        self.store, self.db, self.settings, self.engine, self.hub, self.dict, self.prompts = Store(db, said), db, settings, engine, hub, dictionary, said
+        self.store, self.db, self.settings, self.hub, self.dict, self.prompts = Store(db, said), db, settings, hub, dictionary, said
+        self.lanes = [Lane(engine)]
         self.pair_of = pair_of
         self._cv = threading.Condition(threading.RLock())
-        self.plan = self._next_plan = None
+        self._seats, self._served = {}, 0   # 裝置 → 正在看的地方
         self._have = {}           # (語言, 難度) → 已經有存檔的段落
         self._partial = {}        # (段落, 難度) → {第幾句: 文字}
+        self._by = {}             # (段落, 難度) → 寫到一半的是哪個模型寫的：換一個模型接手就從頭寫，一段裡不混兩個模型
         self._forced = set()      # 使用者按了〔重新改寫〕，有存檔也要做
         self._fails = {}
         self._asks = []
         self._aside = {}          # 外部 API：跟改寫同時進行的查字，slot → 請求
         self._edited = {}         # 剛改過提示詞的 (語言, 難度) → 語言：跟換模型一樣，等手上這一批停下來才換
-        self._new_engine = None   # 換模型來源：等手上這一批停下來才換
-        self._running = None      # 正在做的一批
-        self._main, self._side, self._told = {}, [], {}  # 現在在做什麼（給書架看的）：排隊做的那一件、跟它同時跑的（外部 API 的查字與短文）、上次推出去的
-        self._idling = ""         # idle＝正在做閒著時找的事，誰來都讓；meek＝在寫短文，讓查字與改寫
+        self._side, self._told = [], {}  # 跟排隊的同時跑的（外部 API 的查字與短文）、上次推出去的「在做什麼」
         self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None。外部 API 要錢，那時能做什麼由 server.py 的 _idle() 決定
         self.prep = None          # 由外面接上：背景處理（prep.py）
         self.names = None         # 由外面接上：人名表（names.py）
-        self._call = None
-        self._why = ""            # 中斷原因
-        self._result = {}         # 這一批已經存檔的句子，寫紀錄用
         self._stop = False
         self.on_chinese = None    # 由外面接上：中文翻好一段時呼叫
         self.rate = {zh: self._past_rate(zh) for zh in (False, True)}  # 翻中文跟改寫的速度不同
         self.waits = 0            # 翻到還沒改寫好的頁幾次
-        self._thread = threading.Thread(target=self._loop, daemon=True)
-        self._thread.start()
+        self._run(self.lanes[0])
+
+    def _run(self, lane):
+        lane.thread = threading.Thread(target=self._loop, args=(lane,), daemon=True)
+        lane.thread.start()
+
+    def join(self, engine):
+        """多一個模型一起做。"""
+        with self._cv:
+            lane = Lane(engine)
+            self.lanes = [*self.lanes, lane]
+        self._run(lane)
+        return lane
+
+    def leave(self, lane):
+        """這個模型不做了：手上那一批停下來，寫好的段落都留著，剩下的別人接手。"""
+        with self._cv:
+            lane.gone = True
+            self.lanes = [x for x in self.lanes if x is not lane]
+            self._interrupt("離開了", lane)
+            self._cv.notify_all()
+
+    # ---- 第 0 條線、最近翻頁的那一頁：只有一個模型、一台裝置時就是全部 ----
+    engine = property(lambda self: self.lanes[0].engine)
+    _new_engine = property(lambda self: self.lanes[0].new)
+    _running = property(lambda self: self.lanes[0].running)
+    _idling = property(lambda self: self.lanes[0].idling)
+
+    def _latest(self):
+        return max(self._seats.values(), key=lambda x: max(p.at for p in (x.plan, x.next) if p), default=None)
+
+    @property
+    def plan(self):
+        x = self._latest()
+        return x and x.plan
+
+    @property
+    def _next_plan(self):
+        return min((x.next for x in self._seats.values() if x.next), key=lambda p: p.at, default=None)
 
     def close(self):
         with self._cv:
             self._stop = True
             self._interrupt("結束")
             self._cv.notify_all()
-        self._thread.join(5)
+        for lane in self.lanes:
+            lane.thread.join(5)
 
     def wake(self):
         """模型狀態變了。"""
@@ -226,14 +304,14 @@ class Rewriter:
             self._cv.notify_all()
 
     # ---- 頁面呼叫 ----
-    def set_plan(self, data):
+    def set_plan(self, data, who=0):
+        """who＝哪台裝置，0 是這台電腦。"""
         plan = Plan(data, self.pair_of)
         now = bool(data.get("now"))
         with self._cv:
             plan.at = time.monotonic() + (0 if now else self.settings.get("dwell_ms") / 1000)
-            self._next_plan = plan
-            if self._idling:
-                self._interrupt("要改寫了")
+            self._seats.setdefault(who, Seat()).next = plan
+            self._make_room("要改寫了", lambda lane: lane.idling)
             keys = [p["key"] for p in plan.paras]
             for lv in plan.pair.work:
                 self._have.setdefault((plan.pair.id, lv), set()).update(self.store.have(keys, lv, plan.pair))
@@ -250,26 +328,26 @@ class Rewriter:
                 self._forced.add((k, level))
                 self._partial.pop((k, level), None)
                 self._fails.pop((k, level), None)
-            r = self._running
-            if r and r["level"] == level and set(keys) & {u[0] for u in r["units"]}:
-                self._interrupt("重新改寫")
+            for lane in self._doing_any(keys, level):
+                self._interrupt("重新改寫", lane)
             self._cv.notify_all()
 
     def use(self, engine):
         """換成另一個模型來源。寫到一半的丟掉，免得一段裡混了兩個模型。"""
         with self._cv:
-            self._new_engine = engine
+            self.lanes[0].new = engine
             for c in self._aside.values():
                 c.cancel()
-            self._interrupt("換模型")
+            self._interrupt("換模型", self.lanes[0])
             self._cv.notify_all()
 
     def edited(self, level, pair):
         """這一級的提示詞改了（或要重做）。寫到一半的丟掉，免得一段裡混了兩種提示詞。"""
         with self._cv:
             self._edited[pair.id, level] = pair
-            if self._running and self._slot(self._running) == (pair.id, level):
-                self._interrupt("改了提示詞")
+            for lane in self.lanes:
+                if lane.running and self._slot(lane.running) == (pair.id, level):
+                    self._interrupt("改了提示詞", lane)
             self._cv.notify_all()
 
     @property
@@ -278,18 +356,19 @@ class Rewriter:
         寫存檔、紀錄用 engine；問「現在要不要錢、能不能問」一律用這個，不然剛換過去選的書會記成沒付錢的。"""
         return self._new_engine or self.engine
 
-    def _swap(self):
-        if self._new_engine:
-            self.engine, self._new_engine = self._new_engine, None
-            self._partial.clear()
-            self._fails.clear()
-        for (_, lv), pair in self._edited.items():
+    def _swap(self, lane):
+        if lane.new:
+            lane.engine, lane.new = lane.new, None
+            self._fails.clear()  # 寫到一半的不用清：換了模型接手本來就從頭寫（_half）
+        # 別條線還在用舊的提示詞做：等它也停下來
+        done = {slot: pair for slot, pair in self._edited.items() if not any(x.running and self._slot(x.running) == slot for x in self.lanes if x is not lane)}
+        for (_, lv), pair in done.items():
             for x in (self._partial, self._fails):  # 別種語言的同一級也清掉，頂多重做一段
                 for k in [k for k in x if k[1] == lv]:
                     del x[k]
             self._have[pair.id, lv] = self.store.all(lv, pair)
-        if self._edited:
-            self._edited.clear()
+        if done:
+            self._edited = {k: v for k, v in self._edited.items() if k not in done}
             if self.prep:
                 self.prep.recount()
 
@@ -301,10 +380,9 @@ class Rewriter:
                 self.store.undrop(keys, level)
             else:
                 self.store.drop(keys, level)
-                r = self._running
-                if r and r["level"] == level and gone & {u[0] for u in r["units"]}:
-                    r["dropped"] = True  # 還在路上的字不要再收
-                    self._interrupt("刪掉了")
+                for lane in self._doing_any(gone, level):
+                    lane.running["dropped"] = True  # 還在路上的字不要再收
+                    self._interrupt("刪掉了", lane)
             for x in (self._partial, self._fails):
                 for k in [k for k in x if k[1] == level and k[0] in gone]:
                     del x[k]
@@ -315,10 +393,9 @@ class Rewriter:
     def hush(self, keys, level, change):
         """這些段落的這一種先停手（寫到一半的丟掉、正在做的停下來重做），拿著鎖做 change()。改譯名用。"""
         with self._cv:
-            r = self._running
-            if r and r["level"] == level and keys & {u[0] for u in r["units"]}:
-                r["dropped"] = True
-                self._interrupt("改了譯名")
+            for lane in self._doing_any(keys, level):
+                lane.running["dropped"] = True
+                self._interrupt("改了譯名", lane)
             for k in [k for k in self._partial if k[1] == level and k[0] in keys]:
                 del self._partial[k]
             out = change()
@@ -335,15 +412,14 @@ class Rewriter:
             return self._ask_outside(messages, max_tokens, slot, book_id, note)
         a = Ask(messages, max_tokens, slot, note=note)
         with self._cv:
-            if not self.source.ready:
+            if not any(lane.source.ready for lane in self.lanes):
                 raise NotReady(tr("模型還沒好。"))
             for old in [x for x in self._asks if slot and x.slot == slot]:
                 self._asks.remove(old)
                 old.error = SUPERSEDED
                 old.done.set()
             self._asks.append(a)
-            if not a.meek or self._gives_way():
-                self._interrupt("查字插隊")
+            self._make_room("查字插隊", lambda lane: not a.meek or self._gives_way(lane))
             self._cv.notify_all()
         if not a.done.wait(timeout):
             with self._cv:
@@ -355,9 +431,26 @@ class Rewriter:
             raise Superseded(tr(SUPERSEDED)) if a.error is SUPERSEDED else NotReady(a.error)
         return a.answer
 
-    def _gives_way(self):
+    @staticmethod
+    def _gives_way(lane):
         """正在做的連寫短文也要讓：背景處理，或閒著時自己找的事。"""
-        return self._running["stage"] == "book" if self._running else self._idling == "idle"
+        return lane.running["stage"] == "book" if lane.running else lane.idling == "idle"
+
+    def _doing_any(self, keys, level):
+        """手上正在做這些段落的線。"""
+        return [lane for lane in self.lanes if any(lane.holds(k, level) for k in keys)]
+
+    def _elsewhere(self, key, level, lane):
+        """正在別條線手上。"""
+        return lane is not None and any(x.holds(key, level) for x in self.lanes if x is not lane)
+
+    def _make_room(self, why, may):
+        """有事要馬上做：有空著的線就讓它來，沒有才請一條停下來。"""
+        if any(lane.free for lane in self.lanes):
+            return
+        found = min((lane for lane in self.lanes if lane.call and may(lane)), key=Lane.cheap, default=None)
+        if found:
+            self._interrupt(why, found)
 
     def _ask_outside(self, messages, max_tokens, slot, book_id, note=None):
         """外部 API 可以同時做好幾件事，不用插隊，也不用讓正在改寫的那批白花錢。"""
@@ -394,22 +487,36 @@ class Rewriter:
     @property
     def doing(self):
         """模型現在在做什麼：{what: near 正在讀的那幾頁／book 背景處理／ask 查字／words 單詞本的中文／story 短文, book_id, title, level}，沒事是空的。"""
-        return self._main or (self._side[-1] if self._side else {})
+        return next((lane.main for lane in self.lanes if lane.main), None) or (self._side[-1] if self._side else {})
 
-    def _doing(self, main=None):
+    def _doing(self, lane=None, main=None):
         """有變就推給頁面。一件接著一件做的時候中間不會變成空的：真的沒有下一件才叫這裡清掉。"""
         with self._cv:
             if main is not None:
-                self._main = main
+                lane.main = main
             now = self.doing
             if now != self._told:
                 self._told = now
                 self.hub.send("doing", doing=now)
 
-    def progress(self, plan=None):
-        """目前頁的進度與往後備好幾頁。"""
+    def _tell(self):
+        """每一頁只收到自己的進度。"""
         with self._cv:
-            plan = plan or self._next_plan or self.plan
+            told = {p.client: self.progress(p) for p in (x.next or x.plan for x in self._seats.values())}
+        for client, out in told.items():
+            self.hub.send("progress", to=client, **out)
+
+    def progress_of(self, client):
+        """這一頁自己的進度；還沒說過看到哪裡是 None。"""
+        with self._cv:
+            plan = next((p for x in self._seats.values() for p in (x.next, x.plan) if p and p.client == client), None)
+            return self.progress(plan) if plan else None
+
+    def progress(self, plan=None):
+        """目前頁的進度與往後備好幾頁。沒說是哪一頁就是最近翻的那一頁。"""
+        with self._cv:
+            x = self._latest()
+            plan = plan or x and (x.next or x.plan)
             if not plan:
                 return None
             total = done = 0
@@ -472,59 +579,82 @@ class Rewriter:
     def count(self, level, pair):
         return len(self._have.get((pair.id, level), ()))
 
-    def lacks(self, key, level, pair):
-        return not self._done(key, level, pair) and self._fails.get((key, level), 0) < FAILS_MAX
+    def lacks(self, key, level, pair, lane=None):
+        return not self._done(key, level, pair) and self._fails.get((key, level), 0) < FAILS_MAX and not self._elsewhere(key, level, lane)
 
-    def _front(self):
-        """眼前的頁還有沒有要做的。"""
-        return self._pick(self.plan) if self.plan and self.hub.gone_for(self.plan.client) <= GONE_S else None
+    def _live(self):
+        """還開著的頁面。"""
+        return [x for x in self._seats.values() if x.plan and self.hub.gone_for(x.plan.client) <= GONE_S]
 
-    def _interrupt(self, why):
-        if self._call and not self._call.cancelled:
-            self._why = why
-            self._call.cancel()
+    def _front(self, lane):
+        """大家眼前的頁還有沒有要做的。越急的先，一樣急的輪流。"""
+        best = None
+        for x in self._live():
+            job = self._pick(x.plan, lane)
+            if job:
+                rank = STAGES.index(job["stage"]), x.served
+                if best is None or rank < best[0]:
+                    best = rank, {**job, "seat": x}
+        return best and best[1]
 
-    def _loop(self):
+    def _interrupt(self, why, lane=None):
+        """沒說哪一條就是全部。"""
+        for x in [lane] if lane else self.lanes:
+            if x.call and not x.call.cancelled:
+                x.why = why
+                x.call.cancel()
+
+    def _loop(self, lane):
         while True:
             with self._cv:
-                job = None
-                while not self._stop:
-                    self._swap()
-                    job = self._choose()
+                job, lane.taken = None, False
+                while not self._stop and not lane.gone:
+                    self._swap(lane)
+                    job = self._choose(lane)
                     if job:
+                        lane.taken = True
+                        if not isinstance(job, Ask):
+                            lane.running = job  # 放開鎖之前就記好，別條線才不會挑到同一段
                         break
                     # 等：新的狀態、模型好了，或停留時間到
-                    self._doing({})
+                    self._doing(lane, {})
                     p = self._next_plan
                     wait = max(0.01, p.at - time.monotonic()) if p else 5
                     self._cv.wait(wait)
-                if self._stop:
-                    return
+                if self._stop or lane.gone:
+                    return self._doing(lane, {})
             try:
                 if isinstance(job, Ask):
-                    self._do_ask(job)
+                    self._do_ask(lane, job)
                 else:
-                    self._do_batch(job)
+                    self._do_batch(lane, job)
             except Exception:  # noqa: BLE001 — 排程執行緒不能死，不然之後全部不會動
                 traceback.print_exc()
+                lane.running = None
                 time.sleep(1)
 
     def _adopt(self):
         """停留時間到了，換成新的狀態；正在做的那批如果不該先做就中斷。"""
-        p = self._next_plan
-        if not p or time.monotonic() < p.at:
-            return
-        old, self.plan, self._next_plan = self.plan, p, None
+        for x in self._seats.values():
+            if x.next and time.monotonic() >= x.next.at:
+                self._turned(x)
+
+    def _turned(self, x):
+        old, x.plan, x.next = x.plan, x.next, None
+        p = x.plan
         g = self.progress(p)
         if old and g["done"] < g["sentences"] and old.pages[0] and p.pages[0] and old.paras[old.pages[0][0]]["key"] != p.paras[p.pages[0][0]]["key"]:
             self.waits += 1
 
-    def _choose(self):
+    def _choose(self, lane):
         self._adopt()
-        if not self.engine.ready:
+        if not lane.engine.ready:
             return None
         ask = next((a for a in self._asks if not a.meek), None)
-        job = ask or self._front()
+        job = ask or self._front(lane)
+        if job and not ask:
+            self._served += 1
+            job.pop("seat").served = self._served
         if not job and not self._next_plan:
             job = ask = next(iter(self._asks), None)
         if ask:
@@ -532,25 +662,32 @@ class Rewriter:
         if job or self._next_plan:
             return job
         behind = self.prep is not None and self.prep.on
-        found = self.idle_job(self.engine.model) if self.idle_job else None
+        alone = not any(x.idling == "idle" for x in self.lanes if x is not lane)  # 兩條線同時問會拿到同一件
+        found = self.idle_job(lane.engine.model) if self.idle_job and alone else None
         if found:
             return Ask(*found[:2], on_done=found[2], note=found[3] if len(found) > 3 else None)
-        return self.prep.job() if behind else None
+        return self.prep.job(lane) if behind else None
 
-    def _rules(self):
+    def _rules(self, lane=None):
         s = self.settings.all()
-        return {**s, "near_levels": 0} if self.engine.outside and not s["api_near"] else s
+        return {**s, "near_levels": 0} if (lane or self.lanes[0]).engine.outside and not s["api_near"] else s
 
-    def _pick(self, plan):
-        s = self._rules()
+    def _half(self, key, level, lane):
+        """寫到一半的句子。別的模型寫的不算。"""
+        x = key, level
+        mine = lane is None or self._by.get(x, lane.engine.model) == lane.engine.model
+        return self._partial.get(x, {}) if mine else {}
+
+    def _pick(self, plan, lane=None):
+        s = self._rules(lane)
         order = plan.order(s)
         for at, (stage, level, i) in enumerate(order):
-            if not self._wanted(plan, level, i):
+            if not self._wanted(plan, level, i, lane):
                 continue
             units, words, last, used = [], 0, i - 1, set()
             for _, lv, j in order[at:]:
                 # 一批要連續、同一級：中間隔著不改寫的段落沒關係
-                if lv != level or j <= last or any(plan.worth(x, lv) for x in range(last + 1, j)) or not self._wanted(plan, lv, j):
+                if lv != level or j <= last or any(plan.worth(x, lv) for x in range(last + 1, j)) or not self._wanted(plan, lv, j, lane):
                     break
                 p = plan.paras[j]
                 if units and (self._fails.get((p["key"], level)) or self._fails.get((plan.paras[i]["key"], level))):
@@ -558,10 +695,7 @@ class Rewriter:
                 if p["key"] in used:  # 內文一模一樣的段落只做一次
                     last = j
                     continue
-                no = heading.label(p["sents"])
-                if no and heading.alone(p["sents"], no):
-                    self._partial.setdefault((p["key"], level), {})[0] = f"{no} "
-                have = self._partial.get((p["key"], level), {})
+                have = {**self._half(p["key"], level, lane), **self._label(p)}
                 rest = [(p["key"], n, t) for n, t in enumerate(p["sents"]) if n not in have]
                 size = sum(segment.words(t, plan.pair.book) for _, _, t in rest)
                 if units and words + size > s["batch_words"]:
@@ -576,83 +710,94 @@ class Rewriter:
                 last = j
                 if words >= s["batch_words"]:
                     break
-            return {"stage": stage, "level": level, "units": units, "words": words, "plan": plan, "first": i, "retries": s["retries"]}
+            return {"stage": stage, "level": level, "units": units, "words": words, "plan": plan, "first": i, "retries": s["retries"], "busy": {(u[0], level) for u in units}}
         return None
 
-    def _wanted(self, plan, level, i):
-        k = plan.paras[i]["key"]
-        return not self._done(k, level, plan.pair) and self._fails.get((k, level), 0) < FAILS_MAX
+    @staticmethod
+    def _label(p):
+        """目錄號碼自己一句的（`VI.`）：不用問模型，直接填。"""
+        no = heading.label(p["sents"])
+        return {0: f"{no} "} if no and heading.alone(p["sents"], no) else {}
 
-    def check_running(self):
-        """有新狀態時由監看執行緒呼叫：該讓路就中斷。"""
+    def _wanted(self, plan, level, i, lane=None):
+        k = plan.paras[i]["key"]
+        return self.lacks(k, level, plan.pair, lane)
+
+    def check_running(self, lane):
+        """有新狀態時由監看執行緒呼叫：該讓路就中斷。別條線空著時不用讓，那一條會去做。"""
         with self._cv:
             self._adopt()
-            r = self._running
-            if r and r["stage"] == "book":  # 背景處理：眼前要用的一來就讓路
-                if self._front():
-                    self._interrupt("目前頁要先做")
+            r = lane.running
+            if not r:
+                return
+            spare = any(x.free for x in self.lanes if x is not lane)
+            if r["stage"] == "book":  # 背景處理：眼前要用的一來就讓路
+                if not spare and self._front(lane):
+                    self._interrupt("目前頁要先做", lane)
                 elif not self.prep.still(r["plan"]):
-                    self._interrupt("不用準備這本了")
+                    self._interrupt("不用準備這本了", lane)
                 elif self.prep.jumping(r["plan"]):
-                    self._interrupt("別本要先做")
+                    self._interrupt("別本要先做", lane)
                 return
-            if not r or not self.plan:
+            if not self.plan:
                 return
-            plan = self.plan
-            if self.hub.gone_for(plan.client) > GONE_S:
-                return self._interrupt("頁面關掉了")
-            busy = {(u[0], r["level"]) for u in r["units"]}
-            wanted = {(plan.paras[i]["key"], lv) for _, lv, i in plan.order(self._rules())}
-            now = {(plan.paras[i]["key"], lv) for lv in plan.show for i in plan.pages[0] if plan.worth(i, lv) and self._wanted(plan, lv, i)}
-            if now and not now & busy:
-                self._interrupt("目前頁要先做")
+            plans, rules, busy = [x.plan for x in self._live()], self._rules(lane), r["busy"]
+            if not plans:
+                return self._interrupt("頁面關掉了", lane)
+            wanted = {(plan.paras[i]["key"], lv) for plan in plans for _, lv, i in plan.order(rules)}
+            now = {(plan.paras[i]["key"], lv) for plan in plans for lv in plan.show for i in plan.pages[0] if plan.worth(i, lv) and self._wanted(plan, lv, i, lane)}
+            if now and not now & busy and not spare:
+                self._interrupt("目前頁要先做", lane)
             elif not busy & wanted:
-                self._interrupt("翻到別的地方了")
+                self._interrupt("翻到別的地方了", lane)
 
-    def _do_ask(self, a):
+    def _do_ask(self, lane, a):
         if a.dropped:
             return
-        self._idling = "idle" if a.on_done else "meek" if a.meek else ""
+        lane.idling = "idle" if a.on_done else "meek" if a.meek else ""
         what = _errand(a.note, a.on_done)
-        self._doing(what)
-        call = self._begin({"story": "複習短文", "words": "補單詞本的中文", "ask": "查字或整句"}[what["what"]], a.messages, a.max_tokens, a.note)
+        self._doing(lane, what)
+        call = self._begin(lane, {"story": "複習短文", "words": "補單詞本的中文", "ask": "查字或整句"}[what["what"]], a.messages, a.max_tokens, a.note)
         try:
             a.answer = call.text().strip()
         except Cancelled:
             a.error = SUPERSEDED
         except ModelError as e:
             a.error = tr("模型沒有回答，再試一次。")
-            self._trouble(e)
+            self._trouble(lane, e)
         finally:
-            self._end_call()
-            self._idling = ""
+            self._end_call(lane)
+            lane.idling = ""
             a.done.set()
         if a.on_done and a.error is not SUPERSEDED:
             a.on_done(a.answer)
 
-    def _begin(self, what, messages, max_tokens, note):
+    def _begin(self, lane, what, messages, max_tokens, note):
         """what＝寫進當機記錄的說明，不能有書的內文。"""
-        call = self.engine.call(messages, max_tokens, note)
-        call.step = self.engine.journal.step(what)
+        call = lane.engine.call(messages, max_tokens, note)
+        call.step = lane.engine.journal.step(what)
         with self._cv:
-            self._why = ""
-            self._call = call
-            changed = self._running and self._slot(self._running) in self._edited
-            if self._stop or self._new_engine or changed or ((self._running or self._idling) and any(not a.meek or self._gives_way() for a in self._asks)):
-                self._interrupt("換模型" if self._new_engine else "改了提示詞" if changed else "查字插隊")  # 兩次請求之間來的，那時沒有東西可以中斷
+            lane.why = ""
+            lane.call = call
+            changed = lane.running and self._slot(lane.running) in self._edited
+            if self._stop or lane.gone or lane.new or changed:
+                self._interrupt("換模型" if lane.new else "改了提示詞" if changed else "離開了", lane)
+            elif (lane.running or lane.idling) and any(not a.meek or self._gives_way(lane) for a in self._asks) and not any(x.free for x in self.lanes if x is not lane):
+                self._interrupt("查字插隊", lane)  # 兩次請求之間來的，那時沒有東西可以中斷
         return call
 
-    def _end_call(self):
+    def _end_call(self, lane):
         with self._cv:
-            call, self._call = self._call, None
+            call, lane.call = lane.call, None
         speed = call.timings.get("predicted_per_second")
         call.step.end("中斷" if call.cancelled else "完成" if call.finish else "失敗", f"{speed:.0f} token/秒" if speed else "")
 
-    def _trouble(self, e):
+    @staticmethod
+    def _trouble(lane, e):
         if isinstance(e, Hung):
-            self.engine.hung()
+            lane.engine.hung()
         elif isinstance(e, Down):
-            self.engine.down(e)
+            lane.engine.down(e)
 
     def _context(self, job):
         """這批第一句前面的原文。"""
@@ -666,25 +811,37 @@ class Rewriter:
             text = plan.before + " " + text
         return prompts.tail(text)
 
-    def _do_batch(self, job):
+    def _take_over(self, job, model):
+        """開始寫之前：別的模型寫到一半的丟掉；不用問的號碼先填好。"""
+        paras = {p["key"]: p for p in job["plan"].paras}
+        for x in job["busy"]:
+            if self._by.get(x, model) != model:
+                self._partial.pop(x, None)
+            self._by[x] = model
+            label = self._label(paras[x[0]])
+            if label:
+                self._partial.setdefault(x, {}).update(label)
+
+    def _do_batch(self, lane, job):
         level, plan = job["level"], job["plan"]
         system = self.prompts.system(level, plan.pair)  # 一批從頭到尾用同一份，做到一半改了提示詞也不會記錯版本
-        model, version, context = self.engine.model, prompts.version_of(system), self._context(job)
-        job.update(system=system, version=version, names={}, held={}, hold=False)
+        model, version, context = lane.engine.model, prompts.version_of(system), self._context(job)
+        job.update(system=system, version=version, model=model, names={}, held={}, hold=False, result={})  # result＝已經存檔的句子，寫紀錄用
         if self.names and level == plan.pair.tag:
-            job.update(names=self.names.of(plan.book_id, [u[2] for u in job["units"]], plan.pair), hold=job["retries"] > 0 and not self.engine.outside)  # 外部 API 重送要錢，不為了人名重送
+            job.update(names=self.names.of(plan.book_id, [u[2] for u in job["units"]], plan.pair), hold=job["retries"] > 0 and not lane.engine.outside)  # 外部 API 重送要錢，不為了人名重送
         with self._cv:
-            self._running, self._result = job, {}
+            lane.running = job
+            self._take_over(job, model)
         attempts, status, reason = [], "ok", None
         begin = time.monotonic()
         units = job["units"]
         self.hub.send("batch", level=level, stage=job["stage"])
-        self._doing({"what": "book" if job["stage"] == "book" else "near", "book_id": plan.book_id, "title": plan.title, "level": level})
+        self._doing(lane, {"what": "book" if job["stage"] == "book" else "near", "book_id": plan.book_id, "title": plan.title, "level": level})
         watcher = threading.Event()
-        threading.Thread(target=self._guard, args=(watcher,), daemon=True).start()
+        threading.Thread(target=self._guard, args=(lane, watcher), daemon=True).start()
         try:
             for turn in range(job["retries"] + 1):
-                self._request(level, units, context if turn == 0 else self._context({**job, "units": units}), attempts, fresh=turn > 0)
+                self._request(lane, level, units, context if turn == 0 else self._context({**job, "units": units}), attempts, fresh=turn > 0)
                 # 已經存檔的段落不在 partial 裡，要先排除
                 short = [k for k in dict.fromkeys(u[0] for u in units) if not self._done(k, level, plan.pair)
                          and any(u[0] == k and u[1] not in self._partial.get((k, level), {}) for u in units)]
@@ -696,13 +853,13 @@ class Rewriter:
                 gaps = {u[0] for u in units if u[0] in short and u[1] not in self._partial.get((u[0], level), {}) and u[:2] not in held}
                 units = [u for u in job["units"] if u[0] in gaps or u[0] in short and u[:2] in held]
         except Cancelled:
-            status, reason = "interrupted", self._why
+            status, reason = "interrupted", lane.why
         except Down as e:  # 不是這一段的問題，不算它失敗
             status, reason = "interrupted", str(e)
-            self._trouble(e)
+            self._trouble(lane, e)
         except ModelError as e:
             status, reason = "failed", str(e)
-            self._trouble(e)
+            self._trouble(lane, e)
         finally:
             watcher.set()
         seconds = time.monotonic() - begin
@@ -715,14 +872,14 @@ class Rewriter:
                 # 如果其實是顯示卡的問題，後面的段落也會當，由 engine 的次數上限停下來
                 for k in dict.fromkeys(u[0] for u in units):
                     self._fails[(k, level)] = self._fails.get((k, level), 0) + 1
-            out = [self._result.get((u[0], u[1])) or self._partial.get((u[0], level), {}).get(u[1]) for u in job["units"]]
+            out = [job["result"].get((u[0], u[1])) or self._partial.get((u[0], level), {}).get(u[1]) for u in job["units"]]
             while len(self._partial) > PARTIAL_MAX:
                 self._partial.pop(next(iter(self._partial)))
         source = [u[2] for u in job["units"]]
         self.store.log(
             system,
             at=time.time(), book_id=plan.book_id, title=plan.title, chapter=plan.paras[job["first"]]["chapter"], level=level, stage=job["stage"],
-            model=model, engine=self.engine.version, prompt=version, params={"temperature": 0.3, "retries": job["retries"], "batch_words": self.settings.get("batch_words")},
+            model=model, engine=lane.engine.version, prompt=version, params={"temperature": 0.3, "retries": job["retries"], "batch_words": self.settings.get("batch_words")},
             source=[[u[0], u[1], u[2]] for u in job["units"]], context=context, attempts=attempts, result=out,
             checks=checks.inspect(level, source, out, self.dict, plan.pair) if status == "ok" else {}, words=job["words"], seconds=round(seconds, 2),
             tok_s=next((a["tok_s"] for a in attempts if a.get("tok_s")), None), status=status, reason=reason)
@@ -730,19 +887,19 @@ class Rewriter:
             self.hub.send("failed", level=level, keys=list(dict.fromkeys(u[0] for u in units)), message=reason)
             time.sleep(0.5)
         with self._cv:
-            self._running = None
-        self.hub.send("progress", **(self.progress() or {}))
+            lane.running = None
+        self._tell()
         if self.prep:
             self.prep.tell()
 
-    def _guard(self, done):
+    def _guard(self, lane, done):
         while not done.wait(0.1):
-            self.check_running()
+            self.check_running(lane)
 
-    def _request(self, level, units, context, attempts, fresh):
+    def _request(self, lane, level, units, context, attempts, fresh):
         """送一次。寫完的句子邊收邊放進 partial；fresh＝重送，比原本完整才換掉。"""
         sents = [re.sub(r"\s*\[\d+\]", "", u[2]) for u in units]  # 原文的註腳號碼會跟句子編號混在一起
-        job, pair = self._running, self._running["plan"].pair
+        job, pair = lane.running, lane.running["plan"].pair
         texts = {p["key"]: p["sents"] for p in job["plan"].paras}
         labels = {n: no for n, u in enumerate(units, 1) if u[1] == 0 and (no := heading.label(texts[u[0]]))}  # 號碼跟名稱同一句的：只送名稱
         sents = [s[len(labels[n]):].strip() if n in labels else s for n, s in enumerate(sents, 1)]
@@ -752,7 +909,7 @@ class Rewriter:
         count = sum(segment.words(s, pair.book) for s in sents)
         what = f"{'翻譯' if translated(level) else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景處理' if job['stage'] == 'book' else '閱讀中'}"
         extra = {"names": self.names.note(job["names"], pair), "ask": self.names.request(pair) if ask else ""} if chinese else {}
-        call = self._begin(what, prompts.messages(level, sents, pair, context, job["system"], **extra), 300 + 4 * count + (200 if ask else 0), {"kind": level, "book_id": job["plan"].book_id, "words": count})
+        call = self._begin(lane, what, prompts.messages(level, sents, pair, context, job["system"], **extra), 300 + 4 * count + (200 if ask else 0), {"kind": level, "book_id": job["plan"].book_id, "words": count})
         record = {"units": [[u[0], u[1]] for u in units]}
         attempts.append(record)
         begin = time.monotonic()
@@ -768,13 +925,13 @@ class Rewriter:
             if not found or fresh:
                 return
             with self._cv:
-                if self._running.get("dropped"):
+                if job.get("dropped"):
                     return
                 for n, text in found.items():
                     key, j, _ = units[n - 1]
                     self._partial.setdefault((key, level), {})[j] = text
-                    self._settle(key, level)
-            self.hub.send("progress", **(self.progress() or {}))
+                    self._settle(job, key, level)
+            self._tell()
         try:
             for piece in call.stream():
                 take(parser.feed(piece))
@@ -783,9 +940,9 @@ class Rewriter:
                 self.names.asked(ask)
                 self.names.learn(job["plan"].book_id, parser.zero, [(sents[n - 1], t) for n, t in got.items()], pair)
             if fresh:
-                self._better(level, units, got)
+                self._better(job, level, units, got)
         finally:
-            self._end_call()
+            self._end_call(lane)
             record.update(raw=parser.raw, extra=parser.extra, finish=call.finish, timings=call.timings, seconds=round(time.monotonic() - begin, 2),
                           tok_s=round(call.timings.get("predicted_per_second", 0), 1) or None)
 
@@ -797,10 +954,10 @@ class Rewriter:
             return None
         return text
 
-    def _better(self, level, units, got):
+    def _better(self, job, level, units, got):
         """重送的結果：每段各自比，漏得比較少才整段換掉。"""
         with self._cv:
-            if self._running.get("dropped"):
+            if job.get("dropped"):
                 return
             for key in dict.fromkeys(u[0] for u in units):
                 mine = {u[1]: got[n] for n, u in enumerate(units, 1) if u[0] == key and n in got}
@@ -810,24 +967,25 @@ class Rewriter:
                     for j in asked:
                         old.pop(j, None)
                     old.update(mine)
-                self._settle(key, level)
+                self._settle(job, key, level)
 
-    def _settle(self, key, level, gaps=False):
+    def _settle(self, job, key, level, gaps=False):
         """整段都有了就存檔。gaps＝重送過還是漏，缺的記成 null，畫面顯示原文。"""
         part = self._partial.get((key, level), {})
-        plan, version = self._running["plan"], self._running["version"]
+        plan, version = job["plan"], job["version"]
         sents = next(p["sents"] for p in plan.paras if p["key"] == key)
         if len(part) < len(sents) and not gaps:
             return
         out = [quotes.fix(level, s, part.get(j), plan.pair.book, plan.pair.native) for j, s in enumerate(sents)]
-        self.store.save(key, level, self.engine.model, version, out)
+        self.store.save(key, level, job["model"], version, out)
         if level == plan.pair.tag and self.on_chinese:
-            self.on_chinese(sents, out, self.engine.model, version, plan.pair)
+            self.on_chinese(sents, out, job["model"], version, plan.pair)
         for j, t in enumerate(out):
-            self._result[(key, j)] = t
+            job["result"][(key, j)] = t
         self._have.setdefault((plan.pair.id, level), set()).add(key)
         self._forced.discard((key, level))
         self._partial.pop((key, level), None)
+        self._by.pop((key, level), None)
         self._fails.pop((key, level), None)
         self.hub.send("para", level=level, key=key, out=out)
 
@@ -844,7 +1002,7 @@ class Rewriter:
             part = self._partial.setdefault((key, level), {})
             asked = {u[1] for u in job["units"] if u[0] == key}
             if asked | part.keys() >= set(range(len(sents))):
-                self._settle(key, level, gaps=True)
+                self._settle(job, key, level, gaps=True)
             else:
                 for j in asked - part.keys():
                     part[j] = None

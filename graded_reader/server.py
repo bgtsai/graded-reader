@@ -1199,7 +1199,7 @@ def rewrite_get(app, req):
 
 @route("PUT", r"/api/rewrite/plan")
 def rewrite_plan(app, req):
-    return {"progress": app.rewriter.set_plan(req.json_object()), "engine": app.engine.snapshot()}
+    return {"progress": app.rewriter.set_plan(req.json_object(), req.device or 0), "engine": app.engine.snapshot()}
 
 
 @route("POST", r"/api/rewrite/redo")
@@ -1358,11 +1358,12 @@ def pair(app, req):
 def events(app, req):
     """開著的頁面一條連線。連上先給完整狀態，之後有變才送；沒事每 PING_S 秒送一行，斷線才發現得了。"""
     app.lan.reading += req.lan
-    q = app.hub.join(req.query.get("client", "")[:100])
+    client = req.query.get("client", "")[:100]
+    q = app.hub.join(client)
     try:
         req.close_connection = True
         req.start_stream("text/event-stream; charset=utf-8")
-        first = {"type": "hello", "version": __version__, "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot(), "prep": app.prep.tell(), "doing": app.rewriter.doing}
+        first = {"type": "hello", "version": __version__, "engine": app.engine.snapshot(), "progress": app.rewriter.progress_of(client), "download": app.download.snapshot(), "prep": app.prep.tell(), "doing": app.rewriter.doing}
         req.wfile.write(sse(first, req.veil))
         while True:
             try:

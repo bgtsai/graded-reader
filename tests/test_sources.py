@@ -317,7 +317,7 @@ def whole(app, c, api, tmp, vault):
     c("PUT", f"/api/books/{book}/prep", {"mode": "pick", "kinds": ["A2"]})
     api.log.clear()
     # 手上那一批還沒停下來，engine 還是舊的：這時候也要照新的來源算（Windows 上連關掉的埠要兩秒，真的發生過）
-    swap, app.rewriter._swap = app.rewriter._swap, lambda: None
+    swap, app.rewriter._swap = app.rewriter._swap, lambda lane: None
     s, _ = c("POST", f"/api/sources/{one}/use")
     check("還沒停下來就照新的算", s == 200 and app.prep.status()["detail"][book]["mode"] == "off", (s, app.prep.status()["detail"][book]))
     app.prep.choose(book, "pick", ["A2"])
@@ -454,7 +454,7 @@ MUTANTS = [
     ("remote.py", "if e.wait is None:\n                return self._set", "if False:\n                return self._set", "停住之後一次都不再送"),
     ("remote.py", "if full and self.state == \"ready\":", "if False:", "到了上限就停"),
     ("remote.py", "if self.sent:  #", "if self.sent and self.finish:  #", "中斷的那次也記"),
-    ("rewrite.py", "return {**s, \"near_levels\": 0} if self.engine.outside", "return s if self.engine.outside", "上下各一級不預先做"),
+    ("rewrite.py", "return {**s, \"near_levels\": 0} if (lane or self.lanes[0]).engine.outside", "return s if (lane or self.lanes[0]).engine.outside", "上下各一級不預先做"),
     ("rewrite.py", "        if self.source.outside:\n            return self._ask_outside(messages, max_tokens, slot, book_id, note)\n", "", "查字沒有打斷"),
     ("rewrite.py", "except Down as e:  # 不是這一段的問題，不算它失敗\n            status, reason = \"interrupted\"", "except Down as e:\n            status, reason = \"failed\"", "不算這一段失敗"),
     ("rewrite.py", "return self._new_engine or self.engine", "return self.engine", "還沒停下來"),

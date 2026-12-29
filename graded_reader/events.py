@@ -35,9 +35,10 @@ class Hub:
             t = self._left.get(client)
             return 0 if t is None else time.monotonic() - t
 
-    def send(self, kind, **data):
+    def send(self, kind, to=None, **data):
+        """to＝只給這一頁。"""
         with self._lock:
-            subs = list(self._subs)
+            subs = [q for q, client in self._subs.items() if to is None or client == to]
         for q in subs:
             try:
                 q.put_nowait({"type": kind, **data})

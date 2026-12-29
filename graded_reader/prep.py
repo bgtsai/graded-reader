@@ -101,7 +101,8 @@ class Prep:
         self.db, self.settings, self.books, self.rewriter, self.hub = db, settings, books, rewriter, hub
         self._lock = threading.RLock()
         self._list, self._out, self._bad = [], {}, {}
-        self._now = None           # 正在做的那本書
+        self._now = {}             # 哪一條線正在做哪本書
+        self._chapters = {}        # (書, 種類, 章) → 哪個模型在做：一章只用同一個模型，文筆才不會忽然變
         self._jump = None          # 剛排到最前面的書：手上是別本就停下來換它
         self._told, self._tell, self._n = None, threading.Lock(), 0
         self._stop, self._look = False, threading.Event()
@@ -273,7 +274,7 @@ class Prep:
                 self.books.set_state(i, {"prep_first": most + last - n})
             self._list = self._books()
             if line[0] != top:
-                self._now = self._jump = line[0]
+                self._now, self._jump = {None: line[0]}, line[0]
         self.rewriter.wake()
         self.changed()
         self.tell()
@@ -354,8 +355,11 @@ class Prep:
         self.changed()
 
     # ---- 挑工作（rewrite.py 拿著鎖呼叫）----
-    def job(self):
-        was, self._now = self._now, None
+    def job(self, lane=None):
+        """lane＝哪個模型來問的。"""
+        was = self._now.pop(lane, None) or self._now.pop(None, None)
+        for gone in self._now.keys() - {None, *self.rewriter.lanes}:
+            del self._now[gone]
         if not self.on:
             return None
         with self._lock:
@@ -364,21 +368,30 @@ class Prep:
         for b, o in books:
             if not o or o.pair is not b["pair"]:  # 剛換了語言，段落還沒重切
                 continue
-            plan = self._next(b, o)
-            job = plan and self.rewriter._pick(plan)
+            plan = self._next(b, o, lane)
+            job = plan and self.rewriter._pick(plan, lane)
             if job:
-                self._now = b["id"]
-                if was != self._now:
+                self._now[lane] = b["id"]
+                if lane:
+                    self._chapters[plan.chapter] = lane.engine.model
+                if was != b["id"]:
                     self.changed()  # 換一本了：書架上馬上寫對，不等下一段做完。這裡拿著鎖，不能直接 tell()
                 return job
         return None
 
-    def _next(self, b, o):
+    def _taken(self, chapter, lane):
+        """這一章有另一個模型在做，而且它還在。"""
+        by = self._chapters.get(chapter)
+        return lane is not None and by not in (None, lane.engine.model) and any(x.engine.ready and x.engine.model == by for x in self.rewriter.lanes if x is not lane)
+
+    def _next(self, b, o, lane=None):
         kinds, size = self.kinds(b), self.settings.get("batch_words") * CHUNK_SHARE
         for a, z in o.ranges(o.index(b["key"], b["fraction"])):
-            first = {}
+            first, sec = {}, next(s for s, e in o.sections if s <= a < e)
             for kind in kinds:
-                i = next((i for i in range(a, z) if self._todo(o, i, kind)), None)
+                if self._taken((b["id"], kind, sec), lane):
+                    continue
+                i = next((i for i in range(a, z) if self._todo(o, i, kind, lane)), None)
                 if i is not None:
                     first[kind] = i
             if not first:
@@ -391,16 +404,17 @@ class Prep:
                 chunk.append(j)
                 words += o.words[j]
             start, before = i, 0
-            sec = next(s for s, e in o.sections if s <= i < e)
             while start > sec and before < prompts.CONTEXT_WORDS:
                 start -= 1
                 before += o.words[start]
             items = [(o.keys[j], o.words[j], o.texts[j]) for j in range(start, chunk[-1] + 1)]
-            return BookPlan(b, items, [j - start for j in chunk], kind, b["level"])
+            plan = BookPlan(b, items, [j - start for j in chunk], kind, b["level"])
+            plan.chapter = b["id"], kind, sec
+            return plan
         return None
 
-    def _todo(self, o, i, kind):
-        return o.words[i] >= (1 if kind == o.pair.tag else segment.MIN_WORDS) and self.rewriter.lacks(o.keys[i], kind, o.pair)
+    def _todo(self, o, i, kind, lane=None):
+        return o.words[i] >= (1 if kind == o.pair.tag else segment.MIN_WORDS) and self.rewriter.lacks(o.keys[i], kind, o.pair, lane)
 
     def jumping(self, plan):
         """使用者要別本先做。"""
@@ -427,14 +441,14 @@ class Prep:
     def _line(self):
         """還沒做完的，照順序：[(書, 還要幾秒)]，第一個是正在做的（沒有在做就是下一個要做的）。"""
         with self._lock:
-            books, now = [(b, self._out.get(b["id"])) for b in self._wanted(self._list)], self._now
+            books, now = [(b, self._out.get(b["id"])) for b in self._wanted(self._list)], set(self._now.values())
         left = []
         for b, o in books:
             if o and o.total:
                 have, total, eta = self._count(b, o)
                 if have < total:
                     left.append((b, eta))
-        return sorted(left, key=lambda x: x[0]["id"] != now)
+        return sorted(left, key=lambda x: x[0]["id"] not in now)
 
     def status(self):
         """state：off 關著／work 在做／wait 等模型／done 都做完了／none 沒有可以做的書"""
