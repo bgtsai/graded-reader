@@ -16,7 +16,7 @@ from test_position import BAD, check  # noqa: E402
 LOOK = """() => {
   const q = (s) => document.querySelector(s), box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map((x) => Math.round(x * 10) / 10); };
   const pick = q('.gr-ruler-room input:not([hidden])'), at = q('.gr-ruler-at'), pen = q('.gr-ruler>svg'), left = pen.getBoundingClientRect().left, turns = [...document.querySelectorAll('.gr-ruler-turn')];
-  const real = [...pen.querySelectorAll('rect:not([data-far])')].map((r) => +r.getAttribute('x') + .5).sort((a, b) => a - b), pin = box(q('.gr-ruler-pin'));
+  const real = [...pen.querySelectorAll('rect')].map((r) => +r.getAttribute('x') + .5).sort((a, b) => a - b), pin = box(q('.gr-ruler-pin'));
   return { ruler: box(q('.gr-ruler')), prev: box(turns[0]), next: box(turns.at(-1)), room: box(pick), at: box(at), bar: box(q('.cwfm-toolbar-bg')), lines: turns.map((t) => getComputedStyle(t).boxShadow.split('inset').length - 1),
     ticks: real, gap: Math.min(...real.slice(1).map((x, i) => x - real[i])), bigs: pen.querySelectorAll('[data-big]').length, pin: (pin[0] + pin[2]) / 2 - left,
     words: [...pen.querySelectorAll('text')].map((t) => [+t.textContent, +t.getAttribute('x'), box(t)]), now: [q('.gr-ruler-now').textContent, box(q('.gr-ruler-now'))],
@@ -108,6 +108,7 @@ def steps(c):
     s = js(LOOK)
     ok("整條工具列就是一把尺：左右、上下都鋪滿，高度跟以前一樣 48", s["ruler"][3] - s["ruler"][1] == 48 == s["bar"][3] - s["bar"][1] and s["ruler"][0] == 0 and s["ruler"][1] == s["bar"][1], s)
     ok("箭頭只有垂直的分割線：左邊一條、右邊兩條", s["lines"] == [1, 2] and s["prev"][0] == s["ruler"][0] and s["prev"][3] - s["prev"][1] == 48, (s["lines"], s["prev"]))
+    ok("刻度只畫在第 1 頁到最後一頁之間，箭頭與右邊的數字底下沒有", s["room"][0] < s["ticks"][0] and s["ticks"][-1] < s["room"][2], (s["room"], s["ticks"][0], s["ticks"][-1]))
     ok("尺剛好接在兩個箭頭中間", s["room"][0] == s["prev"][2] and s["room"][2] == s["next"][0], s)
     ok("刻度寫頁數，從 1 到最後一頁", s["now"][0] == "1" and s["words"][-1][0] == pages(c)[1] and len(s["words"]) >= 3, s["words"])
     ok("最右邊兩列：上面百分比、下面頁數", s["rows"][0][0].endswith("%") and "/" in s["rows"][1][0] and s["rows"][0][1][3] <= s["rows"][1][1][1] and s["at"][0] >= s["next"][2] and all(r[2] for r in s["rows"]), s["rows"])
@@ -260,6 +261,7 @@ MUTANTS = [
     ("counter.js", "Math.max(2, mine.now + Math.sign(at.start - mine.at.start))", "Math.max(2, Math.round(at.start / per * 1.2) + 1)", "對照往後"),
     ("counter.js", "BYTES[type.book] * FULL", "BYTES[type.book] * 4", "從書名頁估"),
     ("ui/gr-ui.js", "px * k >= RULER_NEAREST", "true", "刻度變疏"),
+    ("ui/gr-ui.js", "    pen.innerHTML = out.join('');", "    for (let q = 0; q > -4; q--) put(q, 'small');\n    pen.innerHTML = out.join('');", "刻度只畫在"),
     ("ui/gr-ui.js", "&& (c + half < from || c - half > from + mine)", "", "字都不相疊"),
     ("measure.js", "(before + b.width) / r.size", "(before + b.width) / r.size * 1.4", "≈ 拿掉"),
     ("measure.js", "(doc.head ?? doc.documentElement).append(sheet(css.at(-1)), sheet(CSS));", "", "≈ 拿掉"),

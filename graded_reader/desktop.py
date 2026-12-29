@@ -139,10 +139,10 @@ def menu(app, port, quit_, logs):
     else:
         engine = (tr("暫停模型"), state != "none", app.engine.pause)
     on = app.prep.on
-    return [(tr("開啟"), True, lambda: show_page(url(port))), engine, (tr("背景準備（開／關）：{0}", tr("開") if on else tr("關")), True, lambda: app.set_prep(not on)), (tr("開啟紀錄資料夾"), True, lambda: show_folder(logs)), None, (tr("結束"), True, quit_)]
+    return [(tr("開啟"), True, lambda: show_page(url(port))), engine, (tr("背景處理（開／關）：{0}", tr("開") if on else tr("關")), True, lambda: app.set_prep(not on)), (tr("開啟紀錄資料夾"), True, lambda: show_folder(logs)), None, (tr("結束"), True, quit_)]
 
 
 def tip(app):
     p = app.prep.status() if app.engine.ready else {}
-    more = tr("\n背景準備 {0}%　{1}", p['percent'], p['title']) if p.get("state") == "work" else ""
+    more = tr("\n背景處理 {0}%　{1}", p['percent'], p['title']) if p.get("state") == "work" else ""
     return (tr("graded-reader：{0}", app.engine.message).rstrip(tr("。")) + more)[:120]

@@ -94,7 +94,7 @@ class Grades:
         self.db, self.books, self.dict, self.hub = db, books, dictionary, hub
         self._ranks, self._stop, self._look = {}, threading.Event(), threading.Event()
         self._have = {r["key"]: (r["stamp"], r["score"]) for r in db.all("SELECT * FROM grade WHERE ver=?", (VERSION,))}
-        self.rest, self.told = REST, lambda: None  # told＝書架上有一本算好了，背景準備要重看
+        self.rest, self.told = REST, lambda: None  # told＝書架上有一本算好了，背景處理要重看
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
     def start(self):

@@ -136,7 +136,7 @@ def run(tmp):
         zh = [c("POST", "/api/ask/sentence", {"text": t})[1]["zh"] for t in (TEXTS[1], "Kept from the compare page.")]
         check("整句重做，對照頁翻的照用", zh[0].startswith("MARK1") and zh[1] == "對照頁翻的。", zh)
 
-        # ---- 背景準備跟著重做 ----
+        # ---- 背景處理跟著重做 ----
         import fixtures as fx
         fx.epub(tmp / "b.epub", title="Prep", chapters=["The second book has its own words, and they are not the same. " * 5 + str(k) for k in range(3)])
         with open(tmp / "b.epub", "rb") as f:
@@ -144,11 +144,11 @@ def run(tmp):
         app.settings.update({"prep": True})
         app.prep.choose(book, "pick", ["B2"])
         share = lambda: app.prep.status()["detail"].get(book, {}).get("share", {}).get("B2", (0, 1))
-        check("背景準備做完", until(lambda: share()[0] == share()[1] > 0, 15), app.prep.status())
+        check("背景處理做完", until(lambda: share()[0] == share()[1] > 0, 15), app.prep.status())
         s, d = save("B2", app.prompts.text("B2", PAIR) + "\nMARK2")
         check("問的時候說得出有幾個字、要多久", d["ask"]["words"] == share()[1] and d["ask"]["seconds"] > 0, (d, share()))
         save("B2", app.prompts.text("B2", PAIR) + "\nMARK2", redo=True)
-        check("背景準備也重做", until(lambda: len([r for r in rows("B2") if "MARK2" in r["out"]]) == len({r["key"] for r in rows("B2")}) and share()[0] == share()[1], 15), (share(), len(rows("B2"))))
+        check("背景處理也重做", until(lambda: len([r for r in rows("B2") if "MARK2" in r["out"]]) == len({r["key"] for r in rows("B2")}) and share()[0] == share()[1], 15), (share(), len(rows("B2"))))
 
         # ---- 程式更新、原本的提示詞換了新版 ----
         app.settings.update({"prompts": {"en/C1": {"only": "0123456789"}, "en/B1": "壞掉的", "en/zh-Hant/ZH": {"text": 5}}})

@@ -168,7 +168,7 @@ class App:
         if prep:
             self.set_prep(False)
         self.engine.hold(tr("上次沒有正常結束{0}，", tr("（電腦重新開過機）") if last['rebooted'] else '') + (tr("停在「{0}」", last['step']) if last["step"] else tr("當時模型閒著"))
-                         + tr("。這次先不載入模型{0}。沒問題的話再啟動模型。", tr("，背景準備也先關掉") if prep else ''))
+                         + tr("。這次先不載入模型{0}。沒問題的話再啟動模型。", tr("，背景處理也先關掉") if prep else ''))
         return None
 
     def set_prep(self, on):
@@ -485,8 +485,8 @@ def book_prep(app, req, book_id):
     if isinstance(d.get("run"), bool):  # 暫停、開始：不會多做沒選過的，所以其他裝置也可以按
         app.prep.run(int(book_id), d["run"])
         return app.prep.tell()
-    if d.get("first") is True:
-        app.prep.first(int(book_id))
+    if d.get("move") in (-1, 1) and not isinstance(d["move"], bool):  # 排隊往前、往後一格
+        app.prep.move(int(book_id), d["move"])
         return app.prep.tell()
     if req.device and app.engine.outside and d.get("mode") != "off":
         raise HttpError(403, tr("現在用外部 API，要花錢的事只能在電腦上決定。"), "forbidden")

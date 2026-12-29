@@ -1,4 +1,4 @@
-// 人名：這本書的每個名字在譯文裡怎麼寫。書架的「要準備什麼」、閱讀設定、查字卡片都用這一份。
+// 人名：這本書的每個名字在譯文裡怎麼寫。書架的「要處理什麼」、閱讀設定、查字卡片都用這一份。
 import { btn, dialog, el, icon, setOff } from '/ui/gr-ui.js';
 import { native, tr } from '/ui/text.js';
 import { api } from './reader/store.js';

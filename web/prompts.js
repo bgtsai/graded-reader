@@ -154,7 +154,7 @@ export async function openPrompts(lang = 'en') {
     const q = dialog(tr`以前做好的要重做嗎？`, () => {}), row = el('div', 'gr-acts'), n = old.toLocaleString();
     const lines = kind in ABOUT
       ? [tr`用以前的提示詞查過 ${n} 個。`, tr`重做：下次再查到同一個時重新問模型。`, tr`留著：查過的照舊，只有新查的用新的。`]
-      : [tr`「${nameOf(kind)}」已經用以前的提示詞做好 ${n} 段。`, tr`重做：從正在讀的地方開始，背景準備也會跟著做。新的做好以前先看舊的。${much(words, seconds)}`, tr`留著：做好的照舊，只有還沒做的用新的。單獨想換的，在閱讀頁按〔重新改寫〕。`];
+      : [tr`「${nameOf(kind)}」已經用以前的提示詞做好 ${n} 段。`, tr`重做：從正在讀的地方開始，背景處理也會跟著做。新的做好以前先看舊的。${much(words, seconds)}`, tr`留著：做好的照舊，只有還沒做的用新的。單獨想換的，在閱讀頁按〔重新改寫〕。`];
     q.node.append(...lines.map((t) => el('p', '', t)), row);
     row.append(btn(tr`留著`, () => { q.close(); keep(false); }), btn(tr`重做`, () => { q.close(); keep(true); }), btn(tr`取消`, () => q.close()));
     q.open();
@@ -163,7 +163,7 @@ export async function openPrompts(lang = 'en') {
     if (!words) return '';
     if (!source) return tr`書架上的全部重做約 ${span(seconds)}。`;
     const c = cost(source, kind, words);
-    return tr`書架上的全部重做約 ${tokens(Math.round(c.tokens))} token${c.cost === null ? '' : tr`，${money(c.cost, source.currency)}`}；用外部 API 時只做正在讀的幾頁，和你按過〔開始準備〕的書。`;
+    return tr`書架上的全部重做約 ${tokens(Math.round(c.tokens))} token${c.cost === null ? '' : tr`，${money(c.cost, source.currency)}`}；用外部 API 時只做正在讀的幾頁，和你按過〔開始處理〕的書。`;
   };
 
   pick.addEventListener('change', () => show(pick.value));

@@ -37,8 +37,9 @@ def png(size=(60, 90), color=(180, 40, 40)):
     return b.getvalue()
 
 
-def epub(path, title="Pride and Prejudice", author="Jane Austen", lang="en", chapters=None, cover=True, drm=None, picture=False):
-    chapters = ENGLISH if chapters is None else chapters
+def epub(path, title="Pride and Prejudice", author="Jane Austen", lang="en", chapters=None, cover=True, drm=None, picture=False, raw=None):
+    """raw：每一章的內文自己寫（已經是 HTML），不加標題。"""
+    chapters = raw or ENGLISH if chapters is None else chapters
     if picture:
         chapters = ["1", "2", "3"]
     items, refs = [], []
@@ -52,7 +53,7 @@ def epub(path, title="Pride and Prejudice", author="Jane Austen", lang="en", cha
         for i, text in enumerate(chapters, 1):
             img = '<img src="../img/cover.png"/>' if picture else ""
             z.writestr(f"OEBPS/text/ch%201{i}.xhtml".replace("%20", " "), '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>not body text</title></head>'
-                       f'<body><h1>Chapter {i}</h1>{img}<p>{text.replace("&", "&amp;")}</p></body></html>')
+                       '<body>' + (text if raw else f'<h1>Chapter {i}</h1>{img}<p>{text.replace("&", "&amp;")}</p>') + '</body></html>')
             items.append(f'<item id="c{i}" href="text/ch%201{i}.xhtml" media-type="application/xhtml+xml"/>')
             refs.append(f'<itemref idref="c{i}"/>')
         meta = ""

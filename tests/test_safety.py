@@ -297,7 +297,7 @@ def program_test(tmp):
     time.sleep(0.5)
     e = engine()
     check("上次不正常結束：先不載入，說停在哪", e["state"] == "error" and "上次沒有正常結束" in e["message"] and "當時模型閒著" in e["message"], e)
-    check("背景準備先關掉", x("GET", "/api/settings")["values"]["prep"] is False)
+    check("背景處理先關掉", x("GET", "/api/settings")["values"]["prep"] is False)
     x("POST", "/api/engine/start", {})
     check("使用者按啟動就照常載入", until(lambda: engine().get("state") == "ready"), engine())
     if WINDOWS:  # Windows 送不了 Ctrl+C 給別的行程，正常結束由 test_windows.py 測
@@ -367,7 +367,7 @@ MUTANTS = [
     ("journal.py", "for p in old[:-(KEEP - 1)]:", "for p in []:", "只留最近 10 次"),
     ("server.py", 'if not last or not last["model"] or self.engine.outside:', "if True:", "上次不正常結束：先不載入，說停在哪"),
     ("server.py", "        self.journal.leaving()\n", "", "正常結束有記"),
-    ("server.py", "            self.set_prep(False)", "            pass", "背景準備先關掉"),
+    ("server.py", "            self.set_prep(False)", "            pass", "背景處理先關掉"),
 ]
 
 

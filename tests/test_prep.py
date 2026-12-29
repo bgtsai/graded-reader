@@ -1,4 +1,4 @@
-"""背景準備：段落跟瀏覽器切的一樣、順序、讓路、範圍、跳過哪些書、自動結束與睡眠、畫面。
+"""背景處理：段落跟瀏覽器切的一樣、順序、讓路、範圍、跳過哪些書、自動結束與睡眠、畫面。
 python3 tests/test_prep.py [引擎…] [--shots 資料夾] [--mutants（ONLY="程式片段" 只跑幾個）] [--books 解開的 EPUB 資料夾…]"""
 import json
 import os
@@ -157,14 +157,14 @@ def steps(c):
     pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
     pg.locator('.cwfm-sec-item[data-cwfm-sec="gr_simple"]').click()
     c.rest(300)
-    js("[...document.querySelectorAll('.read-set h4')].find((e) => e.textContent === '背景準備').scrollIntoView()")
-    ok("面板寫正在做哪本", c.until("/正在準備《.+》\\d+%，約剩/.test(document.querySelector('.cwfm-group.cwfm-sec-on .read-set').innerText)", 5), js("document.querySelector('.cwfm-group.cwfm-sec-on .read-set').innerText")[:300])
+    js("[...document.querySelectorAll('.read-set h4')].find((e) => e.textContent === '背景處理').scrollIntoView()")
+    ok("面板寫正在做哪本", c.until("/處理中《.+》\\d+%，約剩/.test(document.querySelector('.cwfm-group.cwfm-sec-on .read-set').innerText)", 5), js("document.querySelector('.cwfm-group.cwfm-sec-on .read-set').innerText")[:300])
     ok("沒有東西超出面板", js("(() => { const g = document.querySelector('.cwfm-group.cwfm-sec-on .read-set'), r = g.getBoundingClientRect(); return [...g.querySelectorAll('*')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > r.right + 0.5).length })()") == 0)
     c.shot("1_reader")
     c.ctl(delay=0.6)  # 夠慢，按下去的時候才一定還在做同一批
     was = app.rewriter._running
     until(lambda: app.rewriter._running and app.rewriter._running is not was and app.rewriter._running["stage"] == "book", 10)
-    pg.get_by_role("switch", name="背景準備").click()
+    pg.get_by_role("switch", name="背景處理").click()
     ok("關掉時正在做的那一批也停", bool(stopped("不用準備這本了")))
     n = len(sent())
     ok("關掉就停", app.settings.get("prep") is False and until(lambda: not (app.rewriter._running and app.rewriter._running["stage"] == "book"), 2))
@@ -225,68 +225,91 @@ def steps(c):
     state = lambda i: js("(i) => { const e = document.querySelector(`[data-book='${i}'] .gr-ready .gr-row`); return [e.children[0].textContent, e.children[1].textContent].join() }", i)
     says = lambda **w: until(lambda: all(state({"a": a, "b": b}[k]) == v for k, v in w.items()), 5)
     both = lambda: (state(a), state(b), {i: want(i)["hold"] for i in (a, b)}, app.settings.get("prep"))
-    going = lambda: until(lambda: sorted((state(a), state(b))) == ["排隊第 1,暫停", "正在準備,暫停"], 5)  # 手上那一批會做完，先做哪本不一定
+    going = lambda: until(lambda: sorted((state(a), state(b))) == ["排隊第 1,暫停", "處理中,暫停"], 5)  # 手上那一批會做完，先做哪本不一定
     one = lambda i: pg.locator(f"[data-book='{i}'] .gr-ready>.gr-row:first-child .gr-btn").click()
     whole = lambda name: pg.locator(".s-mine").get_by_role("button", name=name, exact=True)
     can = lambda *names: until(lambda: [n for n in ("全部暫停", "接續之前", "全部開始") if whole(n).get_attribute("aria-disabled") == "false"] == list(names), 3)
     working_on = lambda *ids: until(lambda: {x["id"] for x in app.prep._wanted(app.prep._list)} == set(ids) and (r := app.rewriter._running) and r["stage"] == "book" and r["plan"].book_id in ids, 8)
     ok("全部暫停著：兩本都寫暫停中", says(a="暫停中,開始", b="暫停中,開始") and can("接續之前", "全部開始"), both())
     one(b)
-    ok("全部暫停時只開始一本：只有它會跑", says(a="暫停中,開始", b="正在準備,暫停") and working_on(b) and can("全部暫停", "接續之前", "全部開始"), both())
+    ok("全部暫停時只開始一本：只有它會跑", says(a="暫停中,開始", b="處理中,暫停") and working_on(b) and can("全部暫停", "接續之前", "全部開始"), both())
     whole("全部暫停").click()
     says(b="暫停中,開始")
     whole("接續之前").click()
-    ok("接續之前：只恢復剛才在跑的那一本", says(a="暫停中,開始", b="正在準備,暫停") and working_on(b), both())
+    ok("接續之前：只恢復剛才在跑的那一本", says(a="暫停中,開始", b="處理中,暫停") and working_on(b), both())
     whole("接續之前").click()
     ok("再按一次：更早跟著停住的也恢復", going() and working_on(a, b) and can("全部暫停"), both())
     was = want()["kinds"]
     one(a)
-    ok("暫停一本：停下來換別本，選的都留著", says(a="暫停中,開始", b="正在準備,暫停") and working_on(b) and want()["kinds"] == was and can("全部暫停", "全部開始"), both())
+    ok("暫停一本：停下來換別本，選的都留著", says(a="暫停中,開始", b="處理中,暫停") and working_on(b) and want()["kinds"] == was and can("全部暫停", "全部開始"), both())
     c.shot("5_buttons")
     whole("全部暫停").click()
     says(b="暫停中,開始")
     whole("接續之前").click()
-    ok("接續之前不動單獨暫停的", says(a="暫停中,開始", b="正在準備,暫停") and working_on(b), both())
+    ok("接續之前不動單獨暫停的", says(a="暫停中,開始", b="處理中,暫停") and working_on(b), both())
     app.books.set_state(b, {"prep_hold": "all"})
     app.prep.run_all("resume")
     ok("一本單獨暫停、一本跟著停住：接續之前只恢復後者", {i: want(i)["hold"] for i in (a, b)} == {a: "self", b: ""}, both())
     whole("全部開始").click()
     ok("全部開始：單獨暫停的也開始", going() and working_on(a, b), both())
 
-    # ---- 先做：排到最前面 ----
+    # ---- 往前、往後：一次一格 ----
     now_on = lambda: (r := app.rewriter._running) and r["stage"] == "book" and r["plan"].book_id
     app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), a))  # 最近讀的是 a，照平常 a 先
     app.books.set_state(a, {"prep_first": None})
+    app.books.set_state(b, {"prep_first": 1766000000.5})  # 以前按過〔先做〕的書記的是時間：照樣排在前面
+    ok("以前按過〔先做〕的還是排在前面", [x["id"] for x in app.prep._wanted(app.prep._books())][:2] == [b, a])
     app.books.set_state(b, {"prep_first": None})
     app.prep.changed()
     until(lambda: now_on() == a, 30)
-    foot = lambda i: pg.locator(f"[data-book='{i}'] .gr-ready-foot")
-    ok("排隊的寫第幾、多一顆〔先做〕；在做的沒有", says(a="正在準備,暫停", b="排隊第 1,暫停") and foot(b).is_visible() and not foot(a).is_visible(), both())
+    press = lambda i, name: pg.locator(f"[data-book='{i}'] .gr-ready-foot").get_by_role("button", name=name).click()
+    usable = lambda i: js("(i) => [...document.querySelectorAll(`[data-book='${i}'] .gr-ready-foot button`)].filter((x) => x.offsetWidth).map((x) => x.getAttribute('aria-disabled') === 'false').join()", i)
+    ok("在做的只能往後、最後一本只能往前", says(a="處理中,暫停", b="排隊第 1,暫停") and usable(a) == "false,true" and usable(b) == "true,false", (both(), usable(a), usable(b)))
     c.shot("5b_queue")
     was = app.rewriter._running
-    foot(b).get_by_role("button").click()
-    ok("按〔先做〕：畫面馬上換成正在準備", until(lambda: state(b) == "正在準備,暫停" and state(a) == "排隊第 1,暫停", 1), both())
+    press(b, "往前")
+    ok("排隊第 1 按〔往前〕：畫面馬上換成處理中", until(lambda: state(b) == "處理中,暫停" and state(a) == "排隊第 1,暫停", 1), both())
     ok("手上那本停下來換它", until(lambda: now_on() == b, 6) and bool(stopped("別本要先做")), now_on())
     app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time() + 1, a))
     app.prep.changed()
     was = app.rewriter._running
     ok("開始讀別本不會打亂", until(lambda: app.rewriter._running is not was and now_on(), 20) == b and says(a="排隊第 1,暫停"), both())
-    foot(a).get_by_role("button").click()
-    ok("再按另一本：後按的在最前面", until(lambda: now_on() == a, 2) and says(b="排隊第 1,暫停"), both())
+    press(b, "往後")
+    ok("正在做的按〔往後〕：退到第 1，換下一本", until(lambda: now_on() == a, 2) and says(b="排隊第 1,暫停"), both())
     app.engine.pause()
     says(a="等模型,暫停")
-    foot(b).get_by_role("button").click()
-    ok("模型停著時按〔先做〕也馬上換", says(b="等模型,暫停", a="排隊第 1,暫停"), both())
+    press(b, "往前")
+    ok("模型停著時按〔往前〕也馬上換", says(b="等模型,暫停", a="排隊第 1,暫停"), both())
+    # 三本以上：只有相鄰的兩本對調，沒換到最前面就不動手上那本
+    line = lambda: [x["id"] for x, _ in app.prep._line()]
+    extra = [c.add(fx.epub(c.tmp / f"more{n}.epub", title=f"More {n}", chapters=[f"The extra book {n} has its own words in part {k}. " * 9 for k in range(4)])) for n in (1, 2)]
+    app.prep.changed()
+    until(lambda: len(line()) == 4, 10)
+    full = line()
+    app.prep._jump = None
+    app.prep.move(full[3], -1)
+    ok("最後一本往前一格：只跟前一本對調，手上那本不動", line() == [full[0], full[1], full[3], full[2]] and app.prep._jump is None, (full, line()))
+    app.prep.move(full[1], 1)
+    ok("中間的往後一格", line() == [full[0], full[3], full[1], full[2]], (full, line()))
+    app.prep.move(full[0], -1)
+    app.prep.move(full[2], 1)
+    ok("到頭到尾再按：不動", line() == [full[0], full[3], full[1], full[2]], (full, line()))
+    app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time() + 9, full[2]))
+    app.prep._again()
+    ok("排過之後讀了最後一本：前面排好的不變", line()[:2] == [full[0], full[3]], (full, line()))
+    for i in extra:
+        app.books.remove(i)
+    app.prep._again()
     app.engine.start()
     until(lambda: app.engine.ready)
-    r = c.pg.request.put(f"{c.base}/api/books/{pic}/prep", data={"first": True}, headers={"Origin": c.base})
+    r = c.pg.request.put(f"{c.base}/api/books/{pic}/prep", data={"move": -1}, headers={"Origin": c.base})
     ok("沒有在排隊的不能按", r.status == 400, r.status)
     app.prep.choose(a, "off", [])
     ok("做完或不用做了就忘掉", until(lambda: "prep_first" not in app.books.state(a), 5), app.books.state(a))
     app.books.set_state(b, {"prep_first": None})
     app.prep.run_all("stop")
     app.prep.run_all("start")
-    ok("全部開始不會打開設成不要的", says(a="不準備,開始", b="正在準備,暫停") and working_on(b), both())
+    ok("全部開始不會打開設成不要的", says(a="不處理,開始", b="處理中,暫停") and working_on(b), both())
     one(a)
     ok("不要的按〔開始〕：變回自動", going() and want()["mode"] == "auto", both())
     app.books.set_state(a, {"position": {"fraction": 0.995}})
@@ -299,12 +322,12 @@ def steps(c):
     c.ctl(delay=0.004)
     pg.get_by_role("button", name="設定", exact=True).click()
     c.tab("model")
-    ok("〔設定〕裡也有", c.until("/正在準備《|都準備好了|沒有要準備的書/.test(document.querySelector('dialog').innerText)", 5), js("document.querySelector('dialog').innerText")[:400])
-    js("[...document.querySelectorAll('dialog h3')].find((e) => e.textContent === '背景準備').scrollIntoView()")
+    ok("〔設定〕裡也有", c.until("/處理中《|都已完成|沒有要處理的書/.test(document.querySelector('dialog').innerText)", 5), js("document.querySelector('dialog').innerText")[:400])
+    js("[...document.querySelectorAll('dialog h3')].find((e) => e.textContent === '背景處理').scrollIntoView()")
     c.rest(200)
     c.shot("2_program")
     r = c.pg.request.put(f"{c.base}/api/books/{a}/state", data={"prep": {"mode": "pick", "kinds": ["C1"], "paid": True}}, headers={"Origin": c.base})
-    ok("別的網址改不了要準備什麼", r.ok and app.prep.status()["detail"][a]["mode"] == "auto")
+    ok("別的網址改不了要處理什麼", r.ok and app.prep.status()["detail"][a]["mode"] == "auto")
 
     # ---- 讀完的、拿掉的、暫停 ----
     app.books.set_state(a, {"position": {"fraction": 0.995}})
@@ -346,8 +369,12 @@ MUTANTS = [
     ("prep.py", '"start": (ALL, SELF)', '"start": (ALL,)', "單獨暫停的也開始"),
     ("prep.py", '"n": self._n}', '"n": self._n + 9}', "全部暫停時選"),
     ("prep.py", "key=lambda b: -b[\"first\"]", "key=lambda b: 0", "開始讀別本不會打亂"),
-    ("prep.py", "self._now = self._jump = book_id", "self._now = book_id", "手上那本停下來換它"),
-    ("prep.py", "self._now = self._jump = book_id", "self._jump = book_id", "模型停著時按"),
+    ("prep.py", "self._now = self._jump = line[0]", "self._now = line[0]", "手上那本停下來換它"),
+    ("prep.py", "self._now = self._jump = line[0]", "self._jump = line[0]", "模型停著時按"),
+    ("prep.py", "            if line[0] != top:\n", "            if True:\n", "手上那本不動"),
+    ("prep.py", "most + last - n}", "most}", "手上那本停下來換它"),
+    ("prep.py", "enumerate(line[:last + 1])", "enumerate(line[:1])", "只跟前一本對調"),
+    ("prep.py", "if not 0 <= at + step < len(line):", "if not at + step < len(line):", "到頭到尾"),
     ("prep.py", 'self.books.set_state(b["id"], {"prep_first": None})', "pass", "就忘掉"),
     ("paras.py", 'if not note:', "if True:", "各種寫法"),
 ]

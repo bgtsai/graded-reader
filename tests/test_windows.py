@@ -324,7 +324,7 @@ def main(exe, fake, tmp):
     # ---- 小圖示 ----
     check("小圖示在工作列上", until(x.icon), windows(x.proc.pid, False))
     items = x.menu(name="menu_no_model")
-    check("選單五項，還沒啟動模型時不能暫停", [i[0] for i in items] == ["開啟", "暫停模型", "背景準備（開／關）：開", "開啟紀錄資料夾", "結束"] and not items[1][1], items)
+    check("選單五項，還沒啟動模型時不能暫停", [i[0] for i in items] == ["開啟", "暫停模型", "背景處理（開／關）：開", "開啟紀錄資料夾", "結束"] and not items[1][1], items)
     user32.PostMessageW(x.tray, WM_ICON, 0, WM_LBUTTONUP)
     check("點小圖示：再打開頁面", until(lambda: pages() == [url] * 2), pages())
     x.menu("開啟")
@@ -341,7 +341,7 @@ def main(exe, fake, tmp):
     check("暫停後變成〔啟動模型〕", x.menu()[1][0] == "啟動模型")
     x.menu("啟動模型")
     check("選單〔啟動模型〕", until(lambda: x.state() == "ready", 30), x.state())
-    # ---- 背景準備 ----
+    # ---- 背景處理 ----
     ready = lambda: x("GET", "/api/prep")[1]
     ctl.write_text(json.dumps({"delay": 1, "shrink": True}))  # 夠慢才看得到「正在做」的樣子
     x("PUT", f"/api/books/{book['id']}/state", {"level": "C1"})
@@ -351,9 +351,9 @@ def main(exe, fake, tmp):
     ctl.write_text(json.dumps({"delay": 0.01, "shrink": True}))
     check("整個書架做完", until(lambda: ready()["state"] == "done", 90), ready())
     check("做完就讓電腦睡", until(lambda: not held(), 15))
-    x.menu("背景準備（開／關）：開")
-    check("選單可以關掉背景準備", until(lambda: ready()["state"] == "off") and x.menu()[2][0].endswith("關"), ready())
-    x.menu("背景準備（開／關）：關")
+    x.menu("背景處理（開／關）：開")
+    check("選單可以關掉背景處理", until(lambda: ready()["state"] == "off") and x.menu()[2][0].endswith("關"), ready())
+    x.menu("背景處理（開／關）：關")
 
     # ---- 其他裝置 ----
     s, lan = x("PUT", "/api/lan", {"on": True})

@@ -10,7 +10,7 @@ Windows 10 or later. **[Download the latest version](https://github.com/bgtsai/g
 
 ![Clicking a word shows what it means in this sentence](docs/images/en_card.png)
 
-![The shelf: level of the original, reading progress, what is prepared](docs/images/en_shelf.png)
+![The shelf: level of the original, reading progress, what is processed](docs/images/en_shelf.png)
 
 The rewrites and word meanings in these screenshots are samples written in advance, not model output. The books are in the public domain.
 

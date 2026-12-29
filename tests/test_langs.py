@@ -187,7 +187,7 @@ def shelf(c, en, eo):
     usual.select_option("L1")
     ok("改了只動那一種", until(lambda: (lambda d: d["eo"] == "L1" and d["en"] == "B1")({"eo": "", "en": "", **app.settings.get("levels")})), app.settings.get("levels"))
     c.shot("2_shelf")
-    ok("背景準備照那本書的級數做", until(lambda: app.prep.status()["detail"].get(eo, {}).get("level") == "L3" and app.prep.status()["detail"][eo]["share"]["L3"][0] > 0, 10), app.prep.status()["detail"].get(eo))
+    ok("背景處理照那本書的級數做", until(lambda: app.prep.status()["detail"].get(eo, {}).get("level") == "L3" and app.prep.status()["detail"][eo]["share"]["L3"][0] > 0, 10), app.prep.status()["detail"].get(eo))
     pg.locator(".s-lang").select_option("")
     # 改語言：做好的都留著，改回來就在
     pg.locator(f'[data-book="{eo}"] .gr-ready-rows').click()

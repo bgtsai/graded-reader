@@ -50,7 +50,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
     const fields = from.model(local, foot, models, () => live.place?.again(), live.carry);
     models.append(live.carry.node);
     local.append(el('div', 'gr-sm', tr`暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。`));
-    // 換了來源，背景準備的說明也不一樣（外部 API 要錢，逐本選了才做）
+    // 換了來源，背景處理的說明也不一樣（外部 API 要錢，逐本選了才做）
     await modelSources(model, local, values, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
     model.append(local, foot);
     const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', tr`當機或模型停住時，把這份紀錄貼給幫你查問題的人或 AI。裡面沒有書的內文。`);
@@ -70,8 +70,8 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
     say.append(line);
   }
 
-  // ---- 背景準備 ----
-  const ahead = part('model', tr`背景準備`, tr`模型閒著時，從正在讀的地方開始，把整本接著做完。翻頁和查字永遠優先。`), wrong = el('div', 'gr-sm gr-is-bad');
+  // ---- 背景處理 ----
+  const ahead = part('model', tr`背景處理`, tr`模型閒著時，從正在讀的地方開始，把整本接著做完。翻頁和查字永遠優先。`), wrong = el('div', 'gr-sm gr-is-bad');
   const rows = prepRows(ahead, values, (d) => put(d, wrong)), awake = el('div', 'gr-row');
   live.again = () => rows.set(values);
   awake.append(el('div', '', tr`還沒做完時不讓電腦睡著`), toggle(values.prep_awake, (v) => put({ prep_awake: v }, wrong), tr`還沒做完時不讓電腦睡著`).node);
@@ -96,7 +96,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   const { min, max } = spec.idle_quit_min;
   row(tr`頁面全關幾分鐘後結束`, stepper({ min, max, step: 5 }, values.idle_quit_min, (v) => put({ idle_quit_min: v }, said), tr`頁面全關幾分鐘後結束`).node);
   said.hidden = true;
-  run.append(said, el('div', 'gr-sm', tr`不管設幾分鐘，這些時候都不會結束：背景準備還在做、正在下載或搬資料、開著〔其他裝置〕。做完或關掉之後才開始計時。`), el('div', 'gr-sm', tr`設成 0 就不會自動結束，要自己從右下角的小圖示按〔結束〕。`));
+  run.append(said, el('div', 'gr-sm', tr`不管設幾分鐘，這些時候都不會結束：背景處理還在做、正在下載或搬資料、開著〔其他裝置〕。做完或關掉之後才開始計時。`), el('div', 'gr-sm', tr`設成 0 就不會自動結束，要自己從右下角的小圖示按〔結束〕。`));
 
   // ---- 匯出 ----
   const out = part('data', tr`改寫紀錄`), exp = el('div', 'gr-row');

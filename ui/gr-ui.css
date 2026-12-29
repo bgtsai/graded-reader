@@ -227,8 +227,8 @@
 .gr-half>:only-child{grid-column:2}
 .gr .gr-half>.gr-btn,.gr .gr-half>.gr-input{width:100%;min-width:0}
 /* 字比中文長的母語：格子不能變寬，真的放不下就用「…」（翻譯時盡量挑短的說法） */
-[data-wide] .gr :is(.gr-half,.gr-cells)>.gr-btn{display:block;padding:0 var(--gr-s1);overflow:hidden;text-overflow:ellipsis}
-@media (max-width:480px){[data-wide] .gr :is(.gr-half,.gr-cells)>.gr-btn{font-size:var(--gr-fs-sm)}} /* 手機一格只有 73：英文「Pause all」用 14 的字，兩側只剩 5 */
+[data-wide] .gr :is(.gr-half,.gr-cells,.gr-ready-foot)>.gr-btn{display:block;padding:0 var(--gr-s1);overflow:hidden;text-overflow:ellipsis}
+@media (max-width:480px){[data-wide] .gr :is(.gr-half,.gr-cells,.gr-ready-foot)>.gr-btn{font-size:var(--gr-fs-sm)}} /* 手機一格只有 73：英文「Pause all」用 14 的字，兩側只剩 5 */
 .gr-cols+.gr-cols{margin-top:var(--gr-s3)}
 /* 一排一排的書 */
 .gr-cols.gr-books{margin-top:var(--gr-s3);align-items:start;gap:var(--gr-s6) var(--gr-s4)}
@@ -398,7 +398,8 @@
 /* 圈起來的短標籤，接在名稱後面 */
 .gr-own{display:inline-block;padding:0 var(--gr-s2);border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 .gr-ready-n{text-align:right;font-variant-numeric:tabular-nums}
-.gr-ready-foot{margin-top:var(--gr-s2);padding-top:calc(var(--gr-s2) - 1px);border-top:1px solid var(--gr-line)} /* 只有排隊的書有，放最下面，上面幾列才對得齊 */
+.gr-ready-foot{margin-top:var(--gr-s2);padding-top:calc(var(--gr-s2) - 1px);border-top:1px solid var(--gr-line)} /* 不只一本在排才有，放最下面，上面幾列才對得齊 */
+.gr .gr-ready-foot>.gr-btn{flex:1 1 0;width:auto;min-width:0} /* 兩顆平分這一塊，一格寬的放不下 */
 [data-state="ok"]:not(.gr-lift)>.gr-ready-n{color:var(--gr-ok)}
 [data-state="ok"] .gr-bar>span{background:var(--gr-ok)}
 [data-state="none"].gr-ready-row:not(.gr-lift){color:var(--gr-dim);opacity:.6}
@@ -465,7 +466,7 @@
    左右的箭頭只有垂直的分割線，看得出是按鈕；閱讀器自己有寫按鈕與滑桿的樣子，選擇器要比它長 */
 .gr-ruler{position:relative;display:flex;flex:1 1 0;min-width:0;height:48px;margin:-8px -14px}
 .gr-ruler>svg{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;fill:var(--gr-dim)}
-.gr-ruler>svg>rect{opacity:.55}.gr-ruler>svg>[data-big]{fill:var(--gr-fg);opacity:.75}.gr-ruler>svg>[data-far]{opacity:.22}
+.gr-ruler>svg>rect{opacity:.55}.gr-ruler>svg>[data-big]{fill:var(--gr-fg);opacity:.75}
 .gr-ruler>svg>text{font-size:var(--gr-fs-sm);text-anchor:middle;font-variant-numeric:tabular-nums}
 .gr.gr-ruler>button.gr-ruler-turn.gr-ruler-turn{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:44px;height:48px;padding:0;border:0;border-radius:0;background:none;box-shadow:inset -1px 0 0 var(--gr-line);cursor:pointer}
 .gr.gr-ruler>button.gr-ruler-turn.gr-ruler-turn~.gr-ruler-turn{box-shadow:inset 1px 0 0 var(--gr-line),inset -1px 0 0 var(--gr-line)}

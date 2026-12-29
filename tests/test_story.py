@@ -116,7 +116,7 @@ def make(tmp, words=WORDS, **settings):
 
 
 def listen(server):
-    """有一個頁面開著：沒有頁面、也沒開背景準備時，閒著不做事。"""
+    """有一個頁面開著：沒有頁面、也沒開背景處理時，閒著不做事。"""
     con = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=300)
     con.request("GET", "/api/events?client=t")
     return con.getresponse()

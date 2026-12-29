@@ -533,7 +533,7 @@ export class Flow {
     this.levelTimer = setTimeout(() => this.settle().catch((e) => this.trouble(e)), LEVEL_WAIT_MS);
     this.unsaved = true;
   }
-  /** 停手了才存：存了背景準備會跟著換，連按時中間那幾級不能每級都換一次。還沒停手就離開這一頁，離開時存。 */
+  /** 停手了才存：存了背景處理會跟著換，連按時中間那幾級不能每級都換一次。還沒停手就離開這一頁，離開時存。 */
   keepLevel() {
     if (!this.unsaved) return;
     this.unsaved = false;

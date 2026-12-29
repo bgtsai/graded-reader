@@ -215,7 +215,7 @@ function reached(b) {
   return fact('s-read', tr`讀到`, much);
 }
 /** 用哪個難度打開，只影響這一本。加入書架時就照當時的預設記好了；原文已經夠簡單的是原文（plain.js），使用者選過的照他的。 */
-const entries = new Map(); // 書號 → 重新寫對：分級剛算好、改了要準備什麼
+const entries = new Map(); // 書號 → 重新寫對：分級剛算好、改了要處理什麼
 function entering(b) {
   if (b.info.kind === 'drm') return fact('s-enter', tr`有加密，打不開`);
   if (b.info.kind === 'picture') return fact('s-enter', tr`圖片書`);
@@ -255,7 +255,7 @@ const blocks = new Map();
 function ready(b) {
   if (b.info.kind !== 'text' || !b.pack) return null;
   const box = readyBox(b.title, b.pack, () => prep.detail?.[b.id] && choose(b), (run) => (run && engine.source && !prep.detail[b.id].kinds.length ? choose(b) : api('PUT', `/api/books/${b.id}/prep`, { run }).then(took).catch((e) => toast.say(e.message))),
-    () => api('PUT', `/api/books/${b.id}/prep`, { first: true }).then(took).catch((e) => toast.say(e.message))); // 外部 API 要錢，還沒選過的先選
+    (move) => api('PUT', `/api/books/${b.id}/prep`, { move }).then(took).catch((e) => toast.say(e.message))); // 外部 API 要錢，還沒選過的先選
   blocks.set(b.id, { show: () => box.show(readyOf(prep, b.id, b.pack)) });
   blocks.get(b.id).show();
   return box.node;

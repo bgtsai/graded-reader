@@ -169,7 +169,7 @@ def steps(c):
     pg.locator(".gr-ready-rows").first.click()
     c.rest(500)
     row = pg.locator(".gr-dialog .gr-row", has_text="人名").last
-    ok("要準備什麼：寫幾個", "4 個" in row.inner_text(), row.inner_text())
+    ok("要處理什麼：寫幾個", "4 個" in row.inner_text(), row.inner_text())
     row.get_by_role("button", name="打開").click()
     pg.locator("[data-name=Harry]").wait_for()
     order = js("[...document.querySelectorAll('[data-name]')].map((e) => e.dataset.name)")

@@ -87,10 +87,13 @@ APP = [
      "            apply: () => { saveSettings(settings); applySettings(settings); }, fresh: () => cwfmBuiltinProfileValues('text').grType,\n"
      "            ruler: { show: cwfmSliderMagnify, jump: cwfmSliderJumpTo, peek: cwfmPanelPeek } });\n"
      "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版"),
-    ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || document.querySelector('.read-pop:not([hidden])')) return;"),
+    ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || window.__gr.held() || document.querySelector('.read-pop:not([hidden])')) return;"),
+    # 手指還按著（例如拖進度條）就不收，放開後重新數（web/reader/hold.js）
+    ("按著不收工具列", "            if (!bar) return;\n            // [cwfm] 只認真正的滑鼠", "            if (!bar) return;\n            window.__gr.watchHold(bar, cwfmScheduleAutoHide);\n            // [cwfm] 只認真正的滑鼠"),
     # 進度條畫成刻度尺，右邊多一列第幾頁（web/reader/counter.js）
     ("進度條", "        document.body.appendChild(bgLayer);\n        document.body.appendChild(bar);\n", "        document.body.appendChild(bgLayer);\n        document.body.appendChild(bar);\n        window.__gr.counter.dress({ prev: prevBtn, room: progressWrap, slider, next: nextBtn, label: progressLabel });\n"),
     ("頁數", "                progressLabel.textContent = Math.round(fraction * 100) + '%';\n", "                progressLabel.textContent = Math.round(fraction * 100) + '%';\n                window.__gr.counter.show();\n"),
+    ("首字的大小", "const n = detail?.doc ? cwfmRelativizeInlineFontSize(detail.doc) : 0;", "const n = detail?.doc ? cwfmRelativizeInlineFontSize(detail.doc) : 0;\n            if (detail?.doc) window.__gr.scaleCapitals(detail.doc);"),
     ("上方工具列", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);\n        window.__gr.toolbar(bar, spacer);"),
     # 對位時找「前一個字、後一個字」不能找到藏起來的原文
     ("往後找字 1", "const tw0 = " + WALK + ";\n            if (child)", "const tw0 = " + WALK_SHOWN + ";\n            if (child)"),
@@ -103,7 +106,7 @@ APP = [
     ("簡繁：轉換表另外放", '= "__CWFM_OPENCC__";', '= "";'),
     ("交出閱讀器", "    // 使用者主動導覽（目錄、書內連結、進度條、書籤/位置跳轉）：先移除標記，恢復章節原本的排版。\n",
      "    window.__gr.attach({ view, restyle: () => applySettings(window.__cwfm.settings), removeMarker: cwfmMarkerRemove, pageStart: cwfmPageStartCfi, turnLeft: cwfmGoLeft, turnRight: cwfmGoRight,\n"
-     "        css: () => window.__gr.type.css(window.__cwfm.settings, getTypographyCSS), dressDoc: (doc, index) => { for (const f of [cwfmRelativizeInlineFontSize, (d) => cwfmS2TOn && cwfmConvertDocS2T(d), cwfmApplyDocDir, (d) => cwfmTextInsertsApply(d, index)]) try { f(doc); } catch (e) { console.error('[gr] 背景算頁數：準備這一章時出錯', e); } },\n"
+     "        css: () => window.__gr.type.css(window.__cwfm.settings, getTypographyCSS), dressDoc: (doc, index) => { for (const f of [cwfmRelativizeInlineFontSize, window.__gr.scaleCapitals, (d) => cwfmS2TOn && cwfmConvertDocS2T(d), cwfmApplyDocDir, (d) => cwfmTextInsertsApply(d, index)]) try { f(doc); } catch (e) { console.error('[gr] 背景算頁數：準備這一章時出錯', e); } },\n"
      "        getLock: () => cwfmLockedAnchorCfi, setLock: (cfi) => { cwfmLockedAnchorCfi = cfi; } });\n"),
 ]
 

@@ -99,10 +99,10 @@ export function setupGroup(panel, flow, spec) {
   first.append(level.node, stats);
   onOff(first, 'redo_on_back', tr`往回翻也換成現在的難度`);
   simple.append(first);
-  const ahead = part(simple, tr`事先準備`);
+  const ahead = part(simple, tr`事先處理`);
   for (const k of ['pages_first', 'pages_stock', 'near_levels', 'near_pages', 'dwell_ms']) number(ahead, k);
   if (settings.source) ahead.append(el('div', 'gr-sm', tr`現在用外部 API：上下各級要在書架的〔設定〕打開才會做，免得多花錢。`));
-  const whole = part(simple, tr`背景準備`), prep = prepRows(whole, settings, save);
+  const whole = part(simple, tr`背景處理`), prep = prepRows(whole, settings, save);
   controls.prep = { set: () => prep.set(settings) };
   const who = flow.pack.same ? null : namesRow(flow.bookId, flow.title, true);
   if (who) { part(simple, tr`人名`).append(who.node); panel.onOpen.push(who.look); }

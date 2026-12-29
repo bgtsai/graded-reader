@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import time
 
-from . import quotes
+from . import heading, quotes
 from .text import tr
 
 BACKUPS_KEPT = 5
@@ -45,7 +45,7 @@ MIGRATIONS = [
     CREATE TABLE batch(
       id INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL,
       book_id INTEGER, title TEXT NOT NULL, chapter TEXT NOT NULL,
-      level TEXT NOT NULL, stage TEXT NOT NULL,   -- now／next／near／stock／book（背景準備）
+      level TEXT NOT NULL, stage TEXT NOT NULL,   -- now／next／near／stock／book（背景處理）
       model TEXT NOT NULL, engine TEXT NOT NULL, prompt TEXT NOT NULL, params TEXT NOT NULL,
       source TEXT NOT NULL, context TEXT NOT NULL, attempts TEXT NOT NULL, result TEXT NOT NULL, checks TEXT NOT NULL,
       words INTEGER NOT NULL, seconds REAL NOT NULL, tok_s REAL,
@@ -188,6 +188,8 @@ MIGRATIONS = [
       n INTEGER NOT NULL, zh TEXT NOT NULL, PRIMARY KEY(list_id, word_id));
     CREATE INDEX wordlist_word_word ON wordlist_word(word_id);
     """,
+    # 16：目錄、章名那幾行以前連號碼一起送，常常錯開一格：拿掉重做
+    heading.repair,
 ]
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用

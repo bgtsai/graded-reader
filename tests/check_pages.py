@@ -270,6 +270,21 @@ def pages(c, book):
                 fx.epub(lib / f"{i}.epub", title=f"Book {i}", chapters=[f"This is book {i}. It is short."], cover=False)
         c.app.settings.update({"folder_path": str(lib), "library_rows": 1})
 
+    def queued(on=True):
+        """兩本在排：最下面多〔往前〕〔往後〕。模型沒開，所以停在那裡。"""
+        if not (c.tmp / "second.epub").exists():
+            fx.epub(c.tmp / "second.epub", title="Second", chapters=["The second book has its own words, and they are not the same. " * 20])
+        second = c.add(c.tmp / "second.epub")
+        c.app.settings.update({"prep": on})
+        for i in (book, second):
+            c.app.prep.choose(i, "pick" if on else "auto", ["C1"] if on else [])
+        end = time.time() + 10
+        while on and len(c.app.prep._line()) < 2 and time.time() < end:
+            c.app.prep.changed()
+            c.rest(100)
+        if not on:
+            c.app.books.remove(second)
+
     def undone():
         for t in ("review", "review_log"):
             c.app.db.run(f"DELETE FROM {t}")
@@ -313,7 +328,8 @@ def pages(c, book):
         "書架": lambda: go("/"),
         "書架 好幾頁": lambda: (many(), go("/"), c.pg.locator(".s-foot .gr-btn").last.wait_for(), c.rest(300), c.js("document.querySelectorAll('.s-part')[1].scrollIntoView()"), c.rest(100), c.app.settings.update({"folder_path": "", "library_rows": 3})),
         "書架 滑鼠在封面上": lambda: (go("/"), c.pg.locator(".gr-book").first.hover(), c.rest(200)),
-        "書架 回收桶": lambda: (go("/"), click(tr("回收桶")), c.rest(300)),
+        "書架 排隊": lambda: (queued(), go("/"), c.pg.locator(".gr-ready-foot:not([hidden])").nth(1).wait_for(), c.rest(200), c.js("document.querySelector('.gr-ready-foot:not([hidden])').scrollIntoView({ block: 'end' })"), c.rest(100)),  # 下一頁才復原，量的時候要還在排
+        "書架 回收桶": lambda: (queued(False), go("/"), click(tr("回收桶")), c.rest(300)),
         "設定": lambda: (source(0), sets("model")),
         "設定 分類": lambda: sets(),
         "設定 語言": lambda: sets("language"),
@@ -327,12 +343,12 @@ def pages(c, book):
         "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), sets("library"), c.rest(800), c.app.settings.update({"folder_path": ""})),
         "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 用外部 API": lambda: (source(1), sets("model"), source(0)),
-        "要準備什麼": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300)),
+        "要處理什麼": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300)),
         "人名": lambda: (names(), c.pg.locator("[data-name]").first.wait_for(), c.rest(200)),
         "人名 改到一半": lambda: (names(), c.pg.locator("[data-name] input").first.fill("X"), c.js("() => { const d = [...document.querySelectorAll('dialog')].at(-1); d.scrollTo(0, 9999); }"), c.rest(200)),
-        "要準備什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
-        "要準備什麼 另存": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
-        "要準備什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
+        "要處理什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
+        "要處理什麼 另存": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
+        "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
         "新增外部 API": lambda: (sets("model"), click(tr("新增"), True)),
         "編輯外部 API": lambda: (sets("model"), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),
@@ -432,8 +448,8 @@ def run(c):
         (f"閱讀的設定 {next(n for n in PANEL if '改寫' in n)}", "說明太貼近", "() => document.querySelectorAll('.read-set .gr-row+.gr-sm').forEach((e) => { e.style.marginTop = '0'; })"),
         ("設定", "兩個按鈕太近", "() => document.querySelectorAll('.gr-dialog .gr-row').forEach((e) => { e.style.marginTop = '0'; e.style.marginBottom = '0'; })"),
         ("單詞本", "上緣被蓋住", "() => document.querySelectorAll('.gr-box').forEach((e) => { e.style.marginTop = '0'; })"),
-        ("要準備什麼", "格子太滿", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),
-        ("要準備什麼", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),
+        ("要處理什麼", "格子太滿", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),
+        ("要處理什麼", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),
         ("設定", "按鈕太滿", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-btn:not(.gr-btn2)').textContent = '複製這份紀錄'; }"),
         ("設定", "右緣沒對齊", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-sw').style.marginRight = '12px'; }"),
         ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-much>span').forEach((e) => { e.style.marginTop = '8px'; })"),

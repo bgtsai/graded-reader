@@ -210,7 +210,7 @@ def steps(c):
     ok("平板上沒有〔其他裝置〕", tab.get_by_role("button", name="其他裝置").count() == 0)
     tab.get_by_role("button", name="設定", exact=True).click()
     tab.wait_for_selector("dialog")
-    ok("平板的〔設定〕沒有電腦的路徑", "背景準備" in tab.locator("dialog").inner_text() and not any(x in tab.locator("dialog").inner_text() for x in ("模型檔", "Calibre", "匯出", "gguf")), tab.locator("dialog").inner_text())
+    ok("平板的〔設定〕沒有電腦的路徑", "背景處理" in tab.locator("dialog").inner_text() and not any(x in tab.locator("dialog").inner_text() for x in ("模型檔", "Calibre", "匯出", "gguf")), tab.locator("dialog").inner_text())
     if SHOTS:
         tab.screenshot(path=str(SHOTS / f"{c.name}_4_settings.png"))
     tab.keyboard.press("Escape")

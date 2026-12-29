@@ -10,7 +10,7 @@ Windows 10 以上。**[下載最新版](https://github.com/bgtsai/graded-reader/
 
 ![點單字：這一句裡的意思、詞典，右邊帶出原文](docs/images/zh_card.png)
 
-![書架：原文大概是哪一級、讀到哪裡、準備到哪裡](docs/images/zh_shelf.png)
+![書架：原文大概是哪一級、讀到哪裡、處理到哪裡](docs/images/zh_shelf.png)
 
 截圖裡的改寫、翻譯與單字解釋是事先寫好的示範，不是模型做的；書是公有領域的作品。
 

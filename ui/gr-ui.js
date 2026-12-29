@@ -40,7 +40,7 @@ export function scale(names, at, what, note = '') {
   return node;
 }
 /** 刻度尺：bar 整條就是一把尺，room＝中間放滑桿的那一格，slider＝第 1 頁到最後一頁（min 1、max 頁數、step 1）。
-    刻度寫頁數，多久一條照寬度挑；箭頭與數字底下的只是淡淡地接過去，不代表頁數。回傳的函式在頁數變了之後叫一次。 */
+    刻度寫頁數，多久一條照寬度挑；只有這一段有刻度，箭頭與右邊的數字底下不畫。回傳的函式在頁數變了之後叫一次。 */
 const RULER_PAD = 20, RULER_NEAREST = 6, RULER_APART = 12, RULER_WORDS = 24, RULER_STEPS = [1, 2, 5].flatMap((k) => [k, k * 10, k * 100, k * 1000, k * 1e4]).sort((a, b) => a - b); // PAD＝第 1 頁離格線多遠，樣式裡把手寬的一半
 export function ruler(bar, room, slider) {
   const pen = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), pin = el('i', 'gr-ruler-pin'), now = el('span', 'gr-ruler-now');
@@ -51,7 +51,7 @@ export function ruler(bar, room, slider) {
   pin.hidden = true;
   const draw = () => {
     if (!on) return;
-    const left = room.offsetLeft + RULER_PAD, wide = room.offsetWidth - 2 * RULER_PAD, full = pen.clientWidth, h = bar.offsetHeight, all = +slider.max, page = +slider.value;
+    const left = room.offsetLeft + RULER_PAD, wide = room.offsetWidth - 2 * RULER_PAD, h = bar.offsetHeight, all = +slider.max, page = +slider.value;
     if (wide <= 0 || !h) return;
     const px = all > 1 ? wide / (all - 1) : 0, x = (q) => Math.round(left + px * (q - 1) - 0.5), digit = 8, need = String(all).length * digit + RULER_WORDS;
     const big = RULER_STEPS.find((k) => px * k >= need) ?? all, small = RULER_STEPS.find((k) => big % k === 0 && px * k >= RULER_NEAREST) ?? big, at = x(page) + 0.5;
@@ -59,11 +59,8 @@ export function ruler(bar, room, slider) {
     const mine = now.offsetWidth, flip = at + RULER_APART + mine > left + wide + RULER_PAD - 4, from = flip ? at - RULER_APART - mine : at + RULER_APART;
     pin.style.left = `${at - room.offsetLeft}px`;
     now.style.left = `${from - room.offsetLeft}px`;
-    const out = [], ends = [1, all], put = (q, kind) => out.push(`<rect x="${x(q)}" y="${h - { far: 7, small: 9, big: 18 }[kind]}" width="1" height="${{ far: 7, small: 9, big: 18 }[kind]}" data-${kind}=""/>`);
+    const out = [], ends = [1, all], put = (q, kind) => out.push(`<rect x="${x(q)}" y="${h - { small: 9, big: 18 }[kind]}" width="1" height="${{ small: 9, big: 18 }[kind]}" data-${kind}=""/>`);
     const word = (q) => { const c = x(q) + 0.5, half = String(q).length * digit / 2 + 3; if (Math.abs(c - at) > half + 6 && (c + half < from || c - half > from + mine)) out.push(`<text x="${c}" y="24">${q}</text>`); };
-    const far = Math.max(RULER_NEAREST + 2, Math.min(12, px * small || 12)); // 尺外面的
-    for (let c = x(1) - far; c > 0; c -= far) out.push(`<rect x="${Math.round(c)}" y="${h - 7}" width="1" height="7" data-far=""/>`);
-    for (let c = x(all) + far; c < full; c += far) out.push(`<rect x="${Math.round(c)}" y="${h - 7}" width="1" height="7" data-far=""/>`);
     for (let q = small; px && q <= all; q += small) if (x(q) - x(1) >= RULER_NEAREST - 1 && x(all) - x(q) >= RULER_NEAREST - 1) put(q, q % big ? 'small' : 'big'); // 太靠近頭尾的不畫，不然黏成一條粗的
     for (let q = big; px && q < all; q += big) if (q > 1 && ends.every((e) => Math.abs(x(e) - x(q)) >= (String(e).length + String(q).length) * digit / 2 + RULER_APART)) word(q);
     for (const q of new Set(ends)) { put(q, 'big'); word(q); }

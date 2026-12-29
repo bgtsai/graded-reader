@@ -218,7 +218,7 @@ def entering(c):
     ok("以前沒記過的：照現在的預設記一次", state(b)["level"] == "C1" and state()["level"] == "A2", state(b))
     app.prep.changed()
     until(lambda: app.prep.status()["detail"].get(b, {}).get("level") == "C1", 5)
-    ok("背景準備用記好的那一級", app.prep.status()["detail"][b]["level"] == "C1" and app.prep.status()["detail"][a]["level"] == "A2", app.prep.status()["detail"])
+    ok("背景處理用記好的那一級", app.prep.status()["detail"][b]["level"] == "C1" and app.prep.status()["detail"][a]["level"] == "A2", app.prep.status()["detail"])
     c.shot("3_enter")
     c.open(a)
     ok("打開就是選的難度", js("[F.level, F.mode].join()") == "A2,rewrite", js("[F.level, F.mode].join()"))

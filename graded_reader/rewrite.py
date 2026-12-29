@@ -8,7 +8,7 @@ import threading
 import time
 import traceback
 
-from . import checks, prompts, quotes, segment
+from . import checks, heading, prompts, quotes, segment
 from .db import dumps
 from .llm import Cancelled, Down, Hung, ModelError, Numbered
 from .packs import translated
@@ -196,7 +196,7 @@ class Rewriter:
         self._running = None      # 正在做的一批
         self._idling = ""         # idle＝正在做閒著時找的事，誰來都讓；meek＝在寫短文，讓查字與改寫
         self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None。外部 API 要錢，那時能做什麼由 server.py 的 _idle() 決定
-        self.prep = None          # 由外面接上：背景準備（prep.py）
+        self.prep = None          # 由外面接上：背景處理（prep.py）
         self.names = None         # 由外面接上：人名表（names.py）
         self._call = None
         self._why = ""            # 中斷原因
@@ -351,7 +351,7 @@ class Rewriter:
         return a.answer
 
     def _gives_way(self):
-        """正在做的連寫短文也要讓：背景準備，或閒著時自己找的事。"""
+        """正在做的連寫短文也要讓：背景處理，或閒著時自己找的事。"""
         return self._running["stage"] == "book" if self._running else self._idling == "idle"
 
     def _ask_outside(self, messages, max_tokens, slot, book_id, note=None):
@@ -429,7 +429,7 @@ class Rewriter:
     def _done(self, key, level, pair):
         return key in self._have.get((pair.id, level), ()) and (key, level) not in self._forced
 
-    # ---- 給背景準備用 ----
+    # ---- 給背景處理用 ----
     @staticmethod
     def _slot(job):
         return job["plan"].pair.id, job["level"]
@@ -532,6 +532,9 @@ class Rewriter:
                 if p["key"] in used:  # 內文一模一樣的段落只做一次
                     last = j
                     continue
+                no = heading.label(p["sents"])
+                if no and heading.alone(p["sents"], no):
+                    self._partial.setdefault((p["key"], level), {})[0] = f"{no} "
                 have = self._partial.get((p["key"], level), {})
                 rest = [(p["key"], n, t) for n, t in enumerate(p["sents"]) if n not in have]
                 size = sum(segment.words(t, plan.pair.book) for _, _, t in rest)
@@ -559,7 +562,7 @@ class Rewriter:
         with self._cv:
             self._adopt()
             r = self._running
-            if r and r["stage"] == "book":  # 背景準備：眼前要用的一來就讓路
+            if r and r["stage"] == "book":  # 背景處理：眼前要用的一來就讓路
                 if self._front():
                     self._interrupt("目前頁要先做")
                 elif not self.prep.still(r["plan"]):
@@ -711,11 +714,14 @@ class Rewriter:
         """送一次。寫完的句子邊收邊放進 partial；fresh＝重送，比原本完整才換掉。"""
         sents = [re.sub(r"\s*\[\d+\]", "", u[2]) for u in units]  # 原文的註腳號碼會跟句子編號混在一起
         job, pair = self._running, self._running["plan"].pair
+        texts = {p["key"]: p["sents"] for p in job["plan"].paras}
+        labels = {n: no for n, u in enumerate(units, 1) if u[1] == 0 and (no := heading.label(texts[u[0]]))}  # 號碼跟名稱同一句的：只送名稱
+        sents = [s[len(labels[n]):].strip() if n in labels else s for n, s in enumerate(sents, 1)]
         chinese = level == pair.tag and self.names is not None
         ask = self.names.unknown(job["plan"].book_id, sents, pair) if chinese and not fresh else set()
         parser = Numbered(len(units), zero=bool(ask))
         count = sum(segment.words(s, pair.book) for s in sents)
-        what = f"{'翻譯' if translated(level) else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景準備' if job['stage'] == 'book' else '閱讀中'}"
+        what = f"{'翻譯' if translated(level) else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景處理' if job['stage'] == 'book' else '閱讀中'}"
         extra = {"names": self.names.note(job["names"], pair), "ask": self.names.request(pair) if ask else ""} if chinese else {}
         call = self._begin(what, prompts.messages(level, sents, pair, context, job["system"], **extra), 300 + 4 * count + (200 if ask else 0), {"kind": level, "book_id": job["plan"].book_id, "words": count})
         record = {"units": [[u[0], u[1]] for u in units]}
@@ -726,6 +732,7 @@ class Rewriter:
         def take(found):
             if level == pair.tag and pair.native.post == "zh-hant" and self.dict:
                 found = {n: self.dict.traditional(t) for n, t in found.items()}
+            found = {n: heading.put(labels[n], t) if n in labels else t for n, t in found.items()}
             if job["names"]:
                 found = {n: t for n, t in ((n, self._named(job, units[n - 1], t, fresh)) for n, t in found.items()) if t}
             got.update(found)

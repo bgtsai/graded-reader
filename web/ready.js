@@ -13,22 +13,22 @@ const short = (k) => (translated(k) ? native : k), long = (k) => (translated(k) 
 /** 做了百分之幾；沒有全部做完就不寫 100。 */
 const percent = ([have, all]) => (have >= all ? 100 : have ? Math.max(1, Math.min(99, Math.floor((100 * have) / all))) : 0);
 
-/** prep＝小程式回報的狀態（prep.py 的 status）。回傳書架上那一塊的內容：{ text 一句話（四個字以內，旁邊有按鈕）, rows: [{ kind, percent, want }], act 按鈕要做的事（run／stop），空的＝不能按, wait 在排隊 }。 */
+/** prep＝小程式回報的狀態（prep.py 的 status）。回傳書架上那一塊的內容：{ text 一句話（四個字以內，旁邊有按鈕）, rows: [{ kind, percent, want }], act 按鈕要做的事（run／stop），空的＝不能按, at 排第幾（0＝正在做，沒有＝不在排隊）, last 最後一本是第幾 }。 */
 export function readyOf(prep, id, pack) {
   const KINDS = kindsOf(pack), d = prep.detail?.[id];
   if (!d) return { text: tr`還沒看過`, rows: KINDS.map((kind) => ({ kind, percent: 0, want: false, own: false })), act: '', why: tr`還在看這本書有哪些段落` };
   const rows = KINDS.map((kind) => ({ kind, percent: percent(d.share[kind] ?? [0, 1]), want: d.kinds.includes(kind), own: d.grade === kind })); // 每一種固定都列，同一種語言的書才對得齊
   const left = rows.filter((r) => r.want && r.percent < 100);
-  if (d.kinds.length && !left.length) return { text: tr`準備好了`, rows, act: '', why: tr`選的都準備好了` };
+  if (d.kinds.length && !left.length) return { text: tr`已完成`, rows, act: '', why: tr`選的都已完成` };
   if (!d.kinds.length && d.plain && d.mode === 'auto') return { text: tr`不用改寫`, rows, act: '', why: tr`原文大約是 ${d.grade}，不用改寫。要改寫就按下面那一塊，把那一級打開。` };
-  if (!d.kinds.length || d.finished) return { text: d.kinds.length ? tr`已讀完` : tr`不準備`, rows, act: 'run' };
+  if (!d.kinds.length || d.finished) return { text: d.kinds.length ? tr`已讀完` : tr`不處理`, rows, act: 'run' };
   if (prep.state === 'off' || d.hold) return { text: tr`暫停中`, rows, act: 'run' };
-  if (prep.book_id === Number(id)) return { text: prep.state === 'work' ? tr`正在準備` : tr`等模型`, rows, act: 'stop' };
-  return { text: prep.queue?.[id] ? tr`排隊第 ${prep.queue[id]}` : tr`排隊中`, rows, act: 'stop', wait: true };
+  if (prep.book_id === Number(id)) return { text: prep.state === 'work' ? tr`處理中` : tr`等模型`, rows, act: 'stop', at: 0, last: prep.more };
+  return { text: prep.queue?.[id] ? tr`排隊第 ${prep.queue[id]}` : tr`排隊中`, rows, act: 'stop', at: prep.queue?.[id], last: prep.more };
 }
 
-/** 書架上那一塊。上面是現在的狀態與〔開始〕〔暫停〕，下面整塊按下去決定要準備哪幾種，排隊的最下面多一顆〔先做〕。onRun(要開始嗎)、onFirst()。 */
-export function readyBox(title, pack, onOpen, onRun, onFirst) {
+/** 書架上那一塊。上面是現在的狀態與〔開始〕〔暫停〕，下面整塊按下去決定要準備哪幾種，不只一本在排的時候，最下面多〔往前〕〔往後〕。onRun(要開始嗎)、onMove(-1 往前／1 往後)。 */
+export function readyBox(title, pack, onOpen, onRun, onMove) {
   const node = el('div', 'gr-ready gr-tile'), head = el('div', 'gr-row'), said = el('span', 'gr-sm'), list = el('button', 'gr-ready-rows gr-tile-press');
   let act = '';
   const go = btn(tr`開始`, () => onRun(act === 'run'));
@@ -44,20 +44,24 @@ export function readyBox(title, pack, onOpen, onRun, onFirst) {
     list.append(row);
     return { row, own, bar, full, n };
   });
-  const foot = el('div', 'gr-row gr-ready-foot'), first = btn(tr`先做`, onFirst);
-  first.title = tr`排到最前面，做完這本再做別本`;
-  first.setAttribute('aria-label', tr`先做 ${title}`);
-  foot.append(el('span'), first);
+  const foot = el('div', 'gr-row gr-ready-foot'), sooner = btn(tr`往前`, () => onMove(-1)), later = btn(tr`往後`, () => onMove(1));
+  sooner.setAttribute('aria-label', tr`把 ${title} 往前移`);
+  later.setAttribute('aria-label', tr`把 ${title} 往後移`);
+  foot.append(sooner, later);
   node.append(head, list, foot);
   return { node, show(r) {
     act = r.act;
-    foot.hidden = !r.wait;
+    foot.hidden = !(r.at >= 0 && r.last > 0);
+    setOff(sooner, !r.at, tr`現在做的就是這本`);
+    setOff(later, r.at === r.last, tr`已經是最後一本了`);
+    if (r.at) sooner.title = r.at === 1 ? tr`馬上做這本，現在做的退到排隊第 1` : tr`跟排隊第 ${r.at - 1} 的那本對調`;
+    if (r.at < r.last) later.title = r.at ? tr`跟排隊第 ${r.at + 1} 的那本對調` : tr`先做排隊第 1 的那本，這本退到排隊第 1`;
     said.textContent = r.text;
     go.textContent = act === 'stop' ? tr`暫停` : tr`開始`;
-    go.setAttribute('aria-label', tr`${go.textContent}準備 ${title}`);
+    go.setAttribute('aria-label', tr`${go.textContent}處理 ${title}`);
     setOff(go, !act, r.why);
-    list.title = tr`按一下決定要準備什麼`;
-    list.setAttribute('aria-label', tr`${title}：${r.text}。${r.rows.filter((x) => x.want || x.percent).map((x) => `${long(x.kind)} ${x.percent}%`).join(tr`、`)}。決定要準備什麼`);
+    list.title = tr`按一下決定要處理什麼`;
+    list.setAttribute('aria-label', tr`${title}：${r.text}。${r.rows.filter((x) => x.want || x.percent).map((x) => `${long(x.kind)} ${x.percent}%`).join(tr`、`)}。決定要處理什麼`);
     const mine = r.rows.find((x) => x.own);
     if (mine) { const say = tr`原文大約就是 ${mine.kind}`; list.title = `${say}\n${list.title}`; list.setAttribute('aria-label', joined(tr`${say}。`, list.getAttribute('aria-label'))); }
     r.rows.forEach((x, i) => {
@@ -82,10 +86,10 @@ export function langSelect(langs, value) {
   return s;
 }
 
-/** 決定這本書要準備什麼。prep()、engine()＝現在的狀態；onPrep(狀態)＝改了之後小程式回的。回傳 { event } 讓外面在進度變了時叫它重畫。 */
+/** 決定這本書要處理什麼。prep()、engine()＝現在的狀態；onPrep(狀態)＝改了之後小程式回的。回傳 { event } 讓外面在進度變了時叫它重畫。 */
 export async function openReady(book, { prep, engine, here, onPrep, onClose, langs = [], onLang }) {
   const outside = !!engine().source, source = outside && here ? (await api('GET', '/api/sources')).sources.find((s) => s.id === engine().source) : null;
-  const { pack } = book, KINDS = kindsOf(pack), d = dialog(tr`要準備什麼`, onClose), node = d.node, now = () => prep().detail[book.id];
+  const { pack } = book, KINDS = kindsOf(pack), d = dialog(tr`要處理什麼`, onClose), node = d.node, now = () => prep().detail[book.id];
   /** 自己選的時候先打開哪一種：原文夠簡單的只要翻譯。 */
   const usual = () => (now().plain && !pack.same ? pack.tag : now().level);
   node.classList.add('s-set', 'r-set');
@@ -119,7 +123,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     save?.look(true);
     if (held) (r.drop.hidden ? r.back : r.drop).focus({ preventScroll: true }); // 按的那顆藏起來了，換成同一個位置的另一顆
   }
-  // 要花錢的先算給人看，按了〔開始準備〕才算數
+  // 要花錢的先算給人看，按了〔開始處理〕才算數
   const changed = () => { if (mode === 'pick' && !picked.size) { mode = 'off'; modes.set('off'); } if (outside && mode === 'pick') { draft = true; paint(); } else send(); };
   const modes = seg([...(outside ? [] : [['auto', tr`自動`]]), ['pick', tr`自己選`], ['off', tr`不要`]], mode, (v) => { mode = v; if (v === 'pick' && !picked.size) picked.add(usual()); changed(); });
   modes.node.setAttribute('aria-label', tr`怎麼決定`);
@@ -150,7 +154,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     list.append(li);
     return { kind, li, own, full, note, sw, drop, back };
   });
-  const go = btn(tr`開始準備`, send, { wide: true }), foot = el('div', 'gr-row');
+  const go = btn(tr`開始處理`, send, { wide: true }), foot = el('div', 'gr-row');
   foot.append(total, go);
   paused.append(el('div', '', tr`這本現在暫停著，選了也不會開始。`), btn(tr`開始`, async () => {
     try { onPrep(await api('PUT', `/api/books/${book.id}/prep`, { run: true })); } catch (e) { said.textContent = e.message; said.hidden = false; }
@@ -191,7 +195,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       r.drop.hidden = gone;
       setOff(r.drop, !have, tr`還沒有做好的可以刪`);
       if (have) r.drop.title = tr`刪掉做好的${long(r.kind)}`;
-      r.note.textContent = p === 100 ? tr`準備好了` : gone ? tr`已刪掉，30 天內可以復原` : tr`做好 ${p}%，還要${write(n) || tr`做 ${words.toLocaleString()} 字`}`;
+      r.note.textContent = p === 100 ? tr`已完成` : gone ? tr`已刪掉，30 天內可以復原` : tr`做好 ${p}%，還要${write(n) || tr`做 ${words.toLocaleString()} 字`}`;
       if (!on && !have && !gone && it.grade && KINDS.indexOf(it.grade) <= KINDS.indexOf(r.kind) && !translated(r.kind)) { // 要強行改寫就從這裡
         const cost = write(n) || tr`要做 ${words.toLocaleString()} 字`;
         r.note.textContent = it.grade === r.kind ? tr`原文大約就是 ${r.kind}，通常不用改寫。還是要改寫就打開，${cost}` : tr`原文比 ${r.kind} 簡單，通常不用改寫。還是要改寫就打開，${cost}`;
@@ -202,8 +206,8 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       sum.tokens += n.tokens ?? 0;
       sum.cost = n.cost == null || sum.cost === null ? null : sum.cost + n.cost;
     }
-    what.textContent = mode === 'auto' && it.plain ? tr`原文大約是 ${it.grade}，你要的難度是 ${it.level}，不用改寫；看得到中文的時候做中文。要改寫就把下面那一級打開。` : mode === 'auto' && it.view === 'original' ? tr`跟著你讀的樣子：這本用原文讀，不用改寫；看得到中文的時候做中文。` : mode === 'auto' ? tr`跟著你讀的樣子：這本的難度是 ${it.level}，看得到中文的時候也做中文。換了難度就改做新的。` : mode === 'off' ? tr`只在你讀的時候做那幾頁。已經做好的都留著。` : outside ? tr`選好之後按〔開始準備〕才會送出去、開始花錢。` : tr`只做你打開的這幾種。已經做好的都留著。`;
-    total.textContent = !want.size ? '' : !left ? tr`選的都準備好了` : tr`選的還要${write(sum) || tr`一些時間`}`;
+    what.textContent = mode === 'auto' && it.plain ? tr`原文大約是 ${it.grade}，你要的難度是 ${it.level}，不用改寫；看得到中文的時候做中文。要改寫就把下面那一級打開。` : mode === 'auto' && it.view === 'original' ? tr`跟著你讀的樣子：這本用原文讀，不用改寫；看得到中文的時候做中文。` : mode === 'auto' ? tr`跟著你讀的樣子：這本的難度是 ${it.level}，看得到中文的時候也做中文。換了難度就改做新的。` : mode === 'off' ? tr`只在你讀的時候做那幾頁。已經做好的都留著。` : outside ? tr`選好之後按〔開始處理〕才會送出去、開始花錢。` : tr`只做你打開的這幾種。已經做好的都留著。`;
+    total.textContent = !want.size ? '' : !left ? tr`選的都已完成` : tr`選的還要${write(sum) || tr`一些時間`}`;
     go.hidden = !draft || !left;
     paused.hidden = (prep().state !== 'off' && !it.hold) || !want.size || !left || draft;
   }
@@ -235,7 +239,7 @@ function saveAs(book, prep) {
     const has = !!pick.value;
     setOff(go, !has, tr`還沒有做好的可以存`);
     pick.disabled = !has;
-    if (!has) { note.textContent = tr`還沒有做好的。準備好一種之後，可以存成新的一本 EPUB，放到別的閱讀器看。`; return; }
+    if (!has) { note.textContent = tr`還沒有做好的。完成一種之後，可以存成新的一本 EPUB，放到別的閱讀器看。`; return; }
     if (Date.now() - busy < LOOK_MS) return;
     const [left, all] = kinds[pick.value === 'BOTH' ? pack.tag : pick.value] ?? [0, 0];
     note.textContent = tr`${left ? tr`全部 ${all.toLocaleString()} 段裡有 ${left.toLocaleString()} 段還沒做好，那幾段放原文。` : tr`${all.toLocaleString()} 段都做好了。`}圖片、目錄、排版照原本的書，${(translated(pick.value) || pick.value === 'BOTH') && !tail[pick.value] ? tr`書名後面會寫是哪種語言` : tr`書名後面加（${tail[pick.value] ?? pick.value}）`}。`;

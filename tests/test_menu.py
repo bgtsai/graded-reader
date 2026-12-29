@@ -228,7 +228,7 @@ MUTANTS = [
 
 
 def every(c):
-    """書架、語言頁、「要準備什麼」、單詞本：看得到的每一個選單都打開量一次，勾勾都在右邊。"""
+    """書架、語言頁、「要處理什麼」、單詞本：看得到的每一個選單都打開量一次，勾勾都在右邊。"""
     pg = c.pg
     for where, go in {"書架": "/", "語言": "/#set=language", "模型": "/#set=model", "單詞本": "/words"}.items():
         pg.goto("about:blank")

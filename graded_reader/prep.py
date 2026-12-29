@@ -1,6 +1,6 @@
-"""背景準備：眼前要用的都備好之後，把整本書接著改寫、翻完。頁面沒開也做，所以段落由這裡自己從 EPUB 切。
+"""背景處理：眼前要用的都備好之後，把整本書接著改寫、翻完。頁面沒開也做，所以段落由這裡自己從 EPUB 切。
 
-順序：按過〔先做〕的書在前（最後按的最前面），其他照最近讀的；書裡從目前位置往後到這一章結束，再補這一章前面，接著後面各章，最後是前面各章（近的先）。
+順序：用〔往前〕〔往後〕排過的書在前，其他照最近讀的；書裡從目前位置往後到這一章結束，再補這一章前面，接著後面各章，最後是前面各章（近的先）。
 每次挑工作都重新算，使用者跳到別處就跟著換。真正送給模型、存檔、讓路都在 rewrite.py。"""
 import json
 import os
@@ -101,7 +101,7 @@ class Prep:
         self._lock = threading.RLock()
         self._list, self._out, self._bad = [], {}, {}
         self._now = None           # 正在做的那本書
-        self._jump = None          # 剛按了〔先做〕的書：手上是別本就停下來換它
+        self._jump = None          # 剛排到最前面的書：手上是別本就停下來換它
         self._told, self._tell, self._n = None, threading.Lock(), 0
         self._stop, self._look = False, threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
@@ -169,7 +169,7 @@ class Prep:
             out.append({"id": r["id"], "title": r["title"], "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
                         "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": self.books.level_of(r) or self.books.packs.level(pair.book), "pair": pair, "grade": grade["level"] if grade else "",
                         "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0, "view": json.loads(r["view"]) if r["view"] else ""})
-        return sorted(out, key=lambda b: -b["first"])  # 沒按過的都是 0，順序不變
+        return sorted(out, key=lambda b: -b["first"])  # 沒排過的都是 0，順序不變
 
     @staticmethod
     def plain(book):
@@ -189,10 +189,10 @@ class Prep:
         return c.get("mode", "auto")
 
     def choose(self, book_id, mode, kinds):
-        """使用者在書架上決定這本書要準備什麼。"""
+        """使用者在書架上決定這本書要處理什麼。"""
         pair = self.books.pair(book_id)
         if mode not in MODES or not isinstance(kinds, list) or not all(k in pair.work for k in kinds) or (mode == "pick" and not kinds):
-            raise BadChoice(tr("要準備什麼不對"))
+            raise BadChoice(tr("要處理什麼不對"))
         self._choose(book_id, mode, kinds)
         self._again()
 
@@ -228,14 +228,14 @@ class Prep:
         books = self._books()
         b = next((b for b in books if b["id"] == book_id), None)
         if not b:
-            raise BadChoice(tr("這本書不能準備。"))
+            raise BadChoice(tr("這本書不能處理。"))
         if not on:
             self.books.set_state(book_id, {"prep_hold": SELF})
             return self._again()
         enough = tr("原文大約是 {0}，不用改寫。要改寫就按下面那一塊，把那一級打開。", b["grade"])
         if self.mode(b) == "off":
             if self.rewriter.source.outside:
-                raise BadChoice(tr("用外部 API 要花錢，先選要準備哪幾種。"))
+                raise BadChoice(tr("用外部 API 要花錢，先選要處理哪幾種。"))
             self._choose(book_id, "auto", [])
         elif b["done"] and self.mode(b) == "auto":  # 讀完的平常不做，使用者按了就是要
             kinds = self.kinds(b) or ([] if self.plain(b) else [b["level"]])
@@ -255,15 +255,24 @@ class Prep:
             self.settings.update({"prep": True})
         return self._again()
 
-    def first(self, book_id):
-        """〔先做〕：排到最前面。記在書上，之後讀別本不會打亂；這本做完就忘掉。"""
-        books = self._books()
-        if not self.on or book_id not in [b["id"] for b in self._wanted(books)]:
+    def move(self, book_id, step):
+        """〔往前〕（step＝-1）〔往後〕（1）：跟隔壁那本對調，正在做的是第 0 本，換到第 0 本就馬上做。
+        排過的位置（和它前面每一本的）記在書上，之後讀別本不會打亂；一本做完就忘掉它的。"""
+        line = [b["id"] for b, _ in self._line()]
+        if not self.on or book_id not in line:
             raise BadChoice(tr("這本現在沒有在排隊。"))
-        self.books.set_state(book_id, {"prep_first": max(time.time(), max(b["first"] for b in books) + 1)})  # 電腦的時鐘往回調過也要排得到最前面
+        at = line.index(book_id)
+        if not 0 <= at + step < len(line):  # 按的時候前面那本剛好做完
+            return
+        top, last = line[0], max(at, at + step)
+        line[at], line[at + step] = line[at + step], line[at]
+        most = max(time.time(), max(b["first"] for b in self._books())) + 1  # 電腦的時鐘往回調過也要排得到前面
         with self._lock:  # 順序跟「換它」要一起改，中間被挑走工作的話會挑到別本
+            for n, i in enumerate(line[:last + 1]):
+                self.books.set_state(i, {"prep_first": most + last - n})
             self._list = self._books()
-            self._now = self._jump = book_id
+            if line[0] != top:
+                self._now = self._jump = line[0]
         self.rewriter.wake()
         self.changed()
         self.tell()
@@ -294,14 +303,13 @@ class Prep:
             self._look.clear()
             try:
                 self._scan()
-            except Exception:  # noqa: BLE001 — 一本壞掉的書不能讓背景準備整個停掉
+            except Exception:  # noqa: BLE001 — 一本壞掉的書不能讓背景處理整個停掉
                 traceback.print_exc()
             self._look.wait(LOOK_EVERY_S)
 
     def _scan(self):
-        books = self._books()
-        with self._lock:
-            self._list = books
+        with self._lock:  # 讀跟記要一起：中間剛好有人排了順序，會被這裡讀到的舊順序蓋掉
+            books = self._list = self._books()
             for gone in self._out.keys() - {b["id"] for b in books}:
                 del self._out[gone]
         wanted = self._wanted(books)
@@ -316,7 +324,7 @@ class Prep:
                 try:
                     old = Outline(path, b["pair"])
                 except Exception as e:  # noqa: BLE001
-                    print(f"背景準備讀不了《{b['title']}》：{type(e).__name__}: {e}", flush=True)
+                    print(f"背景處理讀不了《{b['title']}》：{type(e).__name__}: {e}", flush=True)
                     self._bad[b["id"]] = stamp
                     continue
                 with self._lock:
@@ -415,6 +423,18 @@ class Prep:
             eta += (whole - done) * self.rewriter.rate[translated(kind)]
         return have, total, eta
 
+    def _line(self):
+        """還沒做完的，照順序：[(書, 還要幾秒)]，第一個是正在做的（沒有在做就是下一個要做的）。"""
+        with self._lock:
+            books, now = [(b, self._out.get(b["id"])) for b in self._wanted(self._list)], self._now
+        left = []
+        for b, o in books:
+            if o and o.total:
+                have, total, eta = self._count(b, o)
+                if have < total:
+                    left.append((b, eta))
+        return sorted(left, key=lambda x: x[0]["id"] != now)
+
     def status(self):
         """state：off 關著／work 在做／wait 等模型／done 都做完了／none 沒有可以做的書"""
         with self._lock:
@@ -426,21 +446,17 @@ class Prep:
             return {"state": "off", "books": {}, **more}
         with self._lock:
             books = [(b, self._out.get(b["id"])) for b in self._wanted(self._list)]
-        shares, left, now = {}, [], None
+        shares, left = {}, self._line()
         for b, o in books:
             if not o or not o.total:
                 continue
-            have, total, eta = self._count(b, o)
+            have, total, _ = self._count(b, o)
             shares[b["id"]] = 100 if have >= total else min(99, int(100 * have / max(1, total)))
-            if have < total:
-                left.append((b, eta))
-        if left:
-            now = next((x for x in left if x[0]["id"] == self._now), left[0])
         state = "none" if not shares else "done" if not left else "work" if self.rewriter.source.ready else "wait"
         out = {"state": state, "books": shares, **more}
-        if now:
-            out.update(book_id=now[0]["id"], title=now[0]["title"], percent=shares[now[0]["id"]], eta_s=round(now[1]), more=len(left) - 1,
-                       queue={b["id"]: n for n, b in enumerate((b for b, _ in left if b["id"] != now[0]["id"]), 1)})
+        if left:
+            b, eta = left[0]
+            out.update(book_id=b["id"], title=b["title"], percent=shares.get(b["id"], 0), eta_s=round(eta), more=len(left) - 1, queue={x["id"]: n for n, (x, _) in enumerate(left) if n})
         return out
 
     def tell(self):
