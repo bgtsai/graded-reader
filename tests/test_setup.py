@@ -172,6 +172,7 @@ def run(pw, name, tmp, mutant=None):
         info = zipfile.ZipInfo("llama-server")
         info.external_attr = 0o755 << 16
         f.writestr(info, (HERE / "fake_llama.py").read_bytes())
+        f.writestr("fake_story.py", (HERE / "fake_story.py").read_bytes())  # fake_llama.py 要用
     Files.data = {"/l.zip": z.getvalue(), "/m.gguf": b"GGUF" + os.urandom(800_000)}
     files = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Files)
     threading.Thread(target=files.serve_forever, daemon=True).start()

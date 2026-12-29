@@ -176,16 +176,17 @@ def steps(c):
     app.set_prep(True)
     pg.goto(c.base + "/")
     tile = lambda i: pg.locator(f'[data-book="{i}"] .gr-ready')
-    rows = lambda i: js("(i) => [...document.querySelectorAll(`[data-book='${i}'] .gr-ready-row`)].map((e) => [e.dataset.state, e.children[0].textContent, e.children[2].textContent])", i)
-    ok("書架上每本寫出做了哪幾種、各做多少", c.until("document.querySelectorAll('.gr-ready-row').length > 3", 8) and {x[1] for x in rows(a)} >= {"B1", "B2", "中文"} and [x[2] for x in rows(a) if x[1] == "中文"] == ["✓"], rows(a))
-    ok("以前做過、現在不用做的是灰的；要做的是藍的", {x[1]: x[0] for x in rows(a)}["B1"] in ("idle", "ok") and {x[1]: x[0] for x in rows(a)}["B2"] in ("busy", "ok"), rows(a))
+    rows = lambda i: js(fx.CARD, i)["rows"]
+    ok("書架上每本寫出做了哪幾種、各做多少", c.until("document.querySelectorAll('.gr-rung').length > 3", 8) and {x[1] for x in rows(a)} >= {"B1", "B2", "中文"} and [x[2] for x in rows(a) if x[1] == "中文"] == ["✓"], rows(a))
+    ok("以前做過、現在不用做的是淺藍；要做的是藍的", {x[1]: x[0] for x in rows(a)}["B1"] in ("wait", "ok") and {x[1]: x[0] for x in rows(a)}["B2"] in ("busy", "ok"), rows(a))
     ok("不是英文的書不寫", not tile(pic).count())
-    ok("五種固定都列，沒有跑的寫 —", [x[1] for x in rows(a)] == [x[1] for x in rows(b)] == ["A2", "B1", "B2", "C1", "中文"] and ["none", "C1", "—"] in rows(b) and len({js("(i) => document.querySelector(`[data-book='${i}'] .gr-ready-rows`).offsetHeight", i) for i in (a, b)}) == 1, rows(b))
+    levels = lambda i: [x[1] for x in rows(i) if x[1] != "原文"]
+    ok("每一級固定都列，沒有跑的不寫數字", levels(a) == levels(b) == ["A2", "B1", "B2", "C1", "中文"] and ["none", "C1", ""] in rows(b), rows(b))
     c.shot("3_shelf")
-    box = pg.locator(f'[data-book="{a}"] .gr-ready-rows').bounding_box()
-    js("window.hits = 0; document.querySelector('.gr-ready-rows').addEventListener('click', (e) => { window.hits++; e.stopImmediatePropagation(); }, { capture: true, once: true })")
+    box = pg.locator(f'[data-book="{a}"] .gr-more').bounding_box()
+    js("window.hits = 0; document.querySelector('.gr-more').addEventListener('click', (e) => { window.hits++; e.stopImmediatePropagation(); }, { capture: true, once: true })")
     c.ctl(delay=0.004)
-    pg.mouse.move(box["x"] + 70, box["y"] + 40)
+    pg.mouse.move(box["x"] + 20, box["y"] + 14)
     pg.mouse.down()
     c.rest(500)
     pg.mouse.up()
@@ -195,8 +196,8 @@ def steps(c):
     top = pg.locator("dialog").last
     pick = lambda name: top.get_by_role("button", name=name, exact=True).click()
     c.rest(600)  # 剛打開的頁面還會重畫一次書架
-    c.until("/\\d+%/.test(document.querySelector('.gr-ready-rows')?.innerText)", 3)
-    tile(a).locator('.gr-ready-rows').click()
+    c.until("/\\d+%/.test(document.querySelector('.gr-ready')?.innerText)", 3)
+    tile(a).locator('.gr-more').click()
     ok("按下去：現在是自動", c.until("document.querySelector('.r-list')", 3) and js("document.querySelector('.r-set [aria-pressed=true]').textContent") == "自動" and "難度是 B2" in top.inner_text(), js("document.querySelector('dialog')?.innerText"))
     top.get_by_role("switch", name="改寫 A2", exact=True).click()
     ok("打開 A2：變成自己選，原本的照留", until(lambda: want()["mode"] == "pick" and want()["kinds"] == ["A2", "B2", "ZH"]), want())
@@ -225,7 +226,7 @@ def steps(c):
     state = lambda i: js("(i) => { const e = document.querySelector(`[data-book='${i}'] .gr-ready .gr-row`); return [e.children[0].textContent, e.children[1].textContent].join() }", i)
     says = lambda **w: until(lambda: all(state({"a": a, "b": b}[k]) == v for k, v in w.items()), 5)
     both = lambda: (state(a), state(b), {i: want(i)["hold"] for i in (a, b)}, app.settings.get("prep"))
-    going = lambda: until(lambda: sorted((state(a), state(b))) == ["排隊第 1,暫停", "處理中,暫停"], 5)  # 手上那一批會做完，先做哪本不一定
+    going = lambda: until(lambda: sorted((state(a), state(b))) == ["排第 1,暫停", "處理中,暫停"], 5)  # 手上那一批會做完，先做哪本不一定
     one = lambda i: pg.locator(f"[data-book='{i}'] .gr-ready>.gr-row:first-child .gr-btn").click()
     whole = lambda name: pg.locator(".s-mine").get_by_role("button", name=name, exact=True)
     can = lambda *names: until(lambda: [n for n in ("全部暫停", "接續之前", "全部開始") if whole(n).get_attribute("aria-disabled") == "false"] == list(names), 3)
@@ -253,7 +254,7 @@ def steps(c):
     whole("全部開始").click()
     ok("全部開始：單獨暫停的也開始", going() and working_on(a, b), both())
 
-    # ---- 往前、往後：一次一格 ----
+    # ---- 提前、延後：一次一格 ----
     now_on = lambda: (r := app.rewriter._running) and r["stage"] == "book" and r["plan"].book_id
     app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), a))  # 最近讀的是 a，照平常 a 先
     app.books.set_state(a, {"prep_first": None})
@@ -264,22 +265,22 @@ def steps(c):
     until(lambda: now_on() == a, 30)
     press = lambda i, name: pg.locator(f"[data-book='{i}'] .gr-ready-foot").get_by_role("button", name=name).click()
     usable = lambda i: js("(i) => [...document.querySelectorAll(`[data-book='${i}'] .gr-ready-foot button`)].filter((x) => x.offsetWidth).map((x) => x.getAttribute('aria-disabled') === 'false').join()", i)
-    ok("在做的只能往後、最後一本只能往前", says(a="處理中,暫停", b="排隊第 1,暫停") and usable(a) == "false,true" and usable(b) == "true,false", (both(), usable(a), usable(b)))
+    ok("在做的只能往後、最後一本只能往前", says(a="處理中,暫停", b="排第 1,暫停") and usable(a) == "false,true" and usable(b) == "true,false", (both(), usable(a), usable(b)))
     c.shot("5b_queue")
     was = app.rewriter._running
-    press(b, "往前")
-    ok("排隊第 1 按〔往前〕：畫面馬上換成處理中", until(lambda: state(b) == "處理中,暫停" and state(a) == "排隊第 1,暫停", 1), both())
+    press(b, "提前")
+    ok("排隊第 1 按〔提前〕：畫面馬上換成處理中", until(lambda: state(b) == "處理中,暫停" and state(a) == "排第 1,暫停", 1), both())
     ok("手上那本停下來換它", until(lambda: now_on() == b, 6) and bool(stopped("別本要先做")), now_on())
     app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time() + 1, a))
     app.prep.changed()
     was = app.rewriter._running
-    ok("開始讀別本不會打亂", until(lambda: app.rewriter._running is not was and now_on(), 20) == b and says(a="排隊第 1,暫停"), both())
-    press(b, "往後")
-    ok("正在做的按〔往後〕：退到第 1，換下一本", until(lambda: now_on() == a, 2) and says(b="排隊第 1,暫停"), both())
+    ok("開始讀別本不會打亂", until(lambda: app.rewriter._running is not was and now_on(), 20) == b and says(a="排第 1,暫停"), both())
+    press(b, "延後")
+    ok("正在做的按〔延後〕：退到第 1，換下一本", until(lambda: now_on() == a, 2) and says(b="排第 1,暫停"), both())
     app.engine.pause()
     says(a="等模型,暫停")
-    press(b, "往前")
-    ok("模型停著時按〔往前〕也馬上換", says(b="等模型,暫停", a="排隊第 1,暫停"), both())
+    press(b, "提前")
+    ok("模型停著時按〔提前〕也馬上換", says(b="等模型,暫停", a="排第 1,暫停"), both())
     # 三本以上：只有相鄰的兩本對調，沒換到最前面就不動手上那本
     line = lambda: [x["id"] for x, _ in app.prep._line()]
     extra = [c.add(fx.epub(c.tmp / f"more{n}.epub", title=f"More {n}", chapters=[f"The extra book {n} has its own words in part {k}. " * 9 for k in range(4)])) for n in (1, 2)]

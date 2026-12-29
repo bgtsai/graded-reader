@@ -156,3 +156,16 @@ def library(folder, schema=SCHEMA):
     (one / "cover.jpg").write_bytes(png((900, 1400)))
     epub(folder / "Lewis Carroll/Alice's Adventures (2)/alice.epub", title="Alice", author="Lewis Carroll", lang="", cover=False)
     return folder
+
+
+# 書架上一本書的刻度表：傳書號，回傳 { rows: [[狀態, 名字, 數字]…]（翻譯那一條只留有內容的一格，名字寫「中文」）, on: 選中的那一格寫的字（原文自己一格或在某一級底下都寫「原文」） }
+CARD = """(id) => {
+  const [own, theirs] = document.querySelectorAll(`[data-book="${id}"] .gr-rungs`), cells = (e) => (e ? [...e.querySelectorAll('.gr-rung:not([hidden])')] : []);
+  const name = (x) => x.children[1].textContent, n = (x) => x.children[2].textContent, zh = cells(theirs).find((x) => n(x)) ?? cells(theirs).find((x) => 'on' in x.dataset) ?? cells(theirs)[0], on = cells(own).find((x) => 'on' in x.dataset);
+  return { rows: [...cells(own).map((x) => [x.dataset.state, name(x), n(x)]), ...(zh ? [[zh.dataset.state, '中文', n(zh)]] : [])], on: on && (n(on) === '原文' ? '原文' : name(on)) };
+}"""
+
+
+def rung(pg, book, name):
+    """按書架上那一本的某一級；name＝級數，或「原文」。"""
+    pg.locator(f'[data-book="{book}"] .gr-rungs').first.locator(".gr-rung:not([hidden])").filter(has_text=name).first.click()

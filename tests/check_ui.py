@@ -25,7 +25,7 @@ JS_CONTRAST = """() => {
  const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
  const s=getComputedStyle(document.querySelector('.gr')),v=n=>s.getPropertyValue(n).trim(),o={};
  for(const n of ['fg','dim','warn','bad','ok','busy','accent'])for(const b of ['bg','page'])o[n+'/'+b]=cr(over(v('--gr-'+b),v('--gr-'+n)),over(v('--gr-'+b)));
- for(const n of ['fg','ok'])o['fg lift '+n]=cr(over(v('--gr-bg'),v('--gr-lift-'+n)),over(v('--gr-bg'),v('--gr-lift')));
+ for(const n of ['fg'])o['fg lift '+n]=cr(over(v('--gr-bg'),v('--gr-lift-'+n)),over(v('--gr-bg'),v('--gr-lift')));
  o['fg/raise']=cr(over(v('--gr-bg'),v('--gr-raise'),v('--gr-fg')),over(v('--gr-bg'),v('--gr-raise')));return o}"""
 
 class Quiet(http.server.SimpleHTTPRequestHandler):

@@ -105,7 +105,7 @@ LOOK = r"""(FREE) => {
   }
   for (const e of all.filter((x) => x.matches('.gr-scale'))) {
     const was = e.previousElementSibling, bar = box(e.querySelector('span')).top + 2;
-    if (was && shown(was) && Math.abs(box(was).top + box(was).height / 2 - bar) > 1) say('上下沒對齊', was, `離色帶 ${(box(was).top + box(was).height / 2 - bar).toFixed(1)}`);
+    if (was && shown(was) && !was.matches('.gr-lang') && Math.abs(box(was).top + box(was).height / 2 - bar) > 1) say('上下沒對齊', was, `離色帶 ${(box(was).top + box(was).height / 2 - bar).toFixed(1)}`);
   }
   // 5b3. 名稱對內容：名稱左緣一條線，內容左右兩緣各一條線
   for (const e of all.filter((x) => x.matches('.gr-facts'))) {
@@ -116,7 +116,7 @@ LOOK = r"""(FREE) => {
   for (const b of all.filter((x) => x.matches('.gr-book'))) {
     const tiles = [...b.querySelectorAll('.gr-tile')].filter(shown);
     if (tiles.length < 2) continue;
-    const rows = tiles.flatMap((t) => [...t.querySelectorAll('.gr-fact,.gr-row,.gr-ready-row')].filter((r) => r.children.length > 1 && [...r.children].every(shown)));
+    const rows = tiles.flatMap((t) => [...t.querySelectorAll('.gr-fact,.gr-row,.gr-lang')].filter((r) => r.children.length > 1 && [...r.children].every(shown)));
     const off = (f) => new Set(rows.map((r) => Math.round(f(r)))).size > 1;
     if (off((r) => box(r.children[0]).left) || off((r) => box([...r.children].at(-1)).right)) say('上下兩塊沒對齊', b);
     const gap = box(tiles[0]).top - box(b.querySelector('.gr-name')).bottom;
@@ -273,7 +273,7 @@ def pages(c, book):
     was = {}
 
     def queued(on=True):
-        """兩本在排：最下面多〔往前〕〔往後〕。模型沒開，所以停在那裡。用自己的兩本書，用完整個拿掉，別的頁面才不受影響。"""
+        """兩本在排：最下面多〔提前〕〔延後〕。模型沒開，所以停在那裡。用自己的兩本書，用完整個拿掉，別的頁面才不受影響。"""
         app = c.app
         if on:
             queued(False)  # 深色那一次接著來，記的要是原本的樣子
@@ -323,7 +323,7 @@ def pages(c, book):
             c.app.books.speak(book, "fr")
             c.app.prep.changed()
         go("/")
-        c.pg.locator(".gr-ready-rows").first.click()
+        c.pg.locator(".gr-more").first.click()
         c.rest(300)
         c.pg.locator(".gr-dialog .gr-row", has_text=tr("人名")).last.get_by_role("button", name=tr("打開"), exact=True).click()
         c.pg.locator("[data-name]").first.wait_for()
@@ -362,12 +362,12 @@ def pages(c, book):
         "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), sets("library"), c.rest(800), c.app.settings.update({"folder_path": ""})),
         "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 用外部 API": lambda: (source(1), sets("model"), source(0)),
-        "要處理什麼": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300)),
+        "要處理什麼": lambda: (go("/"), c.pg.locator(".gr-more").first.click(), c.rest(300)),
         "人名": lambda: (names(), c.pg.locator("[data-name]").first.wait_for(), c.rest(200)),
         "人名 改到一半": lambda: (names(), c.pg.locator("[data-name] input").first.fill("X"), c.js("() => { const d = [...document.querySelectorAll('dialog')].at(-1); d.scrollTo(0, 9999); }"), c.rest(200)),
-        "要處理什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
-        "要處理什麼 另存": lambda: (go("/"), c.pg.locator(".gr-ready-rows").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
-        "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-ready-rows").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
+        "要處理什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-more").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
+        "要處理什麼 另存": lambda: (go("/"), c.pg.locator(".gr-more").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
+        "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-more").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
         "新增外部 API": lambda: (sets("model"), click(tr("新增"), True)),
         "編輯外部 API": lambda: (sets("model"), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),
@@ -471,11 +471,11 @@ def run(c):
         ("要處理什麼", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),
         ("設定", "按鈕太滿", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-btn:not(.gr-btn2)').textContent = '複製這份紀錄'; }"),
         ("設定", "右緣沒對齊", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-sw').style.marginRight = '12px'; }"),
-        ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-much>span').forEach((e) => { e.style.marginTop = '8px'; })"),
-        ("書架", "上下沒對齊", "() => document.querySelectorAll('.s-grade>:first-child').forEach((e) => { e.style.alignSelf = 'flex-end'; })"),
-        ("書架", "名稱與內容沒對齊", "() => document.querySelectorAll('.s-enter select').forEach((e) => { e.style.width = '86px'; })"),
-        ("書架", "上下兩塊沒對齊", "() => document.querySelectorAll('.gr-facts').forEach((e) => { e.style.paddingLeft = '0'; })"),
-        ("書架", "離上面的字太近", "() => document.querySelectorAll('.gr-facts').forEach((e) => { e.style.marginTop = '4px'; })"),
+        ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-ready .gr-btn').forEach((e) => { e.style.position = 'relative'; e.style.top = '6px'; })"),
+        ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-facts .s-grade>:first-child').forEach((e) => { e.style.alignSelf = 'flex-end'; })"),
+        ("書架", "名稱與內容沒對齊", "() => document.querySelectorAll('.gr-facts').forEach((f) => { const e = f.querySelector('.gr-scale'); if (!e) return; const x = f.firstElementChild.cloneNode(true); x.children[1].style.marginLeft = '9px'; f.append(x); })"),
+        ("書架", "上下兩塊沒對齊", "() => document.querySelectorAll('.gr-tile.s-grade').forEach((e) => { e.style.paddingLeft = '0'; })"),
+        ("書架", "離上面的字太近", "() => document.querySelectorAll('.gr-book .gr-tile').forEach((e) => { e.style.marginTop = '4px'; })"),
         ("書架", "淺底沒有邊", "() => document.querySelectorAll('.gr-tile').forEach((e) => { e.style.boxShadow = 'none'; })"),
         ("單詞本", "字被切掉", "() => { const e = document.querySelector('.w-word'); e.style.textOverflow = 'clip'; e.style.width = '20px'; }"),
         ("書架", "不在書架的格線上", "() => { document.querySelector('.s-lang').style.width = '120px'; }"),

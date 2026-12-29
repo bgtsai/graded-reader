@@ -1,5 +1,5 @@
 // 每本書準備了什麼：書架上封面下面那一塊，以及按下去之後決定要準備哪幾種的對話框。
-import { btn, dialog, el, icon, seg, setOff, toggle } from '/ui/gr-ui.js';
+import { btn, dialog, el, icon, reword, rungs, seg, setOff, toggle } from '/ui/gr-ui.js';
 import { joined, locale, native, tr } from '/ui/text.js';
 import { cost, money, tokens } from './cost.js';
 import { namesRow } from './names.js';
@@ -9,7 +9,7 @@ import { api } from './reader/store.js';
 /** 這本書可以準備哪幾種：各級改寫＋翻譯。pack＝這本書的語言（packs.py 的 public）。 */
 export const kindsOf = (pack) => [...pack.levels, ...(pack.same ? [] : [pack.tag])];
 const translated = (k) => k === 'ZH' || k.startsWith('T-');
-const short = (k) => (translated(k) ? native : k), long = (k) => (translated(k) ? tr`${native}翻譯` : tr`改寫 ${k}`);
+const long = (k) => (translated(k) ? tr`${native}翻譯` : tr`改寫 ${k}`);
 /** 做了百分之幾；沒有全部做完就不寫 100。 */
 const percent = ([have, all]) => (have >= all ? 100 : have ? Math.max(1, Math.min(99, Math.floor((100 * have) / all))) : 0);
 
@@ -20,59 +20,65 @@ export function readyOf(prep, id, pack) {
   const rows = KINDS.map((kind) => ({ kind, percent: percent(d.share[kind] ?? [0, 1]), want: d.kinds.includes(kind), own: d.grade === kind })); // 每一種固定都列，同一種語言的書才對得齊
   const left = rows.filter((r) => r.want && r.percent < 100);
   if (d.kinds.length && !left.length) return { text: tr`已完成`, rows, act: '', why: tr`選的都已完成` };
-  if (!d.kinds.length && d.plain && d.mode === 'auto') return { text: tr`不用改寫`, rows, act: '', why: tr`原文大約是 ${d.grade}，不用改寫。要改寫就按下面那一塊，把那一級打開。` };
+  if (!d.kinds.length && d.plain && d.mode === 'auto') return { text: tr`不用改寫`, rows, act: '', why: tr`原文大約是 ${d.grade}，不用改寫。要改寫就按左邊那行字，把那一級打開。` };
   if (!d.kinds.length || d.finished) return { text: d.kinds.length ? tr`已讀完` : tr`不處理`, rows, act: 'run' };
   if (prep.state === 'off' || d.hold) return { text: tr`暫停中`, rows, act: 'run' };
   if (prep.book_id === Number(id)) return { text: prep.state === 'work' ? tr`處理中` : tr`等模型`, rows, act: 'stop', at: 0, last: prep.more };
-  return { text: prep.queue?.[id] ? tr`排隊第 ${prep.queue[id]}` : tr`排隊中`, rows, act: 'stop', at: prep.queue?.[id], last: prep.more };
+  return { text: prep.queue?.[id] ? tr`排第 ${prep.queue[id]}` : tr`排隊中`, rows, act: 'stop', at: prep.queue?.[id], last: prep.more };
 }
 
-/** 書架上那一塊。上面是現在的狀態與〔開始〕〔暫停〕，下面整塊按下去決定要準備哪幾種，不只一本在排的時候，最下面多〔往前〕〔往後〕。onRun(要開始嗎)、onMove(-1 往前／1 往後)。 */
-export function readyBox(title, pack, onOpen, onRun, onMove) {
-  const node = el('div', 'gr-ready gr-tile'), head = el('div', 'gr-row'), said = el('span', 'gr-sm'), list = el('button', 'gr-ready-rows gr-tile-press');
-  let act = '';
-  const go = btn(tr`開始`, () => onRun(act === 'run'));
-  list.type = 'button';
-  list.addEventListener('click', onOpen);
+/** 書架上那一塊：狀態（按了決定要處理什麼）與〔開始〕〔暫停〕，接著一種語言一條，不只一本在排的時候最下面多〔提前〕〔延後〕。
+    書的語言那一條可以選打開時看哪一級；原文本來就是那一級的，選它＝看原文。翻譯現在只有一種，那一條只是看的。
+    on：open 決定要處理什麼、run(要開始嗎)、move(-1 提前／1 延後)、level(哪一級，'original'＝原文)。show(readyOf 的結果, 打開時看哪一級, 原文的分級)。 */
+export function readyBox(title, pack, on) {
+  const node = el('div', 'gr-ready gr-tile'), head = el('div', 'gr-row'), said = el('button', 'gr-more');
+  let act = '', own = -1;
+  const go = btn(tr`開始`, () => on.run(act === 'run')), { levels } = pack;
+  said.type = 'button';
+  said.title = tr`按一下決定要處理什麼`;
+  said.addEventListener('click', on.open);
   head.append(said, go);
-  // 只改數字，不重做元素：按下去到放開之間元素換掉的話，Firefox 會當成沒按到
-  const rows = kindsOf(pack).map((kind) => {
-    const row = el('span', 'gr-ready-row'), mid = el('span', 'gr-ready-mid'), own = el('span', '', tr`原文`), bar = el('span', 'gr-bar'), full = el('span'), n = el('span', 'gr-ready-n');
-    bar.append(full);
-    mid.append(own, bar);
-    row.append(el('span', '', short(kind)), mid, n);
-    list.append(row);
-    return { row, own, bar, full, n };
-  });
-  const foot = el('div', 'gr-row gr-ready-foot'), sooner = btn(tr`往前`, () => onMove(-1)), later = btn(tr`往後`, () => onMove(1));
-  sooner.setAttribute('aria-label', tr`把 ${title} 往前移`);
-  later.setAttribute('aria-label', tr`把 ${title} 往後移`);
+  node.append(head);
+  /** 一條：名稱、右邊的說明、每一級。 */
+  const lane = (name, note, r) => {
+    const line = el('div', 'gr-lang');
+    line.append(el('span', 'gr-line1', name), el('span', '', note));
+    node.append(line, r.node);
+    return r;
+  };
+  const original = tr`原文${''}`; // 格子很窄，跟別處的「原文」分開，別的語言可以寫短一點
+  const mine = lane(langName(pack.code, pack.own), '', rungs([original, ...levels], tr`用哪個難度打開 ${title}`, (i) => on.level(!i || i - 1 === own ? 'original' : levels[i - 1])));
+  const theirs = pack.same ? null : lane(native, tr`自動`, rungs(levels, tr`${native}翻譯`)), foot = el('div', 'gr-row gr-ready-foot');
+  const sooner = btn(tr`提前`, () => on.move(-1)), later = btn(tr`延後`, () => on.move(1));
+  sooner.setAttribute('aria-label', tr`把 ${title} 提前`);
+  later.setAttribute('aria-label', tr`把 ${title} 延後`);
   foot.append(sooner, later);
-  node.append(head, list, foot);
-  return { node, show(r) {
+  node.append(foot);
+  return { node, show(r, entry, grade) {
     act = r.act;
     foot.hidden = !(r.at >= 0 && r.last > 0);
     setOff(sooner, !r.at, tr`現在做的就是這本`);
     setOff(later, r.at === r.last, tr`已經是最後一本了`);
     if (r.at) sooner.title = r.at === 1 ? tr`馬上做這本，現在做的退到排隊第 1` : tr`跟排隊第 ${r.at - 1} 的那本對調`;
     if (r.at < r.last) later.title = r.at ? tr`跟排隊第 ${r.at + 1} 的那本對調` : tr`先做排隊第 1 的那本，這本退到排隊第 1`;
-    said.textContent = r.text;
-    go.textContent = act === 'stop' ? tr`暫停` : tr`開始`;
+    reword(said, r.text);
+    said.setAttribute('aria-label', tr`${title}：${r.text}。決定要處理什麼`);
+    reword(go, act === 'stop' ? tr`暫停` : tr`開始`);
     go.setAttribute('aria-label', tr`${go.textContent}處理 ${title}`);
     setOff(go, !act, r.why);
-    list.title = tr`按一下決定要處理什麼`;
-    list.setAttribute('aria-label', tr`${title}：${r.text}。${r.rows.filter((x) => x.want || x.percent).map((x) => `${long(x.kind)} ${x.percent}%`).join(tr`、`)}。決定要處理什麼`);
-    const mine = r.rows.find((x) => x.own);
-    if (mine) { const say = tr`原文大約就是 ${mine.kind}`; list.title = `${say}\n${list.title}`; list.setAttribute('aria-label', joined(tr`${say}。`, list.getAttribute('aria-label'))); }
-    r.rows.forEach((x, i) => {
-      const { row, own, bar, full, n } = rows[i], idle = x.own && !x.want && !x.percent; // 原文就是這一級：整列浮起來；沒有改寫才寫「原文」，有進度條就不寫
-      row.classList.toggle('gr-lift', x.own);
-      own.hidden = !idle;
-      bar.hidden = idle;
-      row.dataset.state = x.percent === 100 ? 'ok' : x.want ? 'busy' : x.percent ? 'idle' : 'none';
-      full.style.width = `${x.percent}%`;
-      n.textContent = x.percent === 100 ? '✓' : x.want || x.percent ? `${x.percent}%` : idle ? '' : '—';
-    });
+    const state = (x) => (x.percent === 100 ? 'ok' : x.want && act === 'stop' && !r.at ? 'busy' : x.want || x.percent ? 'wait' : 'none');
+    const number = (x) => (x.percent === 100 ? '✓' : x.want || x.percent ? `${x.percent}%` : ''), at = grade ? Math.min(levels.length - 1, Math.floor(grade.at)) : -1;
+    const rows = r.rows.filter((x) => !translated(x.kind));
+    own = rows.findIndex((x, i) => i === at && !x.want && !x.percent); // 那一級做過改寫就照樣顯示改寫，原文另外一格
+    mine.set([{ state: 'ok', n: '', say: tr`看原文`, hidden: own >= 0, on: entry === 'original' && own < 0 },
+      ...rows.map((x, i) => (i === own ? { state: 'ok', n: original, say: tr`看原文，原文大約就是 ${x.kind}`, on: entry === 'original' || entry === x.kind }
+        : { state: state(x), n: number(x), say: tr`看 ${x.kind}：${x.percent ? tr`做好 ${x.percent}%` : tr`還沒做`}`, on: entry === x.kind }))]);
+    const zh = r.rows.find((x) => translated(x.kind));
+    if (!theirs || !zh) return;
+    const cell = { state: state(zh), n: number(zh), on: at >= 0, say: at < 0 ? tr`${native}翻譯做好 ${zh.percent}%` : tr`${native}翻譯做好 ${zh.percent}%，難度大約 ${levels[at]}（估計）` };
+    // 不知道原文多難就估不出翻譯落在哪一級：只留一格，不寫級數
+    theirs.node.toggleAttribute('data-whole', at < 0);
+    theirs.set(levels.map((_, i) => (at < 0 ? (i ? { state: 'none', n: '', hidden: true } : cell) : i === at ? cell : { state: 'none', n: '' })), grade ? grade.at : null);
   } };
 }
 

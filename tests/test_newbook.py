@@ -115,10 +115,10 @@ def steps(c):
     keys = [k for k in dict.fromkeys(keys) if k not in lone] + lone
     texts = {segment.key_of(t, EN): t for sec in paras.of_book(src) for t in sec}
     pg.goto(c.base + "/")
-    c.until("document.querySelector('.gr-ready-rows')")
+    c.until("document.querySelector('.gr-more')")
     c.until("!/還沒看過/.test(document.querySelector('.gr-ready').innerText)", 8)
     said = lambda: js("document.querySelector('.r-left')?.textContent")
-    opened = lambda: (pg.locator(".gr-ready-rows").first.click(), c.until("document.querySelector('.r-left')?.textContent"))
+    opened = lambda: (pg.locator(".gr-more").first.click(), c.until("document.querySelector('.r-left')?.textContent"))
     opened()
     ok("還沒有做好的：不能按、講原因", c.until("/還沒有做好的/.test(document.querySelector('.r-left').textContent)") and pg.locator("dialog").get_by_role("button", name="另存", exact=True).get_attribute("aria-disabled") == "true", said())
     pg.keyboard.press("Escape")

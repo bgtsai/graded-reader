@@ -203,8 +203,9 @@ def run(tmp):
     page.events.clear()
     control(delay=0.05)
     plan(["Slow"])
-    until(lambda: page.of("para"))
-    steps = [e["done"] for e in page.of("progress") if e.get("sentences") == 5]
+    done = lambda: [e["done"] for e in page.of("progress") if e.get("sentences") == 5]
+    until(lambda: page.of("para") and 5 in done())  # 「一段好了」比最後一次進度早到，慢的電腦上會剛好讀在中間
+    steps = done()
     check("光圈一句一句推進", all(k in steps for k in (1, 2, 3, 4, 5)) and steps == sorted(steps), steps)
 
     # ---- 中斷 ----

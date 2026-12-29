@@ -232,7 +232,7 @@ class Prep:
         if not on:
             self.books.set_state(book_id, {"prep_hold": SELF})
             return self._again()
-        enough = tr("原文大約是 {0}，不用改寫。要改寫就按下面那一塊，把那一級打開。", b["grade"])
+        enough = tr("原文大約是 {0}，不用改寫。要改寫就按左邊那行字，把那一級打開。", b["grade"])
         if self.mode(b) == "off":
             if self.rewriter.source.outside:
                 raise BadChoice(tr("用外部 API 要花錢，先選要處理哪幾種。"))

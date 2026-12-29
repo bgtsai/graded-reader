@@ -224,10 +224,10 @@ def shelf(c):
     ok("一個動作就移到回收桶", until("/已移到回收桶/.test(" + toast + ")") and mine() == [] and not js("!!document.querySelector('dialog')"))
     ok("用滑鼠按：焦點不搬", js("document.activeElement?.textContent") != "回收桶")
     name("復原").click()
-    ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and js("document.querySelector('.s-enter select').value") == "A2" and js("document.querySelector('.gr-much').title") == "讀到 42%" and "42%" in js("document.querySelector('.s-part').innerText"), js("document.querySelector('.s-part').innerText"))
-    ok("進度條", js("document.querySelector('.gr-bar span').style.width") == "42%")
+    ok("復原", until("document.querySelectorAll('.s-part')[0].querySelectorAll('.gr-book').length === 1") and js(fx.CARD, book)["on"] == "A2" and js("document.querySelector('.gr-read').title") == "讀到 42%" , js("document.querySelector('.s-part').innerText"))
+    ok("封面右下角的圓只寫數字，在封面裡面", js("(() => { const m = document.querySelector('.gr-read'), a = m.getBoundingClientRect(), b = m.closest('.gr-cover').getBoundingClientRect(); return [m.textContent, a.width === a.height, a.right < b.right, a.bottom < b.bottom].join(); })()") == "42,true,true,true")
     # 對話框、選單關掉以後焦點留在這一本裡：滑鼠不在了，垃圾桶就不能還在
-    pg.locator(".gr-book .gr-ready-rows").first.click()
+    pg.locator(".gr-book .gr-more").first.click()
     pg.wait_for_selector("dialog[open]")
     pg.locator("dialog[open]").get_by_role("button", name="關閉").first.click()
     pg.mouse.move(3, 3)

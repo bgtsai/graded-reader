@@ -10,6 +10,8 @@ export function el(tag, cls, text) {
   if (text != null) e.textContent = text;
   return e;
 }
+/** 只換字、不換文字節點：按下去到放開之間節點換掉的話，Safari 會當成沒按到。會自己更新的按鈕用這個。 */
+export function reword(node, text) { if (node.firstChild?.nodeType === 3 && node.childNodes.length === 1) { if (node.firstChild.data !== text) node.firstChild.data = text; } else node.textContent = text; }
 const off = (b) => b.getAttribute('aria-disabled') === 'true';
 
 export function btn(text, onClick, { wide = false } = {}) {
@@ -30,6 +32,7 @@ export function fold(title, open, onChange) {
 }
 /** 刻度表：names 每一段的名字，at＝落在哪一點（0～段數，整數是交界）。快到交界時說明會寫靠近哪一段。 */
 export function scale(names, at, what, note = '') {
+  if (at === null) { const blank = el('div', 'gr-scale'); blank.setAttribute('aria-hidden', 'true'); blank.append(...names.map((n) => el('span', '', n))); return blank; } // 還沒算好：只留位置
   const i = Math.min(names.length - 1, Math.floor(at)), part = at - i, near = part < .2 ? names[i - 1] : part > .8 ? names[i + 1] : '';
   const node = el('div', 'gr-scale'), tip = el('i'), says = tr`${what}約 ${names[i]}${near ? tr`，很靠近 ${near}` : ''}`;
   node.setAttribute('role', 'img');
@@ -38,6 +41,36 @@ export function scale(names, at, what, note = '') {
   tip.style.left = `${100 * at / names.length}%`;
   node.append(tip, ...names.map((n, k) => { const e = el('span', '', n); if (k === i) e.dataset.on = ''; return e; }));
   return node;
+}
+/** 一種語言做到哪裡：每一級一格（色帶、名字、數字），格子不重做、只改內容。onPick(第幾格) 有給的才能按，選中的那一格用浮起來的底圈住（連數字一起）。
+    set([{ state 'ok'｜'busy'｜'wait'｜'none', n 數字, say 給讀螢幕軟體的, hidden, on 選中 }], at 三角形指在第幾格的哪裡，沒有就不畫)。 */
+export function rungs(names, what, onPick) {
+  const node = el('div', 'gr-rungs'), tip = el('i'), cells = names.map((name, i) => {
+    const cell = el(onPick ? 'button' : 'span', 'gr-rung'), n = el('span', 'gr-rung-n');
+    cell.append(el('b'), el('span', '', name), n);
+    if (onPick) { cell.type = 'button'; cell.setAttribute('role', 'radio'); cell.addEventListener('click', () => onPick(i)); }
+    return { cell, n };
+  });
+  node.setAttribute('role', onPick ? 'radiogroup' : 'img');
+  node.setAttribute('aria-label', what);
+  node.append(tip, ...cells.map((c) => c.cell));
+  return { node, set(list, at = null) {
+    const shown = list.filter((x) => !x.hidden).length;
+    tip.hidden = at === null;
+    if (at !== null) tip.style.left = `${100 * at / shown}%`;
+    list.forEach((x, i) => {
+      const { cell, n } = cells[i];
+      cell.hidden = !!x.hidden;
+      cell.dataset.state = x.state;
+      cell.toggleAttribute('data-on', !!x.on);
+      reword(n, x.n);
+      if (!onPick) return;
+      cell.setAttribute('aria-checked', String(!!x.on));
+      cell.setAttribute('aria-label', x.say);
+      cell.title = x.say;
+    });
+    if (!onPick) { const say = list.find((x) => x.say)?.say ?? what; node.setAttribute('aria-label', say); node.title = say; }
+  } };
 }
 /** 刻度尺：bar 整條就是一把尺，room＝中間放滑桿的那一格，slider＝第 1 頁到最後一頁（min 1、max 頁數、step 1）。
     刻度寫頁數，多久一條照寬度挑；只有這一段有刻度，箭頭與右邊的數字底下不畫。回傳的函式在頁數變了之後叫一次。 */

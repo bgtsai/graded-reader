@@ -75,7 +75,7 @@ def steps(c):
     look = js("""() => [...document.querySelectorAll('.gr-book')].filter((e) => e.querySelector('.gr-scale')).map((e) => { const s = e.querySelector('.gr-scale'), t = s.querySelector('i').getBoundingClientRect(), on = s.querySelector('[data-on]').getBoundingClientRect(), all = s.getBoundingClientRect(), x = t.left + t.width / 2;
       return { in: x >= on.left - 1.5 && x <= on.right + 1.5, names: [...s.querySelectorAll('span')].map((n) => n.textContent).join(), fits: t.left >= all.left - 6 && t.right <= all.right + 6 && t.bottom <= on.top + 1 }; })""")
     ok("三角形的尖角落在亮的那一段上方", look and all(x["in"] and x["fits"] and x["names"] == "A2,B1,B2,C1" for x in look), look)
-    ok("沒有刻度表的書一樣高", js("new Set([...document.querySelectorAll('.gr-facts:not([data-rows])')].map((e) => e.offsetHeight)).size") == 1)
+    ok("沒有刻度表的書一樣高", js("new Set([...document.querySelectorAll('.gr-facts')].map((e) => e.offsetHeight)).size") == 1)
     c.shot("1_grade")
     looked, real = [], grade.sample
     grade.sample = lambda path, english=None: looked.append(pathlib.Path(path).name) or real(path, english)
@@ -119,9 +119,10 @@ def plain(c):
     ok("只看改寫的人：這本什麼都不用做", kinds([]), d())
     pg.goto(c.base + "/")
     card = f"[data-book='{a}']"
-    c.until(f"document.querySelector(\"{card} .gr-ready-row.gr-lift\")", 5)
-    look = lambda: js("(s) => { const b = document.querySelector(s), own = [...b.querySelectorAll('.gr-ready-row')].filter((r) => r.classList.contains('gr-lift')); return { rows: own.map((r) => r.innerText.replace(/\\s+/g, ' ').trim()), bar: own[0]?.querySelector('.gr-bar').offsetWidth > 0, head: b.querySelector('.gr-ready .gr-row').innerText.replace(/\\s+/g, ' ').trim(), pick: b.querySelector('.s-enter select').selectedOptions[0].text }; }", card)
-    ok("書架：那一級浮起來寫原文，沒有進度條", look() == {"rows": ["A2 原文"], "bar": False, "head": "不用改寫 開始", "pick": "原文"}, look())
+    seen = lambda: js(fx.CARD, a)
+    c.until(f"document.querySelector(\"{card} .gr-rung\")", 5)
+    head = lambda: js("(s) => document.querySelector(s).innerText.replace(/\\s+/g, ' ').trim()", f"{card} .gr-ready .gr-row")
+    ok("書架：那一級亮綠燈寫原文，圈起來的就是它", until(lambda: seen()["rows"][0] == ["ok", "A2", "原文"] and seen()["on"] == "原文" and head() == "不用改寫 開始", 5), (seen(), head()))
     ok("〔開始〕停用，寫原因", "不用改寫" in pg.locator(f"{card} .gr-ready .gr-btn").first.get_attribute("title"))
     r = pg.request.put(f"{c.base}/api/books/{a}/prep", data=json.dumps({"run": True}), headers={"Origin": c.base, "Content-Type": "application/json"})
     ok("從別的地方按開始也不會改寫", r.status == 400 and d()["kinds"] == [], r.status)
@@ -142,7 +143,7 @@ def plain(c):
     app.prep.changed()
     kinds([])
     pg.goto(c.base + "/")
-    pg.locator(f"{card} .gr-ready-rows").click()
+    pg.locator(f"{card} .gr-more").click()
     top = pg.locator("dialog").last
     top.locator(".gr-own:visible").wait_for()
     ok("對話框：標出那一級，寫明還是可以打開", top.locator(".gr-own:visible").count() == 1 and "原文大約就是 A2，通常不用改寫" in top.inner_text() and "原文比 B1 簡單" in top.inner_text() and "你要的難度是 A2，不用改寫" in top.inner_text(), top.inner_text())
@@ -150,16 +151,17 @@ def plain(c):
     top.get_by_role("switch", name="改寫 A2", exact=True).click()
     ok("自己打開：真的改寫", kinds(["A2"]) and d()["mode"] == "pick", d())
     pg.keyboard.press("Escape")
-    ok("書架：進度條出來，還是浮起來，不再寫原文", until(lambda: look()["bar"] and look()["rows"][0] == "A2 0%" and look()["pick"] == "A2", 5), look())
+    ok("書架：那一級換成改寫的進度，原文自己一格", until(lambda: [x[1:] for x in seen()["rows"][:2]] == [["原文", ""], ["A2", "0%"]] and seen()["on"] == "A2", 5), seen())
     c.shot("4_forced")
     c.open(a)
     ok("要改寫的書打開就是改寫", js("F.mode") == "rewrite", js("F.mode"))
     app.prep.choose(a, "auto", [])
     pg.goto(c.base + "/")
-    pg.locator(f"{card} .s-enter select").select_option("A2")
-    ok("書架上指定難度：照他選的打開", until(lambda: app.books.state(a).get("view") == "rewrite", 3) and look()["pick"] == "A2", look())
+    until(lambda: (seen()["rows"] or [["", "", ""]])[0][2] == "原文", 5)
+    fx.rung(pg, a, "B1")
+    ok("書架上指定難度：照他選的打開", until(lambda: app.books.state(a).get("view") == "rewrite" and app.books.state(a)["level"] == "B1", 3) and seen()["on"] == "B1", seen())
     c.open(a)
-    ok("打開是改寫", js("F.mode") == "rewrite", js("F.mode"))
+    ok("打開是改寫", js("[F.level, F.mode].join()") == "B1,rewrite", js("F.mode"))
 
 
 # (檔案, 原文, 改壞, 應該抓到的檢查)；第一條沒有改壞
@@ -172,7 +174,8 @@ MUTANTS = [
     ("web/plain.js", " && !forced(choice, level)", "", "要改寫的書打開就是改寫"),
     ("web/read.js", "const plain = rewritten && ", "const plain = ", "照樣看中文"),
     ("web/reader/flow.js", "this.setMode(this.other, this.alone);", "this.setMode(this.other);", "離開對照"),
-    ("web/ready.js", "      own.hidden = !x.own;\n", "      own.hidden = true;\n", "圈起來寫原文"),
+    ("web/ready.js", "i === at && !x.want && !x.percent", "false", "亮綠燈寫原文"),
+    ("web/ready.js", "i === at && !x.want && !x.percent", "i === at", "原文自己一格"),
 ]
 
 
