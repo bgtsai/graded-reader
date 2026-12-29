@@ -42,10 +42,57 @@ export function scale(names, at, what, note = '') {
   node.append(tip, ...names.map((n, k) => { const e = el('span', '', n); if (k === i) e.dataset.on = ''; return e; }));
   return node;
 }
-/** 一種語言做到哪裡：每一級一格（色帶、名字、數字），格子不重做、只改內容。onPick(第幾格) 有給的才能按，選中的那一格用浮起來的底圈住（連數字一起）。
+/* 選中那一格的玻璃：玻璃是不透明的，裡面照後面真的色帶與三角形自己再畫一份，靠近邊緣的每一點往外取一點點，看起來就是有厚度、會折光。
+   不用 backdrop-filter：接濾鏡做折射只有 Chromium 有，自己畫三種瀏覽器都一樣。
+   往外取、最多 3 px（使用者選的 1-B）：照真的凸透鏡往裡取，三角形落在交界時框裡那一半會不見；取太多，三角形會變兩個。 */
+const PANE_RIM = 6, PANE_BEND = 3, PANE_ROUND = 8, PANE_FINE = 3; // 離邊緣多遠開始折、最多折多少、角的半徑（px）；每個像素取 FINE×FINE 點
+const panes = new WeakMap(); // 刻度表 → 玻璃
+const rgb = (node) => getComputedStyle(node).backgroundColor.match(/[\d.]+/g).slice(0, 3).map(Number);
+/** 玻璃後面現在有什麼：玻璃的大小、色帶與三角形相對於玻璃的位置與顏色。看不到、沒有選中就是 null。 */
+function behind(node) {
+  const pane = panes.get(node), box = pane?.isConnected && pane.getBoundingClientRect();
+  if (!box || !box.width) return null;
+  const tip = node.querySelector(':scope>i:not([hidden])'), at = tip?.getBoundingClientRect();
+  return { pane, wide: box.width, high: box.height, bands: [...node.querySelectorAll('.gr-rung:not([hidden])>b')].map((b) => { const r = b.getBoundingClientRect(); return { from: r.left - box.left, to: r.right - box.left, top: r.top - box.top, end: r.bottom - box.top, color: rgb(b) }; }),
+    tip: tip && { x: (at.left + at.right) / 2 - box.left, half: at.width / 2, top: at.top - box.top, end: at.bottom - box.top, color: rgb(tip) } };
+}
+function bend({ pane, wide, high, bands, tip }) {
+  const canvas = pane.firstChild, z = devicePixelRatio || 1, w = Math.round(wide * z), h = Math.round(high * z), cx = wide / 2, cy = high / 2, all = PANE_FINE ** 2;
+  const hit = (x, y) => (tip && y >= tip.top && y < tip.end && Math.abs(x - tip.x) <= tip.half * (tip.end - y) / (tip.end - tip.top) ? tip.color : bands.find((b) => y >= b.top && y < b.end && x >= b.from && x < b.to)?.color);
+  const tops = [...bands, ...(tip ? [tip] : [])], from = Math.max(0, Math.floor((Math.min(...tops.map((t) => t.top)) - PANE_BEND) * z)), to = Math.min(h, Math.ceil((Math.max(...tops.map((t) => t.end)) + PANE_BEND) * z)); // 折最多 BEND，上下其他地方一定是空的
+  canvas.width = w; canvas.height = h; // 設尺寸就清空了
+  const pen = canvas.getContext('2d'), image = pen.createImageData(w, Math.max(1, to - from));
+  for (let j = from; j < to; j++) for (let i = 0; i < w; i++) {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let k = 0; k < all; k++) {
+      let x = (i + (k % PANE_FINE + .5) / PANE_FINE) / z, y = (j + (Math.floor(k / PANE_FINE) + .5) / PANE_FINE) / z;
+      const px = Math.abs(x - cx) - (cx - PANE_ROUND), py = Math.abs(y - cy) - (cy - PANE_ROUND), ox = Math.max(px, 0), oy = Math.max(py, 0), far = Math.hypot(ox, oy);
+      const t = Math.min(1, 1 - (PANE_ROUND - far - Math.min(Math.max(px, py), 0)) / PANE_RIM); // 0＝還沒到會折的地方，1＝最邊緣
+      if (t > 0) {
+        const push = PANE_BEND * (1 - Math.sqrt(1 - t * t));
+        x += Math.sign(x - cx) * push * (far ? ox / far : px > py ? 1 : 0);
+        y += Math.sign(y - cy) * push * (far ? oy / far : px > py ? 0 : 1);
+      }
+      const c = hit(x, y);
+      if (c) { r += c[0]; g += c[1]; b += c[2]; n++; }
+    }
+    if (n) image.data.set([r / n, g / n, b / n, 255 * n / all], 4 * ((j - from) * w + i));
+  }
+  pen.putImageData(image, 0, from);
+}
+const rebend = (nodes) => [...nodes].map(behind).filter(Boolean).forEach(bend); // 先全部量完再畫，不要一邊畫一邊量
+const stale = new Set();
+/** 內容變了：這一格畫面畫出來之前重畫一次，同一輪改很多本只畫一次。 */
+function bendSoon(node) { if (!stale.size) requestAnimationFrame(() => { const nodes = [...stale]; stale.clear(); rebend(nodes); }); stale.add(node); }
+const sized = new ResizeObserver((list) => rebend(list.map((x) => x.target))); // 剛放進畫面、從藏起來變成看得到、寬度變了
+const everyPane = () => rebend(document.querySelectorAll('.gr-rungs'));
+addEventListener('gr:scheme', everyPane); // 換深淺（web/theme.js）
+let dense = devicePixelRatio;
+addEventListener('resize', () => { if (dense !== devicePixelRatio) { dense = devicePixelRatio; everyPane(); } }); // 瀏覽器縮放、拖到另一個螢幕
+/** 一種語言做到哪裡：每一級一格（色帶、名字、數字），格子不重做、只改內容。onPick(第幾格) 有給的才能按，選中的那一格壓著一塊玻璃（連數字一起）。
     set([{ state 'ok'｜'busy'｜'wait'｜'none', n 數字, say 給讀螢幕軟體的, hidden, on 選中 }], at 三角形指在第幾格的哪裡，沒有就不畫)。 */
 export function rungs(names, what, onPick) {
-  const node = el('div', 'gr-rungs'), tip = el('i'), cells = names.map((name, i) => {
+  const node = el('div', 'gr-rungs'), tip = el('i'), pane = el('i', 'gr-pane'), cells = names.map((name, i) => {
     const cell = el(onPick ? 'button' : 'span', 'gr-rung'), n = el('span', 'gr-rung-n');
     cell.append(el('b'), el('span', '', name), n);
     if (onPick) { cell.type = 'button'; cell.setAttribute('role', 'radio'); cell.addEventListener('click', () => onPick(i)); }
@@ -54,6 +101,9 @@ export function rungs(names, what, onPick) {
   node.setAttribute('role', onPick ? 'radiogroup' : 'img');
   node.setAttribute('aria-label', what);
   node.append(tip, ...cells.map((c) => c.cell));
+  pane.append(el('canvas'));
+  panes.set(node, pane);
+  sized.observe(node);
   return { node, set(list, at = null) {
     const shown = list.filter((x) => !x.hidden).length;
     tip.hidden = at === null;
@@ -69,6 +119,9 @@ export function rungs(names, what, onPick) {
       cell.setAttribute('aria-label', x.say);
       cell.title = x.say;
     });
+    const on = cells[list.findIndex((x) => x.on && !x.hidden)]?.cell;
+    if (!on) pane.remove(); else if (pane.parentNode !== on) on.append(pane);
+    bendSoon(node);
     if (!onPick) { const say = list.find((x) => x.say)?.say ?? what; node.setAttribute('aria-label', say); node.title = say; }
   } };
 }

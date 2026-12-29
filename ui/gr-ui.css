@@ -19,8 +19,10 @@
  --gr-raise-sh-press:0 0 0 1px rgba(0,0,0,.16);
  --gr-panel-sh:0 0 0 1px rgba(0,0,0,.08),0 8px 24px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.08);
  --gr-shade:rgba(0,0,0,.4);--gr-pick:rgba(255,255,255,.92);
- /* 選中的那一格浮起來的底（gr-rung）：底色不透明，上面的字有配這個底色的顏色 */
- --gr-lift:#ffffff;--gr-lift-fg:#111111;--gr-lift-sh:0 0 0 1px rgba(0,0,0,.08),0 1px 4px rgba(0,0,0,.24);
+ /* 選中的那一格壓著一塊玻璃（gr-pane）：pane 玻璃的亮度，墊在色帶與三角形下面，顏色才不會變淡；top、edge 蓋在上面的反光與亮邊 */
+ --gr-pane:linear-gradient(170deg,rgba(255,255,255,.6),rgba(255,255,255,.22) 45%,rgba(255,255,255,.5));--gr-pane-top:linear-gradient(165deg,rgba(255,255,255,.35),rgba(255,255,255,0) 40%);
+ --gr-pane-edge:inset 0 1px 1px #ffffff,inset 0 0 0 1px rgba(255,255,255,.65),inset 0 -6px 8px -5px rgba(0,0,0,.2),inset 0 0 5px rgba(255,255,255,.9);
+ --gr-pane-fg:#111111;--gr-pane-sh:0 0 0 1px rgba(0,0,0,.13),0 3px 7px rgba(0,0,0,.22),0 1px 2px rgba(0,0,0,.14);
  /* 浮出的卡片（gr-peek）的陰影：用 filter，卡片跟箭頭才是同一塊的影子 */
  --gr-peek-bg:#ffffff;--gr-peek-sh:drop-shadow(0 0 1px rgba(0,0,0,.4)) drop-shadow(0 1px 1px rgba(0,0,0,.14)) drop-shadow(0 6px 12px rgba(0,0,0,.24));
  /* 封面上半透明的深色圓（gr-read）：封面什麼顏色都有，深淺主題用同一組 */
@@ -37,7 +39,9 @@
  --gr-raise-sh-press:0 1px 1px rgba(0,0,0,.4);
  --gr-panel-sh:inset 0 0 0 1px rgba(255,255,255,.10),0 8px 24px rgba(0,0,0,.5);--gr-shade:rgba(0,0,0,.6);--gr-pick:rgba(40,40,40,.92);
  --gr-peek-bg:#1f1f1f;--gr-peek-sh:drop-shadow(0 0 1px rgba(255,255,255,.6)) drop-shadow(0 1px 1px rgba(0,0,0,.6)) drop-shadow(0 6px 12px rgba(0,0,0,.8));
- --gr-lift:#444444;--gr-lift-fg:#ffffff;--gr-lift-sh:inset 0 1px 0 rgba(255,255,255,.14),0 1px 2px rgba(0,0,0,.5),0 2px 6px rgba(0,0,0,.45);
+ --gr-pane:linear-gradient(170deg,rgba(255,255,255,.24),rgba(255,255,255,.10) 45%,rgba(255,255,255,.17));--gr-pane-top:linear-gradient(165deg,rgba(255,255,255,.12),rgba(255,255,255,0) 40%);
+ --gr-pane-edge:inset 0 1px 1px rgba(255,255,255,.55),inset 0 0 0 1px rgba(255,255,255,.2),inset 0 -5px 7px -4px rgba(255,255,255,.18);
+ --gr-pane-fg:#ffffff;--gr-pane-sh:0 0 0 1px rgba(0,0,0,.5),0 3px 8px rgba(0,0,0,.7);
  --gr-busy:#5ab0ff;--gr-ok:#4cd07d;--gr-warn:#ffbf47;--gr-bad:#ff8078;--gr-idle:#8a8a86;--gr-later:#2f5f8f}
 /* 疊在書頁上的東西（光圈、句子標記）看「書頁底色」深淺，不看介面主題：書頁底色是使用者自己選的 */
 .gr-paper,.gr{
@@ -395,20 +399,26 @@
 .gr .gr-fact .gr-input{width:100%;color:var(--gr-fg)}
 /* 圈起來的短標籤，接在名稱後面 */
 .gr-own{display:inline-block;padding:0 var(--gr-s2);border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
-/* 一種語言一條：上面一行名稱（右邊是說明），下面每一級一格。選中的那一格用浮起來的底圈住，連上面的三角形、下面的數字一起 */
+/* 一種語言一條：上面一行名稱（右邊是說明），下面每一級一格。選中的那一格壓著一塊玻璃，連上面的三角形、下面的數字一起。
+   由下到上：玻璃的影子、色帶、三角形、玻璃（gr-pane，裡面自己再畫一份折過的色帶與三角形，由 gr-ui.js 的 bend() 畫）、級數與數字 */
 .gr-lang{display:flex;justify-content:space-between;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .gr-row+.gr-lang{margin-top:var(--gr-s2)}
 .gr-rungs+.gr-lang{margin-top:var(--gr-s2)}
-.gr-rungs{position:relative;display:flex;gap:2px;padding-top:14px}
+.gr-rungs{position:relative;isolation:isolate;display:flex;gap:2px;padding-top:14px;--gr-under:linear-gradient(var(--gr-tile),var(--gr-tile)),linear-gradient(var(--gr-page),var(--gr-page))} /* under＝玻璃後面原本的底色 */
+.gr-peek .gr-rungs{--gr-under:linear-gradient(var(--gr-peek-bg),var(--gr-peek-bg))}
 .gr-rungs[data-whole] .gr-rung>span:not(.gr-rung-n){display:none} /* 估不出落在哪一級：整條一格，只有數字 */
 .gr .gr-rung{position:relative;flex:1 1 0;min-width:0;padding:0 0 2px;border:0;background:none;text-align:center;font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .gr button.gr-rung{cursor:pointer}
-.gr-rung[data-on]::before{content:"";position:absolute;inset:-10px -2px -1px;border-radius:var(--gr-r);background:var(--gr-lift);box-shadow:var(--gr-lift-sh)}
+.gr-rung[data-on]::before{content:"";position:absolute;z-index:-1;inset:-10px -2px -1px;border-radius:var(--gr-r);box-shadow:var(--gr-pane-sh)}
 .gr-rung>*{position:relative;display:block;white-space:nowrap}
+.gr-rung[data-on]>span{z-index:3}
+.gr-rung>.gr-pane{position:absolute;z-index:2;inset:-10px -2px -1px;border-radius:var(--gr-r);background:var(--gr-pane),var(--gr-under);overflow:hidden;pointer-events:none}
+.gr-pane>canvas{position:absolute;inset:0;width:100%;height:100%}
+.gr-pane::after{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--gr-pane-top);box-shadow:var(--gr-pane-edge)}
 .gr-rung>b{height:4px;background:var(--gr-off)}
 .gr-rung-n{height:var(--gr-lh-sm);font-size:12px;font-variant-numeric:tabular-nums}
 .gr .gr-rung:is([data-on],[data-state="ok"],[data-state="busy"],[data-state="wait"]){color:var(--gr-fg)}
-.gr .gr-rung[data-on]{color:var(--gr-lift-fg)}
+.gr .gr-rung[data-on]{color:var(--gr-pane-fg)}
 .gr-rung[data-state="ok"]>b{background:var(--gr-ok)}
 .gr-rung[data-state="busy"]>b{background:var(--gr-busy)}
 .gr-rung[data-state="wait"]>b{background:var(--gr-later)}

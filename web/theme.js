@@ -16,6 +16,7 @@ export function followScheme(node) {
     const v = own === 'book' ? read(KEY) : own, dark = v ? v === 'dark' : system.matches;
     // 開著的對話框、選單也在 body 裡，自己帶深淺的一起換
     node.classList.toggle('gr-dark', dark);
+    dispatchEvent(new Event('gr:scheme')); // 自己畫的東西（選中那一格的玻璃）要照新的顏色重畫
   };
   follow.add(set);
   system.addEventListener('change', () => set());
