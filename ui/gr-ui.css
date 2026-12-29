@@ -136,7 +136,7 @@
 .gr .gr-seg{display:inline-flex;flex:0 0 auto;gap:var(--gr-s4);padding:4px;border-radius:var(--gr-r-box);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .gr .gr-seg>button{position:relative;width:calc(var(--gr-col) - 8px);height:var(--gr-h);padding:0;border-radius:var(--gr-r);white-space:nowrap;cursor:pointer;color:var(--gr-dim)}
 /* 跟按鈕、選單並排的時候：整個一樣高（28），不然比旁邊的高出一圈。自成一列的照平常的 36 */
-.gr .gr-seg.gr-slim,.gr .gr-step.gr-slim{padding:2px;border-radius:var(--gr-r)}.gr .gr-seg.gr-slim>button{height:24px;border-radius:calc(var(--gr-r) - 2px)}.gr .gr-seg.gr-slim>button::after{inset:-10px -8px}
+.gr .gr-seg.gr-slim,.gr .gr-step.gr-slim{padding:2px;border-radius:var(--gr-r)}.gr .gr-seg.gr-slim{gap:12px}.gr .gr-seg.gr-slim>button{width:calc(var(--gr-col) - 4px);height:24px;border-radius:calc(var(--gr-r) - 2px)}.gr .gr-seg.gr-slim>button::after{inset:-10px -8px}
 .gr .gr-step.gr-slim>input{height:24px}.gr .gr-step.gr-slim>.gr-icon{width:26px;height:24px;border-radius:calc(var(--gr-r) - 2px)}
 .gr .gr-seg.gr-seg-s{gap:var(--gr-s2)}.gr .gr-seg.gr-seg-s>button{width:48px} /* 工具列上兩個字的選項：空間不夠時用 */
 .gr .gr-seg>button:not(.gr-raised){border:0;background:none}
@@ -343,7 +343,7 @@
 @media (max-width:560px){ /* 手機一列剛好四顆：平均分滿，左右都切齊 */
  html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4),html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4)~.gr-btn{flex:1 1 0;width:auto}
 }
-.gr-acts.gr-thirds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.gr .gr-thirds>.gr-btn{width:auto;min-width:0} /* 上面是三格的分段選項：按鈕對著那三格 */
+.gr-acts.gr-thirds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.gr .gr-thirds>.gr-btn{width:auto;min-width:0}[data-wide] .gr .gr-thirds>.gr-btn{padding:0 var(--gr-s1);font-size:var(--gr-fs-sm)} /* 上面是三格的分段選項：按鈕對著那三格 */
 .gr-acts.gr-far{margin-top:var(--gr-s6)} /* 一整頁一步的，離內容遠一點 */
 
 /* 進度光圈：四周一圈，不擋點擊。要在閱讀器工具列（999999）上面：從上緣中間開始亮，被蓋住就看不到前三成 */
@@ -567,7 +567,6 @@
 /* 現在第幾頁：指標上方的實心小牌子，指著指標、拖著、用鍵盤移的時候才出現（右邊那一格一直寫著） */
 .gr.gr-ruler .gr-ruler-now{position:absolute;bottom:calc(100% + 3px);padding:0 var(--gr-s2);border-radius:var(--gr-r);background:var(--gr-accent);font-size:var(--gr-fs-sm);line-height:20px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--gr-page);pointer-events:none;opacity:0}
 .gr.gr-ruler[data-told] .gr-ruler-now{opacity:1}
-.gr.gr-ruler>.gr-ruler-room>input:focus-visible~.gr-ruler-now{opacity:1}
 /* 尺的最右邊：上面百分比、下面第幾頁／共幾頁。寬度固定，數字變了不跳 */
 .gr-ruler-at{position:relative;flex:0 0 auto;width:calc(var(--gr-col) + var(--gr-s3)*2);padding:6px var(--gr-s3) 0 0;text-align:right;font-variant-numeric:tabular-nums}
 .gr.gr-ruler>.gr-ruler-at>span{display:block;min-width:0;height:16px;font-size:var(--gr-fs-sm);line-height:16px;color:var(--gr-dim);white-space:nowrap}

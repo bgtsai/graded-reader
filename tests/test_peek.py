@@ -77,7 +77,7 @@ def cards(c):
     c.rest(100)
     c.shot("1_switches")
     names = js("[...document.querySelectorAll('dialog .gr-sw')].map((e) => [e.getAttribute('aria-label'), e.getAttribute('aria-checked')])")
-    ok("六樣各一個開關，都開著", [n for n, _ in names] == ["閱讀進度", "原文難度", "處理狀態", "改寫的難度", "翻譯的難度", "處理順序"] and {v for _, v in names} == {"true"}, names)
+    ok("五樣各一個開關，都開著", [n for n, _ in names] == ["閱讀進度", "原文難度", "處理狀態", "改寫的難度", "翻譯的難度"] and {v for _, v in names} == {"true"}, names)
     for k, what in enumerate(ALL):
         pg.locator("dialog .gr-sw").nth(k).click()
         ok(f"關掉第 {k + 1} 個：只有它進卡片", where(first) == {**dict.fromkeys(ALL, "on"), what: "in"}, where(first))

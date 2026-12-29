@@ -102,9 +102,11 @@ export function ruler(bar, room, slider, zero = '') {
   };
   new ResizeObserver(draw).observe(bar);
   // 滑鼠指著指標、或按著拖的時候才寫第幾頁。放開時手指已經離開，滑鼠還在就留著
-  let held = false, near = false;
-  const tell = () => bar.toggleAttribute('data-told', on && (held || near));
-  room.addEventListener('pointerdown', () => { held = true; tell(); });
+  let held = false, near = false, keyed = false; // keyed：不看 :focus-visible，Firefox 點過之後再按方向鍵不算
+  const tell = () => bar.toggleAttribute('data-told', on && (held || near || keyed));
+  room.addEventListener('pointerdown', () => { held = true; keyed = false; tell(); });
+  slider.addEventListener('keydown', () => { keyed = true; tell(); });
+  slider.addEventListener('blur', () => { keyed = false; tell(); });
   for (const kind of ['pointerup', 'pointercancel']) addEventListener(kind, () => { held = false; tell(); });
   room.addEventListener('pointermove', (e) => { near = e.pointerType === 'mouse' && Math.abs(e.clientX - pin.getBoundingClientRect().left) <= RULER_PAD; tell(); });
   room.addEventListener('pointerleave', () => { near = false; tell(); });

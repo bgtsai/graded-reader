@@ -120,7 +120,7 @@ LOOK = r"""(FREE) => {
    for (const card of [false, true]) { // 浮出的卡片自己一組，不跟封面下面的比
     const tiles = [...b.querySelectorAll('.gr-tile')].filter((x) => shown(x) && !!x.closest('.gr-peek') === card);
     if (tiles.length < (card ? 1 : 2)) continue;
-    const rows = tiles.flatMap((t) => [...t.querySelectorAll('.gr-fact,.gr-row,.gr-lang')].filter((r) => r.children.length > 1 && [...r.children].every(shown)));
+    const rows = tiles.flatMap((t) => [...t.querySelectorAll('.gr-fact,.gr-row,.gr-lang')].filter((r) => (r.children.length > 1 || r.firstElementChild?.matches('.gr-trio')) && [...r.children].every(shown)));
     const off = (f) => new Set(rows.map((r) => Math.round(f(r)))).size > 1;
     if (off((r) => box(r.children[0]).left) || off((r) => box([...r.children].at(-1)).right)) say('上下兩塊沒對齊', b);
     if (card) continue;
@@ -188,13 +188,13 @@ LOOK = r"""(FREE) => {
       if (!on(r.left) || !on(r.right)) say('不在書架的格線上', e, `${r.left.toFixed(1)}～${r.right.toFixed(1)}；格線 ${lines.map((l) => l.toFixed(0)).join(' ')}`);
     }
   }
-  // 5b10. 分段選項不能只量外框：上面或下面緊鄰（48 以內）一排兩個以上的控制項時，那一排的每一個都要對得上裡面的某一格（選中的那一格比外框縮進 4，所以容許 5）
+  // 5b10. 分段選項不能只量外框：上面或下面緊鄰（48 以內）一排兩個以上的控制項時，那一排的每一個都要從某一格的左緣開始、到某一格的右緣為止（可以跨幾格）（選中的那一格比外框縮進 4，所以容許 5）
   const single = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised:not(.gr-pick),.gr-seg,.gr-step,.gr-input') && !x.parentElement.closest('.gr-seg,.gr-step,.gr-cover,.gr-trio')), across = (r, q) => q.left < r.right && q.right > r.left;
   if (!wide) for (const g of all.filter((x) => x.matches('.gr-seg'))) for (const up of [true, false]) {
     const r = box(g), rows = single.filter((x) => x !== g && area(x) === area(g) && across(r, box(x)) && (up ? r.top - box(x).bottom : box(x).top - r.bottom) >= 0 && (up ? r.top - box(x).bottom : box(x).top - r.bottom) <= 48);
     const near = rows.filter((x) => Math.abs(box(x).top - (up ? Math.max(...rows.map((y) => box(y).top)) : Math.min(...rows.map((y) => box(y).top)))) < 4);
     if (near.length < 2) continue;
-    const cells = [...g.children].filter(shown), bad = near.find((x) => !cells.some((c) => Math.abs(box(x).left - box(c).left) <= 5 && Math.abs(box(x).right - box(c).right) <= 5));
+    const cells = [...g.children].filter(shown), bad = near.find((x) => !cells.some((c) => Math.abs(box(x).left - box(c).left) <= 5) || !cells.some((c) => Math.abs(box(x).right - box(c).right) <= 5));
     if (bad) say('選項裡面沒對齊', bad, `${box(bad).left.toFixed(0)}～${box(bad).right.toFixed(0)}；${name(g)}的每一格是 ${cells.map((x) => `${box(x).left.toFixed(0)}～${box(x).right.toFixed(0)}`).join('、')}`);
   }
   // 5b11. 並排的控制項一樣高（正中央在同一條線上、一左一右的）

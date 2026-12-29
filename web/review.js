@@ -43,7 +43,9 @@ const ways = seg([['read', tr`認字`], ['type', tr`拼字`], ['story', tr`短�
   if (other) { now = last = null; answered = 0; begin(); } else if (now) { open = false; draw(); }
 });
 ways.node.setAttribute('aria-label', tr`練習方式`);
-const phone = matchMedia('(max-width:480px)'), widen = () => { ways.node.classList.toggle('gr-full', phone.matches); ways.node.classList.toggle('gr-slim', !phone.matches); }; // 手機上自成一列，拉到滿寬
+const how = el('div', 'v-way'); // 手機上自成一列，跟上下兩列的按鈕同一套格子，左邊寫是什麼
+how.append(el('span', '', tr`練習方式`), ways.node);
+const phone = matchMedia('(max-width:480px)'), widen = () => { const full = phone.matches && 'wide' in document.documentElement.dataset; ways.node.classList.toggle('gr-full', full); ways.node.classList.toggle('gr-slim', !full); }; // 字長的母語放不下，拉到滿寬
 phone.addEventListener('change', widen);
 widen();
 const fresh = el('div', 'v-new');
@@ -51,7 +53,7 @@ const tongue = el('select', 'gr-input gr-w2'); // 單詞本裡有兩種以上的
 tongue.setAttribute('aria-label', tr`依語言篩選`);
 tongue.hidden = true;
 tongue.addEventListener('change', () => { now = null; begin(); });
-tools.append(ways.node, tongue, fresh);
+tools.append(how, tongue, fresh);
 head.append(top, tools);
 const letters = new Letters(document.body, (own) => api('PUT', '/api/settings', { review_type: own }).catch(sorry));
 fresh.append(letters.button); // 跟〔每天總共〕同一組，放不下時一起換到下一列；跟上面的〔單詞本〕同一格，〔每天總共〕的右緣就跟〔書架〕切齊
