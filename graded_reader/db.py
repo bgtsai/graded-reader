@@ -7,7 +7,7 @@ import sqlite3
 import threading
 import time
 
-from . import heading, quotes
+from . import heading, quotes, who
 from .text import tr
 
 BACKUPS_KEPT = 5
@@ -198,7 +198,68 @@ MIGRATIONS = [
     DELETE FROM book_state WHERE key='level'
       AND NOT EXISTS(SELECT 1 FROM book_state v WHERE v.book_id=book_state.book_id AND v.key='view');
     """,
+    # 18：分人。以前的都算第 1 個人的；舊的表一張都沒有重建，抄過去的原本那份也留著（book 的 on_shelf／added_at／read_at／removed_at、
+    # book_state 除了 SHARED 以外的，之後不再讀也不再寫）
+    """
+    CREATE TABLE person(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,          -- 空的＝還沒取名字
+      admin INTEGER NOT NULL DEFAULT 0, added_at REAL NOT NULL, gone_at REAL);
+    INSERT INTO person(id,name,admin,added_at) VALUES(1,'',1,CAST(strftime('%s','now') AS REAL));
+    CREATE TABLE person_book(      -- 誰的書架上有哪一本。沒有這一列＝從來沒放過
+      person INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+      book_id INTEGER NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+      on_shelf INTEGER NOT NULL, added_at REAL NOT NULL, read_at REAL, removed_at REAL,
+      PRIMARY KEY(person, book_id));
+    CREATE INDEX person_book_book ON person_book(book_id);
+    CREATE TABLE person_state(     -- 讀到哪裡、書籤、用哪個難度、要處理什麼
+      person INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+      book_id INTEGER NOT NULL REFERENCES book(id) ON DELETE CASCADE,
+      key TEXT NOT NULL, value TEXT NOT NULL, updated_at REAL NOT NULL,
+      PRIMARY KEY(person, book_id, key));
+    CREATE TABLE person_setting(   -- 第 2 個人以後的；第 1 個人的照舊在 settings.db
+      person INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+      key TEXT NOT NULL, value TEXT NOT NULL,
+      PRIMARY KEY(person, key));
+    CREATE TABLE helper(           -- 來幫忙跑模型的電腦
+      device_id INTEGER PRIMARY KEY REFERENCES device(id) ON DELETE CASCADE,
+      share INTEGER NOT NULL DEFAULT 1,  -- 1＝給全家用、0＝只給自己
+      added_at REAL NOT NULL);
+    CREATE TABLE rewrite_own(      -- 自己改過提示詞、自己按〔重做〕做出來的，只給自己看
+      person INTEGER NOT NULL REFERENCES person(id) ON DELETE CASCADE,
+      key TEXT NOT NULL, level TEXT NOT NULL, model TEXT NOT NULL, prompt TEXT NOT NULL,
+      out TEXT NOT NULL, at REAL NOT NULL,
+      PRIMARY KEY(person, key, level, model, prompt));
+    INSERT INTO person_book SELECT 1, id, on_shelf, added_at, read_at, removed_at FROM book;
+    INSERT INTO person_state SELECT 1, book_id, key, value, updated_at FROM book_state WHERE key<>'lang';
+    ALTER TABLE device ADD COLUMN person INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE word ADD COLUMN person INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE story ADD COLUMN person INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE source ADD COLUMN person INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE usage ADD COLUMN person INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE feedback ADD COLUMN person INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE name_change ADD COLUMN person INTEGER NOT NULL DEFAULT 1;
+    ALTER TABLE batch ADD COLUMN helper TEXT NOT NULL DEFAULT '';  -- 哪一台做的，空的＝主機自己
+    CREATE INDEX word_person ON word(person);
+    """,
 ]
+
+SHARED = ("lang",)   # book_state 裡全家共用的：書是哪種語言（有人改了就一起變）
+
+# 只看得到自己的：每次連線時建在暫存區，不進資料庫檔，所以別的程式照樣打得開。要改資料時寫原本的表，條件帶 person=me()
+VIEWS = f"""
+CREATE TEMP VIEW my_book AS SELECT b.id, b.source, b.source_key, b.calibre_id, b.title, b.author, b.info, b.file_stamp,
+  COALESCE(p.on_shelf,0) AS on_shelf, COALESCE(p.added_at,b.added_at) AS added_at, p.read_at, p.removed_at
+  FROM book b LEFT JOIN person_book p ON p.book_id=b.id AND p.person=me();
+CREATE TEMP VIEW my_state AS SELECT book_id, key, value, updated_at FROM person_state WHERE person=me()
+  UNION ALL SELECT book_id, key, value, updated_at FROM book_state WHERE key IN ({','.join(f"'{k}'" for k in SHARED)});
+CREATE TEMP VIEW our_book AS SELECT b.id, b.source, b.source_key, b.calibre_id, b.title, b.author, b.info, b.file_stamp,
+  max(p.on_shelf) AS on_shelf, max(p.added_at) AS added_at, max(p.read_at) AS read_at, max(p.removed_at) AS removed_at
+  FROM book b JOIN person_book p ON p.book_id=b.id GROUP BY b.id;
+CREATE TEMP VIEW my_word AS SELECT * FROM word WHERE person=me();
+CREATE TEMP VIEW my_list AS SELECT * FROM wordlist WHERE person=me();
+CREATE TEMP VIEW my_story AS SELECT * FROM story WHERE person=me();
+"""
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用
 SETTING_MIGRATIONS = [
@@ -223,6 +284,7 @@ class Database:
         try:
             self._migrate()
             _tune(self._con)
+            self._views(self._con)
         except BaseException:
             self._con.close()
             raise
@@ -235,12 +297,17 @@ class Database:
             new = _connect(path)
             try:
                 _tune(new)
+                self._views(new)
                 commit()
             except BaseException:
                 new.close()
                 raise
             old, self._con, self.path = self._con, new, pathlib.Path(path)
         old.close()
+
+    def _views(self, con):
+        if self.migrations is MIGRATIONS:   # 設定那一個檔沒有這些表；測試開的舊版也沒有
+            con.executescript(VIEWS)
 
     @property
     def version(self):
@@ -314,6 +381,7 @@ def _connect(path):
     con = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
+    con.create_function("me", 0, who.me)
     return con
 
 

@@ -3,24 +3,28 @@ import queue
 import threading
 import time
 
+from . import who
+
 
 class Hub:
     def __init__(self):
         self._lock = threading.Lock()
         self._subs = {}      # queue → client
+        self._who = {}       # queue → 是誰的頁面
         self._left = {}      # client → 最後一條連線斷掉的時間
         self.last_page = time.monotonic()  # 最後一次有頁面開著
 
     def join(self, client):
         q = queue.Queue(500)
         with self._lock:
-            self._subs[q] = client
+            self._subs[q], self._who[q] = client, who.me()
             self._left.pop(client, None)
         return q
 
     def leave(self, q):
         with self._lock:
             client = self._subs.pop(q, None)
+            self._who.pop(q, None)
             if client is not None and client not in self._subs.values():
                 self._left[client] = time.monotonic()
             self.last_page = time.monotonic()
@@ -29,16 +33,21 @@ class Hub:
         with self._lock:
             return len(self._subs)
 
+    def people(self):
+        """現在開著頁面的有哪些人。"""
+        with self._lock:
+            return set(self._who.values())
+
     def gone_for(self, client):
         """這個頁面離線幾秒了；在線或從沒連過是 0。"""
         with self._lock:
             t = self._left.get(client)
             return 0 if t is None else time.monotonic() - t
 
-    def send(self, kind, to=None, **data):
-        """to＝只給這一頁。"""
+    def send(self, kind, to=None, person=None, **data):
+        """to＝只給這一頁，person＝只給這個人的頁面；都沒寫是全家都看得到的事。"""
         with self._lock:
-            subs = [q for q, client in self._subs.items() if to is None or client == to]
+            subs = [q for q, client in self._subs.items() if to in (None, client) and person in (None, self._who[q])]
         for q in subs:
             try:
                 q.put_nowait({"type": kind, **data})

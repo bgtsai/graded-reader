@@ -43,7 +43,7 @@ def upgrade(c, books):
     def put(b, **kv):
         for k, v in kv.items():
             app.db.run("INSERT INTO book_state VALUES(?,?,?,1.0)", (b, k, json.dumps(v)))
-    app.db.run("DELETE FROM book_state")
+    app.db.run("DELETE FROM person_state")
     app.settings.update({"levels": {"en": "B2"}})
     same, other, chosen, plain = books
     put(same, level="B2", position={"cfi": "x"})
@@ -52,6 +52,8 @@ def upgrade(c, books):
     put(plain, level="B1", view="original")
     for one in (s for s in dbm.MIGRATIONS[16].split(";") if s.strip()):
         app.db.run(one)
+    app.db.run("INSERT INTO person_state SELECT 1, * FROM book_state")   # 第 18 步
+    app.db.run("DELETE FROM book_state")
     app.books.layer()
     st = [app.books.state(b) for b in books]
     ok("跟通用設定一樣的：當成沒改過", "level" not in st[0] and st[0]["position"] == {"cfi": "x"} and st[0]["level_was"] == "B2", st[0])
@@ -68,7 +70,7 @@ def pages(c):
     books = [c.add(fx.epub(c.tmp / f"u{i}.epub", title=t, chapters=[f"The {t} book has its own words in part {n}. " * 12 for n in range(2)])) for i, t in enumerate(("Same", "Other", "Chosen", "Plain"))]
     upgrade(c, books)
     a, b = books[0], books[1]
-    app.db.run("DELETE FROM book_state")
+    app.db.run("DELETE FROM person_state")
     app.settings.update({"levels": {"en": "B1"}, "mode": "compare", "compare_left": "simple", "compare_right": "original", "sides": {}})
     app.prep.changed()
     pg.goto(c.base + "/")

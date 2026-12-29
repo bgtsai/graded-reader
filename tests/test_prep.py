@@ -87,7 +87,7 @@ def steps(c):
 
     # ---- 從中途開始、順序 ----
     start = secs[0] + 20  # 第二章中間
-    app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), a))
+    app.db.run("UPDATE person_book SET read_at=? WHERE book_id=?", (time.time(), a))
     app.books.set_state(a, {"prep_at": keys[start], "position": {"fraction": 0.5}})
     c.ctl(delay=0)
     app.engine.start()
@@ -256,7 +256,7 @@ def steps(c):
 
     # ---- 排第幾：按中間那一格，拖刻度尺 ----
     now_on = lambda: (r := app.rewriter._running) and r["stage"] == "book" and r["plan"].book_id
-    app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), a))  # 最近讀的是 a，照平常 a 先
+    app.db.run("UPDATE person_book SET read_at=? WHERE book_id=?", (time.time(), a))  # 最近讀的是 a，照平常 a 先
     app.books.set_state(a, {"prep_first": None})
     app.books.set_state(b, {"prep_first": 1766000000.5})  # 以前按過〔先做〕的書記的是時間：照樣排在前面
     ok("以前按過〔先做〕的還是排在前面", [x["id"] for x in app.prep._wanted(app.prep._books())][:2] == [b, a])
@@ -279,7 +279,7 @@ def steps(c):
     press(b, -1)
     ok("往前一格：畫面馬上換成處理中", until(lambda: state(b) == "處理中,暫停" and state(a) == "排第 1,暫停", 1), both())
     ok("手上那本停下來換它", until(lambda: now_on() == b, 6) and bool(stopped("別本要先做")), now_on())
-    app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time() + 1, a))
+    app.db.run("UPDATE person_book SET read_at=? WHERE book_id=?", (time.time() + 1, a))
     app.prep.changed()
     was = app.rewriter._running
     ok("開始讀別本不會打亂", until(lambda: app.rewriter._running is not was and now_on(), 20) == b and says(a="排第 1,暫停"), both())
@@ -341,7 +341,7 @@ def steps(c):
     pg.mouse.click(5, 5)
     ok("點外面也關閉", until(lambda: asked.count() == 0, 2))
     app.prep.move(me, 3)
-    app.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time() + 9, full[2]))
+    app.db.run("UPDATE person_book SET read_at=? WHERE book_id=?", (time.time() + 9, full[2]))
     app.prep._again()
     ok("排過之後讀了最後一本：前面排好的不變", line()[:2] == [full[0], full[2]], (full, line()))
     for i in extra:

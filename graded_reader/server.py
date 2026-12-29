@@ -16,7 +16,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import __released__, __version__, export, newbook, pick, prompts, segment, vault
+from . import __released__, __version__, export, newbook, pick, prompts, segment, vault, who
 from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
 from .carry import Carry
@@ -38,9 +38,10 @@ from .packs import Packs, system_native
 from .paths import DB, dict_path, resource_dir
 from .place import SETTINGS, Place, PlaceError
 from .names import BadName, Names
+from .people import BadPerson, People
 from .prep import BadChoice, Prep
 from .prompts import SENSE, SENTENCE, STORY, BadPrompt, Prompts
-from .rewrite import BadPlan, NotReady, Rewriter, Superseded
+from .rewrite import BadPlan, NotReady, Rewriter, Superseded, seen_by
 from .settings import SIDES, SPEC, BadSetting, Settings, check
 from .llm import ModelError, Numbered
 from .remote import models
@@ -62,6 +63,9 @@ TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".json": "application/json; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
          ".zip": "application/zip", ".ico": "image/x-icon", ".woff2": "font/woff2", ".epub": "application/epub+zip"}
 STATIC = {"ui": "ui", "web": "web", "old": "web-old"}  # 網址第一段 → 程式資料夾裡的位置
+
+
+MINE = re.compile(r"/(?:read|api/books|api/reader/book|api/shelf)/(\d{1,18})(?=/|$)")   # 網址裡有書號的：要是自己書架（或回收桶）裡的，別人在讀什麼看不到
 
 
 class HttpError(Exception):
@@ -137,6 +141,7 @@ class App:
         self.grades.start()
         self.books.start()
         self.lan = Lan(self, lambda port: Server(("0.0.0.0", port), type("LanHandler", (Handler,), {"app": self, "lan": True})))
+        self.people = People(self.db, self._people_changed)
         self.helpers, self.hand = Helpers(self), Hand(self)
 
     def engine_now(self):
@@ -145,6 +150,10 @@ class App:
         if own["state"] != "ready" and any(h["state"] == "ready" for h in helpers):
             return {**own, "state": "ready", "message": tr("用別台電腦的模型：{0}", tr("、").join(h["name"] for h in helpers if h["state"] == "ready")), "own": own["state"], "helpers": helpers}
         return {**own, "helpers": helpers}
+
+    def _people_changed(self):
+        self.lan.people_changed()
+        self.prep.changed()
 
     def helpers_changed(self):
         """來幫忙的電腦多了、少了、好了、停了。"""
@@ -525,7 +534,7 @@ def book_state(app, req, book_id):
     if "level" in d or "view" in d:
         app.prep.changed()
     if d.get("position"):
-        app.hub.send("place", book_id=int(book_id), position=d["position"])
+        app.hub.send("place", person=who.me(), book_id=int(book_id), position=d["position"])
     return {}
 
 
@@ -1266,7 +1275,7 @@ def add_feedback(app, d):
         raise HttpError(400, tr("回報的內容不對"))
     # 記的是畫面上那一份改寫用的模型與提示詞，不一定是目前設定的
     shown = app.rewriter.store.get([key], level, app.engine.model, app.prompts.version(level, pair)).get(key, {})
-    app.db.run("INSERT INTO feedback(at,kind,book_id,level,model,prompt,key,sentence,note,text,zh) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+    app.db.run("INSERT INTO feedback(at,kind,book_id,level,model,prompt,key,sentence,note,text,zh,person) VALUES(?,?,?,?,?,?,?,?,?,?,?,me())",
                (time.time(), kind, book if isinstance(book, int) else None, level, shown.get("model", ""), shown.get("prompt", ""), key,
                 number if isinstance(number, int) else None, *(str(d.get(k, ""))[:2000] for k in ("note", "text", "zh"))))
 
@@ -1333,7 +1342,7 @@ def lan_info(app, req):
 def lan_now(app):
     helping = {h.device: h.snapshot() for h in app.helpers.all()}
     d = app.lan.info()
-    return {**d, "devices": [{**x, "helper": helping.get(x["id"])} for x in d["devices"]]}
+    return {**d, "people": app.people.list(), "devices": [{**x, "helper": helping.get(x["id"])} for x in d["devices"]]}
 
 
 @route("PUT", r"/api/lan")
@@ -1347,8 +1356,11 @@ def lan_set(app, req):
 
 @route("POST", r"/api/lan/invite")
 def lan_invite(app, req):
-    """現在的配對碼，以及每個網址的 QR code。對話框開著時才有。"""
-    i = app.lan.invite()
+    """這個人（沒說就是第 1 個人）現在的配對碼，以及每個網址的 QR code。對話框開著時才有。"""
+    person = req.json_object().get("person", who.FIRST) if req.has_body else who.FIRST
+    if not app.people.here(person):
+        raise BadPerson(tr("沒有這個人了。"))
+    i = app.lan.invite(person)
     if not i:
         raise HttpError(409, tr("還沒有打開。"))
     import segno
@@ -1366,6 +1378,30 @@ def lan_uninvite(app, req):
 def lan_remove(app, req, device):
     app.lan.remove(int(device))
     return {}
+
+
+# ---- 家裡的人：只有在這台電腦上才能改 ----
+@route("POST", r"/api/people")
+def person_add(app, req):
+    return {"id": app.people.add(req.json_object().get("name")), **lan_now(app)}
+
+
+@route("PUT", r"/api/people/(\d+)")
+def person_rename(app, req, person):
+    app.people.rename(int(person), req.json_object().get("name"))
+    return lan_now(app)
+
+
+@route("DELETE", r"/api/people/(\d+)")
+def person_remove(app, req, person):
+    app.people.remove(int(person))
+    return lan_now(app)
+
+
+@route("POST", r"/api/people/(\d+)/restore")
+def person_restore(app, req, person):
+    app.people.restore(int(person))
+    return lan_now(app)
 
 
 @route("GET", r"/pair")
@@ -1453,7 +1489,7 @@ def events(app, req):
     try:
         req.close_connection = True
         req.start_stream("text/event-stream; charset=utf-8")
-        first = {"type": "hello", "version": __version__, "engine": app.engine_now(), "progress": app.rewriter.progress_of(client), "download": app.download.snapshot(), "prep": app.prep.tell(), "doing": app.rewriter.doing}
+        first = {"type": "hello", "version": __version__, "engine": app.engine_now(), "progress": app.rewriter.progress_of(client), "download": app.download.snapshot(), "prep": app.prep.tell(), "doing": seen_by(who.me(), app.rewriter.doing)}
         req.wfile.write(sse(first, req.veil))
         while True:
             try:
@@ -1518,6 +1554,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not isinstance(data, dict):
             raise HttpError(400, tr("內容要是 JSON 物件"))
         return data
+
+    @property
+    def has_body(self):
+        return self.headers.get("Content-Length", "0") != "0"
 
     def _token(self):
         try:
@@ -1668,6 +1708,25 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self.file(full, cache=True)
         raise HttpError(404, tr("沒有這個頁面"), "not_found")
 
+    def _answer(self, method, path):
+        mine = MINE.match(path)
+        if mine and not self.app.books.mine(int(mine[1])):
+            raise NotFound(tr("沒有這本書。"))
+        known = False
+        for m, pattern, fn in ROUTES:
+            hit = pattern.fullmatch(path)
+            if not hit:
+                continue
+            known = True
+            if m == method:
+                out = fn(self.app, self, *hit.groups())
+                return None if out is SENT else self._reply(out)
+        if known:
+            raise HttpError(405, tr("不支援這個動作"))
+        if method != "GET" or path.startswith("/api/"):
+            raise HttpError(404, tr("沒有這個頁面"), "not_found")
+        self._static(path)
+
     def _handle(self):
         self.body_read, self.device, self.cookie = False, None, None  # 同一條連線會處理好幾個請求
         method = "GET" if self.command == "HEAD" else self.command
@@ -1678,20 +1737,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.query = dict(urllib.parse.parse_qsl(url.query, keep_blank_values=True))
             if self.lan and not self._guard_lan(path):
                 return None
-            known = False
-            for m, pattern, fn in ROUTES:
-                hit = pattern.fullmatch(path)
-                if not hit:
-                    continue
-                known = True
-                if m == method:
-                    out = fn(self.app, self, *hit.groups())
-                    return None if out is SENT else self._reply(out)
-            if known:
-                raise HttpError(405, tr("不支援這個動作"))
-            if method != "GET" or path.startswith("/api/"):
-                raise HttpError(404, tr("沒有這個頁面"), "not_found")
-            self._static(path)
+            with who.acting(self.app.lan.person_of(self.device)):
+                self._answer(method, path)
         except HttpError as e:
             self._fail(e.status, str(e), e.code)
         except NotFound as e:
@@ -1726,6 +1773,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(400, str(e), "bad_word")
         except BadName as e:
             self._fail(400, str(e), "bad_name")
+        except BadPerson as e:
+            self._fail(400, str(e), "bad_person")
         except BadChoice as e:
             self._fail(400, str(e), "bad_choice")
         except BadPlan as e:

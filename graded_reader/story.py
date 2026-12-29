@@ -9,7 +9,7 @@ import re
 import threading
 import time
 
-from . import prompts, segment
+from . import prompts, segment, who
 from .db import dumps
 from .dictionary import _bases
 from .llm import Numbered
@@ -197,21 +197,34 @@ def messages(system, pair, level, genres, targets, avoid=(), size="short"):
     return [{"role": "system", "content": system}, {"role": "user", "content": body}]
 
 
+def _own(name, first):
+    """每個人各自一份的狀態；是誰的看 who.me()。"""
+    def get(self):
+        return self._each.get(who.me(), {}).get(name, first)
+
+    def put(self, value):
+        self._each.setdefault(who.me(), {})[name] = value
+    return property(get, put)
+
+
 class Stories:
     def __init__(self, db, settings, words, review, books, said, dictionary, hub):
         self.db, self.settings, self.words, self.review, self.books, self.prompts, self.dict, self.hub = db, settings, words, review, books, said, dictionary, hub
         self.rewriter = None                       # 由外面接上
         self._lock = threading.RLock()
-        self._now = None                           # 正在寫哪一種：{"source", "lang"}
-        self._error = ""
+        self._each = {}                            # 每個人各自的：{人: {now, error, fails, day}}，用下面的 _now、_error… 拿
         self._turning = set()                      # 正在翻譯哪幾篇
-        self._fails, self._missed = 0, {}          # 先寫時連續失敗幾次；{字: 沒寫進去幾次}
-        self._day = day_start(time.time())         # 失敗的次數一天算一次
+        self._missed = {}                          # {字: 沒寫進去幾次}
         self._tried = set()                        # 外部 API 自己補翻過哪幾篇：一篇只補一次
+
+    _now = _own("now", None)        # 正在寫哪一種：{"source", "lang"}
+    _error = _own("error", "")
+    _fails = _own("fails", 0)       # 先寫時連續失敗幾次
+    _day = _own("day", 0)           # 失敗的次數一天算一次
 
     # ---- 有哪些字 ----
     def _rows(self, where, *args):
-        return [{**r, "paras": json.loads(r["paras"]), "words": json.loads(r["words"]), "marks": json.loads(r["marks"])} for r in self.db.all(f"SELECT * FROM story WHERE {where}", args)]
+        return [{**r, "paras": json.loads(r["paras"]), "words": json.loads(r["words"]), "marks": json.loads(r["marks"])} for r in self.db.all(f"SELECT * FROM my_story WHERE {where}", args)]
 
     def _pool(self, source, lang, now):
         """要排進短文的字，照複習的順序；一篇只有一種語言。很熟的、剛剛忘了的留給單字卡。"""
@@ -255,7 +268,7 @@ class Stories:
         """文章裡還要複習的字：後來在單字卡考過、移除、說已經會了的就不算。[第幾個]"""
         out = []
         for n, w in enumerate(story["words"]):
-            r = self.db.one("SELECT w.removed_at, r.days, r.due, r.known, r.word_id FROM word w LEFT JOIN review r ON r.word_id=w.id WHERE w.id=?", (w["id"],))
+            r = self.db.one("SELECT w.removed_at, r.days, r.due, r.known, r.word_id FROM my_word w LEFT JOIN review r ON r.word_id=w.id WHERE w.id=?", (w["id"],))
             if r and r["removed_at"] is None and (r["word_id"] is None or not r["known"] and (not r["days"] or r["due"] <= now)):
                 out.append(n)
         return out
@@ -267,7 +280,7 @@ class Stories:
             if s["lang"] in self.words.packs.books and len(self._alive(s, now)) * 2 >= len(s["words"]):
                 out.append(s)
             else:
-                self.db.run("UPDATE story SET gone_at=? WHERE id=?", (now, s["id"]))
+                self.db.run("UPDATE story SET gone_at=? WHERE person=me() AND id=?", (now, s["id"]))
         return out
 
     def level(self, book):
@@ -277,7 +290,7 @@ class Stories:
     def genres(self):
         """這一篇可以寫哪幾種：勾了好幾種（或都沒勾）就給最久沒寫的三種，由模型照這些字挑。"""
         chosen = [g for g in self.settings.get("story_genres") if g in GENRES] or list(GENRES)
-        last = {r["genre"]: r["n"] for r in self.db.all("SELECT genre, max(id) n FROM story GROUP BY genre")}
+        last = {r["genre"]: r["n"] for r in self.db.all("SELECT genre, max(id) n FROM my_story GROUP BY genre")}
         return sorted(chosen, key=lambda g: (last.get(g, 0), random.random()))[:CHOICES]
 
     # ---- 寫 ----
@@ -285,7 +298,7 @@ class Stories:
         """→ (請求, 最多幾個 token, pair, 難度, 記用量的說明)。"""
         pair, size = self.words.packs.pair(targets[0]["lang"]), size or self.size(len(targets))
         system, level = self.prompts.system(prompts.STORY, pair), self.level(pair.book)
-        recent = [r["title"] for r in self.db.all("SELECT title FROM story WHERE lang=? ORDER BY id DESC LIMIT 4", (pair.book.code,))]
+        recent = [r["title"] for r in self.db.all("SELECT title FROM my_story WHERE lang=? ORDER BY id DESC LIMIT 4", (pair.book.code,))]
         return messages(system, pair, level, genres, targets, recent, size), SIZES[size][3], pair, level, {"kind": "STORY", "words": SIZES[size][0], "temperature": HEAT}
 
     def _good(self, raw, targets, pair, genres):
@@ -307,7 +320,7 @@ class Stories:
             for s in p:
                 s["bits"] = [b if isinstance(b, str) else {**b, "w": place[b["w"]]} for b in s["bits"]]
         words = [{k: targets[n][k] for k in ("id", "word", "zh")} for n in got["found"]]
-        return self.db.run("INSERT INTO story(at,source,lang,native,level,genre,title,paras,words,model,prompt,translated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        return self.db.run("INSERT INTO story(person,at,source,lang,native,level,genre,title,paras,words,model,prompt,translated) VALUES(me(),?,?,?,?,?,?,?,?,?,?,?,?)",
                            (time.time(), source, pair.book.code, pair.native.code, level, got["genre"], got["title"], dumps(got["paras"]), dumps(words), model, prompts.version_of(system), int(pair.same)))
 
     def _zh_ask(self, story):
@@ -325,7 +338,7 @@ class Stories:
         for p in story["paras"]:
             for s in p:
                 s["zh"] = next(at)
-        self.db.run("UPDATE story SET paras=?, translated=1 WHERE id=?", (dumps(story["paras"]), story["id"]))
+        self.db.run("UPDATE story SET paras=?, translated=1 WHERE person=me() AND id=?", (dumps(story["paras"]), story["id"]))
         self.words.keep(sents, out, model, prompts.version_of(system), pair)
 
     def write(self, source, lang, genre=""):
@@ -341,7 +354,7 @@ class Stories:
             if not targets:
                 raise BadStory(tr("現在沒有可以寫的字。"))
             self._now, self._error = {"source": source, "lang": lang}, ""
-        threading.Thread(target=self._write, args=(source, targets, [genre] if genre else self.genres()), daemon=True).start()
+        threading.Thread(target=who.carry(self._write), args=(source, targets, [genre] if genre else self.genres()), daemon=True).start()
 
     def _patient(self, ask, size, note):
         """有人要查字、要改寫就先讓，讓完再排。"""
@@ -359,7 +372,7 @@ class Stories:
     def _write(self, source, targets, genres, ahead=False):
         """ahead＝沒有人按，自己先寫的：失敗要算次數，不能一直花錢。"""
         if ahead:
-            self.hub.send("story")       # 正停在「還沒寫」的頁面換成「正在寫」
+            self.hub.send("story", person=who.me())       # 正停在「還沒寫」的頁面換成「正在寫」
         try:
             ask, most, pair, level, note = self._ask(targets, genres)
             best = None
@@ -383,7 +396,7 @@ class Stories:
     def _done(self, error=""):
         with self._lock:
             self._now, self._error = None, error
-        self.hub.send("story")
+        self.hub.send("story", person=who.me())
 
     def _translate(self, number):
         with self._lock:
@@ -400,7 +413,7 @@ class Stories:
         finally:
             with self._lock:
                 self._turning.discard(number)
-            self.hub.send("story")
+            self.hub.send("story", person=who.me())
 
     def translate(self, number):
         """使用者要看整篇翻譯，但還沒翻好（上次模型沒空、出錯）：再翻一次。正在翻就等它。"""
@@ -409,7 +422,7 @@ class Stories:
             return
         if not self.rewriter.ready:
             raise NotReady(tr("模型還沒好。"))
-        threading.Thread(target=self._translate, args=(number,), daemon=True).start()
+        threading.Thread(target=who.carry(self._translate), args=(number,), daemon=True).start()
 
     # ---- 先寫好 ----
     def ahead(self):
@@ -434,7 +447,7 @@ class Stories:
             self._day, self._fails = day_start(now), 0
         if self._now or self._fails >= FAILS_MAX:
             return None
-        last = self.db.one("SELECT source, lang, native, read_at FROM story WHERE read_at IS NOT NULL ORDER BY read_at DESC LIMIT 1")
+        last = self.db.one("SELECT source, lang, native, read_at FROM my_story WHERE read_at IS NOT NULL ORDER BY read_at DESC LIMIT 1")
         last = last if last and last["native"] == native else None
         source = self.rewriter.source
         opened = self.settings.get("story_paid").get(str(source.id), 0) if source.outside else 0     # 自己打開的，還沒讀過第一篇也先寫
@@ -449,7 +462,19 @@ class Stories:
         targets = self.pick(kind, lang, now) if self.ahead() else None
         return ("write", kind, targets) if targets else None
 
+    def _anyone(self, fn):
+        """一個人一個人問有沒有事做，問到就停。"""
+        for person in who.everyone(self.db):
+            with who.acting(person):
+                got = fn()
+            if got:
+                return got
+        return None
+
     def idle_job(self, model):
+        return self._anyone(lambda: self._idle(model))
+
+    def _idle(self, model):
         """這台電腦的模型閒著時先把今天要寫的全部寫好，一次一篇，讀完一篇才不用等下一篇。"""
         what, *rest = self._next() or [None]
         if what == "zh":
@@ -459,10 +484,10 @@ class Stories:
             def told(raw):
                 if raw:
                     self._zh_save(s, raw, sents, pair, system, model)
-                    self.hub.send("story")
+                    self.hub.send("story", person=who.me())
                 else:
                     self._fails += 1
-            return ask, size, told, {"kind": "STORY-ZH"}
+            return ask, size, who.carry(told), {"kind": "STORY-ZH"}
         if not what:
             return None
         source, targets = rest
@@ -475,10 +500,13 @@ class Stories:
                 self._fails += 1
                 return
             self._save(got[1], source, targets, pair, level, ask[0]["content"], model)
-            self.hub.send("story")
-        return ask, most, done, note
+            self.hub.send("story", person=who.me())
+        return ask, most, who.carry(done), note
 
     def ahead_outside(self):
+        self._anyone(self._outside)
+
+    def _outside(self):
         """外部 API 打開了〔先寫好〕：另外開一條去寫，不佔改寫的位子，翻頁、查字也不會把寫到一半的中斷（中斷了一樣要付錢）。"""
         source = self.rewriter.source
         if not source.outside or not source.ready or not self.ahead():
@@ -493,8 +521,9 @@ class Stories:
                 self._now, self._error = {"source": kind, "lang": targets[0]["lang"]}, ""
                 run = self._write, (kind, targets, self.genres(), True)
             else:
-                return
-        threading.Thread(target=run[0], args=run[1], daemon=True).start()
+                return False
+        threading.Thread(target=who.carry(run[0]), args=run[1], daemon=True).start()
+        return True
 
     # ---- 給頁面 ----
     def look(self, source, lang, read=True):
@@ -503,7 +532,7 @@ class Stories:
         ready = self.unread(source, lang, now)
         story = ready[0] if ready else None
         if story and read and story["read_at"] is None:
-            self.db.run("UPDATE story SET read_at=? WHERE id=?", (now, story["id"]))
+            self.db.run("UPDATE story SET read_at=? WHERE person=me() AND id=?", (now, story["id"]))
             self.rewriter.wake()     # 可以開始寫下一篇了
         with self._lock:
             writing, error = bool(self._now) and self._now["source"] == source and (not lang or self._now["lang"] in ("", lang)), self._error
@@ -564,13 +593,13 @@ class Stories:
     def note(self, number, marks):
         """讀到一半：點過哪幾個字、選了什麼。還不算作答。"""
         with self._lock:
-            self.db.run("UPDATE story SET marks=? WHERE id=?", (dumps(self._marks(self._open(number), marks)), number))
+            self.db.run("UPDATE story SET marks=? WHERE person=me() AND id=?", (dumps(self._marks(self._open(number), marks)), number))
 
     def skip(self, number):
         """換一篇：這一篇不要了，字還在今天要複習的裡面。"""
         with self._lock:
             self._open(number)
-            self.db.run("UPDATE story SET gone_at=? WHERE id=?", (time.time(), number))
+            self.db.run("UPDATE story SET gone_at=? WHERE person=me() AND id=?", (time.time(), number))
         if self.rewriter.source.outside:
             self.rewriter.wake()     # 打開了〔先寫好〕：接著寫下一篇
 
@@ -579,7 +608,7 @@ class Stories:
         with self._lock:
             if not self._rows("id=? AND done_at IS NULL AND gone_at IS NOT NULL", number):
                 raise BadStory(tr("這一篇收不回來了。"))
-            self.db.run("UPDATE story SET gone_at=NULL WHERE id=?", (number,))
+            self.db.run("UPDATE story SET gone_at=NULL WHERE person=me() AND id=?", (number,))
 
     def finish(self, number, marks, now=None):
         """按了〔完成〕：沒點過的當作記得，一次全部記錄。回傳給〔復原〕用的東西。"""
@@ -588,7 +617,7 @@ class Stories:
             story = self._open(number)
             marks = self._marks(story, marks)
             alive = self._alive(story, now)
-            self.db.run("UPDATE story SET done_at=?, marks=? WHERE id=?", (now, dumps(marks), number))     # 先記：連按兩下不會記兩次
+            self.db.run("UPDATE story SET done_at=?, marks=? WHERE person=me() AND id=?", (now, dumps(marks), number))     # 先記：連按兩下不會記兩次
             did = {"logs": [], "known": [], "removed": []}
             for n in alive:
                 how, i = marks.get(str(n), GOOD), story["words"][n]["id"]
@@ -613,7 +642,7 @@ class Stories:
                 self.review.undo(log)
             self.review.know(did["known"], False)
             self.words.restore(*did["removed"])
-            self.db.run("UPDATE story SET done_at=NULL WHERE id=?", (number,))
+            self.db.run("UPDATE story SET done_at=NULL WHERE person=me() AND id=?", (number,))
 
 
 def share(n, most):

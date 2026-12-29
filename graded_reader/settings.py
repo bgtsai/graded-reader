@@ -1,6 +1,7 @@
 """設定。每項都有預設值與合法範圍；資料庫只存跟使用者改過的，預設值以後調整時沒改過的人會跟著變。"""
 import json
 
+from . import who
 from .db import dumps
 from .text import tr
 
@@ -92,6 +93,11 @@ SPEC = {
 }
 
 
+# 每個人各自的；其他的（母語、勾選的語言、模型、書庫、要備幾頁、提示詞…）全家同一份，由管理者決定
+PERSONAL = {k for k in SPEC if k.startswith(("compare_", "key_", "review_", "story_", "shelf_", "library_")) and k != "library_path"} | {
+    "script", "levels", "mode", "single", "sides", "mark_seconds", "redo_on_back", "hover_sentence", "auto_add", "tips_seen", "reader", "prep"}
+
+
 def sides_of(values, code):
     """這種語言的書對照時左右放什麼。頁面那邊是 web/sides.js。"""
     return tuple(values["sides"].get(code) or (values["compare_left"], values["compare_right"]))
@@ -137,10 +143,11 @@ def old_script(reader):
 
 class Settings:
     def __init__(self, db):
-        self.db = db
+        self.db, self.main = db, None     # main：書架那個資料庫，其他人的設定在那裡（split 接上）
 
     def split(self, main):
         """設定以前跟書架放在同一個資料庫。第一次開時抄過來，舊的那張表留著不動。"""
+        self.main = main
         with self.db.tx():
             if self.db.one("SELECT 1 FROM about WHERE key='split'"):
                 return
@@ -163,9 +170,21 @@ class Settings:
             if script:
                 self.update_one("script", script)
 
+    def _rows(self, key=None):
+        """這個人的設定。第 1 個人全部在 settings.db；其他人自己的在 person_setting，全家共用的照 settings.db。"""
+        only, args = (" AND key=?", (key,)) if key else ("", ())
+        rows = self.db.all(f"SELECT key, value FROM setting WHERE 1{only}", args)
+        if who.me() != who.FIRST:
+            rows = [r for r in rows if r["key"] not in PERSONAL] + self.main.all(f"SELECT key, value FROM person_setting WHERE person=me(){only}", args)
+        return rows
+
+    def _mine(self, key):
+        """這一項要不要寫在自己那一份。"""
+        return who.me() != who.FIRST and key in PERSONAL
+
     def all(self):
         out = {k: s["default"] for k, s in SPEC.items()}
-        for r in self.db.all("SELECT key, value FROM setting"):
+        for r in self._rows():
             try:
                 out[r["key"]] = check(r["key"], json.loads(r["value"]))
             except ValueError:
@@ -184,11 +203,14 @@ class Settings:
         return self.all()
 
     def update_one(self, k, v):
-        self.db.run("INSERT INTO setting VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, dumps(v)))
+        if self._mine(k):
+            self.main.run("INSERT INTO person_setting VALUES(me(),?,?) ON CONFLICT(person,key) DO UPDATE SET value=excluded.value", (k, dumps(v)))
+        else:
+            self.db.run("INSERT INTO setting VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (k, dumps(v)))
 
     def has(self, key):
         """使用者（或程式）定過，不是預設值。"""
-        return self.db.one("SELECT 1 FROM setting WHERE key=?", (key,)) is not None
+        return bool(self._rows(key))
 
     def reset(self, keys):
         for k in keys:
@@ -196,5 +218,8 @@ class Settings:
                 raise BadSetting(tr("沒有這個設定：{0}", k))
         with self.db.tx():
             for k in keys:
-                self.db.run("DELETE FROM setting WHERE key=?", (k,))
+                if self._mine(k):
+                    self.main.run("DELETE FROM person_setting WHERE person=me() AND key=?", (k,))
+                else:
+                    self.db.run("DELETE FROM setting WHERE key=?", (k,))
         return self.all()

@@ -73,14 +73,14 @@ class Review:
     def _rows(self, where, args=(), order="r.due, w.id", join=""):
         return self.db.all("SELECT w.id, w.word, w.ipa, w.lang, w.zh, r.word_id AS started, r.days, r.due, r.seen, r.known,"
                            " (SELECT count(*) FROM click c WHERE c.word_id=w.id) AS clicks,"
-                           " (SELECT lw.zh FROM wordlist_word lw WHERE lw.word_id=w.id AND lw.zh<>'' ORDER BY lw.list_id LIMIT 1) AS own FROM word w LEFT JOIN review r ON r.word_id=w.id"
+                           " (SELECT lw.zh FROM wordlist_word lw WHERE lw.word_id=w.id AND lw.zh<>'' ORDER BY lw.list_id LIMIT 1) AS own FROM my_word w LEFT JOIN review r ON r.word_id=w.id"
                            f"{join} WHERE w.removed_at IS NULL AND {where} ORDER BY {order}", args)
 
     # 一天總共考 review_day 個字：先排到期的，有空位才放新字。答過的不管再考幾次都只佔一個位子；漏掉的那幾天不會加到今天。
     def _today(self, now):
         """今天答過的字，與其中從今天開始學的有幾個：{字}, 讀書收藏的, 單字表的。"""
         rows = self.db.all("SELECT word_id, max(before='null') fresh, EXISTS(SELECT 1 FROM click c WHERE c.word_id=l.word_id) met"
-                           " FROM review_log l WHERE way<>'book' AND at>=? GROUP BY word_id", (day_start(now),))
+                           " FROM review_log l WHERE word_id IN (SELECT id FROM my_word) AND way<>'book' AND at>=? GROUP BY word_id", (day_start(now),))
         return {r["word_id"] for r in rows}, sum(r["fresh"] and r["met"] for r in rows), sum(r["fresh"] and not r["met"] for r in rows)
 
     def _more(self, now):
@@ -111,7 +111,7 @@ class Review:
         """單字表裡還沒開始學、讀書時也沒查過的，照表的順序；暫停、移除的表不算。同一個字在兩張表裡只算一次。"""
         out = {}
         for r in self._rows("r.word_id IS NULL AND l.gone_at IS NULL AND l.paused_at IS NULL AND NOT EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id)",
-                            order="l.id, lw.n", join=" JOIN wordlist_word lw ON lw.word_id=w.id JOIN wordlist l ON l.id=lw.list_id"):
+                            order="l.id, lw.n", join=" JOIN wordlist_word lw ON lw.word_id=w.id JOIN my_list l ON l.id=lw.list_id"):
             out.setdefault(r["id"], r)
         return list(out.values())
 
@@ -123,8 +123,8 @@ class Review:
         books = [r["id"] for r in self._rows("r.word_id IS NULL AND EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id)", order="clicks DESC, w.added_at DESC, w.id DESC")]
         met_ids = set(books)
         lists = list(dict.fromkeys([*(r["id"] for r in self._listed()), *(i for i in more if i not in met_ids)]))
-        wait = {r["word_id"] for r in self.db.all("SELECT lw.word_id FROM wordlist_word lw JOIN wordlist l ON l.id=lw.list_id WHERE l.gone_at IS NULL AND l.paused_at IS NULL")} & met_ids | set(lists) | set(more)
-        due = [(r["due"], r["word_id"], r["days"], r["seen"]) for r in self.db.all("SELECT r.* FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0")]
+        wait = {r["word_id"] for r in self.db.all("SELECT lw.word_id FROM wordlist_word lw JOIN my_list l ON l.id=lw.list_id WHERE l.gone_at IS NULL AND l.paused_at IS NULL")} & met_ids | set(lists) | set(more)
+        due = [(r["due"], r["word_id"], r["days"], r["seen"]) for r in self.db.all("SELECT r.* FROM review r JOIN my_word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0")]
         heapq.heapify(due)
         ours, out, a, b, day = set(lists), {}, 0, 0, day_start(now)
         room = max(0, self.settings.get("review_day") + self._more(now) - len(done))
@@ -156,16 +156,16 @@ class Review:
         """這一輪要考的，照順序：到期的、新的，剛剛忘了的在最後。quick＝用單字卡看一眼就好，不寫進短文：很熟的，與剛剛忘了的（再寫一篇又要等）。lang＝只考這種語言的字；langs＝單詞本裡有哪幾種。"""
         now = now or time.time()
         p = self._plan(now, lang)
-        later = self.db.one("SELECT min(r.due) t FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND ? IN ('',w.lang)", (now, lang))["t"]
+        later = self.db.one("SELECT min(r.due) t FROM review r JOIN my_word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND ? IN ('',w.lang)", (now, lang))["t"]
         soon = 0
         if later is not None:
-            soon = self.db.one("SELECT count(*) n FROM review r JOIN word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND r.due<? AND ? IN ('',w.lang)",
+            soon = self.db.one("SELECT count(*) n FROM review r JOIN my_word w ON w.id=r.word_id WHERE w.removed_at IS NULL AND r.known=0 AND r.due>? AND r.due<? AND ? IN ('',w.lang)",
                                (now, day_start(later) + DAY_S, lang))["n"]
-        shown = self.db.one("SELECT count(*) n FROM word w WHERE w.removed_at IS NULL AND (EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id) OR EXISTS(SELECT 1 FROM review r WHERE r.word_id=w.id)"
-                            " OR EXISTS(SELECT 1 FROM wordlist_word lw JOIN wordlist l ON l.id=lw.list_id WHERE lw.word_id=w.id AND l.gone_at IS NULL))")["n"]
+        shown = self.db.one("SELECT count(*) n FROM my_word w WHERE w.removed_at IS NULL AND (EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id) OR EXISTS(SELECT 1 FROM review r WHERE r.word_id=w.id)"
+                            " OR EXISTS(SELECT 1 FROM wordlist_word lw JOIN my_list l ON l.id=lw.list_id WHERE lw.word_id=w.id AND l.gone_at IS NULL))")["n"]
         return {"cards": [{**self.card(r), "quick": sure(r, now)} for r in p["due"] + p["fresh"]] + [{**self.card(r), "quick": True} for r in p["again"]],
                 "words": shown,
-                "langs": [r["lang"] for r in self.db.all("SELECT DISTINCT lang FROM word WHERE removed_at IS NULL ORDER BY lang")],
+                "langs": [r["lang"] for r in self.db.all("SELECT DISTINCT lang FROM my_word WHERE removed_at IS NULL ORDER BY lang")],
                 "waiting": p["waiting"], "over": p["over"], "next": {"at": later, "count": soon}}
 
     def card(self, r):
@@ -185,7 +185,7 @@ class Review:
 
     # ---- 答題 ----
     def _state(self, word_id):
-        return self.db.one("SELECT * FROM review WHERE word_id=?", (word_id,))
+        return self.db.one("SELECT r.* FROM review r JOIN my_word w ON w.id=r.word_id WHERE r.word_id=?", (word_id,))
 
     def _put(self, word_id, days, due, seen, known, at):
         self.db.run("INSERT INTO review VALUES(?,?,?,?,?,?) ON CONFLICT(word_id) DO UPDATE SET days=excluded.days, due=excluded.due, seen=excluded.seen, known=excluded.known, at=excluded.at",
@@ -198,7 +198,7 @@ class Review:
         """回傳 {log, card}；這個字已經移除就回傳 None。log 給〔上一題〕用。"""
         now = now or time.time()
         with self.db.tx():
-            if not self.db.one("SELECT 1 FROM word WHERE id=? AND removed_at IS NULL", (word_id,)):
+            if not self.db.one("SELECT 1 FROM my_word WHERE id=? AND removed_at IS NULL", (word_id,)):
                 return None
             old = self._state(word_id)
             seen = old["seen"] if old else 0
@@ -210,7 +210,7 @@ class Review:
     def undo(self, log):
         """收回一次作答，只收得回那個字最後的一次。"""
         with self.db.tx():
-            r = self.db.one("SELECT * FROM review_log WHERE id=? AND id=(SELECT max(id) FROM review_log WHERE word_id=(SELECT word_id FROM review_log WHERE id=?))", (log, log))
+            r = self.db.one("SELECT * FROM review_log WHERE id=? AND word_id IN (SELECT id FROM my_word) AND id=(SELECT max(id) FROM review_log WHERE word_id=(SELECT word_id FROM review_log WHERE id=?))", (log, log))
             if not r:
                 return None
             old = json.loads(r["before"])
@@ -237,7 +237,7 @@ class Review:
             for i in ids:
                 old = self._state(i)
                 if known:
-                    if self.db.one("SELECT 1 FROM word WHERE id=?", (i,)):
+                    if self.db.one("SELECT 1 FROM my_word WHERE id=?", (i,)):
                         self._put(i, old["days"] if old else 0, old["due"] if old else 0, old["seen"] if old else 0, 1, old["at"] if old else 0)
                 elif old and old["seen"]:
                     self.db.run("UPDATE review SET known=0 WHERE word_id=?", (i,))
@@ -249,4 +249,4 @@ class Review:
         now = now or time.time()
         return {r["word_id"]: {"state": "known" if r["known"] else "due" if r["due"] <= now or not r["days"] else "learning", "due": r["due"],
                                "left": left(r["days"], r["seen"], r["word_id"])}
-                for r in self.db.all("SELECT * FROM review")}
+                for r in self.db.all("SELECT r.* FROM review r JOIN my_word w ON w.id=r.word_id")}

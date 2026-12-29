@@ -8,7 +8,7 @@ import threading
 import time
 import traceback
 
-from . import paras, prompts, segment
+from . import paras, prompts, segment, who
 from .books import NotFound
 from .packs import translated
 from .rewrite import Plan
@@ -33,7 +33,7 @@ class BookPlan(Plan):
     def __init__(self, book, items, chunk, kind, level):  # noqa: super 的檢查是給頁面用的
         self.pair = book["pair"]
         self.client, self.level, self.show, self.before, self.at = "", level, [kind], "", 0.0
-        self.book_id, self.title = book["id"], book["title"]
+        self.book_id, self.title, self.person = book["id"], book["title"], book["person"]
         self.paras = [{"key": k, "text": segment.normal(t), "sents": segment.sentences(t, self.pair.book), "words": n, "chapter": ""} for k, n, t in items]
         self.pages, self.kind = [chunk], kind
 
@@ -105,7 +105,8 @@ class Prep:
         self._chapters = {}        # (書, 種類, 章) → 哪個模型在做：一章只用同一個模型，文筆才不會忽然變
         self.lent = False          # 這台的模型借給主機用了（hand.py）：自己的書先不處理
         self._jump = None          # 剛排到最前面的書：手上是別本就停下來換它
-        self._told, self._tell, self._n = None, threading.Lock(), 0
+        self._told, self._tell, self._n = {}, threading.Lock(), 0   # _told：每個人上次聽到的
+        self._turn = {}            # 每個人上次輪到是第幾次：好幾個人都有書要做時輪流
         self._stop, self._look = False, threading.Event()
         self._thread = threading.Thread(target=self._loop, daemon=True)
 
@@ -151,14 +152,35 @@ class Prep:
 
     @property
     def on(self):
+        """現在這個人的書要不要做。每個人自己開關，停的只有自己的書。"""
         return self.settings.get("prep") and not self.lent
+
+    @property
+    def any_on(self):
+        return any(self._as(p, lambda: self.on) for p in self.people())
+
+    def people(self):
+        return who.everyone(self.db)
+
+    @staticmethod
+    def _as(person, fn):
+        with who.acting(person):
+            return fn()
 
     # ---- 有哪些書 ----
     def _books(self):
+        """每個人書架上的書，一個人一段；同一本在兩個人的書架上就有兩筆。"""
+        return [b for p in self.people() for b in self._as(p, self._mine)]
+
+    def _own(self):
+        me = who.me()
+        return [b for b in self._books() if b["person"] == me]
+
+    def _mine(self):
         rows = self.db.all(
-            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice, h.value AS hold, f.value AS first, v.value AS view, g.value AS lang FROM book b"
-            " LEFT JOIN book_state p ON p.book_id=b.id AND p.key='position' LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level'"
-            " LEFT JOIN book_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN book_state c ON c.book_id=b.id AND c.key='prep' LEFT JOIN book_state h ON h.book_id=b.id AND h.key='prep_hold' LEFT JOIN book_state f ON f.book_id=b.id AND f.key='prep_first' LEFT JOIN book_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang'"
+            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice, h.value AS hold, f.value AS first, v.value AS view, g.value AS lang FROM my_book b"
+            " LEFT JOIN my_state p ON p.book_id=b.id AND p.key='position' LEFT JOIN my_state l ON l.book_id=b.id AND l.key='level'"
+            " LEFT JOIN my_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN my_state c ON c.book_id=b.id AND c.key='prep' LEFT JOIN my_state h ON h.book_id=b.id AND h.key='prep_hold' LEFT JOIN my_state f ON f.book_id=b.id AND f.key='prep_first' LEFT JOIN my_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN my_state g ON g.book_id=b.id AND g.key='lang'"
             " WHERE b.on_shelf=1 ORDER BY b.read_at IS NULL, b.read_at DESC, b.added_at DESC, b.id DESC")
         out = []
         for r in rows:
@@ -169,7 +191,7 @@ class Prep:
             pair = self.books.packs.pair(code)
             position, grade = json.loads(r["position"]) if r["position"] else None, self.books.grade_of(r)
             fraction = (position or {}).get("fraction") or 0
-            out.append({"id": r["id"], "title": r["title"], "looked": self.books.looked(info), "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
+            out.append({"person": who.me(), "id": r["id"], "title": r["title"], "looked": self.books.looked(info), "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
                         "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": self.books.level_of(r) or self.books.packs.level(pair.book), "own": bool(self.books.level_of(r) or r["view"]), "pair": pair, "grade": grade["level"] if grade else "",
                         "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0, "view": json.loads(r["view"]) if r["view"] else ""})
         return sorted(out, key=lambda b: -b["first"])  # 沒排過的都是 0，順序不變
@@ -182,6 +204,8 @@ class Prep:
 
     def _wanted(self, books):
         """照順序，要做的書。還沒用內文核對過語言的先等一下，不然會照錯的語言做。"""
+        on = {p: self._as(p, lambda: self.on) for p in {b["person"] for b in books}}
+        books = [b for b in books if on[b["person"]]]
         return [b for b in books if b["looked"] and not b["hold"] and self.kinds(b) and (not b["done"] or self.mode(b) == "pick")]
 
     def mode(self, book):
@@ -204,7 +228,7 @@ class Prep:
 
     def drop(self, book_id, kind, back=False):
         """刪掉這本書做好的（和做到一半的）某一種；back＝復原。刪的那一種也不再準備，不然馬上又重做。"""
-        b, keys = next((b for b in self._books() if b["id"] == book_id), None), [k for k, _ in self.sizes(book_id)]
+        b, keys = next((b for b in self._own() if b["id"] == book_id), None), [k for k, _ in self.sizes(book_id)]
         if not b or kind not in b["pair"].work:
             raise BadChoice(tr("沒有這一種。"))
         if not back and kind in self.kinds(b):  # 先改要做什麼，正在做的那批才不會再被挑出來
@@ -212,6 +236,8 @@ class Prep:
             self._choose(book_id, "pick" if rest else "off", rest)
             with self._lock:
                 self._list = self._books()
+        if not back and self.db.one("SELECT 1 FROM person_book WHERE book_id=? AND person<>me() AND on_shelf=1", (book_id,)):
+            return self._again()   # 做好的全家共用，別人也在看這本：只是自己不再做
         self.rewriter.drop(keys, kind, b["pair"], back)
         with self._lock:
             outlines = list(self._out.values())
@@ -228,7 +254,7 @@ class Prep:
 
     def run(self, book_id, on):
         """書架上一本書的〔開始〕〔暫停〕。暫停只是停住，選了哪幾種、做好的都留著。"""
-        books = self._books()
+        books = self._own()
         b = next((b for b in books if b["id"] == book_id), None)
         if not b:
             raise BadChoice(tr("這本書不能處理。"))
@@ -269,13 +295,13 @@ class Prep:
             return
         top, last = line[0], max(at, to)
         line.insert(to, line.pop(at))
-        most = max(time.time(), max(b["first"] for b in self._books())) + 1  # 電腦的時鐘往回調過也要排得到前面
+        most = max(time.time(), max(b["first"] for b in self._own())) + 1  # 電腦的時鐘往回調過也要排得到前面
         with self._lock:  # 順序跟「換它」要一起改，中間被挑走工作的話會挑到別本
             for n, i in enumerate(line[:last + 1]):
                 self.books.set_state(i, {"prep_first": most + last - n})
             self._list = self._books()
             if line[0] != top:
-                self._now, self._jump = {None: line[0]}, line[0]
+                self._now, self._jump = {None: (who.me(), line[0])}, (who.me(), line[0])
         self.rewriter.wake()
         self.changed()
         self.tell()
@@ -286,7 +312,7 @@ class Prep:
             clear = ()  # 停住之前在跑的就是沒有記號的那幾本
         else:
             clear = {"stop": (), "resume": (ALL,), "start": (ALL, SELF)}[do]
-        for b in self._books():
+        for b in self._own():
             if b["hold"] and b["hold"] in clear:
                 self.books.set_state(b["id"], {"prep_hold": ""})
         self.settings.update({"prep": do != "stop"})
@@ -296,7 +322,7 @@ class Prep:
         mode = self.mode(book)
         if mode != "auto":
             return [k for k in book["choice"]["kinds"] if k in book["pair"].work] if mode == "pick" else []
-        s = self.settings.all()
+        s = self._as(book["person"], self.settings.all)
         sides = sides_of(s, book["pair"].book.code)
         no_simple = self.plain(book) or book["view"] == "original" or book["view"] != "rewrite" and s["mode"] in ("compare", "zh") and "simple" not in sides
         return ([] if no_simple else [book["level"]]) + ([book["pair"].tag] if not book["pair"].same and ("zh" in sides or s["mode"] == "zh") else [])
@@ -337,14 +363,14 @@ class Prep:
                 old.look_bin(self.rewriter.store, old.pair.work)
                 old.known = True
             if b["first"] and not b["hold"] and old and self._count(b, old)[0] >= self._count(b, old)[1]:
-                self.books.set_state(b["id"], {"prep_first": None})
+                self._as(b["person"], lambda b=b: self.books.set_state(b["id"], {"prep_first": None}))
             self.rewriter.wake()
         self.tell()
 
     def place(self, book_id, key):
         """頁面說現在看到這一段。"""
         with self._lock:
-            b = next((b for b in self._list if b["id"] == book_id), None)
+            b = next((b for b in self._list if (b["person"], b["id"]) == (who.me(), book_id)), None)
             if b and b["key"] == key:
                 return
             if b:
@@ -361,21 +387,21 @@ class Prep:
         was = self._now.pop(lane, None) or self._now.pop(None, None)
         for gone in self._now.keys() - {None, *self.rewriter.lanes}:
             del self._now[gone]
-        if not self.on:
-            return None
         with self._lock:
-            self._jump = None
+            first, self._jump = (self._jump or (None,))[0], None
             books = [(b, self._out.get(b["id"])) for b in self._wanted(self._list)]
+            books.sort(key=lambda x: (x[0]["person"] != first, self._turn.get(x[0]["person"], 0)))   # 剛排到最前面的先，再來是最久沒輪到的人；同一個人的順序不變
         for b, o in books:
             if not o or o.pair is not b["pair"]:  # 剛換了語言，段落還沒重切
                 continue
             plan = self._next(b, o, lane)
             job = plan and self.rewriter._pick(plan, lane)
             if job:
-                self._now[lane] = b["id"]
+                self._now[lane] = b["person"], b["id"]
+                self._turn[b["person"]] = max(self._turn.values(), default=0) + 1
                 if lane:
                     self._chapters[plan.chapter] = lane.engine.model
-                if was != b["id"]:
+                if was != self._now[lane]:
                     self.changed()  # 換一本了：書架上馬上寫對，不等下一段做完。這裡拿著鎖，不能直接 tell()
                 return job
         return None
@@ -420,13 +446,13 @@ class Prep:
     def jumping(self, plan):
         """使用者要別本先做。"""
         with self._lock:
-            return bool(self._jump) and self._jump != plan.book_id
+            return bool(self._jump) and self._jump != (plan.person, plan.book_id)
 
     def still(self, plan):
         """正在做的這一段還要不要。"""
         with self._lock:
-            b = next((b for b in self._wanted(self._list) if b["id"] == plan.book_id), None)
-        return self.on and b is not None and plan.kind in self.kinds(b)
+            b = next((b for b in self._wanted(self._list) if (b["person"], b["id"]) == (plan.person, plan.book_id)), None)
+        return b is not None and plan.kind in self.kinds(b)
 
     # ---- 給畫面看 ----
     def _count(self, b, o):
@@ -440,28 +466,30 @@ class Prep:
         return have, total, eta
 
     def _line(self):
-        """還沒做完的，照順序：[(書, 還要幾秒)]，第一個是正在做的（沒有在做就是下一個要做的）。"""
+        """自己還沒做完的，照順序：[(書, 還要幾秒)]，第一個是正在做的（沒有在做就是下一個要做的）。"""
+        me = who.me()
         with self._lock:
-            books, now = [(b, self._out.get(b["id"])) for b in self._wanted(self._list)], set(self._now.values())
+            books, now = [(b, self._out.get(b["id"])) for b in self._wanted(self._list) if b["person"] == me], set(self._now.values())
         left = []
         for b, o in books:
             if o and o.total:
                 have, total, eta = self._count(b, o)
                 if have < total:
                     left.append((b, eta))
-        return sorted(left, key=lambda x: x[0]["id"] not in now)
+        return sorted(left, key=lambda x: (me, x[0]["id"]) not in now)
 
     def status(self):
         """state：off 關著／work 在做／wait 等模型／done 都做完了／none 沒有可以做的書"""
+        me = who.me()
         with self._lock:
-            known = [(b, self._out.get(b["id"])) for b in self._list]
+            known = [(b, self._out.get(b["id"])) for b in self._list if b["person"] == me]
         # 書架上每一本各種做了多少：{書號: {mode, kinds 要做的, share {難度: [做好的字數, 全部字數]}}}
         detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "own": b["own"], "grade": b["grade"], "plain": self.plain(b), "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter) for k in o.pair.work}, "gone": {k: n for k, n in o.gone.items() if n}} for b, o in known if o and o.known and o.total}
         more = {"detail": detail, "rate": {"simple": round(self.rewriter.rate[False], 4), "zh": round(self.rewriter.rate[True], 4)}}
         if not self.on:
             return {"state": "off", "books": {}, **more}
         with self._lock:
-            books = [(b, self._out.get(b["id"])) for b in self._wanted(self._list)]
+            books = [(b, self._out.get(b["id"])) for b in self._wanted(self._list) if b["person"] == me]
         shares, left = {}, self._line()
         for b, o in books:
             if not o or not o.total:
@@ -477,18 +505,20 @@ class Prep:
         return out
 
     def tell(self):
-        """有變就推給頁面；回傳現在的狀態。n＝第幾次變：請求的回應可能比後來推的還晚到，頁面看 n 才知道哪個是新的。"""
+        """有變就推給頁面，每個人只聽到自己的；回傳自己現在的狀態。n＝第幾次變：請求的回應可能比後來推的還晚到，頁面看 n 才知道哪個是新的。"""
         with self._tell:  # 兩條執行緒同時講時，後講的一定要是後算的，不然畫面會停在舊的
-            s = self.status()
-            if s != self._told:
-                self._told = s
-                self._n += 1
-                self.hub.send("prep", **s, n=self._n)
-            return {**s, "n": self._n}
+            me = who.me()
+            for person in dict.fromkeys([*self.people(), me]):
+                s = self._as(person, self.status)
+                if s != self._told.get(person):
+                    self._told[person] = s
+                    self._n += 1
+                    self.hub.send("prep", person=person, **s, n=self._n)
+            return {**self._told[me], "n": self._n}
 
     def busy(self):
         """還有事做：不自動結束、不讓電腦睡著。"""
-        return self.on and (self.rewriter.ready or self.rewriter.source.state in BUSY_ENGINE) and (self._told or {}).get("state") in ("work", "wait")
+        return self.any_on and (self.rewriter.ready or self.rewriter.source.state in BUSY_ENGINE) and any(s.get("state") in ("work", "wait") for s in list(self._told.values()))
 
 
 def _stamp(path):

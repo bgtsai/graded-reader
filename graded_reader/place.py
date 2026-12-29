@@ -449,7 +449,8 @@ def peek(path):
         con = sqlite3.connect(path)
         try:
             version = con.execute("PRAGMA user_version").fetchone()[0]
-            n, read_at, added = con.execute("SELECT count(*), max(read_at), max(added_at) FROM book WHERE on_shelf=1").fetchone()
+            table = "person_book" if version >= 18 else "book"   # 分人之前的那一份，書架記在 book
+            n, read_at, added = con.execute(f"SELECT count(*), max(read_at), max(added_at) FROM {table} WHERE on_shelf=1").fetchone()
         finally:
             con.close()
     except sqlite3.Error as e:

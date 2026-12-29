@@ -17,7 +17,7 @@ export function prepText(p) {
 const named = (kinds) => kinds.map((k) => (k === 'ZH' || k.startsWith('T-') ? native : k)).join(tr`、`);
 const titled = (t) => tr`《${t}》`;
 const OFF = { loading: tr`載入中`, warming: tr`載入中`, paused: tr`模型暫停`, stopped: tr`沒有啟動`, none: tr`沒有模型`, error: tr`模型出錯` };
-const ERRAND = { ask: tr`查字`, words: tr`補單詞本的中文`, story: tr`複習短文` };
+const ERRAND = { ask: tr`查字`, words: tr`補單詞本的中文`, story: tr`複習短文`, other: tr`家裡其他人的` };
 
 /** 模型現在怎樣（書架標題旁邊那顆）。engine＝模型的狀態、doing＝手上這一件（rewrite.py 的 doing）、p＝背景處理的狀態。
     回傳 { state 圓點, text 按鈕上的字, n 右邊的數字, rows: [[名稱, 第一行, 第二行]…] }。 */

@@ -254,7 +254,7 @@ def switch(tmp, away):
     con = sqlite3.connect(to / DB)
     con.execute(f"PRAGMA user_version={len(dbm.MIGRATIONS)}")
     con.close()
-    app.db.run("UPDATE book SET on_shelf=0")
+    app.db.run("UPDATE person_book SET on_shelf=0")
     app.place.adopt(str(to))
     check("改用另一份：不沿用外部 API 的編號", app.settings.get("source") == 0)
     app.close()

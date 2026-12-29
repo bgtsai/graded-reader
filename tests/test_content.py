@@ -67,7 +67,7 @@ OLD = [  # (書名, 書檔標的, 內文, 以前記的 info, 每本書的狀態)
 def old_home(home):
     """這一版以前的資料：真的從檔案開，做好的、單詞本、人名、書籤都有。"""
     (home / "books").mkdir(parents=True)
-    main = dbm.Database(home / "graded-reader.db")
+    main = dbm.Database(home / "graded-reader.db", dbm.MIGRATIONS[:17])
     run = main.run
     for i, (title, tag, chapters, info, state) in enumerate(OLD, 1):
         run("INSERT INTO book(id,source,source_key,title,author,info,file_stamp,added_at) VALUES(?,'file',?,?,'',?,'s',?)", (i, f"k{i}", title, json.dumps({"kind": "text", "words": 900, **info}), i))
@@ -98,7 +98,7 @@ def upgrade(tmp):
     old_home(home)
     con = dbm.Database(home / "graded-reader.db")
     was = {t: con.all(f"SELECT * FROM {t}") for t in KEEP}
-    books, states, version = con.all("SELECT * FROM book"), con.all("SELECT * FROM book_state"), con.version
+    books, states, version = con.all("SELECT * FROM book"), con.all("SELECT * FROM person_state"), con.version
     con.close()
     Epub.info = lambda self, g: reads.append(self.title) or real(self, g)
     app = srv.App(home)
@@ -124,8 +124,8 @@ def upgrade(tmp):
         check("做好的改寫、翻譯、單詞本、譯名一列都沒少", {t: app.db.all(f"SELECT * FROM {t}") for t in KEEP} == was, [t for t in KEEP if app.db.all(f"SELECT * FROM {t}") != was[t]])
         now = {r["id"]: r for r in app.db.all("SELECT * FROM book")}
         check("書的其他欄位都沒動", len(now) == len(books) and all({**r, "info": ""} == {**now[r["id"]], "info": ""} for r in books))
-        check("沒變的書，狀態一個都沒動", [r for r in states if r["book_id"] not in turned] == [r for r in app.db.all("SELECT * FROM book_state") if r["book_id"] not in turned])
-        check("資料版本沒有變，退回上一版也開得起來", app.db.version == version == 17)
+        check("沒變的書，狀態一個都沒動", [r for r in states if r["book_id"] not in turned] == [r for r in app.db.all("SELECT * FROM person_state") if r["book_id"] not in turned])
+        check("資料版本沒有變", app.db.version == version)
         app.books.speak(b["Wrong"], "en")
         check("使用者改回英文：原本那一級就接上", app.books.state(b["Wrong"])["level"] == "B2" and code("Wrong") == "en")
     finally:

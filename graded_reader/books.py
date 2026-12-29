@@ -10,8 +10,8 @@ import threading
 import time
 import traceback
 
-from . import calibre as cal
-from .db import dumps
+from . import calibre as cal, who
+from .db import SHARED, dumps
 from .epub import BadEpub, Epub
 from .folder import ID_FROM, Folder
 from .text import tr
@@ -58,7 +58,7 @@ class Books:
         """書架上的書重看一次是哪種語言，看過的不會再看。"""
         while not self._stop.is_set():
             self._again.clear()
-            for r in self.db.all("SELECT id FROM book WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC"):
+            for r in self.db.all("SELECT id FROM our_book WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC"):
                 if self._stop.is_set():
                     return
                 try:
@@ -95,11 +95,10 @@ class Books:
         self.db.run("UPDATE book SET info=? WHERE id=?", (dumps({**info, "looked": self.packs.sign}), book_id))
         if self.code_of(book_id) == code:
             return False
-        state = self.state(book_id)
-        if state:
+        for state in self._everyone(book_id):
             self._put(book_id, self._levels(book_id, was, state))
-        if state.get("prep", {}).get("paid"):   # 換了語言等於整本重做，外部 API 要錢，不能自己開始
-            self._put(book_id, {"prep": {**state["prep"], "paid": False}})
+            if state.get("prep", {}).get("paid"):   # 換了語言等於整本重做，外部 API 要錢，不能自己開始
+                self._put(book_id, {"prep": {**state["prep"], "paid": False}})
         if info.get("guess") and info.get("lang"):
             print(f"《{self.get(book_id)['title']}》書檔標的語言是 {info['lang']}，照內文當成 {info['guess']}", flush=True)
         return True
@@ -124,8 +123,8 @@ class Books:
 
     # ---- 清單 ----
     def shelf(self):
-        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view, g.value AS lang FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position'"
-                           " LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN book_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
+        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view, g.value AS lang FROM my_book b LEFT JOIN my_state s ON s.book_id=b.id AND s.key='position'"
+                           " LEFT JOIN my_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN my_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
         return [{**self._public(r), "level": self.level_of(r), "view": json.loads(r["view"]) if r["view"] else None, "grade": self.grade_of(r)} for r in rows]
 
     def grade_of(self, r):
@@ -137,7 +136,7 @@ class Books:
         """難度分兩層：通用設定，和只有這本書的（book_state 的 level，有寫就是這本單獨改過）。
         以前加入書架時就記死的（level_old，資料庫第 17 步改的名）只看一次：跟通用設定一樣的當成沒改過，以後跟著變；
         不一樣的可能是使用者在書裡換過，留著當這本單獨改過的。看過的改名 level_was，不刪。"""
-        for r in self.db.all("SELECT b.id, b.info, l.value AS level, g.value AS lang FROM book b JOIN book_state l ON l.book_id=b.id AND l.key='level_old' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang'"):
+        for r in self.db.all("SELECT b.id, b.info, l.value AS level, g.value AS lang FROM book b JOIN my_state l ON l.book_id=b.id AND l.key='level_old' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang'"):
             code, old = self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None), json.loads(r["level"])
             if not code:
                 continue  # 那種語言的包現在不在，等它在的時候再看
@@ -145,10 +144,18 @@ class Books:
             self.set_state(r["id"], {**({"level": old} if keep else {}), "level_old": None, "level_was": old})
 
     def speak(self, book_id, lang):
-        """改這本書的語言。每種語言看哪一級各自記著，改回來就是原本那一級。"""
-        was, state = self.pair(book_id).book, self.state(book_id)
-        self.set_state(book_id, {"lang": lang})
-        self.set_state(book_id, self._levels(book_id, was, state))
+        """改這本書的語言，全家一起變。每種語言看哪一級各自記著，改回來就是原本那一級。"""
+        was = self.pair(book_id).book
+        with self.db.tx():
+            self._put(book_id, {"lang": lang})
+            for state in self._everyone(book_id):
+                self._put(book_id, self._levels(book_id, was, state))
+
+    def _everyone(self, book_id):
+        """輪到每一個記過這本書的人，給他記的東西；這時候改的就是他的。"""
+        for r in self.db.all("SELECT DISTINCT person FROM person_state WHERE book_id=? ORDER BY person", (book_id,)):
+            with who.acting(r["person"]):
+                yield self.state(book_id)
 
     def _levels(self, book_id, was, state):
         """語言剛從 was 換掉：原本那一級收起來，拿出現在這種語言的。"""
@@ -187,7 +194,7 @@ class Books:
 
     def calibre_books(self):
         """全部書籍。讀不到時丟 LibraryError，由呼叫端寫明原因。"""
-        shelf = {r["source_key"]: r["id"] for r in self.db.all("SELECT id, source_key FROM book WHERE source='calibre' AND on_shelf=1")}
+        shelf = {r["source_key"]: r["id"] for r in self.db.all("SELECT id, source_key FROM my_book WHERE source='calibre' AND on_shelf=1")}
         speaks = self._speaks()
         out = []
         for b in self.calibre.books(self.library).values():
@@ -200,7 +207,7 @@ class Books:
 
     def _speaks(self):
         """書架上每一本是哪種語言。全部書籍裡同一本的跟著它，兩邊的篩選才一樣。"""
-        rows = self.db.all("SELECT b.*, g.value AS lang FROM book b LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1")
+        rows = self.db.all("SELECT b.*, g.value AS lang FROM my_book b LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1")
         return {r["id"]: self._public(r)["speaks"] for r in rows}
 
     def folder_books(self):
@@ -244,10 +251,14 @@ class Books:
         return b["uuid"] or f"{os.path.normcase(self.library)}#{b['id']}"
 
     def get(self, book_id):
-        r = self.db.one("SELECT b.*, s.value AS position, g.value AS lang FROM book b LEFT JOIN book_state s ON s.book_id=b.id AND s.key='position' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE b.id=?", (book_id,))
+        r = self.db.one("SELECT b.*, s.value AS position, g.value AS lang FROM my_book b LEFT JOIN my_state s ON s.book_id=b.id AND s.key='position' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE b.id=?", (book_id,))
         if not r:
             raise NotFound(tr("沒有這本書。"))
         return r
+
+    def mine(self, book_id):
+        """放過自己的書架（移除了也算，位置還留著）。"""
+        return self.db.one("SELECT 1 FROM person_book WHERE person=me() AND book_id=?", (book_id,)) is not None
 
     def public(self, book_id):
         return self._public(self.get(book_id))
@@ -327,12 +338,11 @@ class Books:
                 old = self.db.one("SELECT id FROM book WHERE source=? AND source_key=?", (source, key))
                 if old:
                     book_id = old["id"]
-                    self.db.run("UPDATE book SET on_shelf=1, removed_at=NULL, calibre_id=?, title=COALESCE(?,title), author=COALESCE(?,author),"
-                                " added_at=CASE on_shelf WHEN 1 THEN added_at ELSE ? END WHERE id=?",
-                                (calibre_id, title, author, time.time(), book_id))
+                    self.db.run("UPDATE book SET calibre_id=?, title=COALESCE(?,title), author=COALESCE(?,author) WHERE id=?", (calibre_id, title, author, book_id))
                 else:
                     book_id = self.db.run("INSERT INTO book(source,source_key,calibre_id,title,author,added_at) VALUES(?,?,?,?,?,?)",
                                           (source, key, calibre_id, title, author or "", time.time()))
+                self._shelve(book_id)
                 if part:
                     try:
                         os.replace(part, self._file(book_id))
@@ -351,6 +361,11 @@ class Books:
         finally:
             if part:
                 _remove(part)
+
+    def _shelve(self, book_id):
+        """放上這個人的書架；本來就在的，什麼時候加的不變。"""
+        self.db.run("INSERT INTO person_book(person,book_id,on_shelf,added_at) VALUES(me(),?,1,?) ON CONFLICT(person,book_id) DO UPDATE SET"
+                    " added_at=CASE on_shelf WHEN 1 THEN added_at ELSE excluded.added_at END, on_shelf=1, removed_at=NULL", (book_id, time.time()))
 
     def _part(self):
         fd, path = tempfile.mkstemp(suffix=".part", dir=self.files)
@@ -371,14 +386,14 @@ class Books:
         """放進回收桶：書檔留 30 天。位置、書籤、改寫一直都留著，書檔刪了以後再加回來也會接上。"""
         self.get(book_id)
         with self._lock:
-            self.db.run("UPDATE book SET on_shelf=0, removed_at=? WHERE id=? AND on_shelf=1", (time.time(), book_id))
+            self.db.run("UPDATE person_book SET on_shelf=0, removed_at=? WHERE person=me() AND book_id=? AND on_shelf=1", (time.time(), book_id))
         self._purge()
 
     def removed(self):
         """回收桶：最近移除的在前。until＝書檔什麼時候刪掉。"""
         self._purge()
         return [{"id": r["id"], "title": r["title"], "author": r["author"], "source": r["source"], "until": r["removed_at"] + KEEP_S}
-                for r in self.db.all("SELECT * FROM book WHERE on_shelf=0 AND removed_at IS NOT NULL ORDER BY removed_at DESC, id DESC")]
+                for r in self.db.all("SELECT * FROM my_book WHERE on_shelf=0 AND removed_at IS NOT NULL ORDER BY removed_at DESC, id DESC")]
 
     def restore(self, book_id):
         r = self.get(book_id)
@@ -387,22 +402,26 @@ class Books:
                 self._refresh(r)  # 書檔已經刪了，書庫裡還有就再抄一份
                 if not self._file(book_id).exists():
                     raise NotFound(tr("這本書的檔案已經刪掉了，再加入一次就會接回原本的位置。"))
-            self.db.run("UPDATE book SET on_shelf=1, removed_at=NULL WHERE id=?", (book_id,))
+            self.db.run("UPDATE person_book SET on_shelf=1, removed_at=NULL WHERE person=me() AND book_id=?", (book_id,))
             self.check(book_id)
         return self.public(book_id)
 
     def purge(self):
-        """清空回收桶。"""
-        self._purge(0)
+        """清空自己的回收桶。"""
+        self._purge(0, who.me())
 
-    def _purge(self, keep_s=KEEP_S):
+    def _purge(self, keep_s=KEEP_S, person=None):
+        """放滿時間的清掉。書檔全家共用：還在別人的書架上、別人的回收桶裡，就先留著。"""
         with self._lock:
-            for r in self.db.all("SELECT id FROM book WHERE on_shelf=0 AND removed_at<=?", (time.time() - keep_s,)):
-                _remove(self._file(r["id"]))
-                if self._file(r["id"]).exists():  # Windows：正在被讀，刪不掉，下次再說
-                    continue
-                self._forget_cover(r["id"])
-                self.db.run("UPDATE book SET removed_at=NULL, file_stamp='' WHERE id=?", (r["id"],))
+            for r in self.db.all("SELECT person, book_id FROM person_book WHERE on_shelf=0 AND removed_at<=? AND ? IN (person, 0)", (time.time() - keep_s, person or 0)):
+                number = r["book_id"]
+                if not self.db.one("SELECT 1 FROM person_book WHERE book_id=? AND person<>? AND (on_shelf=1 OR removed_at IS NOT NULL)", (number, r["person"])):
+                    _remove(self._file(number))
+                    if self._file(number).exists():  # Windows：正在被讀，刪不掉，下次再說
+                        continue
+                    self._forget_cover(number)
+                    self.db.run("UPDATE book SET file_stamp='' WHERE id=?", (number,))
+                self.db.run("UPDATE person_book SET removed_at=NULL WHERE person=? AND book_id=?", (r["person"], number))
 
     # ---- 讀 ----
     def _file(self, book_id):
@@ -415,18 +434,18 @@ class Books:
             self.restore(book_id)
         if r["source"] == "calibre" or self.folder.path_of(book_id):
             try:
-                cal.with_timeout(lambda: self._refresh(r), cal.FILE_WAIT_S)
+                cal.with_timeout(who.carry(lambda: self._refresh(r)), cal.FILE_WAIT_S)
             except (cal.LibraryError, NotFound, BadEpub, OSError):
                 pass
         if not self._file(book_id).exists():
             raise NotFound(tr("這本書的檔案不在了。書庫的硬碟或 NAS 沒有開的話，開了再試一次。"))
         self.check(book_id)   # 背景還沒輪到它：打開之前先看，才不會讀到一半換語言
-        self.db.run("UPDATE book SET read_at=? WHERE id=?", (time.time(), book_id))
+        self.db.run("UPDATE person_book SET read_at=? WHERE person=me() AND book_id=?", (time.time(), book_id))
         return self.public(book_id)
 
     def last(self):
         """最近讀的那一本文字書；沒有是 None。複習的文字跟著它用的設定檔。"""
-        for r in self.db.all("SELECT id, info FROM book WHERE read_at IS NOT NULL ORDER BY read_at DESC"):
+        for r in self.db.all("SELECT id, info FROM my_book WHERE read_at IS NOT NULL ORDER BY read_at DESC"):
             if json.loads(r["info"] or "{}").get("kind", "text") == "text":
                 return r["id"]
         return None
@@ -453,7 +472,7 @@ class Books:
     # ---- 每本書的狀態 ----
     def state(self, book_id):
         self.get(book_id)
-        return {r["key"]: json.loads(r["value"]) for r in self.db.all("SELECT key, value FROM book_state WHERE book_id=?", (book_id,))}
+        return {r["key"]: json.loads(r["value"]) for r in self.db.all("SELECT key, value FROM my_state WHERE book_id=?", (book_id,))}
 
     def set_state(self, book_id, changes):
         self.get(book_id)
@@ -462,24 +481,23 @@ class Books:
 
     def _put(self, book_id, changes):
         for k, v in changes.items():
+            table, mine, key = ("book_state", "", "book_id,key") if k in SHARED else ("person_state", "person=me() AND ", "person,book_id,key")
             if v is None:
-                self.db.run("DELETE FROM book_state WHERE book_id=? AND key=?", (book_id, k))
+                self.db.run(f"DELETE FROM {table} WHERE {mine}book_id=? AND key=?", (book_id, k))
             else:
-                self.db.run("INSERT INTO book_state VALUES(?,?,?,?) ON CONFLICT(book_id,key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+                self.db.run(f"INSERT INTO {table} VALUES({'' if k in SHARED else 'me(),'}?,?,?,?) ON CONFLICT({key}) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
                             (book_id, k, dumps(v), time.time()))
 
     def set_bookmark(self, book_id, mark, data):
         """書籤逐筆改，不整包蓋掉：同一本書可能開在兩個分頁。data＝None 刪除。"""
         self.get(book_id)
         with self.db.tx():
-            r = self.db.one("SELECT value FROM book_state WHERE book_id=? AND key='bookmarks'", (book_id,))
-            marks = json.loads(r["value"]) if r else {}
+            marks = self.state(book_id).get("bookmarks", {})
             if data is None:
                 marks.pop(mark, None)
             else:
                 marks[mark] = data
-            self.db.run("INSERT INTO book_state VALUES(?,'bookmarks',?,?) ON CONFLICT(book_id,key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
-                        (book_id, dumps(marks), time.time()))
+            self._put(book_id, {"bookmarks": marks})
 
     # ---- 封面 ----
     def _forget_cover(self, book_id):

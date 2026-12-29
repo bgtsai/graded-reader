@@ -11,7 +11,8 @@ import socket
 import threading
 import time
 
-from .settings import SPEC, old_script
+from . import who
+from .settings import PERSONAL, SPEC, old_script
 from .text import tr
 
 PORT = 43217
@@ -91,9 +92,9 @@ class Lan:
         self.app, self.db, self.make = app, app.db, make
         self._lock = threading.RLock()
         self.server, self.error = None, ""
-        self._invite = None       # {key, code, until}
+        self._invites = {}        # 每個人一組配對碼：{是誰的: {key, code, until}}
         self._wrong, self._locked = 0, 0.0
-        self._seen, self._cache = {}, {}
+        self._seen, self._cache, self._owner = {}, {}, {}   # _owner：裝置 → 是誰的
         self.reading = 0          # 其他裝置現在開著幾頁
 
     # ---- 開關 ----
@@ -118,7 +119,7 @@ class Lan:
 
     def stop(self):
         with self._lock:
-            server, self.server, self._invite = self.server, None, None
+            server, self.server, self._invites = self.server, None, {}
         if server:
             server.shutdown()
             server.server_close()
@@ -129,44 +130,50 @@ class Lan:
         self.app.hub.send("lan")
 
     # ---- 配對 ----
-    def _fresh(self):
-        self._invite = {"key": secrets.token_urlsafe(16), "code": f"{secrets.randbelow(10**6):06}", "until": time.time() + INVITE_S}
-        return self._invite
+    def _fresh(self, person):
+        used = {i["code"] for i in self._invites.values()}
+        code = next(c for c in iter(lambda: f"{secrets.randbelow(10**6):06}", "") if c not in used)
+        self._invites[person] = {"key": secrets.token_urlsafe(16), "code": code, "until": time.time() + INVITE_S}
+        return self._invites[person]
 
-    def invite(self):
+    def invite(self, person=who.FIRST):
+        """用這一組配對的裝置就是這個人的。"""
         with self._lock:
             if not self.on:
                 return None
-            i = self._invite
-            return i if i and i["until"] - time.time() > INVITE_S / 2 else self._fresh()
+            i = self._invites.get(person)
+            return i if i and i["until"] - time.time() > INVITE_S / 2 else self._fresh(person)
 
     def uninvite(self):
         with self._lock:
-            self._invite = None
+            self._invites = {}
 
     def pair(self, key, code, agent, touch):
         """成功回傳 (cookie, 名字)；不成功回傳要給使用者看的原因。"""
         now = time.time()
         with self._lock:
-            i = self._invite if self._invite and self._invite["until"] > now else None
+            live = {p: i for p, i in self._invites.items() if i["until"] > now}
+            what, said = ("key", key) if key else ("code", code)
+            person = next((p for p, i in live.items() if secrets.compare_digest(said.encode(), i[what].encode())), None)
             if key:
-                if not i or not secrets.compare_digest(key.encode(), i["key"].encode()):
+                if person is None:
                     return tr("這個 QR code 已經失效了，回電腦重新打開〔其他裝置〕再掃一次。")
             else:
                 if now < self._locked:
                     return tr("猜錯太多次，{0} 分鐘後再試，或改用掃 QR code。", int((self._locked - now) // 60) + 1)
-                if not i:
+                if not live:
                     return tr("電腦上的〔其他裝置〕要開著，才能配對。")
-                if not secrets.compare_digest(code.encode(), i["code"].encode()):
+                if person is None:
                     self._wrong += 1
                     if self._wrong >= WRONG_MAX:
                         self._wrong, self._locked = 0, now + LOCK_S
-                        self._fresh()
+                        for p in live:
+                            self._fresh(p)
                     return tr("配對碼不對，看電腦上現在顯示的那一組。")
             self._wrong = 0
             token, name = secrets.token_urlsafe(32), device_name(agent, touch)
-            self.db.run("INSERT INTO device(hash,name,added_at,seen_at) VALUES(?,?,?,?)", (_hash(token), name, now, now))
-            self._fresh()  # 一組只能用一次
+            self.db.run("INSERT INTO device(hash,name,added_at,seen_at,person) VALUES(?,?,?,?,?)", (_hash(token), name, now, now, person))
+            self._fresh(person)  # 一組只能用一次
         self.app.hub.send("lan")
         return token, name
 
@@ -177,7 +184,7 @@ class Lan:
         h = _hash(token)
         with self._lock:
             if h not in self._cache:
-                r = self.db.one("SELECT id FROM device WHERE hash=?", (h,))
+                r = self.db.one("SELECT id FROM device WHERE hash=? AND person IN (SELECT id FROM person WHERE gone_at IS NULL)", (h,))
                 if not r:
                     return None  # 亂猜的不留在記憶體
                 self._cache[h] = r["id"]
@@ -187,21 +194,38 @@ class Lan:
                 self.db.run("UPDATE device SET seen_at=? WHERE id=?", (now, i))
             return i
 
+    def person_of(self, device):
+        """這台裝置是誰的。就在這台電腦上的是第 1 個人。"""
+        with self._lock:
+            if device not in self._owner:
+                r = self.db.one("SELECT person FROM device WHERE id=?", (device,)) if device else None
+                self._owner[device] = r["person"] if r else who.FIRST
+            return self._owner[device]
+
+    def people_changed(self):
+        """有人被移除、復原：他的裝置重新認一次。"""
+        with self._lock:
+            self._cache, self._owner = {}, {}
+            here = who.everyone(self.db)
+            self._invites = {p: i for p, i in self._invites.items() if p in here}
+        self.app.hub.send("lan")
+
     def remove(self, device):
         with self._lock:
             self.db.run("DELETE FROM device WHERE id=?", (device,))
             self._cache = {h: i for h, i in self._cache.items() if i != device}
+            self._owner.pop(device, None)
         self.app.hub.send("lan")
 
     def welcome(self, device, server):
         """連著的這一條還能不能用：區域網路關了、裝置被移除就不行。"""
         with self._lock:
-            return self.server is server and device in self._cache.values()
+            return self.server is server and self.db.one("SELECT 1 FROM device WHERE id=? AND person IN (SELECT id FROM person WHERE gone_at IS NULL)", (device,)) is not None
 
     def info(self):
         port = self.server.server_port if self.server else 0
         return {"on": self.on, "error": self.error, "urls": [f"http://{a}:{port}/" for a in addresses()] if self.on else [],
-                "devices": self.db.all("SELECT id, name, added_at, seen_at FROM device ORDER BY seen_at DESC")}
+                "devices": self.db.all("SELECT id, name, added_at, seen_at, person FROM device WHERE person IN (SELECT id FROM person WHERE gone_at IS NULL) ORDER BY seen_at DESC")}
 
     # ---- 各自的設定 ----
     def settings(self, device):
@@ -216,8 +240,9 @@ class Lan:
         return {**out, **{k: SPEC[k]["default"] for k in OWN_FRESH}, **{k: v for k, v in mine.items() if k in OWN}}
 
     def split(self, keys):
-        """要改的設定分成 (自己的, 共用的)；有不能改的就回傳它。"""
-        bad = next((k for k in keys if k not in OWN and k not in SHARED), None)
+        """要改的設定分成 (這台裝置自己的, 這個人的或全家的)；有不能改的就回傳它。全家的只有第 1 個人能改。"""
+        ours = SHARED if who.me() == who.FIRST else SHARED & PERSONAL
+        bad = next((k for k in keys if k not in OWN and k not in ours), None)
         return bad, [k for k in keys if k in OWN], [k for k in keys if k in SHARED]
 
     def put(self, device, changes):

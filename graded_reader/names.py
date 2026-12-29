@@ -147,7 +147,7 @@ class Names:
     def _loop(self):
         while not self._stop.is_set():
             self._look.clear()
-            for r in self.db.all("SELECT id FROM book WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC"):
+            for r in self.db.all("SELECT id FROM our_book WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC"):
                 if self._stop.is_set():
                     return
                 try:
@@ -341,7 +341,7 @@ class Names:
                 self._write(book_id, name, pair.tag, said, True)
                 places = self._replace(book_id, name, pair, old["said"] if old else "", said)
                 self.db.run("DELETE FROM name_change WHERE book_id=? AND name=? AND tag=?", (book_id, name, pair.tag))
-                return places, self.db.run("INSERT INTO name_change(book_id,name,tag,said,mine,at,places) VALUES(?,?,?,?,?,?,?)",
+                return places, self.db.run("INSERT INTO name_change(book_id,name,tag,said,mine,at,places,person) VALUES(?,?,?,?,?,?,?,me())",
                                            (book_id, name, pair.tag, old["said"] if old else "", old["mine"] if old else 0, time.time(), dumps(places)))
             places, number = self._quiet(book_id, name, pair, change)
         self._tell(book_id, pair, places)

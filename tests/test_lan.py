@@ -29,6 +29,7 @@ def rules():
     expect = {"DELETE /api/shelf/removed", r"GET /api/books/(\d+)/newbook", r"GET /api/books/(\d+)/newbook/([A-Za-z0-9+.-]+)\.epub", "GET /api/place", "POST /api/place/(look|move|use|stop)", "POST /api/carry/(look|move|stop)", "GET /api/calibre/libraries", "POST /api/pick/(library|folder|model|llama|download|data)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
               "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "GET /text\\.js", "POST /api/pair", "GET /api/journal", "GET /icon/(\\d+)-([0-9a-f]{24})\\.png",
               "GET /api/sources", "POST /api/sources(?:/(\\d+))?", "DELETE /api/sources/(\\d+)", "POST /api/sources/(\\d+)/use", "POST /api/sources/models", "POST /api/sources/try",
+              "POST /api/people", "PUT /api/people/(\\d+)", "DELETE /api/people/(\\d+)", "POST /api/people/(\\d+)/restore",
               "GET /api/hand", "POST /api/hand/(pair|start|stop|forget)",
               "GET /api/update", "POST /api/update/(check|start|stop)",
               "GET /api/prompts", "POST /api/prompts", "POST /api/prompts/try",
@@ -217,7 +218,7 @@ def steps(c):
     tab.keyboard.press("Escape")
     pg.keyboard.press("Escape")
     c.rest(200)
-    ok("關掉對話框，配對碼就失效", app.lan._invite is None)
+    ok("關掉對話框，配對碼就失效", not app.lan._invites)
 
     # ---- 兩邊輪流讀 ----
     def ready(p):
@@ -232,7 +233,7 @@ def steps(c):
     if tab.locator("dialog").count():
         ok("第一次用：平板也有操作說明", True)
         tab.keyboard.press("Escape")
-    app.db.run("DELETE FROM book_state WHERE book_id=? AND key='position'", (book,))
+    app.db.run("DELETE FROM person_state WHERE book_id=? AND key='position'", (book,))
     for _ in range(4):
         tab.keyboard.press("ArrowRight")
         c.rest(350)

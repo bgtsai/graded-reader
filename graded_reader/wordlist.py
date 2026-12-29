@@ -88,7 +88,7 @@ class WordLists:
 
     def levels(self):
         """現成的分級單字：{語言: [{id, count, on 已經在學了}]}。"""
-        on = {(r["lang"], r["kind"]) for r in self.db.all("SELECT lang, kind FROM wordlist WHERE gone_at IS NULL")}
+        on = {(r["lang"], r["kind"]) for r in self.db.all("SELECT lang, kind FROM my_list WHERE gone_at IS NULL")}
         return {lang: [{"id": k, "count": len(v), "on": (lang, LEVEL + k) in on} for k, v in got.items()] for lang in self.packs.books if lang in self.packs.chosen for got in [levels.read(lang)] if got}
 
     def _level(self, level, lang):
@@ -124,7 +124,7 @@ class WordLists:
         """先給使用者看會匯入什麼，還沒存。"""
         out, bad, again, _ = self._read(d)
         old = {r["key"]: r for r in self.db.all("SELECT w.id, w.key, r.word_id IS NOT NULL AS started, EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id) AS met"
-                                                " FROM word w LEFT JOIN review r ON r.word_id=w.id WHERE w.removed_at IS NULL")} if out else {}
+                                                " FROM my_word w LEFT JOIN review r ON r.word_id=w.id WHERE w.removed_at IS NULL")} if out else {}
         new = itertools.count((self.db.one("SELECT max(id) m FROM word")["m"] or 0) + 1)     # 猜存進去之後的編號：間隔的零頭跟編號有關，估的日期才會前後一樣
         ids = [old[k]["id"] if k in old else next(new) for k in out if not (k in old and old[k]["started"])]
         words = list(out.values())
@@ -140,13 +140,13 @@ class WordLists:
         name = " ".join(name.split())[:80] if isinstance(name, str) else ""
         level = d.get("level", "")
         kind = LEVEL + level if level else "mine"
-        if level and self.db.one("SELECT 1 FROM wordlist WHERE kind=? AND lang=? AND gone_at IS NULL", (kind, pair.book.code)):
+        if level and self.db.one("SELECT 1 FROM my_list WHERE kind=? AND lang=? AND gone_at IS NULL", (kind, pair.book.code)):
             raise BadList(tr("這一級已經在學了。"))
         now = time.time()
         with self.db.tx():
-            number = self.db.run("INSERT INTO wordlist(at,name,kind,lang) VALUES(?,?,?,?)", (now, name or (tr("{0} 單字", level) if level else tr("單字表")), kind, pair.book.code))
+            number = self.db.run("INSERT INTO wordlist(person,at,name,kind,lang) VALUES(me(),?,?,?,?)", (now, name or (tr("{0} 單字", level) if level else tr("單字表")), kind, pair.book.code))
             for n, w in enumerate(out.values()):
-                self.db.run("INSERT INTO word(key,word,ipa,zh,added_at,lang,native) VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET removed_at=NULL",
+                self.db.run("INSERT INTO word(key,word,ipa,zh,added_at,lang,native,person) VALUES(?,?,?,?,?,?,?,me()) ON CONFLICT(key) DO UPDATE SET removed_at=NULL",
                             (w["key"], w["word"], w["ipa"], w["zh"], now, pair.book.code, pair.native.code))
                 self.db.run("INSERT INTO wordlist_word(list_id,word_id,n,zh) SELECT ?,id,?,? FROM word WHERE key=?", (number, n, w["own"], w["key"]))
         return {"id": number, "count": len(out)}
@@ -162,15 +162,15 @@ class WordLists:
         """每一張表：學過幾個、還剩幾個、大約哪天學完。移除的放 30 天。"""
         now = now or time.time()
         self._purge(now)
-        rows = self.db.all("SELECT l.id, l.name, l.kind, l.lang, l.at, l.paused_at, l.gone_at, count(w.id) total, count(r.word_id) learned FROM wordlist l"
-                           " LEFT JOIN wordlist_word lw ON lw.list_id=l.id LEFT JOIN word w ON w.id=lw.word_id AND w.removed_at IS NULL LEFT JOIN review r ON r.word_id=w.id"
+        rows = self.db.all("SELECT l.id, l.name, l.kind, l.lang, l.at, l.paused_at, l.gone_at, count(w.id) total, count(r.word_id) learned FROM my_list l"
+                           " LEFT JOIN wordlist_word lw ON lw.list_id=l.id LEFT JOIN my_word w ON w.id=lw.word_id AND w.removed_at IS NULL LEFT JOIN review r ON r.word_id=w.id"
                            " WHERE l.gone_at IS NULL OR l.gone_at>=? GROUP BY l.id ORDER BY l.id", (now - KEEP_S,))
         going = [r["id"] for r in rows if not r["gone_at"] and not r["paused_at"] and r["learned"] < r["total"]]
         plan = self.review.ahead(now=now) if going else {}
         out = []
         for r in rows:
             done = self._last([x["word_id"] for x in self.db.all(
-                "SELECT lw.word_id FROM wordlist_word lw JOIN word w ON w.id=lw.word_id LEFT JOIN review r ON r.word_id=lw.word_id WHERE lw.list_id=? AND w.removed_at IS NULL AND r.word_id IS NULL",
+                "SELECT lw.word_id FROM wordlist_word lw JOIN my_word w ON w.id=lw.word_id LEFT JOIN review r ON r.word_id=lw.word_id WHERE lw.list_id=? AND w.removed_at IS NULL AND r.word_id IS NULL",
                 (r["id"],))], plan) if r["id"] in going else None
             out.append({k: r[k] for k in ("id", "name", "kind", "lang", "total", "learned")} | {
                 "left": r["total"] - r["learned"], "paused": bool(r["paused_at"]), "until": r["gone_at"] + KEEP_S if r["gone_at"] else None, "done": done})
@@ -178,15 +178,15 @@ class WordLists:
 
     # ---- 暫停、移除 ----
     def pause(self, number, on):
-        self.db.run("UPDATE wordlist SET paused_at=? WHERE id=? AND gone_at IS NULL", (time.time() if on else None, number))
+        self.db.run("UPDATE wordlist SET paused_at=? WHERE person=me() AND id=? AND gone_at IS NULL", (time.time() if on else None, number))
 
     def remove(self, number):
-        self.db.run("UPDATE wordlist SET gone_at=? WHERE id=? AND gone_at IS NULL", (time.time(), number))
+        self.db.run("UPDATE wordlist SET gone_at=? WHERE person=me() AND id=? AND gone_at IS NULL", (time.time(), number))
 
     def restore(self, number):
         """還在不在。"""
-        self.db.run("UPDATE wordlist SET gone_at=NULL WHERE id=? AND gone_at>=?", (number, time.time() - KEEP_S))
-        return self.db.one("SELECT 1 FROM wordlist WHERE id=? AND gone_at IS NULL", (number,)) is not None
+        self.db.run("UPDATE wordlist SET gone_at=NULL WHERE person=me() AND id=? AND gone_at>=?", (number, time.time() - KEEP_S))
+        return self.db.one("SELECT 1 FROM my_list WHERE id=? AND gone_at IS NULL", (number,)) is not None
 
     def _purge(self, now):
         """移除滿 30 天的表：沒學過、沒查過、別張表也沒有的字才刪掉。學過的字還用得到使用者附的意思，那樣的表留著、只是看不到。"""

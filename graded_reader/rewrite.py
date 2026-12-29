@@ -8,7 +8,7 @@ import threading
 import time
 import traceback
 
-from . import checks, heading, prompts, quotes, segment
+from . import checks, heading, prompts, quotes, segment, who
 from .db import dumps
 from .llm import Cancelled, Down, Hung, ModelError, Numbered
 from .packs import translated
@@ -223,8 +223,15 @@ class Seat:
 STAGES = ("now", "next", "near", "stock")
 
 
+def seen_by(person, doing):
+    """別人在讀什麼、查什麼字不講，只說模型在忙他的。person 是 None＝沒有特別是誰的（閒著時補的）。"""
+    if doing and doing["person"] not in (None, person):
+        return {"what": "other"}
+    return {k: v for k, v in doing.items() if k != "person"}
+
+
 def _errand(note, idle=None):
-    return {"what": "story" if (note or {}).get("kind", "").startswith("STORY") else "words" if idle else "ask"}
+    return {"person": None if idle else who.me(), "what": "story" if (note or {}).get("kind", "").startswith("STORY") else "words" if idle else "ask"}
 
 
 class Answer(str):
@@ -314,13 +321,14 @@ class Rewriter:
             self._cv.notify_all()
 
     # ---- 頁面呼叫 ----
-    def set_plan(self, data, who=0):
-        """who＝哪台裝置，0 是這台電腦。"""
+    def set_plan(self, data, device=0):
+        """device＝哪台裝置，0 是這台電腦。"""
         plan = Plan(data, self.pair_of)
+        plan.person = who.me()
         now = bool(data.get("now"))
         with self._cv:
             plan.at = time.monotonic() + (0 if now else self.settings.get("dwell_ms") / 1000)
-            self._seats.setdefault(who, Seat()).next = plan
+            self._seats.setdefault(device, Seat()).next = plan
             self._make_room("要改寫了", lambda lane: lane.idling)
             keys = [p["key"] for p in plan.paras]
             for lv in plan.pair.work:
@@ -518,7 +526,8 @@ class Rewriter:
             now = self.doing
             if now != self._told:
                 self._told = now
-                self.hub.send("doing", doing=now)
+                for person in self.hub.people():
+                    self.hub.send("doing", person=person, doing=seen_by(person, now))
 
     def _tell(self):
         """每一頁只收到自己的進度。"""
@@ -682,7 +691,7 @@ class Rewriter:
             self._asks.remove(ask)
         if job or self._next_plan:
             return job
-        behind = self.prep is not None and self.prep.on
+        behind = self.prep is not None and self.prep.any_on
         alone = not any(x.idling == "idle" for x in self.lanes if x is not lane)  # 兩條線同時問會拿到同一件
         found = self.idle_job(lane.engine.model) if self.idle_job and alone else None
         if found:
@@ -863,7 +872,7 @@ class Rewriter:
         begin = time.monotonic()
         units = job["units"]
         self.hub.send("batch", level=level, stage=job["stage"])
-        self._doing(lane, {"what": "book" if job["stage"] == "book" else "near", "book_id": plan.book_id, "title": plan.title, "level": level})
+        self._doing(lane, {"person": plan.person, "what": "book" if job["stage"] == "book" else "near", "book_id": plan.book_id, "title": plan.title, "level": level})
         watcher = threading.Event()
         threading.Thread(target=self._guard, args=(lane, watcher), daemon=True).start()
         try:

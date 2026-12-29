@@ -6,7 +6,7 @@ import hashlib
 import json
 import time
 
-from . import prompts, segment
+from . import prompts, segment, who
 from .db import dumps
 from .review import STEPS
 from .text import tr
@@ -42,7 +42,9 @@ def sense_key(word, sentence, book):
 
 
 def word_key(name, book):
-    return name.lower() if book.code == "en" else f"{book.code}:{name.lower()}"
+    """同一個人同一種語言裡不重複。第 1 個人、英文是最早的，照舊；其他的前面加代碼，不同人的同一個字才是兩筆。"""
+    key = name.lower() if book.code == "en" else f"{book.code}:{name.lower()}"
+    return key if who.me() == who.FIRST else f"{who.me()}|{key}"
 
 
 class Words:
@@ -165,7 +167,7 @@ class Words:
 
     def explain(self, word_id, rewriter):
         """單字表的字詞典裡沒有，使用者想馬上知道：現在就問。"""
-        r = self.db.one("SELECT word, lang FROM word WHERE id=?", (word_id,))
+        r = self.db.one("SELECT word, lang FROM my_word WHERE id=?", (word_id,))
         pair = r and self._pair(r["lang"])
         return self.sense(r["word"], ALONE, "", rewriter, pair) if pair else None
 
@@ -214,7 +216,7 @@ class Words:
         now = time.time()
         with self.db.tx():
             self._purge(now)
-            self.db.run("INSERT INTO word(key,word,ipa,zh,added_at,lang,native) VALUES(?,?,?,?,?,?,?) ON CONFLICT(key) DO UPDATE SET"
+            self.db.run("INSERT INTO word(key,word,ipa,zh,added_at,lang,native,person) VALUES(?,?,?,?,?,?,?,me()) ON CONFLICT(key) DO UPDATE SET"
                         " added_at=CASE WHEN removed_at IS NULL AND EXISTS(SELECT 1 FROM click c WHERE c.word_id=word.id) THEN added_at ELSE excluded.added_at END, removed_at=NULL",
                         (word_key(name, pair.book), name, hit["ipa"] if hit else "", hit["zh"][0] if hit and hit["zh"] else "", now, pair.book.code, pair.native.code))
             w = self.db.one("SELECT id FROM word WHERE key=?", (word_key(name, pair.book),))["id"]
@@ -230,26 +232,26 @@ class Words:
         now = time.time()
         with self.db.tx():
             for i in ids:
-                self.db.run("UPDATE word SET removed_at=? WHERE id=? AND removed_at IS NULL", (now, i))
+                self.db.run("UPDATE word SET removed_at=? WHERE id=? AND person=me() AND removed_at IS NULL", (now, i))
 
     def restore(self, *ids):
         """回傳還在的有幾個（移除太久的已經真的刪掉了）。"""
         with self.db.tx():
             for i in ids:
-                self.db.run("UPDATE word SET removed_at=NULL WHERE id=?", (i,))
-            return sum(self.db.one("SELECT 1 FROM word WHERE id=?", (i,)) is not None for i in ids)
+                self.db.run("UPDATE word SET removed_at=NULL WHERE id=? AND person=me()", (i,))
+            return sum(self.db.one("SELECT 1 FROM my_word WHERE id=?", (i,)) is not None for i in ids)
 
     def removed(self):
         """回收桶：最近移除的在前。until＝什麼時候真的刪掉。"""
         self._purge(time.time())
         return [{**r, "until": r["removed_at"] + KEEP_S} for r in self.db.all(
-            "SELECT id, word, zh, removed_at FROM word WHERE removed_at IS NOT NULL ORDER BY removed_at DESC, id DESC")]
+            "SELECT id, word, zh, removed_at FROM my_word WHERE removed_at IS NOT NULL ORDER BY removed_at DESC, id DESC")]
 
     def purge(self, *ids):
         """清空回收桶。只刪得掉已經在回收桶裡的。"""
         with self.db.tx():
             for i in ids:
-                self.db.run("DELETE FROM word WHERE id=? AND removed_at IS NOT NULL", (i,))
+                self.db.run("DELETE FROM word WHERE id=? AND person=me() AND removed_at IS NOT NULL", (i,))
 
     def _easy(self, word, lang):
         if lang != "en":  # 只有英文有詞頻
@@ -267,22 +269,22 @@ class Words:
         rows = self.db.all("SELECT w.id, w.word, w.ipa, w.zh, w.lang, w.added_at, count(c.id) AS clicks, coalesce(max(c.at), w.added_at) AS last_at,"
                            " (SELECT lw.zh FROM wordlist_word lw WHERE lw.word_id=w.id AND lw.zh<>'' ORDER BY lw.list_id LIMIT 1) AS own,"
                            " (SELECT l.name FROM wordlist_word lw JOIN wordlist l ON l.id=lw.list_id WHERE lw.word_id=w.id ORDER BY l.id LIMIT 1) AS list"
-                           " FROM word w LEFT JOIN click c ON c.word_id=w.id WHERE w.removed_at IS NULL AND (c.id IS NOT NULL OR EXISTS(SELECT 1 FROM review r WHERE r.word_id=w.id))"
+                           " FROM my_word w LEFT JOIN click c ON c.word_id=w.id WHERE w.removed_at IS NULL AND (c.id IS NOT NULL OR EXISTS(SELECT 1 FROM review r WHERE r.word_id=w.id))"
                            " GROUP BY w.id ORDER BY w.added_at DESC, w.id DESC")
         books = {}
         # 照時間順序：出處寫第一次遇到它的那本
-        for r in self.db.all("SELECT word_id, book_id, title FROM click GROUP BY word_id, book_id, title ORDER BY min(id)"):
+        for r in self.db.all("SELECT word_id, book_id, title FROM click WHERE word_id IN (SELECT id FROM my_word) GROUP BY word_id, book_id, title ORDER BY min(id)"):
             books.setdefault(r["word_id"], []).append({"id": r["book_id"], "title": r["title"]})
         sense = {r["word_id"]: json.loads(r["out"])["zh"] for r in self.db.all(
-            "SELECT c.word_id, a.out FROM click c JOIN word w ON w.id=c.word_id AND w.zh='' JOIN answer a ON a.kind=? AND a.key=c.sense_key ORDER BY c.id DESC", (answer_kind("sense", self.packs.native),))}
+            "SELECT c.word_id, a.out FROM click c JOIN my_word w ON w.id=c.word_id AND w.zh='' JOIN answer a ON a.kind=? AND a.key=c.sense_key ORDER BY c.id DESC", (answer_kind("sense", self.packs.native),))}
         states = self.review.states() if self.review else {}
         return [{**r, **states.get(r["id"], {"state": "new", "due": None, "left": STEPS}), "easy": self._easy(r["word"], r["lang"]), "zh": r["own"] or r["zh"] or sense.get(r["id"]) or self.meaning(r["word"], r["lang"]), "from_model": not (r["own"] or r["zh"]), "books": books.get(r["id"], [])} for r in rows]
 
     def detail(self, word_id):
         """每次點的句子，新的在前；同一句點好幾次只列一次。"""
         out = {}
-        for r in self.db.all("SELECT c.*, z.out AS zh, s.out AS sense, b.on_shelf FROM click c LEFT JOIN answer z ON z.kind=? AND z.key=c.zh_key"
-                             " LEFT JOIN answer s ON s.kind=? AND s.key=c.sense_key LEFT JOIN book b ON b.id=c.book_id WHERE c.word_id=? ORDER BY c.id DESC", (*(answer_kind(n, self.packs.native) for n in ("zh", "sense")), word_id)):
+        for r in self.db.all("SELECT c.*, z.out AS zh, s.out AS sense, b.on_shelf FROM click c JOIN my_word w ON w.id=c.word_id LEFT JOIN answer z ON z.kind=? AND z.key=c.zh_key"
+                             " LEFT JOIN answer s ON s.kind=? AND s.key=c.sense_key LEFT JOIN my_book b ON b.id=c.book_id WHERE c.word_id=? ORDER BY c.id DESC", (*(answer_kind(n, self.packs.native) for n in ("zh", "sense")), word_id)):
             same = (r["book_id"], r["zh_key"], r["shown"])
             if same in out:
                 out[same]["times"] += 1
