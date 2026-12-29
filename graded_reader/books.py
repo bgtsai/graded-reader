@@ -60,13 +60,16 @@ class Books:
         code = self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
         return self.grade(f"b{r['id']}") if code == "en" else None
 
-    def settle(self):
-        """書架上還沒有記難度的書，把現在的預設記下來。加入書架的當下就定了，之後改預設不會跟著變；使用者自己選過的本來就有。
-        哪些是使用者選的看 view：他選了難度就會一起記 view，只有 level 的是這裡記的。改預設之前也要先叫這個。"""
-        for r in self.db.all("SELECT b.id, b.info, l.value AS level, g.value AS lang FROM book b LEFT JOIN book_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE b.on_shelf=1"):
-            code = self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
-            if code and not self.level_of(r):
-                self.set_state(r["id"], {"level": self.packs.level(self.packs.books[code])})
+    def layer(self):
+        """難度分兩層：通用設定，和只有這本書的（book_state 的 level，有寫就是這本單獨改過）。
+        以前加入書架時就記死的（level_old，資料庫第 17 步改的名）只看一次：跟通用設定一樣的當成沒改過，以後跟著變；
+        不一樣的可能是使用者在書裡換過，留著當這本單獨改過的。看過的改名 level_was，不刪。"""
+        for r in self.db.all("SELECT b.id, b.info, l.value AS level, g.value AS lang FROM book b JOIN book_state l ON l.book_id=b.id AND l.key='level_old' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang'"):
+            code, old = self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None), json.loads(r["level"])
+            if not code:
+                continue  # 那種語言的包現在不在，等它在的時候再看
+            keep = old in self.packs.books[code].levels and old != self.packs.level(self.packs.books[code]) and "level" not in self.state(r["id"])
+            self.set_state(r["id"], {**({"level": old} if keep else {}), "level_old": None, "level_was": old})
 
     def speak(self, book_id, lang):
         """改這本書的語言。每種語言看哪一級各自記著，改回來就是原本那一級。"""
@@ -74,10 +77,9 @@ class Books:
         levels = {**state.get("levels", {}), **({was.code: state["level"]} if state.get("level") in was.levels else {})}
         self.set_state(book_id, {"lang": lang})
         self.set_state(book_id, {"levels": levels, "level": levels.get(self.pair(book_id).book.code)})
-        self.settle()
 
     def level_of(self, r):
-        """這本的級數；換了語言包以後沒有那一級，就當成沒有。"""
+        """這本單獨改過的級數，None＝照通用設定。換了語言包以後沒有那一級，也當成沒改過。"""
         level, code = json.loads(r["level"]) if r["level"] else None, self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
         return level if code and level in self.packs.books[code].levels else None
 
@@ -257,7 +259,6 @@ class Books:
                     else:
                         self.db.run("UPDATE book SET info=?, file_stamp=? WHERE id=?", (dumps(info), stamp, book_id))
                         self._forget_cover(book_id)
-            self.settle()
             return self.public(book_id)
         finally:
             if part:
@@ -299,7 +300,6 @@ class Books:
                 if not self._file(book_id).exists():
                     raise NotFound(tr("這本書的檔案已經刪掉了，再加入一次就會接回原本的位置。"))
             self.db.run("UPDATE book SET on_shelf=1, removed_at=NULL WHERE id=?", (book_id,))
-            self.settle()
         return self.public(book_id)
 
     def purge(self):

@@ -312,7 +312,7 @@ def steps(c):
     bar()
     pg.get_by_role("button", name="左右對調").click()
     c.rest(200)
-    ok("左右對調", js("look()[0].sides") == ["original", "simple"] and js("C.start") == at and c.app.settings.get("compare_left") == "original", js("look()[0]"))
+    ok("左右對調", js("look()[0].sides") == ["original", "simple"] and js("C.start") == at and c.app.settings.get("sides").get("en") == ["original", "simple"], js("look()[0]"))
     sound(c, "對調後")
     js("F.flip()")
     c.rest(200)

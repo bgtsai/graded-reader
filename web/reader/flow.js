@@ -25,6 +25,7 @@ const BEFORE_CHARS = 3000;
 const SENTENCE_BEFORE_CHARS = 600;
 const ENOUGH_LETTERS = 300;
 
+import { putSide } from '../sides.js';
 import { use as useTongue } from './tongue.js';
 
 const pick = (x) => (Array.isArray(x) ? x[0] : x);
@@ -40,13 +41,6 @@ export function enter(settings, view) {
     const k = sides.find((x) => settings[x] === other);
     if (k) settings[k] = want;
   } else settings.mode = want === 'simple' ? 'rewrite' : 'original';
-}
-
-/** 書就是母語寫的：沒有翻譯，設定裡選過翻譯的這一次換成別的，不存回設定。 */
-export function untranslated(settings) {
-  if (settings.mode === 'zh') settings.mode = 'rewrite';
-  if (settings.single === 'zh') settings.single = 'rewrite';
-  for (const [k, other] of [['compare_left', 'compare_right'], ['compare_right', 'compare_left']]) if (settings[k] === 'zh') settings[k] = settings[other] === 'simple' ? 'original' : 'simple';
 }
 
 export class Flow {
@@ -760,13 +754,12 @@ export class Flow {
   flip() { this.setSides(this.settings.compare_right, this.settings.compare_left); }
   /** 左邊或右邊改放別的；跟另一邊一樣時，兩邊就對調。 */
   setSide(side, what) {
-    const { compare_left: a, compare_right: b } = this.settings;
-    if (side === 'left') this.setSides(what, what === b ? a : b); else this.setSides(what === a ? b : a, what);
+    this.setSides(...putSide([this.settings.compare_left, this.settings.compare_right], side, what));
   }
   setSides(a, b) {
     const now = { compare_left: a, compare_right: b }, was = this.kinds.join();
     Object.assign(this.settings, now);
-    api('PUT', '/api/settings', now).catch((e) => console.error('[gr] 沒有存到', e));
+    api('PUT', '/api/settings', this.pack.code ? { sides: { [this.pack.code]: [a, b] } } : now).catch((e) => console.error('[gr] 沒有存到', e)); // 同一種語言的書都照這樣，別種語言的不動
     this.keepView();
     this.onMove?.();
     if (this.cmp.on) this.take(); // 使用者自己要換的，已經好的就直接放上去

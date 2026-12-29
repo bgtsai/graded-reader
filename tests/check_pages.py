@@ -39,6 +39,7 @@ FREE = {
     ".v-done>*": "複習頁只有一段話的時候，標題、說明、按鈕整塊置中",
     ".gr-peek *": "浮出的卡片貼在書的旁邊，左右跟著那一本",
     ".read-card *": "查字卡片浮在點到的字旁邊，左右跟著那個字",
+    ".gr-pair>.gr-field:nth-child(2):not(:last-child) *": "三格等寬並排（通用設定），中間那一格照三等分的格線，兩邊那兩格貼齊內容的左右",
 }
 
 LOOK = r"""(FREE) => {
@@ -383,7 +384,8 @@ def pages(c, book):
         "書架 收起來": lambda: (tucked("read", "grade", "own"), go("/"), c.rest(200), tucked()),
         "書架 浮出的卡片": lambda: (queued(), tucked("read", "grade", "state", "own", "zh", "move"), go("/"), out(), tucked()),
         "書架 浮出的卡片 右邊": lambda: (queued(), tucked("grade", "state", "own", "zh"), go("/"), out(1), tucked()),
-        "書架 顯示什麼": lambda: (queued(False), go("/"), c.pg.locator(".s-c4 .gr-btn").click(), c.rest(300)),
+        "書架 通用設定": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").first.click(), c.rest(400)),
+        "書架 顯示什麼": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").last.click(), c.rest(300)),
         "書架 排隊": lambda: (queued(), go("/"), c.pg.locator(".gr-ready-foot:not([hidden])").nth(1).wait_for(), c.rest(200), c.js("document.querySelector('.gr-ready-foot:not([hidden])').scrollIntoView({ block: 'end' })"), c.rest(100)),  # 下一頁才復原，量的時候要還在排
         "書架 模型狀態": lambda: (queued(), go("/"), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
         "書架 模型狀態 處理中": lambda: (queued(), go("/"), working(), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
@@ -508,8 +510,8 @@ def run(c):
         (f"閱讀的設定 {next(n for n in PANEL if '改寫' in n)}", "說明太貼近", "() => document.querySelectorAll('.read-set .gr-row+.gr-sm').forEach((e) => { e.style.marginTop = '0'; })"),
         ("設定", "兩個按鈕太近", "() => document.querySelectorAll('.gr-dialog .gr-row').forEach((e) => { e.style.marginTop = '0'; e.style.marginBottom = '0'; })"),
         ("單詞本", "上緣被蓋住", "() => document.querySelectorAll('.gr-box').forEach((e) => { e.style.marginTop = '0'; })"),
-        ("要處理什麼", "格子太滿", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),
-        ("要處理什麼", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '自動'); b.textContent = '正在讀的'; }"),
+        ("要處理什麼", "格子太滿", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '照通用'); b.textContent = '正在讀的'; }"),
+        ("要處理什麼", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '照通用'); b.textContent = '正在讀的'; }"),
         ("設定", "按鈕太滿", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-btn:not(.gr-btn2)').textContent = '複製這份紀錄'; }"),
         ("設定", "右緣沒對齊", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-sw').style.marginRight = '12px'; }"),
         ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-ready .gr-btn').forEach((e) => { e.style.position = 'relative'; e.style.top = '6px'; })"),

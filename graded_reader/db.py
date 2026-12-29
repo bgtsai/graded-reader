@@ -190,6 +190,14 @@ MIGRATIONS = [
     """,
     # 16：目錄、章名那幾行以前連號碼一起送，常常錯開一格：拿掉重做
     heading.repair,
+    # 17：以前加入書架時就把難度記進那本書，分不出是自動記的還是使用者選的。先改名，由 Books.layer() 跟通用設定比過再決定
+    """
+    INSERT OR IGNORE INTO book_state(book_id, key, value, updated_at)
+      SELECT book_id, 'level_old', value, updated_at FROM book_state l WHERE key='level'
+        AND NOT EXISTS(SELECT 1 FROM book_state v WHERE v.book_id=l.book_id AND v.key='view');
+    DELETE FROM book_state WHERE key='level'
+      AND NOT EXISTS(SELECT 1 FROM book_state v WHERE v.book_id=book_state.book_id AND v.key='view');
+    """,
 ]
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用

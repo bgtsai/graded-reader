@@ -32,7 +32,7 @@ SPEC = {
     "script": _enum("as", ["as", "hant", "hans"]),  # 看到的中文：原樣、繁體、簡體；只改顯示（web/hanzi.js）
     "native": _text("zh-Hant"),             # 母語：翻譯、查字用哪一種語言回答
     "languages": _codes(),                  # 勾選要用的語言（語言包的代碼），一定包含母語；要用時一律問 packs.chosen
-    "levels": {"default": {}, "type": "json"},  # 每種語言的書平常看哪一級：{"en": "B1"}，沒有的用語言包的。只有加入書架那一刻用得到
+    "levels": {"default": {}, "type": "json"},  # 每種語言的書平常看哪一級：{"en": "B1"}，沒有的用語言包的。書沒有單獨改過就照這個
     "mode": _enum("rewrite", ["rewrite", "zh", "original", "compare"]),  # 前三種是單頁
     "single": _enum("rewrite", ["rewrite", "zh", "original"]),  # 從對照回到單頁時看哪一種
     "pages_first": _int(2, 1, 10),          # 目前頁之後先備好幾頁
@@ -50,6 +50,7 @@ SPEC = {
     "key_compare": _text("\\"), "key_swap": _text("Enter"),
     "compare_left": _enum("simple", SIDES),
     "compare_right": _enum("original", SIDES),
+    "sides": {"default": {}, "type": "json"},  # 對照時每種語言的書左右放什麼：{"en": ["simple", "zh"]}，沒有的照上面兩個（一律用 sides_of()）
     "compare_ratio": _int(50, 30, 70),      # 左欄佔的 %
     "compare_gap": _int(48, 16, 160), "compare_margin": _int(48, 0, 200),
     "compare_edge": _int(0, 0, 200),        # 對照的上下留白，0＝跟單頁一樣
@@ -88,6 +89,11 @@ SPEC = {
     # 閱讀器（mod）自己的整包設定，內容由閱讀器管
     "reader": {"default": {}, "type": "json"},
 }
+
+
+def sides_of(values, code):
+    """這種語言的書對照時左右放什麼。頁面那邊是 web/sides.js。"""
+    return tuple(values["sides"].get(code) or (values["compare_left"], values["compare_right"]))
 
 
 class BadSetting(ValueError):

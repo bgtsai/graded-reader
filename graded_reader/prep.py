@@ -12,6 +12,7 @@ from . import paras, prompts, segment
 from .books import NotFound
 from .packs import translated
 from .rewrite import Plan
+from .settings import sides_of
 from .text import tr
 
 FINISHED = 0.99      # 讀到這裡就當成讀完了
@@ -167,7 +168,7 @@ class Prep:
             position, grade = json.loads(r["position"]) if r["position"] else None, self.books.grade_of(r)
             fraction = (position or {}).get("fraction") or 0
             out.append({"id": r["id"], "title": r["title"], "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
-                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": self.books.level_of(r) or self.books.packs.level(pair.book), "pair": pair, "grade": grade["level"] if grade else "",
+                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": self.books.level_of(r) or self.books.packs.level(pair.book), "own": bool(self.books.level_of(r) or r["view"]), "pair": pair, "grade": grade["level"] if grade else "",
                         "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0, "view": json.loads(r["view"]) if r["view"] else ""})
         return sorted(out, key=lambda b: -b["first"])  # 沒排過的都是 0，順序不變
 
@@ -294,7 +295,7 @@ class Prep:
         if mode != "auto":
             return [k for k in book["choice"]["kinds"] if k in book["pair"].work] if mode == "pick" else []
         s = self.settings.all()
-        sides = (s["compare_left"], s["compare_right"])
+        sides = sides_of(s, book["pair"].book.code)
         no_simple = self.plain(book) or book["view"] == "original" or book["view"] != "rewrite" and s["mode"] in ("compare", "zh") and "simple" not in sides
         return ([] if no_simple else [book["level"]]) + ([book["pair"].tag] if not book["pair"].same and ("zh" in sides or s["mode"] == "zh") else [])
 
@@ -440,7 +441,7 @@ class Prep:
         with self._lock:
             known = [(b, self._out.get(b["id"])) for b in self._list]
         # 書架上每一本各種做了多少：{書號: {mode, kinds 要做的, share {難度: [做好的字數, 全部字數]}}}
-        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "grade": b["grade"], "plain": self.plain(b), "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter) for k in o.pair.work}, "gone": {k: n for k, n in o.gone.items() if n}} for b, o in known if o and o.known and o.total}
+        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "own": b["own"], "grade": b["grade"], "plain": self.plain(b), "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter) for k in o.pair.work}, "gone": {k: n for k, n in o.gone.items() if n}} for b, o in known if o and o.known and o.total}
         more = {"detail": detail, "rate": {"simple": round(self.rewriter.rate[False], 4), "zh": round(self.rewriter.rate[True], 4)}}
         if not self.on:
             return {"state": "off", "books": {}, **more}

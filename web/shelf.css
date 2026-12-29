@@ -6,7 +6,6 @@ html,body{margin:0;min-height:100%}
 .s-top>h1{grid-row:1;grid-column:1/-4}
 .s-heads>.s-name{grid-row:1;grid-column:1;white-space:nowrap}
 .s-said{grid-row:1;grid-column:2;min-width:0}
-.s-c4{grid-row:1;grid-column:-5}
 .s-c3{grid-row:1;grid-column:-4}
 .s-c2{grid-row:1;grid-column:-3}
 .s-c1{grid-row:1;grid-column:-2}
@@ -21,18 +20,14 @@ html,body{margin:0;min-height:100%}
 .s-note{display:flex;align-items:center;flex-wrap:wrap;gap:var(--gr-s2) var(--gr-s4)}
 .s-note p{margin:0}
 .s-drop{position:fixed;inset:var(--gr-s4);z-index:4;display:flex;align-items:center;justify-content:center;border:2px dashed var(--gr-accent);border-radius:var(--gr-r-panel);background:var(--gr-bg);pointer-events:none}
-/* 五欄以下：模型狀態放不下，到第二列最左邊。四欄時〔顯示〕也放不下，跟它同一列。字長的母語書比較寬，欄數少一點 */
-@media (max-width:1051px){.s-said{grid-row:2;grid-column:1}}
-@media (max-width:1195px){[data-wide] .s-said{grid-row:2;grid-column:1}}
-@media (max-width:881px){.s-c4{grid-row:2;grid-column:-2}}
-@media (max-width:1001px){[data-wide] .s-c4{grid-row:2;grid-column:-2}}
+/* 四欄以下：模型狀態放不下，到第二列最左邊。字長的母語書比較寬，欄數少一點 */
+@media (max-width:881px){.s-said{grid-row:2;grid-column:1}}
+@media (max-width:1001px){[data-wide] .s-said{grid-row:2;grid-column:1}}
 /* 三欄：按鈕那一列就占滿了，標題自己一列；〔書架〕兩個字放得進第一格，不用 */
 @media (max-width:720px){
  .s-top>h1{grid-column:1}
  .s-heads>.s-name{grid-row:1;grid-column:1/-1}
  .s-heads>.gr-half{grid-row:2}
- .s-mine.s-mine>.s-name{grid-column:1/-2}
- .shelf .s-mine>.s-c4{grid-row:1}
  .shelf .s-mine>.s-said{grid-row:3;grid-column:1}
  .s-find{grid-column:1/-2}
  .s-lang{grid-column:-2}
@@ -48,8 +43,6 @@ html,body{margin:0;min-height:100%}
  .s-top>.s-c2>:last-child{grid-area:2/5}
  .s-top>.s-c1>:last-child{grid-area:2/7}
  .shelf .s-mine>.s-said{grid-row:4;grid-column:1/4}
- .s-mine.s-mine>.s-name{grid-column:1/6}
- .s-mine>.s-c4>:only-child{grid-area:1/7}
  .s-mine>.s-c3>:first-child{grid-area:2/1}
  .s-mine>.s-c3>:last-child{grid-area:2/3}
  .shelf .s-mine>.s-c1>:last-child{grid-area:2/5/3/8}

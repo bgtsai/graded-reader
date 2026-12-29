@@ -198,7 +198,7 @@ def steps(c):
     c.rest(600)  # 剛打開的頁面還會重畫一次書架
     c.until("/\\d+%/.test(document.querySelector('.gr-ready')?.innerText)", 3)
     tile(a).locator('.gr-more').click()
-    ok("按下去：現在是自動", c.until("document.querySelector('.r-list')", 3) and js("document.querySelector('.r-set [aria-pressed=true]').textContent") == "自動" and "難度是 B2" in top.inner_text(), js("document.querySelector('dialog')?.innerText"))
+    ok("按下去：現在是自動", c.until("document.querySelector('.r-list')", 3) and js("document.querySelector('.r-set [aria-pressed=true]').textContent") == "照通用" and "難度是 B2" in top.inner_text(), js("document.querySelector('dialog')?.innerText"))
     top.get_by_role("switch", name="改寫 A2", exact=True).click()
     ok("打開 A2：變成自己選，原本的照留", until(lambda: want()["mode"] == "pick" and want()["kinds"] == ["A2", "B2", "ZH"]), want())
     top.get_by_role("switch", name="改寫 B2", exact=True).click()
@@ -208,7 +208,7 @@ def steps(c):
     c.shot("4_choose")
     pick("不要")
     ok("不要：停下來、換別本", until(lambda: want()["mode"] == "off" and want()["kinds"] == [] and a not in [x["id"] for x in app.prep._wanted(app.prep._list)]) and until(lambda: not (app.rewriter._running and app.rewriter._running["stage"] == "book" and app.rewriter._running["plan"].book_id == a)), want())
-    pick("自動")
+    pick("照通用")
     ok("換回自動", until(lambda: want()["mode"] == "auto" and want()["kinds"] == ["B2", "ZH"]), want())
     c.ctl(delay=0.8)  # 夠慢，下面看按鈕的時候一定還沒做完
     top.get_by_role("switch", name="改寫 C1", exact=True).click()

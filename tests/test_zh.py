@@ -174,7 +174,7 @@ def steps(c):
     ok("換難度後中文還在", js(LOOK) == "SZ", js(LOOK))
     at = js("C.start")
     pick("左邊", "中文")
-    ok("左邊選了右邊已經有的：兩邊對調", js(LOOK) == "ZS" and js("C.start") == at and (c.app.settings.get("compare_left"), c.app.settings.get("compare_right")) == ("zh", "simple"), js(LOOK))
+    ok("左邊選了右邊已經有的：兩邊對調", js(LOOK) == "ZS" and js("C.start") == at and c.app.settings.get("sides").get("en") == ["zh", "simple"], js(LOOK))
     pick("右邊", "原文")
     ok("中文配原文", js(LOOK).replace("EE", "").strip(",") == "ZE" and js("F.kinds").__len__() == 1, js(LOOK))
     sound(c, "中文和原文")

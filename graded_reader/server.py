@@ -39,7 +39,7 @@ from .names import BadName, Names
 from .prep import BadChoice, Prep
 from .prompts import SENSE, SENTENCE, STORY, BadPrompt, Prompts
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded
-from .settings import SPEC, BadSetting, Settings, check
+from .settings import SIDES, SPEC, BadSetting, Settings, check
 from .llm import ModelError, Numbered
 from .remote import models
 from .review import WAYS, Review
@@ -91,7 +91,7 @@ class App:
         use(self.packs.words)
         self.place.follow(self.base, self.settings)
         self.books = Books(self.db, self.settings, self.place.data, self.packs)
-        self.books.settle()
+        self.books.layer()
         if not self.settings.has("languages") and self.settings.get("setup_done"):  # 以前沒有勾選這回事：英文、書架上的書、自己裝的都算
             shelf = [r["pack"]["code"] for r in self.books.shelf() if r["pack"]]
             self.settings.update({"languages": self.packs.choose(["en", *shelf, *self.packs.mine])})
@@ -258,16 +258,23 @@ def put_settings(app, req):
     # Windows 的「複製路徑」前後有引號
     d = {k: v.strip().strip('"').strip() if k.endswith("_path") and isinstance(v, str) else v for k, v in req.json_object().items()}
     fits(app, d)
-    app.books.settle()  # 預設難度可能要變了：書架上的先記下來
+    d = merged(d, app.settings.all())
     if "native" in d or "languages" in d:
         d["languages"] = list(dict.fromkeys([*d.get("languages", app.packs.chosen), d.get("native", app.packs.native.code)]))
     values = app.settings.update(d)
     use(app.packs.words)
     if "languages" in d:
         app.hub.send("packs")
+    elif "levels" in d:
+        app.hub.send("packs", what="levels")
     app.rewriter.wake()  # 要備幾頁可能變了
     app.prep.changed()
     return {"values": values}
+
+
+def merged(d, now):
+    """每種語言各記各的設定只送改到的那幾種，其他語言的留著。"""
+    return {**d, **{k: {**now[k], **check(k, d[k])} for k in ("levels", "sides") if k in d}}
 
 
 def fits(app, d):
@@ -279,6 +286,9 @@ def fits(app, d):
     for code, level in (check("levels", d["levels"]) if "levels" in d else {}).items():
         if code in app.packs.books and level not in app.packs.books[code].levels:
             raise BadSetting(tr("沒有這個難度。"))
+    for two in (check("sides", d["sides"]) if "sides" in d else {}).values():
+        if not isinstance(two, list) or len(two) != 2 or two[0] == two[1] or any(x not in SIDES for x in two):
+            raise BadSetting(tr("左右兩邊不對。"))
 
 
 def device_settings(app, device, d):
@@ -289,9 +299,11 @@ def device_settings(app, device, d):
     for k in mine:
         check(k, d[k])
     fits(app, d)
+    d = merged(d, app.lan.settings(device))
     if shared:
-        app.books.settle()
         app.settings.update({k: d[k] for k in shared})
+        if "levels" in shared:
+            app.hub.send("packs", what="levels")
         app.rewriter.wake()
         app.prep.changed()
     app.lan.put(device, {k: d[k] for k in mine})
@@ -974,7 +986,7 @@ def packs_all(app, req):
 def packs_changed(app):
     """語言包多了、少了、換了：介面文字、每本書用哪一個都要重看。提示詞不一樣的，做好的照舊、之後新做的用新的。"""
     app.packs.look()
-    app.books.settle()
+    app.books.layer()
     use(app.packs.words)
     for pair in {app.packs.pair(c) for c in app.packs.books}:
         for level in pair.work:

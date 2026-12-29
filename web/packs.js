@@ -1,4 +1,4 @@
-// 〔設定〕的「語言」：勾選要用的、選我的語言、每種的預設難度、裝別人做的語言包。第一次使用也用這裡的清單。
+// 〔設定〕的「語言」：勾選要用的、選我的語言、每種平常看哪一級、裝別人做的語言包。第一次使用也用這裡的清單。
 import { btn, el, flag, icon, named, setOff, toggle } from '/ui/gr-ui.js';
 import { joined, tr } from '/ui/text.js';
 import { langName } from './ready.js';
@@ -17,7 +17,7 @@ export function nativeSelect(got, failed, all = false) {
   return pick;
 }
 
-/** 語言的清單：國旗、名稱、做得到什麼、預設難度、要不要用。got＝/api/packs；books＝只列看得了書的（第一次使用）；onWrong(錯誤)。回傳 { node, draw(got) }。 */
+/** 語言的清單：國旗、名稱、做得到什麼、平常看哪一級、要不要用。got＝/api/packs；books＝只列看得了書的（第一次使用）；onWrong(錯誤)。回傳 { node, draw(got) }。 */
 export function langRows(got, { books = false, onChange, onWrong, onRemove }) {
   const list = el('ul', 'gr-list gr-open');
   const keep = (d) => api('PUT', '/api/settings', d).then(onChange).catch((e) => { onWrong(e); onChange(); });
@@ -32,8 +32,8 @@ export function langRows(got, { books = false, onChange, onWrong, onRemove }) {
       const pick = el('select', 'gr-input gr-w1');
       pick.append(...l.book.levels.map((x) => new Option(x, x)));
       pick.value = l.book.level;
-      pick.setAttribute('aria-label', tr`${name}書預設用哪個難度打開`);
-      pick.addEventListener('change', () => keep({ levels: Object.fromEntries(got.books.map((b) => [b.code, b.code === l.code ? pick.value : b.level])) }));
+      pick.setAttribute('aria-label', tr`${name}書平常看哪個難度`);
+      pick.addEventListener('change', () => keep({ levels: { [l.code]: pick.value } }));
       item.append(pick);
     }
     const use = toggle(l.chosen, (v) => keep({ languages: v ? [...chosen(), l.code] : chosen().filter((c) => c !== l.code) }), tr`使用${name}`);

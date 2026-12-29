@@ -619,7 +619,7 @@ def group(c):
     ok("刻度尺收起來了", until("!document.querySelector('.cwfm-mag')", 2))
     pg.locator(".cwfm-group.cwfm-sec-on").get_by_role("group", name="右邊放什麼").get_by_role("button", name="中文").click()
     c.rest(200)
-    ok("右邊改中文", get("compare_right") == "zh" and js("F.kinds.join()") == "simple,zh")
+    ok("右邊改中文", get("sides").get("en", [""])[-1] == "zh" and js("F.kinds.join()") == "simple,zh")
     c.shot("5_compare")
     for k in ("gr_layout", "gr_simple", "gr_keys"):  # 每一類各自還原
         section(k)

@@ -1,6 +1,6 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、加入書籍。
-import { btn, dialog, el, fold, hint, icon, peek, scale, seg, setOff, toaster, toggle } from '/ui/gr-ui.js';
-import { authors, locale, tr } from '/ui/text.js';
+import { btn, dialog, el, flag, fold, hint, icon, named, peek, scale, seg, setOff, toaster, toggle } from '/ui/gr-ui.js';
+import { authors, locale, native, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
@@ -8,6 +8,7 @@ import { openProgram } from './program.js';
 import { prepAll } from './prep.js';
 import { opensPlain } from './plain.js';
 import { langName, langSelect, openReady, readyBox, readyOf } from './ready.js';
+import { putSide, sidesOf, untranslated } from './sides.js';
 import { followScheme } from './theme.js';
 
 const MOST_ROWS = 10;       // 一頁最多選到幾列
@@ -25,7 +26,7 @@ const away = new Set(); // 書卡上收起來的資訊（SHOWS 的代碼）
 let shelf = [], all = null, shown = [], problem = null, reading = null, sort = 'added', lang = '', packs = [], langs = [], engine = { state: 'stopped', message: '' }, doing = {}, prep = { state: 'off', books: {} }, program = null;
 
 followScheme(document.body);
-const packOf = (code) => packs.find((p) => p.code === code); // 勾選的、看得了書的語言：{ code, name, levels, level 預設的那一級 }
+const packOf = (code) => packs.find((p) => p.code === code); // 勾選的、看得了書的語言：{ code, name, levels, level 通用設定的那一級 }
 
 // ---- 上方 ----
 // 整頁一套格線（gr-cols）：一欄＝一本書，一本書剛好放兩顆按鈕（gr-half）。上面的東西跟下面的封面左右都對齊
@@ -236,13 +237,13 @@ function openBook(b) {
   if (b.info.kind === 'drm') { toast.say(LOCKED); return; }
   const go = () => { location.href = `/read/${b.id}`; }, new_ = here && b.pack && !packOf(b.pack.code) ? langs.find((l) => l.code === b.pack.code) : null;
   if (!new_) { go(); return; }
-  // 沒勾選的語言：問要不要加。不加也能讀，只是篩選、預設難度那些地方不會列出它
+  // 沒勾選的語言：問要不要加。不加也能讀，只是篩選、通用設定那些地方不會列出它
   const box = dialog(tr`要加入${langName(new_.code, new_.own)}嗎？`), acts = el('div', 'gr-acts');
   acts.append(btn(tr`加入`, async () => { try { await api('PUT', '/api/settings', { languages: [...langs.filter((l) => l.chosen).map((l) => l.code), new_.code] }); } catch (e) { toast.say(e.message); } go(); }), btn(tr`先不要`, go));
-  box.node.append(el('div', 'gr-sm', tr`《${b.title}》是${langName(new_.code, new_.own)}書，這種語言還沒有勾選。加入之後，書架的篩選、預設難度、提示詞都會多這一種；之後在〔設定〕的「語言」可以改。`), acts);
+  box.node.append(el('div', 'gr-sm', tr`《${b.title}》是${langName(new_.code, new_.own)}書，這種語言還沒有勾選。加入之後，書架的篩選、通用設定、提示詞都會多這一種；之後在〔設定〕的「語言」可以改。`), acts);
   box.open();
 }
-/** 用哪個難度打開，只影響這一本。加入書架時就照當時的預設記好了；原文已經夠簡單的是原文（plain.js），使用者選過的照他的。 */
+/** 用哪個難度打開，只影響這一本。這本沒有單獨改過就照通用設定；原文已經夠簡單的是原文（plain.js），使用者選過的照他的。 */
 function entryOf(b) {
   const level = b.level ?? b.pack.level;
   return b.view === 'original' || opensPlain({ pack: b.pack, grade: gradeOf(b), level, view: b.view, choice: prep.detail?.[b.id] }) ? 'original' : level;
@@ -250,6 +251,13 @@ function entryOf(b) {
 function enter(b, v) {
   const was = { level: b.level, view: b.view }, now = v === 'original' ? { view: 'original' } : { level: v, view: 'rewrite' };
   Object.assign(b, now); // 先記著，還沒存好就重畫也不會變回去
+  blocks.get(b.id)?.show();
+  api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); blocks.get(b.id)?.show(); toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); });
+}
+/** 這本不再單獨記難度，回到通用設定。 */
+function follow(b) {
+  const was = { level: b.level, view: b.view }, now = { level: null, view: null };
+  Object.assign(b, now);
   blocks.get(b.id)?.show();
   api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); blocks.get(b.id)?.show(); toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); });
 }
@@ -279,27 +287,49 @@ function ready(b) {
   return box; // 第一次由 tile() 畫：那時才知道哪些收進卡片
 }
 const took = (p) => { if (p.n >= (prep.n ?? 0)) { prep = p; readies(); } }; // 按了之後的回應可能比後來推的還晚到，舊的不要蓋掉新的
-const choose = (b) => settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: took, langs: packOf(b.pack.code) ? packs : [...packs, { ...b.pack, name: langName(b.pack.code, b.pack.own) }], onLang: (code) => speaks(b, code) }));
+const choose = (b) => settings((o) => openReady(b, { ...o, prep: () => prep, here, onPrep: took, langs: packOf(b.pack.code) ? packs : [...packs, { ...b.pack, name: langName(b.pack.code, b.pack.own) }], onLang: (code) => speaks(b, code), onFollow: () => follow(b) }));
 const whole = prepAll(took, (text) => toast.say(text));
 const bin = btn(tr`回收桶`, () => openBin());
-/** 新加入的書用哪個難度。只有一格：勾選了好幾種語言時，管現在篩選的那一種（沒有篩選就是書架上最多的），全部的在〔設定〕的「語言」。 */
-const usual = el('select', 'gr-input gr-small'), usualName = el('label', 'gr-line1', '');
-usual.id = 's-usual';
-usualName.htmlFor = usual.id;
-usual.title = usualName.title = tr`之後加入書架的書，用這個難度打開。已經在書架上的不會變。`;
-usual.addEventListener('change', () => { const p = packOf(usual.dataset.lang); p.level = usual.value; keep({ levels: Object.fromEntries(packs.map((x) => [x.code, x.level])) }); });
-function drawUsual() {
-  const many = (p) => shelf.filter((b) => b.pack?.code === p.code).length, p = packOf(lang) ?? [...packs].sort((a, b) => many(b) - many(a))[0];
-  usual.hidden = usualName.hidden = !p;
-  if (!p) return;
-  usualName.textContent = packs.length > 1 ? tr`${p.name}預設` : tr`預設難度`;
-  usual.dataset.lang = p.code;
-  usual.replaceChildren(...p.levels.map((l) => new Option(l, l)));
-  usual.value = p.level;
+/** 通用設定：每種語言的書平常看哪一級、對照時左右放什麼。沒有單獨改過的書都照這裡。 */
+const usual = btn(tr`通用設定`, () => openUsual());
+async function openUsual() {
+  if (document.querySelector('dialog[open]')) return;
+  const box = dialog(tr`通用設定`), list = el('ul', 'gr-list gr-open'), said = el('div', 'gr-sm gr-is-bad');
+  said.setAttribute('role', 'status');
+  said.hidden = true;
+  let values;
+  try { ({ values } = await api('GET', '/api/settings')); } catch (e) { toast.say(e.message); return; }
+  const save = (d) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = e.message; said.hidden = false; });
+  list.append(...packs.map((p) => {
+    const li = el('li'), row = el('div', 'gr-pair s-usual'), info = langs.find((l) => l.code === p.code);
+    const field = (name, options, value, onPick) => {
+      const f = el('div', 'gr-field'), say = el('label', '', name), pick = el('select', 'gr-input');
+      say.htmlFor = pick.id = `s-usual-${p.code}-${row.childElementCount}`;
+      pick.append(...options.map(([v, text]) => new Option(text, v)));
+      pick.value = value;
+      pick.addEventListener('change', () => onPick(pick.value));
+      f.append(say, pick);
+      row.append(f);
+      return pick;
+    };
+    field(tr`難度`, p.levels.map((l) => [l, l]), p.level, (l) => { p.level = l; save({ levels: { [p.code]: l } }); });
+    let two = sidesOf(values, p.code);
+    const what = [['simple', tr`改寫`], ['original', tr`原文`], ...(p.same ? [] : [['zh', native]])];
+    if (p.same) { const old = { compare_left: two[0], compare_right: two[1] }; untranslated(old); two = [old.compare_left, old.compare_right]; }
+    const picks = [['left', tr`左頁`], ['right', tr`右頁`]].map(([side, name], i) => field(name, what, two[i], (v) => {
+      two = putSide(two, side, v);
+      picks.forEach((x, k) => { x.value = two[k]; });
+      save({ sides: { [p.code]: two } });
+    }));
+    li.append(named(flag(info?.flag ?? '', p.code), p.name), row);
+    return li;
+  }));
+  box.node.append(el('div', 'gr-sm', tr`沒有單獨改過的書都照這裡，改了就跟著變；做好的都留著。在書架上圈別的難度，或在書裡換難度，只改那一本。`), list, el('div', 'gr-sm', tr`左頁、右頁是對照的時候放什麼。在書裡換左右，也是改這裡。要多一種語言，到〔設定〕的「語言」勾選。`), said);
+  box.open();
 }
 const showing = btn(tr`顯示`, () => openShows());
 showing.setAttribute('aria-label', tr`書卡上要顯示什麼`);
-mine.row.append(half('s-c4', showing), half('s-c3', usualName, usual), half('s-c2', whole.acts[0], whole.acts[1]), half('s-c1', whole.acts[2], bin));
+mine.row.append(half('s-c3', usual, showing), half('s-c2', whole.acts[0], whole.acts[1]), half('s-c1', whole.acts[2], bin));
 mine.row.append(whole.said);
 whole.said.classList.add('s-said');
 // 我的書架標題那一列已經放滿了，頁數自己一列；全部書籍的放在標題右邊
@@ -341,7 +371,6 @@ let able = false; // 書架上有沒有可以準備的書（不只看這一頁�
 const readies = () => { whole.show(prep, able); telling(); for (const box of blocks.values()) box.show(); };
 
 function drawShelf({ stay = false } = {}) {
-  drawUsual();
   const list = shelf.filter((b) => inLang(b.speaks) && matches(b.title, b.author));
   if (sort !== 'added') list.sort(SHELF_SORTS[sort]); // 最近＝小程式給的順序：剛讀過的在前
   able = list.some((b) => b.info.kind === 'text' && b.pack);
@@ -567,7 +596,7 @@ live((e) => {
     if (e.type === 'hello') prep = { n: 0 }; // 重新連上：小程式可能重開過，編號從頭算
     took(e.prep ?? e);
   }
-  if (e.type === 'packs') loadPacks().then(() => { again(); loadAll(); }).catch(quiet);
+  if (e.type === 'packs') loadPacks().then(() => { again(); if (e.what !== 'levels') loadAll(); }).catch(quiet);
   if (e.type === 'grade') graded(e);
   program?.event?.(e);
 }, (text) => toast.say(text));

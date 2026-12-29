@@ -97,7 +97,7 @@ export function langSelect(langs, value) {
 }
 
 /** 決定這本書要處理什麼。prep()、engine()＝現在的狀態；onPrep(狀態)＝改了之後小程式回的。回傳 { event } 讓外面在進度變了時叫它重畫。 */
-export async function openReady(book, { prep, engine, here, onPrep, onClose, langs = [], onLang }) {
+export async function openReady(book, { prep, engine, here, onPrep, onClose, langs = [], onLang, onFollow }) {
   const outside = !!engine().source, source = outside && here ? (await api('GET', '/api/sources')).sources.find((s) => s.id === engine().source) : null;
   const { pack } = book, KINDS = kindsOf(pack), d = dialog(tr`要處理什麼`, onClose), node = d.node, now = () => prep().detail[book.id];
   /** 自己選的時候先打開哪一種：原文夠簡單的只要翻譯。 */
@@ -135,11 +135,16 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
   }
   // 要花錢的先算給人看，按了〔開始處理〕才算數
   const changed = () => { if (mode === 'pick' && !picked.size) { mode = 'off'; modes.set('off'); } if (outside && mode === 'pick') { draft = true; paint(); } else send(); };
-  const modes = seg([...(outside ? [] : [['auto', tr`自動`]]), ['pick', tr`自己選`], ['off', tr`不要`]], mode, (v) => { mode = v; if (v === 'pick' && !picked.size) picked.add(usual()); changed(); });
+  const modes = seg([...(outside ? [] : [['auto', tr`照通用`]]), ['pick', tr`自己選`], ['off', tr`不要`]], mode, (v) => { mode = v; if (v === 'pick' && !picked.size) picked.add(usual()); changed(); });
   modes.node.setAttribute('aria-label', tr`怎麼決定`);
   const head = el('div', 'gr-row');
   head.append(el('div', 'r-title', book.title), modes.node);
-  node.append(head, what);
+  // 打開時看哪一級：這本單獨改過的才有〔改回通用設定〕可以按
+  const entry = el('div', 'gr-row'), opens = el('div', 'gr-tell'), own = el('div', 'gr-sm'), follow = btn(tr`改回通用設定`, () => onFollow(), { wide: true });
+  const sees = el('div');
+  opens.append(sees, own);
+  entry.append(opens, follow);
+  node.append(head, what, entry);
 
   const list = el('ul', 'gr-list gr-open r-list'), rows = KINDS.map((kind) => {
     const li = el('li'), row = el('div', 'gr-item'), text = el('div'), name = el('div', '', long(kind)), bar = el('div', 'gr-bar'), full = el('span'), note = el('div', 'gr-sm');
@@ -217,6 +222,9 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       sum.cost = n.cost == null || sum.cost === null ? null : sum.cost + n.cost;
     }
     what.textContent = mode === 'auto' && it.plain ? tr`原文大約是 ${it.grade}，你要的難度是 ${it.level}，不用改寫；看得到中文的時候做中文。要改寫就把下面那一級打開。` : mode === 'auto' && it.view === 'original' ? tr`跟著你讀的樣子：這本用原文讀，不用改寫；看得到中文的時候做中文。` : mode === 'auto' ? tr`跟著你讀的樣子：這本的難度是 ${it.level}，看得到中文的時候也做中文。換了難度就改做新的。` : mode === 'off' ? tr`只在你讀的時候做那幾頁。已經做好的都留著。` : outside ? tr`選好之後按〔開始處理〕才會送出去、開始花錢。` : tr`只做你打開的這幾種。已經做好的都留著。`;
+    sees.textContent = it.view === 'original' || (it.plain && !it.view) ? tr`打開時看原文` : tr`打開時看 ${it.level}`;
+    own.textContent = it.own ? tr`只有這本單獨改過` : tr`照通用設定`;
+    follow.hidden = !it.own;
     total.textContent = !want.size ? '' : !left ? tr`選的都已完成` : tr`選的還要${write(sum) || tr`一些時間`}`;
     go.hidden = !draft || !left;
     paused.hidden = (prep().state !== 'off' && !it.hold) || !want.size || !left || draft;

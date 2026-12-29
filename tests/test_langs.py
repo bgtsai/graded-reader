@@ -182,10 +182,12 @@ def shelf(c, en, eo):
     rows = lambda b: [x[1] for x in js(fx.CARD, b)["rows"] if x[1] != "原文"]
     ok("書架上各列各的級數", rows(en) == ["A2", "B1", "B2", "C1", "中文"] and rows(eo) == ["L1", "L2", "L3", "中文"], (rows(en), rows(eo)))
     everywhere(c, eo)
-    usual = pg.locator("#s-usual")
-    ok("預設難度只有一格，管現在篩選的那一種", js("document.querySelector('.s-mine label').textContent") == "世界文預設" and js("[...document.querySelector('#s-usual').options].map((o) => o.text).join()") == "L1,L2,L3", js("document.querySelector('.s-mine').innerText"))
-    usual.select_option("L1")
-    ok("改了只動那一種", until(lambda: (lambda d: d["eo"] == "L1" and d["en"] == "B1")({"eo": "", "en": "", **app.settings.get("levels")})), app.settings.get("levels"))
+    pg.get_by_role("button", name="通用設定", exact=True).click()
+    pg.locator(".s-usual").first.wait_for()
+    ok("通用設定：每種語言一列，級數用自己的", set(js("[...document.querySelectorAll('.s-usual')].map((r) => [...r.querySelector('select').options].map((o) => o.text).join(''))")) == {"A2B1B2C1", "L1L2L3"}, js("document.querySelector('dialog').innerText"))
+    pg.locator("#s-usual-eo-0").select_option("L1")
+    pg.keyboard.press("Escape")
+    ok("改了只動那一種", until(lambda: app.settings.get("levels").get("eo") == "L1" and app.settings.get("levels").get("en", "B1") == "B1"), app.settings.get("levels"))
     c.shot("2_shelf")
     ok("背景處理照那本書的級數做", until(lambda: app.prep.status()["detail"].get(eo, {}).get("level") == "L3" and app.prep.status()["detail"][eo]["share"]["L3"][0] > 0, 10), app.prep.status()["detail"].get(eo))
     pg.locator(".s-lang").select_option("")
@@ -193,7 +195,7 @@ def shelf(c, en, eo):
     pg.locator(f'[data-book="{eo}"] .gr-more').click()
     pg.locator("#r-lang").select_option("en")
     ok("把一本改成英文", until(lambda: app.books.public(eo)["pack"]["code"] == "en") and until(lambda: rows(eo) == ["A2", "B1", "B2", "C1", "中文"]), rows(eo))
-    ok("以前選的級數不在裡面：用英文預設的", app.books.state(eo)["level"] == "B1", app.books.state(eo))
+    ok("以前選的級數不在裡面：照英文的通用設定", "level" not in app.books.state(eo) and js(fx.CARD, eo)["on"] == "B1", app.books.state(eo))
     js(f"fetch('/api/books/{eo}/state', {{ method: 'PUT', body: JSON.stringify({{ lang: null }}) }})")
     ok("改回來：以前做好的又在了", until(lambda: app.prep.status()["detail"].get(eo, {}).get("share", {}).get("L3", [0])[0] > 0), app.prep.status()["detail"].get(eo))
     # 在別的地方改了語言、這一頁還不知道：打開對話框不能出錯
@@ -240,13 +242,13 @@ MUTANTS = [
     ("graded_reader/segment.py", 'return "" if book.code == "en" else f"{book.code}\\n"', 'return ""', "身分不同"),
     ("graded_reader/words.py", 'return name.lower() if book.code == "en" else f"{book.code}:{name.lower()}"', "return name.lower()", "單詞本分開記"),
     ("graded_reader/packs.py", 'return f"{self.book.code}/{kind}" if kind in self.levels else f"{self.id}/{kind}"', "return kind", "別種不動"),
-    ("graded_reader/books.py", "return level if code and level in self.packs.books[code].levels else None", "return level", "以前選的級數"),
+    ("graded_reader/books.py", "return level if code and level in self.packs.books[code].levels else None", "return level", "測試中斷"),
     ("graded_reader/settings.py", "            if r:\n", "            if False:\n", "以前的難度"),
     ("graded_reader/prompts.py", 'if any("/" not in k for k in old):', "if False:", "以前改過的提示詞"),
     ("graded_reader/packs.py", "                    wrong[f.parent.name] = str(e)", "                    raise", "中斷"),
     ("graded_reader/words.py", 'if not self.dict or pair.book.dictionary != "en":', "if not self.dict:", "不拿英文詞典"),
     ("web/ready.js", "(kinds[k] ? kinds[k][1] - kinds[k][0] : 0)", "(kinds[k][1] - kinds[k][0])", "照樣打得開"),
-    ("web/read.js", "if (panel.same) untranslated(settings.values);", "", "書就是母語寫的"),
+    ("web/read.js", "if (book.pack?.same) untranslated(settings.values);", "", "測試中斷"),
     ("web/reader/chapters.js", "{ keys: rest, level, book_id: this.bookId }", "{ keys: rest, level }", "測試中斷"),
 ]
 
