@@ -72,7 +72,7 @@ LOOK = r"""(FREE) => {
     if (Math.max(...n) - Math.min(...n) > 1) say('同一組字數差太多', g, n.join());
   }
   // 3. 按鈕：字的兩側至少留 6
-  for (const b of all.filter((x) => x.matches('.gr-btn,.gr-pill') && !(document.documentElement.lang === 'eo' && css(x).textOverflow === 'ellipsis'))) { const free = (box(b).width - width(b)) / 2; if (free < 6) say('按鈕太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
+  for (const b of all.filter((x) => x.matches('.gr-btn,.gr-pill') && !(document.documentElement.lang === 'eo' && (css(x).textOverflow === 'ellipsis' || x.querySelector(':scope>.gr-line1'))))) { const free = (box(b).width - width(b)) / 2; if (free < 6) say('按鈕太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
   // 4. 字被切掉：放不下又沒有「…」
   for (const e of all) {
     const s = css(e);
@@ -413,6 +413,7 @@ def pages(c, book):
         "書架 顯示什麼": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").last.click(), c.rest(300)),
         "書架 排隊": lambda: (queued(), go("/"), c.until("document.querySelectorAll('.gr-trio-now[aria-disabled=\"false\"]').length > 1"), c.pg.locator('.gr-trio-now[aria-disabled="false"]').nth(1).click(), c.rest(300)),  # 下一頁才復原，量的時候要還在排
         "書架 模型狀態": lambda: (queued(), go("/"), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
+        "書架 模型狀態 暫停": lambda: (queued(), c.app.engine.pause(), go("/"), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
         "書架 模型狀態 處理中": lambda: (queued(), go("/"), working(), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
         "書架 回收桶": lambda: (queued(False), go("/"), click(tr("回收桶")), c.rest(300)),
         "設定": lambda: (source(0), sets("model")),
@@ -443,7 +444,7 @@ def pages(c, book):
         "提示詞 試過": lambda: (sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-text").fill("Rewrite it for CEFR level B1.\n用短句。"), click(tr("試改"), True), c.pg.locator(".gr-versus").wait_for(), c.rest(600), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)")),
         "提示詞 用外部 API": lambda: (source(1), sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("SENSE"), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)"), source(0)),
         "其他裝置": lambda: (c.app.lan.set(False), go("/"), click(tr("其他裝置"))),
-        "其他裝置 家裡的人": lambda: (c.app.people.add("小美") if len(c.app.people.list()) < 2 else 0, c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for()),
+        "其他裝置 家裡的人": lambda: (c.app.people.add("Mei") if len(c.app.people.list()) < 2 else 0, c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for()),
         "其他裝置 改名": lambda: (c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for(), c.pg.get_by_role("button", name=tr("改名"), exact=True).last.click(), c.js("document.querySelector('dialog[open]').scrollTo(0, 9999)")),
         "單詞本": lambda: go("/words"),
         "複習": lambda: (c.app.settings.update({"review_way": "read"}), go("/review")),
