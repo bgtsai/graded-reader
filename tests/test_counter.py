@@ -187,7 +187,10 @@ def steps(c):
     c.rest(900)
     big = pages(c)
     ok("排版變了：又是估的", js("!!document.querySelector('.gr-ruler-at[data-about]')"))
+    # 背景讀章節時剛好讀不到（閱讀器正好收掉那一章）：晚一點再試，不會從此都用估的
+    js("() => { const was = Blob.prototype.text; window.slips = 0; Blob.prototype.text = function () { return window.slips < 2 ? (window.slips += 1, Promise.reject(new Error('讀不到'))) : was.call(this); }; }")
     ok("字變大：總頁數變多，還在差不多的地方", big[1] > now[1] * 1.3 and abs(big[0] / big[1] - now[0] / now[1]) < .08, (now, big))
+    ok("有兩次讀不到章節：再試就好，照樣排完", sure(c) and js("window.slips") == 2, js("window.slips"))
     pg.set_viewport_size({"width": 1100, "height": 560})
     c.rest(1200)
     low = pages(c)
@@ -286,6 +289,7 @@ MUTANTS = [
     ("ui/gr-ui.css", "gr-ruler-turn{width:28px}", "gr-ruler-turn{width:44px}", "瘦長的"),
     ("measure.js", "(before + b.width) / r.size", "(before + b.width) / r.size * 1.4", "不再是估的"),
     ("measure.js", "(doc.head ?? doc.documentElement).append(sheet(css.at(-1)), sheet(CSS));", "", "不再是估的"),
+    ("counter.js", "if (slips > SLIPS_MAX) throw e;", "throw e;", "再試就好"),
     ("counter.js", "all[i] > 1 ? left / (all[i] - 1) : 0", "left / all[i]", "放開就到那一頁"),
 ]
 

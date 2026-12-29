@@ -5,6 +5,7 @@ import { tr } from '/ui/text.js';
 import { el, ruler } from '/ui/gr-ui.js';
 import { type } from './type.js';
 
+const SLIPS_MAX = 3;
 const ENOUGH_PAGES = 3;    // 這麼多頁以上的章節才拿來推別章：書名頁、版權頁大半是空的
 const FULL = 0.8;          // 一頁通常只放到這麼滿
 const BYTES = { en: 2.2, zh: 3 }; // 一個字高的正方形裡大約幾個位元組（英文一個字母約半格寬；中文一個字三個位元組）
@@ -141,13 +142,16 @@ class Counter {
 
   async work() {
     const { run } = this, { sizes, measurer, flow } = this, got = new Map();
+    let slips = 0;
     const stop = () => run !== this.run, still = async () => { do await wait(Math.max(50, this.moved + REST_MS - performance.now())); while (!stop() && (performance.now() - this.moved < REST_MS || this.dragging || !flow.ch?.doc.defaultView)); await measurer.idle(); };
     await still();
     const here = this.view.lastLocation.section.current, near = (i) => (i >= here ? i - here : sizes.length + here - i);
     const list = sizes.map((_, i) => i).filter((i) => sizes[i] && (this.ready ? this.loose.has(i) && this.done(i) : true)).sort((a, b) => near(a) - near(b));
     for (const i of list) {
       if (stop()) break;
-      const one = await measurer.chapter(i, stop);
+      let one = null;
+      // 讀到一半閱讀器剛好把那一章收掉、或正在換書，會讀不到：晚一點再試，連續好幾次都不行才真的停
+      try { one = await measurer.chapter(i, stop); slips = 0; } catch (e) { slips += 1; if (slips > SLIPS_MAX) throw e; }
       if (!one) { if (stop()) break; await still(); list.push(i); continue; } // 剛好在換章，等一下再排
       if (i === flow.ch.index && !this.agrees(one)) { this.off = true; return; }
       got.set(i, one);
