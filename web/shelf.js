@@ -1,5 +1,5 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、加入書籍。
-import { btn, dialog, el, flag, fold, hint, icon, named, peek, readBand, scale, seg, setOff, toaster, toggle } from '/ui/gr-ui.js';
+import { btn, dialog, el, flag, fold, hint, icon, named, peek, readBand, scale, setOff, toaster, toggle } from '/ui/gr-ui.js';
 import { authors, locale, native, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -51,10 +51,11 @@ find.placeholder = tr`搜尋書名、作者、系列`;
 find.setAttribute('aria-label', tr`搜尋書名、作者、系列`);
 const which = el('select', 'gr-input s-lang');
 which.setAttribute('aria-label', tr`語言`);
-const order = seg([['added', tr`最近`], ['title', tr`書名`], ['author', tr`作者`]], sort, (v) => { sort = v; keep({ shelf_sort: v }); afresh(); });
-order.node.setAttribute('aria-label', tr`排序`);
-order.node.classList.add('gr-full', 's-order');
-tools.append(find, which, order.node);
+const order = el('select', 'gr-input s-order');
+order.setAttribute('aria-label', tr`排序`);
+order.append(...[['added', tr`最近讀過`], ['title', tr`書名順序`], ['author', tr`作者順序`]].map(([v, text]) => new Option(text, v)));
+order.addEventListener('change', () => { sort = order.value; keep({ shelf_sort: sort }); afresh(); });
+tools.append(find, which, order);
 head.append(top, tools);
 
 /** 一區：標題（按了折疊）、第幾頁、書。key＝存哪個設定（折不折、一頁幾列，每台裝置各記各的）；drawTile＝怎麼畫一本。
@@ -575,7 +576,7 @@ async function settings(open = openProgram, at) {
     for (const x of values.shelf_hide) away.add(x);
     for (const [x, key] of [[mine, 'shelf'], [rest, 'library']]) { x.open = !values[`${key}_fold`]; x.rows = values[`${key}_rows`]; }
     await loadPacks();
-    order.set(sort);
+    order.value = sort;
     await loadShelf();
     countReview();
   } catch (e) {
