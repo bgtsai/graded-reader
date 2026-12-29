@@ -29,13 +29,14 @@ You can use it without one. Rewriting and translation need a model, either on th
 | Read EPUBs, shelf, bookmarks, contents, reading progress | ✓ | ✓ |
 | Calibre library, a folder of EPUBs, or drag an EPUB onto the shelf | ✓ | ✓ |
 | Dictionary for English words (pronunciation, Chinese definitions), read aloud | ✓ | ✓ |
-| Word list and reviews | ✓ | ✓ |
+| Word list, reviews, importing your own word lists | ✓ | ✓ |
 | Estimated level of the original, for English books | ✓ | ✓ |
 | Fonts, layout, light and dark, reading on a phone or tablet | ✓ | ✓ |
 | Rewrite the text at A2, B1, B2 or C1 | – | ✓ |
 | Translation; rewrite, original or translation side by side | – | ✓ |
 | Name list: a name is translated the same way through the whole book, and you can change it | – | ✓ |
 | What a word means in this sentence, whole-sentence translation | – | ✓ |
+| Review stories: today’s words written into a short story | – | ✓ |
 | Save as a rewritten or bilingual EPUB | – | ✓ |
 
 Finished rewrites and translations stay on your computer, so you can still read them later without a model.
