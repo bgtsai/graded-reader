@@ -250,7 +250,7 @@ def run(root=ROOT):
 MUTANTS = [
     ("web/shelf.js", "tr`圖片書`", "tr`圖片書`  /* 對照 */", None),
     ("web/shelf.js", "tr`圖片書`", "'圖片書'", "沒有包 tr"),
-    ("web/shelf.js", "tr`讀到 ${", "`讀到 ${", "沒有包 tr"),
+    ("web/shelf.js", "'aria-description', tr`讀到 ${", "'aria-description', `讀到 ${", "沒有包 tr"),
     ("graded_reader/server.py", 'BadSetting(tr("沒有這種母語。"))', 'BadSetting("沒有這種母語。")', "沒有包 tr"),
     ("graded_reader/text.py", "_words = {}\n", '_words = {}\n\ndef x(a=tr("甲")):\n    pass\n', "最外層用了 tr()"),
     ("web/tips.js", "import { tr } from", "import { tr as other } from", "用了 tr 沒有 import"),
