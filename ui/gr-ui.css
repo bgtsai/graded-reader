@@ -343,7 +343,7 @@
 @media (max-width:560px){ /* 手機一列剛好四顆：平均分滿，左右都切齊 */
  html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4),html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4)~.gr-btn{flex:1 1 0;width:auto}
 }
-.gr-acts.gr-thirds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.gr .gr-thirds>.gr-btn{width:auto;min-width:0}[data-wide] .gr .gr-thirds>.gr-btn{padding:0 var(--gr-s1);font-size:var(--gr-fs-sm)} /* 上面是三格的分段選項：按鈕對著那三格 */
+html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}html:not([data-wide]) .gr .gr-thirds>.gr-btn{width:auto;min-width:0} /* 上面是三格的分段選項：按鈕對著那三格。字長的母語放不下，照平常的排 */
 .gr-acts.gr-far{margin-top:var(--gr-s6)} /* 一整頁一步的，離內容遠一點 */
 
 /* 進度光圈：四周一圈，不擋點擊。要在閱讀器工具列（999999）上面：從上緣中間開始亮，被蓋住就看不到前三成 */
