@@ -379,8 +379,8 @@ def shelf(c):
     ok("〔選擇〕選好就存", until(f"document.querySelector('#s-library').value === {json.dumps(str(other))}") and saved("library_path") == str(other) and picked == [("library", str(lib))], picked)
     pg.keyboard.press("Escape")
     c.app.settings.update({"library_path": str(lib)})
-    # 格線：按鈕都是 1 格，沒有半像素
-    odd = js("[...document.querySelectorAll('.gr-btn')].filter((b) => b.offsetParent && b.getBoundingClientRect().width !== 73).map((b) => b.textContent)")
+    # 格線：按鈕都是 1 格（模型狀態那顆是 2 格），沒有半像素
+    odd = js("[...document.querySelectorAll('.gr-btn')].filter((b) => b.offsetParent && b.getBoundingClientRect().width !== (b.closest('.gr-teller') ? 154 : 73)).map((b) => b.textContent)")
     ok("按鈕都是一格寬", odd == [], odd)
     pg.set_viewport_size({"width": 420, "height": 800})
     c.rest(150)

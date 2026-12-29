@@ -198,11 +198,11 @@ LOOK = r"""(FREE) => {
   for (const e of all.filter((x) => x.matches('button,input,select'))) { const r = box(e); if ((r.left < edge.left - 1 || r.right > edge.right + 1) && r.bottom > 0 && r.top < innerHeight) say('超出邊界', e, `${Math.round(r.left)}～${Math.round(r.right)}`); }
   // 7. 蓋在上面：控制項的正中間要點得到自己
   // 短文的查字卡片會蓋到上面的按鈕或下面〔這一篇的字〕：它浮在點到的字旁邊，點外面就關，不算
-  for (const e of all.filter((x) => x.matches('button,input,select,a[href]'))) {
+  for (const e of all.filter((x) => x.matches('button,input,select,a[href]') && css(x).pointerEvents !== 'none')) { // 封面上的圓圈沒有東西可以打開時只是記號，故意讓手指點到封面
     const r = box(e), x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
     const hit = document.elementFromPoint(x, y);
-    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.gr-toast') && !(hit.closest('.gr-peek') && !e.closest('.gr-peek')) && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
+    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.gr-toast') && !(hit.closest('.gr-peek') && !e.closest('.gr-peek')) && !(hit.closest('.gr-teller>.gr-panel') && !e.closest('.gr-teller')) && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
   }
   // 8. 深色時字色要跟著換（<dialog> 不繼承頁面的字色）
   const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); return .3 * r + .6 * g + .1 * b; };
@@ -316,6 +316,14 @@ def pages(c, book):
                 app.start_engine()
             was.clear()
 
+    def working():
+        """假裝模型正在做排第一的那一本：狀態直接推給頁面，小程式那邊沒有變。"""
+        st = c.app.prep.status()
+        c.app.hub.send("engine", state="ready", message=tr("模型準備好了"), model="", source=0)
+        c.app.hub.send("prep", **{**st, "state": "work", "percent": 62, "eta_s": 1300}, n=10 ** 6)
+        c.app.hub.send("doing", doing={"what": "book", "book_id": st["book_id"], "title": "The Strange Case of Dr Jekyll and Mr Hyde", "level": "C1"})
+        c.rest(300)
+
     def tucked(*what):
         """書卡上收起來的資訊。用完要還原，別的頁面才照平常的樣子量。"""
         c.app.settings.update({"shelf_hide": list(what)})
@@ -377,6 +385,8 @@ def pages(c, book):
         "書架 浮出的卡片 右邊": lambda: (queued(), tucked("grade", "state", "own", "zh"), go("/"), out(1), tucked()),
         "書架 顯示什麼": lambda: (queued(False), go("/"), c.pg.locator(".s-c4 .gr-btn").click(), c.rest(300)),
         "書架 排隊": lambda: (queued(), go("/"), c.pg.locator(".gr-ready-foot:not([hidden])").nth(1).wait_for(), c.rest(200), c.js("document.querySelector('.gr-ready-foot:not([hidden])').scrollIntoView({ block: 'end' })"), c.rest(100)),  # 下一頁才復原，量的時候要還在排
+        "書架 模型狀態": lambda: (queued(), go("/"), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
+        "書架 模型狀態 處理中": lambda: (queued(), go("/"), working(), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
         "書架 回收桶": lambda: (queued(False), go("/"), click(tr("回收桶")), c.rest(300)),
         "設定": lambda: (source(0), sets("model")),
         "設定 分類": lambda: sets(),

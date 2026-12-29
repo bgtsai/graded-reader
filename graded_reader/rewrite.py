@@ -179,6 +179,10 @@ class Ask:
         self.dropped = False
 
 
+def _errand(note, idle=None):
+    return {"what": "story" if (note or {}).get("kind", "").startswith("STORY") else "words" if idle else "ask"}
+
+
 class Rewriter:
     def __init__(self, db, settings, engine, hub, dictionary, said, pair_of):
         self.store, self.db, self.settings, self.engine, self.hub, self.dict, self.prompts = Store(db, said), db, settings, engine, hub, dictionary, said
@@ -194,6 +198,7 @@ class Rewriter:
         self._edited = {}         # 剛改過提示詞的 (語言, 難度) → 語言：跟換模型一樣，等手上這一批停下來才換
         self._new_engine = None   # 換模型來源：等手上這一批停下來才換
         self._running = None      # 正在做的一批
+        self._main, self._side, self._told = {}, [], {}  # 現在在做什麼（給書架看的）：排隊做的那一件、跟它同時跑的（外部 API 的查字與短文）、上次推出去的
         self._idling = ""         # idle＝正在做閒著時找的事，誰來都讓；meek＝在寫短文，讓查字與改寫
         self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None。外部 API 要錢，那時能做什麼由 server.py 的 _idle() 決定
         self.prep = None          # 由外面接上：背景處理（prep.py）
@@ -365,7 +370,10 @@ class Rewriter:
             if old:
                 old.cancel()
             self._aside[slot] = call
-        step = engine.journal.step("查字或整句")
+        step, side = engine.journal.step("查字或整句"), _errand(note)
+        with self._cv:
+            self._side.append(side)
+        self._doing()
         try:
             return call.text().strip()
         except Cancelled as e:
@@ -380,6 +388,23 @@ class Rewriter:
             with self._cv:
                 if self._aside.get(slot) is call:
                     del self._aside[slot]
+                self._side.remove(side)
+            self._doing()
+
+    @property
+    def doing(self):
+        """模型現在在做什麼：{what: near 正在讀的那幾頁／book 背景處理／ask 查字／words 單詞本的中文／story 短文, book_id, title, level}，沒事是空的。"""
+        return self._main or (self._side[-1] if self._side else {})
+
+    def _doing(self, main=None):
+        """有變就推給頁面。一件接著一件做的時候中間不會變成空的：真的沒有下一件才叫這裡清掉。"""
+        with self._cv:
+            if main is not None:
+                self._main = main
+            now = self.doing
+            if now != self._told:
+                self._told = now
+                self.hub.send("doing", doing=now)
 
     def progress(self, plan=None):
         """目前頁的進度與往後備好幾頁。"""
@@ -469,6 +494,7 @@ class Rewriter:
                     if job:
                         break
                     # 等：新的狀態、模型好了，或停留時間到
+                    self._doing({})
                     p = self._next_plan
                     wait = max(0.01, p.at - time.monotonic()) if p else 5
                     self._cv.wait(wait)
@@ -587,7 +613,9 @@ class Rewriter:
         if a.dropped:
             return
         self._idling = "idle" if a.on_done else "meek" if a.meek else ""
-        call = self._begin("複習短文" if a.note["kind"].startswith("STORY") else "補單詞本的中文" if a.on_done else "查字或整句", a.messages, a.max_tokens, a.note)
+        what = _errand(a.note, a.on_done)
+        self._doing(what)
+        call = self._begin({"story": "複習短文", "words": "補單詞本的中文", "ask": "查字或整句"}[what["what"]], a.messages, a.max_tokens, a.note)
         try:
             a.answer = call.text().strip()
         except Cancelled:
@@ -651,6 +679,7 @@ class Rewriter:
         begin = time.monotonic()
         units = job["units"]
         self.hub.send("batch", level=level, stage=job["stage"])
+        self._doing({"what": "book" if job["stage"] == "book" else "near", "book_id": plan.book_id, "title": plan.title, "level": level})
         watcher = threading.Event()
         threading.Thread(target=self._guard, args=(watcher,), daemon=True).start()
         try:

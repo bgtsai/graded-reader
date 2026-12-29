@@ -1338,7 +1338,7 @@ def events(app, req):
     try:
         req.close_connection = True
         req.start_stream("text/event-stream; charset=utf-8")
-        first = {"type": "hello", "version": __version__, "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot(), "prep": app.prep.tell()}
+        first = {"type": "hello", "version": __version__, "engine": app.engine.snapshot(), "progress": app.rewriter.progress(), "download": app.download.snapshot(), "prep": app.prep.tell(), "doing": app.rewriter.doing}
         req.wfile.write(sse(first, req.veil))
         while True:
             try:

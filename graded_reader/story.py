@@ -461,7 +461,7 @@ class Stories:
                     self.hub.send("story")
                 else:
                     self._fails += 1
-            return ask, size, told
+            return ask, size, told, {"kind": "STORY-ZH"}
         if not what:
             return None
         source, targets = rest

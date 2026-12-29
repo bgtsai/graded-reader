@@ -187,6 +187,24 @@ export function pill(onClick) {
   b.addEventListener('click', onClick);
   return { node: b, set(state, text) { b.dataset.state = state; label.textContent = text; } };
 }
+/** 狀態鈕：圓點＋現在怎樣＋右邊一個數字，按下去在下面打開一塊寫細節的（box）。點外面、Esc、焦點移開就收起來；打開著的時候內容照樣會更新，所以只改 box 裡面、不重做整塊。
+    放在自己一格的 node 裡，多寬由頁面的格線決定。 */
+export function teller(label) {
+  const node = el('div', 'gr-teller'), b = el('button', 'gr-btn gr-raised'), text = el('span', 'gr-line1'), tail = el('span', 'gr-teller-n'), box = el('div', 'gr-panel');
+  b.type = 'button';
+  b.setAttribute('aria-haspopup', 'dialog');
+  b.append(el('span', 'gr-dot'), text, tail);
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-label', label);
+  node.append(b, box);
+  const open = (on) => { box.hidden = !on; b.setAttribute('aria-expanded', String(on)); };
+  open(false);
+  b.addEventListener('click', () => open(box.hidden));
+  addEventListener('pointerdown', (e) => { if (!box.hidden && !(e.target instanceof Node && node.contains(e.target))) open(false); }, true);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !box.hidden && !document.querySelector('dialog[open]')) { open(false); b.focus(); } }, true);
+  node.addEventListener('focusout', (e) => { if (e.relatedTarget && !node.contains(e.relatedTarget)) open(false); });
+  return { node, box, set(state, says, n = '') { b.dataset.state = state; reword(text, says); reword(tail, n); b.setAttribute('aria-label', [label, says, n].filter(Boolean).join(' ')); } };
+}
 export function seg(options, value, onChange) {
   const box = el('div', 'gr-seg');
   box.setAttribute('role', 'group');

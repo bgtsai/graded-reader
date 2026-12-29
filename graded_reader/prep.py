@@ -456,7 +456,8 @@ class Prep:
         out = {"state": state, "books": shares, **more}
         if left:
             b, eta = left[0]
-            out.update(book_id=b["id"], title=b["title"], percent=shares.get(b["id"], 0), eta_s=round(eta), more=len(left) - 1, queue={x["id"]: n for n, (x, _) in enumerate(left) if n})
+            out.update(book_id=b["id"], title=b["title"], percent=shares.get(b["id"], 0), eta_s=round(eta), more=len(left) - 1, queue={x["id"]: n for n, (x, _) in enumerate(left) if n},
+                       next={"book_id": left[1][0]["id"], "title": left[1][0]["title"], "eta_s": round(left[1][1])} if len(left) > 1 else None)
         return out
 
     def tell(self):

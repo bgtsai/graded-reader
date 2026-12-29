@@ -120,6 +120,18 @@
 [data-state="busy"]>.gr-dot{background:var(--gr-busy)}[data-state="ok"]>.gr-dot{background:var(--gr-ok)}
 [data-state="warn"]>.gr-dot{background:var(--gr-warn)}[data-state="bad"]>.gr-dot{background:var(--gr-bad)}
 
+/* 狀態鈕（teller）：左邊圓點與現在怎樣、右邊數字與小箭頭，下面打開的那一塊跟按鈕左緣對齊 */
+.gr-teller{position:relative}
+.gr .gr-teller.gr-teller>.gr-btn{width:100%;justify-content:flex-start;gap:var(--gr-s2);padding:0 var(--gr-s3)}
+.gr-teller>.gr-btn>.gr-line1{flex:1 1 0;text-align:left}
+.gr-teller-n{color:var(--gr-dim);font-variant-numeric:tabular-nums}
+.gr-teller>.gr-btn::after{content:"";flex:0 0 auto;width:6px;height:6px;margin-top:-3px;border:solid var(--gr-dim);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.gr-teller>.gr-panel{position:absolute;z-index:2;top:calc(100% + var(--gr-s2));left:0;max-width:calc(100vw - var(--gr-s4)*2)}
+/* 名稱對一兩行字：名稱跟第一行切齊；第二行是細節 */
+.gr-pairs{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--gr-s3) var(--gr-s4);margin:0}
+.gr-pairs>dt{color:var(--gr-dim)}.gr-pairs>dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.gr-sm:not([hidden])+.gr-pairs{margin-top:var(--gr-s3);padding-top:calc(var(--gr-s3) - 1px);border-top:1px solid var(--gr-line)}
+
 /* 分段選項：一格一個選項 */
 .gr .gr-seg{display:inline-flex;flex:0 0 auto;gap:var(--gr-s4);padding:4px;border-radius:var(--gr-r-box);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .gr .gr-seg>button{position:relative;width:calc(var(--gr-col) - 8px);height:var(--gr-h);padding:0;border-radius:var(--gr-r);white-space:nowrap;cursor:pointer;color:var(--gr-dim)}

@@ -1,6 +1,6 @@
 // 背景處理：狀態怎麼寫、開關（選書頁的〔設定〕與閱讀頁的「改寫」分組共用）、書架上控制全部的那一列。
-import { btn, el, setOff, toggle } from '/ui/gr-ui.js';
-import { tr } from '/ui/text.js';
+import { btn, el, reword, setOff, teller, toggle } from '/ui/gr-ui.js';
+import { native, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 
 export const span = (s) => (s >= 5400 ? tr`${(s / 3600).toFixed(1)} 小時` : s >= 90 ? tr`${Math.round(s / 60)} 分` : tr`${s} 秒`);
@@ -14,17 +14,56 @@ export function prepText(p) {
   return tr`${p.state === 'work' ? tr`處理中` : tr`等模型：`}《${p.title}》${p.percent}%，約剩 ${span(p.eta_s)}${more}`;
 }
 
-/** 書架上控制全部的：said 現在在做什麼、acts 三顆按鈕，放哪裡由書架頁決定。onPrep(狀態)＝按了之後；onWrong(訊息)。 */
+const named = (kinds) => kinds.map((k) => (k === 'ZH' || k.startsWith('T-') ? native : k)).join(tr`、`);
+const titled = (t) => tr`《${t}》`;
+const OFF = { loading: tr`載入中`, warming: tr`載入中`, paused: tr`模型暫停`, stopped: tr`沒有啟動`, none: tr`沒有模型`, error: tr`模型出錯` };
+const ERRAND = { ask: tr`查字`, words: tr`補單詞本的中文`, story: tr`複習短文` };
+
+/** 模型現在怎樣（書架標題旁邊那顆）。engine＝模型的狀態、doing＝手上這一件（rewrite.py 的 doing）、p＝背景處理的狀態。
+    回傳 { state 圓點, text 按鈕上的字, n 右邊的數字, rows: [[名稱, 第一行, 第二行]…] }。 */
+export function modelState(engine, doing, p) {
+  const ready = engine.state === 'ready', off = p.state === 'off', what = ready ? doing.what : '', book = p.book_id ? p : null;
+  const share = (id, k) => { const [have, all] = p.detail?.[id]?.share[k] ?? [0, 1]; return have >= all ? 100 : Math.min(99, Math.floor((100 * have) / all)); };
+  const left = (b) => [named((p.detail?.[b.book_id]?.kinds ?? []).filter((k) => share(b.book_id, k) < 100)), tr`約 ${span(b.eta_s)}`].filter(Boolean).join(tr`，`);
+  const rows = [], mine = what === 'book' && doing.book_id === book?.book_id;
+  if (what === 'book') rows.push([tr`現在：`, titled(doing.title), mine ? tr`${named([doing.level])} ${share(doing.book_id, doing.level)}%，整本約剩 ${span(book.eta_s)}` : named([doing.level])]);
+  else if (what === 'near') rows.push([tr`現在：`, titled(doing.title), tr`正在讀的這幾頁，${named([doing.level])}`]);
+  else if (what) rows.push([tr`現在：`, ERRAND[what], '']);
+  else rows.push([tr`現在：`, ready ? tr`沒有在處理` : tr`停著`, '']);
+  const line = book ? [...(mine ? [] : [book]), ...(p.next ? [p.next] : [])] : [], total = book ? p.more + (mine ? 0 : 1) : 0;
+  if (line.length) rows.push([tr`接著：`, titled(line[0].title), left(line[0])]);
+  if (total > 1) rows.push([tr`再來：`, tr`還有 ${total - 1} 本`, '']);
+  if (off) rows.push([tr`接著：`, tr`全部暫停中`, '']);
+  else if (!line.length && !mine) rows.push([tr`接著：`, prepText(p), '']);
+  const text = !ready ? OFF[engine.state] ?? OFF.stopped : what ? tr`處理中` : off ? tr`已暫停` : tr`待命中`;
+  return { state: engine.state === 'error' ? 'bad' : !ready || !what && off ? 'idle' : what ? 'busy' : 'ok', text, n: mine ? `${book.percent}%` : '', rows };
+}
+
+/** 書架上控制全部的：said 模型現在怎樣（按了看現在在做什麼、接著做什麼）、acts 三顆按鈕，放哪裡由書架頁決定。onPrep(狀態)＝按了之後；onWrong(訊息)。 */
 export function prepAll(onPrep, onWrong) {
-  const said = el('div', 'gr-sm gr-line1');
+  const status = teller(tr`模型`), message = el('div', 'gr-sm'), list = el('dl', 'gr-pairs'), said = status.node;
+  let drawn = '';
   const send = (go) => async () => { try { onPrep(await api('PUT', '/api/prep', { do: go })); } catch (e) { onWrong(e.message); } };
   const stop = btn(tr`全部暫停`, send('stop')), resume = btn(tr`接續之前`, send('resume')), start = btn(tr`全部開始`, send('start'));
   const acts = [stop, resume, start];
-  said.setAttribute('role', 'status');
-  return { said, acts, show(p, any) { // any＝書架上有可以準備的書：先把位置留好，資料來了才不會往下跳
+  status.box.append(message, list);
+  return { said, acts, /** 按鈕上的字與打開的那一塊。 */ tell(engine, doing, p) {
+    const { state, text, n, rows } = modelState(engine, doing, p);
+    status.set(state, text, n);
+    const says = ['error', 'none'].includes(engine.state) ? engine.message : engine.source ? tr`用外部 API（${engine.model}）` : ''; // 其他的按鈕上已經寫了，不重複
+    reword(message, says);
+    message.hidden = !says;
+    message.classList.toggle('gr-is-bad', state === 'bad');
+    if (drawn === JSON.stringify(rows)) return;
+    drawn = JSON.stringify(rows);
+    list.replaceChildren(...rows.flatMap(([name, first, second]) => {
+      const dd = el('dd');
+      dd.append(el('div', '', first), ...(second ? [el('div', 'gr-sm', second)] : []));
+      return [el('dt', '', name), dd];
+    }));
+  }, show(p, any) { // any＝書架上有可以準備的書：先把位置留好，資料來了才不會往下跳
     const books = Object.values(p.detail ?? {}), off = p.state === 'off', held = (...how) => books.some((d) => how.includes(d.hold));
     for (const x of [said, ...acts]) x.hidden = !any;
-    said.textContent = said.title = !books.length ? '' : off ? tr`全部暫停中` : prepText(p);
     const set = (b, bad, why, hint) => { setOff(b, bad, why); if (!bad) b.title = hint; };
     set(stop, off || !['work', 'wait'].includes(p.state), off ? tr`已經全部暫停了` : tr`現在沒有在處理`, tr`每一本都停下來，記得哪幾本原本在做`);
     set(resume, !off && !held('all'), tr`沒有跟著全部暫停的書`, tr`只接著做全部暫停之前在做的，單獨暫停的繼續停著`);

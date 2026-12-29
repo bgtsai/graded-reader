@@ -22,7 +22,7 @@ const SHELF_SORTS = { title: (a, b) => by.compare(a.title, b.title), author: (a,
 const LOCKED = tr`這本書有加密（DRM），打不開。`;
 const app = document.getElementById('app');
 const away = new Set(); // 書卡上收起來的資訊（SHOWS 的代碼）
-let shelf = [], all = null, shown = [], problem = null, reading = null, sort = 'added', lang = '', packs = [], langs = [], engine = { state: 'stopped', message: '' }, prep = { state: 'off', books: {} }, program = null;
+let shelf = [], all = null, shown = [], problem = null, reading = null, sort = 'added', lang = '', packs = [], langs = [], engine = { state: 'stopped', message: '' }, doing = {}, prep = { state: 'off', books: {} }, program = null;
 
 followScheme(document.body);
 const packOf = (code) => packs.find((p) => p.code === code); // 勾選的、看得了書的語言：{ code, name, levels, level 預設的那一級 }
@@ -336,8 +336,9 @@ function openShows() {
   box.node.append(el('div', 'gr-sm', tr`關掉的不會不見，會放進浮出的卡片：滑鼠在封面上停一下就出現；手機、平板點封面右下角的圓圈。每台裝置各記各的。`), list);
   box.open();
 }
+const telling = () => whole.tell(engine, doing, prep);
 let able = false; // 書架上有沒有可以準備的書（不只看這一頁）
-const readies = () => { whole.show(prep, able); for (const box of blocks.values()) box.show(); };
+const readies = () => { whole.show(prep, able); telling(); for (const box of blocks.values()) box.show(); };
 
 function drawShelf({ stay = false } = {}) {
   drawUsual();
@@ -560,6 +561,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) agai
 
 live((e) => {
   if (e.type === 'hello' || e.type === 'engine') engine = e.type === 'hello' ? e.engine : e;
+  if (e.type === 'hello' || e.type === 'doing') doing = e.doing;
+  if (['hello', 'engine', 'doing'].includes(e.type)) telling();
   if (e.type === 'hello' || e.type === 'prep') {
     if (e.type === 'hello') prep = { n: 0 }; // 重新連上：小程式可能重開過，編號從頭算
     took(e.prep ?? e);
