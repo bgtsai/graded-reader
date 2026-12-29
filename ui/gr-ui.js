@@ -18,7 +18,6 @@ export function btn(text, onClick, { wide = false } = {}) {
   b.addEventListener('click', (e) => { if (!off(b)) onClick?.(e); });
   return b;
 }
-// 停用用 aria-disabled 不用 disabled：停用的按鈕仍要收得到滑鼠，才能顯示原因
 /** 刻度表：names 每一段的名字，at＝落在哪一點（0～段數，整數是交界）。快到交界時說明會寫靠近哪一段。 */
 export function scale(names, at, what, note = '') {
   const i = Math.min(names.length - 1, Math.floor(at)), part = at - i, near = part < .2 ? names[i - 1] : part > .8 ? names[i + 1] : '';
@@ -30,6 +29,26 @@ export function scale(names, at, what, note = '') {
   node.append(tip, ...names.map((n, k) => { const e = el('span', '', n); if (k === i) e.dataset.on = ''; return e; }));
   return node;
 }
+/** 刻度尺：把 0～1 的滑桿 slider 畫成一把尺。room＝放滑桿的那一格；刻度 1% 一小格、10% 一條長的，太窄就變疏。 */
+const RULER_THUMB = 23, RULER_NEAREST = 6; // 把手的寬（樣式裡一樣）；刻度最密隔幾 px
+export function ruler(room, slider) {
+  const pen = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  pen.setAttribute('aria-hidden', 'true');
+  room.prepend(pen);
+  const draw = () => {
+    const w = slider.offsetWidth - RULER_THUMB, h = slider.offsetHeight;
+    if (w <= 0) return;
+    const every = [1, 2, 5, 10].find((k) => w * k / 100 >= RULER_NEAREST) ?? 10, lines = [];
+    for (let i = 0; i <= 100; i += every) {
+      const long = i % 10 === 0, x = Math.round(RULER_THUMB / 2 + w * i / 100 - 0.5);
+      lines.push(`<rect x="${x}" y="${h - (long ? 16 : 8)}" width="1" height="${long ? 16 : 8}"${long ? ' data-long=""' : ''}/>`);
+    }
+    pen.innerHTML = lines.join('');
+  };
+  new ResizeObserver(draw).observe(slider);
+  draw();
+}
+// 停用用 aria-disabled 不用 disabled：停用的按鈕仍要收得到滑鼠，才能顯示原因
 export function setOff(b, on, why = '') {
   b.setAttribute('aria-disabled', String(!!on));
   b.title = on ? why : '';

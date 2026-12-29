@@ -457,4 +457,25 @@
  .cwfm-panel.gr-dress .cwfm-color-mode-tab,.cwfm-panel.gr-dress .cwfm-confirm-cancel,.cwfm-panel.gr-dress .cwfm-btn-danger-outline{height:36px;line-height:36px}
 }
 
+/* 閱讀進度的刻度尺（gr-ui.js 的 ruler）：一整條高 32，左右各切一格方的放翻頁，中間是刻度與指針。閱讀器自己有寫按鈕與滑桿的樣子，選擇器要比它長 */
+.gr-ruler{display:flex;flex:1 1 0;min-width:0;height:32px;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.gr.gr-ruler>button.gr-ruler-turn.gr-ruler-turn{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:32px;height:32px;padding:0;border:0;border-radius:var(--gr-r) 0 0 var(--gr-r);background:none;box-shadow:inset -1px 0 0 var(--gr-line);cursor:pointer}
+.gr.gr-ruler>button.gr-ruler-turn.gr-ruler-turn:last-child{border-radius:0 var(--gr-r) var(--gr-r) 0;box-shadow:inset 1px 0 0 var(--gr-line)}
+@media (hover:hover){.gr.gr-ruler>button.gr-ruler-turn.gr-ruler-turn:hover{background:var(--gr-tile-hov)}}
+.gr.gr-ruler>button.gr-ruler-turn.gr-ruler-turn:active{background:var(--gr-line)}
+.gr.gr-ruler>.gr-ruler-room{position:relative;display:block;flex:1 1 0;min-width:0;height:32px}
+.gr-ruler-room>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:var(--gr-dim);opacity:.6}
+.gr-ruler-room>svg>[data-long]{fill:var(--gr-fg)}
+.gr.gr-ruler>.gr-ruler-room>input[type="range"]{position:relative;display:block;width:100%;height:32px;margin:0;padding:0;appearance:none;-webkit-appearance:none;background:none;cursor:pointer}
+.gr.gr-ruler>.gr-ruler-room>input[type="range"]:focus-visible{outline-offset:-2px;border-radius:var(--gr-s1)}
+/* 把手寬 23 好按，看得到的只有中間 3 的指針。兩種瀏覽器的寫法不能合成一條 */
+.gr.gr-ruler>.gr-ruler-room>input[type="range"]::-webkit-slider-runnable-track{height:32px;background:none}
+.gr.gr-ruler>.gr-ruler-room>input[type="range"]::-webkit-slider-thumb{-webkit-appearance:none;width:23px;height:32px;margin:0;border:0;border-radius:0;background:linear-gradient(var(--gr-accent),var(--gr-accent)) center/3px 24px no-repeat}
+.gr.gr-ruler>.gr-ruler-room>input[type="range"]::-moz-range-track{height:32px;background:none}
+.gr.gr-ruler>.gr-ruler-room>input[type="range"]::-moz-range-thumb{width:23px;height:32px;border:0;border-radius:0;background:linear-gradient(var(--gr-accent),var(--gr-accent)) center/3px 24px no-repeat}
+/* 尺的右邊：上面百分比、下面第幾頁／共幾頁，兩列合起來跟尺一樣高。寬度固定，數字變了不跳 */
+.gr-ruler-at{flex:0 0 auto;width:var(--gr-col);text-align:right;font-variant-numeric:tabular-nums}
+.gr.gr-ruler-at>span{display:block;min-width:0;height:16px;font-size:var(--gr-fs-sm);line-height:16px;color:var(--gr-dim);white-space:nowrap}
+.gr.gr-ruler-at>span:first-child{color:var(--gr-fg)}
+
 @media (prefers-reduced-motion:reduce){.gr *,.gr-ring,.gr-ring *,.gr-mark{transition:none!important;animation:none!important}.gr-ring .gr-ring-g{display:none}}

@@ -1,5 +1,6 @@
 // 接上閱讀器（mod）。閱讀器執行前先裝好 window.__gr，建置時換進去的幾處會呼叫這裡。
 import { convertDoc, convertsBook } from '../hanzi.js';
+import { counter } from './counter.js';
 import { type } from './type.js';
 import { CSS, Positions, cfiFilter, restore, show, shownText } from './position.js';
 
@@ -36,12 +37,13 @@ export { top };
 
 /** onToolbar(工具列, 中間的空位)：閱讀器做好那一塊時呼叫。panel：重新分類設定面板的那個物件。 */
 export function install(onToolbar, panel) {
-  window.__gr = { shownText, attach, toolbar: onToolbar, panel, type, top, room, arrow, arrowX, NARROWEST, script: { on: convertsBook(), doc: convertDoc } };
+  window.__gr = { shownText, attach, toolbar: onToolbar, panel, counter, type, top, room, arrow, arrowX, NARROWEST, script: { on: convertsBook(), doc: convertDoc } };
 }
 
 function attach(m) {
   mod = m;
   const { view } = m;
+  counter.view = view;
   const old = window.__cwfm.cfiFilter;
   window.__cwfm.cfiFilter = (n) => cfiFilter(n) ?? old(n);
 

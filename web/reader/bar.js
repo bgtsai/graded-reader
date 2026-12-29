@@ -3,6 +3,7 @@ import { btn, el, icon, pill, ring, seg, setOff } from '/ui/gr-ui.js';
 import { native, tr } from '/ui/text.js';
 import { rememberScheme } from '../theme.js';
 import { api } from './store.js';
+import { counter } from './counter.js';
 
 const SHELF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<path d="M4 4v16"/><path d="M9 4v16"/><path d="m14 4.5 5.5 15"/><path d="M3 20h18"/></svg>';
@@ -240,7 +241,7 @@ export class Bar {
     const html = document.documentElement;
     const set = this.applyTheme = () => {
       const dark = html.dataset.cwfmScheme === 'dark';
-      for (const n of [this.center, this.panel, this.gap, this.menu, this.notice, this.card?.node, this.card?.peek, ...(this.group?.nodes ?? [])]) n?.classList.toggle('gr-dark', dark);
+      for (const n of [this.center, this.panel, this.gap, this.menu, this.notice, this.card?.node, this.card?.peek, ...counter.nodes, ...(this.group?.nodes ?? [])]) n?.classList.toggle('gr-dark', dark);
       if (html.dataset.cwfmScheme) rememberScheme(dark);
       if (this.doc) this.paint(this.doc);
     };

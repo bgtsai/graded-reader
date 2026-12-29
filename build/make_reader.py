@@ -88,6 +88,9 @@ APP = [
      "            ruler: { show: cwfmSliderMagnify, jump: cwfmSliderJumpTo, peek: cwfmPanelPeek } });\n"
      "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版"),
     ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || document.querySelector('.read-pop:not([hidden])')) return;"),
+    # 進度條畫成刻度尺，右邊多一列第幾頁（web/reader/counter.js）
+    ("進度條", "        document.body.appendChild(bgLayer);\n        document.body.appendChild(bar);\n", "        document.body.appendChild(bgLayer);\n        document.body.appendChild(bar);\n        window.__gr.counter.dress({ prev: prevBtn, room: progressWrap, slider, next: nextBtn, label: progressLabel });\n"),
+    ("頁數", "                progressLabel.textContent = Math.round(fraction * 100) + '%';\n", "                progressLabel.textContent = Math.round(fraction * 100) + '%';\n                window.__gr.counter.show();\n"),
     ("上方工具列", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);", "document.body.appendChild(topBgLayer);\n        document.body.appendChild(bar);\n        window.__gr.toolbar(bar, spacer);"),
     # 對位時找「前一個字、後一個字」不能找到藏起來的原文
     ("往後找字 1", "const tw0 = " + WALK + ";\n            if (child)", "const tw0 = " + WALK_SHOWN + ";\n            if (child)"),

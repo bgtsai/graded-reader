@@ -613,6 +613,7 @@ export class Compare {
   report(reason) {
     const all = Math.max(1, this.wordsUntil({ b: this.blocks.length, n: 0 })), a = this.wordsUntil(this.start), z = this.wordsUntil(this.end);
     this.pageWords = z - a;
+    this.at = { reason, start: a, end: z, all, last: this.end.b >= this.blocks.length };
     this.view.renderer.dispatchEvent(new CustomEvent('relocate', { detail: { reason, range: this.range(), index: this.flow.ch.index, fraction: a / all, size: (z - a) / all, compare: true } }));
   }
 
