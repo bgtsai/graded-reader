@@ -213,7 +213,7 @@ def flow(c):
     c.ctl(delay=0.05)
     level = js("levels()")
     calls = []
-    pg.on("request", lambda r: calls.append(json.loads(r.post_data)["level"]) if r.url.endswith("/rewrite/plan") or r.url.endswith("/api/settings") and "level" in (r.post_data or "") else None)
+    pg.on("request", lambda r: calls.append(json.loads(r.post_data)["level"]) if '"level":' in (r.post_data or "") else None)   # 排程、記在書上、拿存檔，哪一個送出去都算
     pg.keyboard.press("]")
     pg.keyboard.press("]")
     ok("連按兩次：馬上顯示 C1", pg.locator(".read-center .gr-pill").inner_text() == "C1", pg.locator(".read-center .gr-pill").inner_text())
