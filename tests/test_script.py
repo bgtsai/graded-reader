@@ -44,6 +44,7 @@ def steps(c):
     js, ok, pg = c.js, c.ok, c.pg
     book = lambda title, lang, texts: c.add(fx.epub(c.tmp / f"{title}.epub", title=title, lang=lang, chapters=["".join(texts) * 3]))
     hans, hant, none, ja = book("s", "zh-CN", HANS), book("t", "zh-TW", HANT), book("n", "", HANS), book("j", "ja", JA)
+    brief = c.add(fx.epub(c.tmp / "m.epub", title="m", lang="", chapters=[HANS[0]]))  # 太短，看不出是哪種語言：只能靠這一章的字
     kanji = book("k", "ja", ["国会図書館東京都千代田区。"])  # 整章沒有假名，只能靠書標的語言
     c.app.settings.update({"mode": "original", "single": "original"})
 
@@ -70,6 +71,7 @@ def steps(c):
     got = see(hant, "hans")
     ok("繁體書看簡體", "插进电脑" in got and "后来发现里面" in got, got[:80])
     ok("沒標語言的中文書也換", "隨身碟插進電腦" in see(none, "hant"))
+    ok("太短、認不出語言的中文書也換", "隨身碟插進電腦" in see(brief, "hant"))
     plain = see(ja, "as")
     ok("日文書的漢字不動", see(ja, "hant") == plain and see(ja, "hans") == plain and "国会図書館" in see(kanji, "hant"))
     zone = "(() => { __gr.panel.pick(['single', 'zh']); return !__gr.panel.convert.hidden; })()"
@@ -126,7 +128,7 @@ MUTANTS = [
     ("web/hanzi.js", "const ALREADY = 0.05;", "const ALREADY = 0.0500;", None),
     ("web/hanzi.js", "was.get(n)?.text ?? n.data;", "n.data;", "還是同一段"),
     ("web/hanzi.js", "  if (!cuts) return at;", "  return at;", "位置還是對得到"),
-    ("web/hanzi.js", "if (book === null && !isChinese(all)) return 0;", "if (book === null) return 0;", "沒標語言的中文書"),
+    ("web/hanzi.js", "if (book === null && !isChinese(all)) return 0;", "if (book === null) return 0;", "認不出語言的中文書"),
     ("web/hanzi.js", "if (differ <= han * ALREADY) return 0;", "", "不動"),
     ("web/hanzi.js", "want !== HOME ? to(s) : s);", "false ? to(s) : s);", "當場變簡體"),
     ("web/reader/flow.js", "if (!foreign()) {", "if (true) {", "沒有重新載入"),

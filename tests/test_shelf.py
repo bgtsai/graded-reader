@@ -681,7 +681,7 @@ MUTANTS = [
     (SHELF, "async () => { toast.hide(); try { await back(b.id);", "async () => { toast.hide(); try {", "復原"),
     (SHELF, "btn(tr`清空`, () => sure(true))", "btn(tr`清空`, () => act('DELETE', '/api/shelf/removed'))", "清空先問一次"),
     ("ui/gr-ui.css", "{opacity:0;pointer-events:none;transition:opacity .12s}", "{}", "滑鼠沒移上去"),
-    ("ui/gr-ui.css", "@media (hover:hover){\n .gr .gr-book .gr-pick", "@media all{\n .gr .gr-book .gr-pick", "觸控：垃圾桶"),
+    ("ui/gr-ui.css", "@media (hover:hover){\n .gr .gr-book .gr-pick", "@media all{\n .gr .gr-book .gr-pick", "觸控：垃圾桶", "chromium"),  # Firefox 假裝不出沒有滑鼠的裝置
     ("ui/gr-ui.css", ".gr-pick:not([aria-disabled=\"true\"]):focus-visible{opacity:1", ".gr-pick:not([aria-disabled=\"true\"]):active{opacity:1", "用鍵盤移過去"),
     (SHELF, "if (!here.has(b.book_id)) b.book_id = null;", "b.book_id = shelf.find((x) => x.calibre_id === b.id)?.id ?? null;", "別的書庫同號"),
     (SHELF, "e.preventDefault(); const ok", "const ok", "拖一個檔進來"),
@@ -718,7 +718,7 @@ if __name__ == "__main__":
             missed, only = 0, os.environ.get("ONLY", "")
             for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|"))]:
                 BAD.clear()
-                once(ENGINES[0], m)
+                once(m[4] if len(m) > 4 else ENGINES[0], m)
                 hit = any(m[3] in b for b in BAD) if m[3] else not BAD
                 missed += not hit
                 print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)

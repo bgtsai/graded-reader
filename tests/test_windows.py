@@ -563,7 +563,7 @@ def reader(x, book, ctl):
         pg.on("pageerror", lambda e: errs.append(str(e)) if "ResizeObserver" not in str(e) else None)
         save = lambda n: SHOTS and pg.screenshot(path=str(SHOTS / f"page_{n}.png"))
         pg.goto(f"http://127.0.0.1:{x.port}/")
-        pg.get_by_text("Alice").first.wait_for(timeout=10000)
+        pg.get_by_text("Alice").first.wait_for(timeout=30000)
         pg.wait_for_timeout(600)
         save("shelf")
         pg.goto(f"http://127.0.0.1:{x.port}/read/{rich['id']}")

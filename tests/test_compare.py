@@ -120,6 +120,12 @@ def steps(c):
     ok("點到的那句兩邊都標", js("C.doc.querySelectorAll('.gr-mark').length") == 2, js("C.doc.querySelectorAll('.gr-mark').length"))
     ok("標記連斜體字一起", js("[...C.doc.querySelectorAll('.gr-mark *')].every((e) => getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)')"))
     ok("圖片跟書裡一樣大", js("(() => { const a = T.doc().querySelector('img'), l = [...C.page.querySelectorAll('img')]; return l.length === 2 && l.every((x) => x.offsetWidth === a.offsetWidth && x.offsetHeight === a.offsetHeight) })()"))
+    # 圖片晚到（放進去的當下就量，一定還沒載好）也要先佔好一樣大的位子，不然載好那一刻整頁往下推。平常測試裡圖片一放就好，看不出來
+    late = js("""async (url) => { const box = (x) => [x.offsetWidth, x.offsetHeight], a = box(T.doc().querySelector('img')), l = [...C.page.querySelectorAll('img')];
+      // 換掉 src 沒有用：新的載好之前，瀏覽器會繼續用舊的那張排。要放一張全新的
+      const late = l.map((x) => { const n = C.doc.createElement('img'); for (const t of x.attributes) if (t.name !== 'src') n.setAttribute(t.name, t.value); n.src = url; x.replaceWith(n); return n; });
+      const got = late.map((x) => [x.complete, ...box(x)]); late.forEach((x, k) => x.replaceWith(l[k])); return { a, got }; }""", c.base + "/ui/touch.png?late")
+    ok("圖片還沒載好就先佔好一樣大的位子", len(late["got"]) == 2 and all(not g[0] and g[1:] == late["a"] for g in late["got"]), late)
     sound(c, "改寫好")
     c.shot("3_both")
     ok("下面那本書沒有動過", js("T.doc().querySelectorAll('gr-p').length") == 0)
@@ -410,6 +416,9 @@ def cap(c):
         c.shot(f"7_cap_{way}")
         whole(c, way)
         sound(c, "首字放大")
+    rest_plain(c)
+    c.js("T.v.goTo('OEBPS/text/c1.xhtml')")
+    c.until("C.start && !C.start.b && !C.start.n", 5)
     odd(c)
     cold(c)
 
@@ -439,6 +448,23 @@ def whole(c, way):
     first = said.split()[0].strip("“”.,")
     c.ok(f"點放大的字：查的是整個字（{way}）", c.js("document.querySelector('.read-card').innerText").lower().lstrip().startswith(first.lower()), (first, c.js("document.querySelector('.read-card').innerText")))
     c.js("__gr.card.close()")
+
+
+def rest_plain(c):
+    """書只放大章首那個字（:first-of-type::first-letter），後面的段落單獨搬出來也會變成「第一個」：不能跟著放大。"""
+    c.js("T.v.goTo('OEBPS/text/c1.xhtml')")
+    c.until("C.start && !C.start.b && !C.start.n", 5)
+    seen, bad = 0, []
+    for _ in range(20):
+        got = c.js("""() => [...C.page.querySelectorAll('.ind')].filter((p) => !p.querySelector('gr-big')).map((p) => { const css = (x) => C.doc.defaultView.getComputedStyle(p, x), a = css('::first-letter'), b = css(null);
+          return { text: p.textContent.slice(0, 20), letter: [a.fontSize, a.float], body: [b.fontSize, 'none'] }; })""")
+        seen += len(got)
+        bad += [g for g in got if g["letter"] != g["body"]]
+        if seen > 1:
+            break
+        c.js("T.v.next()")
+        c.rest(60)
+    c.ok("只有章首的字放大，後面的段落不跟著", seen > 1 and not bad, (seen, bad[:2]))
 
 
 def odd(c):
@@ -565,12 +591,12 @@ MUTANTS = [
     ("flow.js", "if (!this.swap() || !hit) return;", "this.take(); this.cmp.show(hit ? this.cmp.pointOf(hit) : this.cmp.start, 'page'); if (!hit) return;", "頁首不動"),
     ("flow.js", "const compared = this.cmp.on, at = compared ? this.cmp.leaveAt() : this.pageStart();", "const compared = this.cmp.on, at = null;", "那一句還在畫面上"),
     ("card.js", "flatMap((e) => findWord(e, word)) : [];", "flatMap(() => []) : [];", "字兩邊都標"),
-    ("compare.js", "for (const [k, v] of [['width', `${w}px`], ['height', 'auto'], ['aspect-ratio', `${w} / ${h}`]]) x.style.setProperty(k, v, 'important');", "", "倒著翻回章首"),
+    ("compare.js", "for (const [k, v] of [['width', `${w}px`], ['height', 'auto'], ['aspect-ratio', `${w} / ${h}`]]) x.style.setProperty(k, v, 'important');", "", "先佔好一樣大"),
     ("position.js", "gr-s.gr-over gr-big[data-lines]{background:var(--gr-over)!important}", "", "包括那個字"),
     ("words.js", "if (next) text =", "if (false) text =", "沒有多一個空白"),
     ("compare.js", "if (style.big && !from && !top.querySelector('gr-wait')) enlarge(", "if (false) enlarge(", "首字放大"),
     ("input.js", "|| by === 'mouse') return false;", "|| e.pointerType === 'mouse') return false;", "手指點右邊"),
-    ("compare.js", "top.classList.add('gr-plain');", "", "字頭跟第一行對齊"),
+    ("compare.js", "top.classList.add('gr-plain');", "", "後面的段落不跟著"),
     ("compare.js", "forEach(fitLetter);", "forEach(() => {});", "字頭跟第一行對齊"),
     ("compare.js", " || !(font || HAN.test(m[2])))", " || true)", "首字也用同一種"),
     ("compare.js", "f.className = 'read-compare';", "f.className = 'read-compare'; setInterval(() => { const a = document.querySelector('.cwfm-page-anim'); a?.style.setProperty('z-index', '50', 'important'); }, 5);", "手指翻頁也會閃箭頭"),
