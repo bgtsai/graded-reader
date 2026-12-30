@@ -456,7 +456,7 @@ def pages(c, book):
         "設定 關於 有新版": lambda: (newer("found"), sets("about"), newer("idle")),
         "設定 關於 沒更新成": lambda: (newer("error"), sets("about"), newer("idle")),
         "設定 看語言包": lambda: (sets("language"), c.pg.locator("#s-pack-file").set_input_files(str(PACKS)), c.pg.get_by_role("button", name=tr("安裝"), exact=True).wait_for(), c.rest(300)),
-        "設定 資料放在哪裡": lambda: (sets("data"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
+        "設定 資料放在哪裡": lambda: (sets("data"), c.rest(300), alone("#s-data")),
         "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), sets("library"), c.rest(800), c.app.settings.update({"folder_path": ""})),
         "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), alone("#s-data")),
         "設定 用外部 API": lambda: (source(1), sets("model"), source(0)),
