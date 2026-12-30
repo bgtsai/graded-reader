@@ -445,12 +445,13 @@ def pages(c, book):
         if group:
             c.pg.mouse.move(400, 3)
             c.rest(300)
-            c.pg.locator(".cwfm-toolbar-top button:is(%s)" % ",".join(f'[{k}="{v}"]' for k in ("title", "aria-label") for v in ("設定", "Settings"))).click()
+            tool(tr("設定"))
             c.rest(300)
             if c.pg.locator(".cwfm-sec-back").is_visible():  # 手機一次只看一邊
                 c.pg.locator(".cwfm-sec-back").click()
             c.pg.locator(f'.cwfm-sec-item[data-cwfm-sec="{group}"]').click()
             c.rest(300)
+
     def tool(name):
         """閱讀頁上面那一排的按鈕（閱讀器原本的：目錄、搜尋、書籤）。"""
         c.pg.mouse.move(300, 3)

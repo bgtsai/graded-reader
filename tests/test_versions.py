@@ -67,7 +67,9 @@ def run(tmp):
         saved = lambda level: (r := app.db.one("SELECT out FROM rewrite WHERE key=? AND level=?", (key, level))) and json.loads(r["out"])
         got = do(level="T-ja@N3", other="ZH@B1")
         check("左右放日文 N3 與中文 B1：兩份都做、分開存", until(lambda: saved("T-ja@N3") and saved("ZH@B1")) and not saved("B1") and not saved("ZH"), got)
-        rows = {r["level"]: r["prompt"] for r in app.db.all("SELECT level, prompt FROM batch WHERE status='ok'")}
+        done = lambda: {r["level"]: r["prompt"] for r in app.db.all("SELECT level, prompt FROM batch WHERE status='ok'")}
+        until(lambda: len(done()) == 2)  # 紀錄比句子晚一點點寫
+        rows = done()
         check("用的是那一份的提示詞", rows == {k: ver(k, pair) for k in ("T-ja@N3", "ZH@B1")}, rows)
         got = do()
         check("沒有寫 other 就照舊", got["progress"]["show"] == ["B1", "ZH"] and until(lambda: saved("B1") and saved("ZH")), (got, saved("B1"), saved("ZH")))

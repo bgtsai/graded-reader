@@ -602,6 +602,9 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr .cwfm-card-body blockquote{border-left-color:var(--gr-line);background:var(--gr-track)}
 .gr .cwfm-card-badge{corner-shape:round}.gr .cwfm-card-actions>.gr-btn{font:inherit}
 .gr .cwfm-card-actions{flex-wrap:nowrap;gap:var(--gr-s2);margin:0;padding:var(--gr-s3) var(--gr-s4) var(--gr-s4);border-top-color:var(--gr-line)}
+[data-wide] .gr .cwfm-search-scope>button{font-size:var(--gr-fs-sm)}[data-wide] .gr .cwfm-search-found{grid-template-columns:repeat(2,minmax(0,1fr))}[data-wide] .gr .cwfm-search-count{grid-column:1/-1}
+[data-wide] .gr .cwfm-search-scope .cwfm-chip-count{display:none} /* 字長的母語一格放不下，共幾筆在下面一行 */
+[data-wide] .gr .cwfm-card-actions{flex-wrap:wrap}
 .cwfm-toast.gr{padding:var(--gr-s3) var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);font-size:var(--gr-fs);line-height:var(--gr-lh)}
 .cwfm-preview-bar.gr{gap:var(--gr-s4);padding:var(--gr-s2) var(--gr-s2) var(--gr-s2) var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);font-size:var(--gr-fs)}
 @media not all and (pointer:coarse){.gr-dress{--cwfm-fs-body:14px;--cwfm-fs-label:14px;--cwfm-fs-small:13px;--cwfm-fs-mini:13px}}
