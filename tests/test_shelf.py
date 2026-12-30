@@ -695,7 +695,7 @@ MUTANTS = [
     (SETUP, "if (own || theirs) {", "if (own) {", "閱讀器在用的鍵不能選"),
     (SETUP, "    flow.tune(changes);\n", "", "按 ＋ 馬上算數"),
     (SETUP, "if (keys.includes(sides[0]) && sides.some((k) => values[k] !== settings[k])) flow.setSides(...sides.map((k) => values[k]));", "", "恢復預設：這一頁"),
-    ("web/reader/flow.js", "if (is('pages_stock')) this.refresh();", "", "按 ＋ 馬上算數"),
+    ("web/reader/flow.js", "if (is('pages_stock')) this.refresh();", "if (is('pages_stock')) ;", "按 ＋ 馬上算數"),
     ("web/reader/flow.js", "'compare_dim')) this.cmp.again();", "'compare_dim')) ;", "左欄變寬"),
 ]
 
