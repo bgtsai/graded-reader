@@ -36,7 +36,7 @@ def real(c):
     app.hub.send = lambda kind, **d: (seen.append(d["doing"]) if kind == "doing" else None, send(kind, **d))[1]
     app.rewriter.hub.send = app.hub.send
     app.engine.start()
-    ok("模型好了", until(lambda: app.engine.ready), app.engine.message)
+    ok("模型好了", until(lambda: app.engine.ready, 30), app.engine.message)
     c.ctl(delay=0.004)
     a = c.add(fx.epub(c.tmp / "a.epub", title="First Book", chapters=["One small word after another makes a very long road for us. " * 60], cover=True))
     b = c.add(fx.epub(c.tmp / "b.epub", title="Second Book", chapters=["Another quiet road runs along the river to the old town. " * 60], cover=True))

@@ -14,7 +14,7 @@ sys.path[:0] = [str(ROOT), str(HERE)]
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
-from graded_reader import server as srv  # noqa: E402
+from graded_reader import __version__, server as srv, update  # noqa: E402
 from test_position import BAD, HELP, QUIET, check  # noqa: E402
 
 SHOTS = pathlib.Path(sys.argv[sys.argv.index("--shots") + 1]) if "--shots" in sys.argv else None
@@ -431,6 +431,8 @@ def toolbar(c):
     pg.set_viewport_size({"width": 1100, "height": 800})
     c.rest(500)
     text = js("[...document.querySelectorAll('.cwfm-panel')].map((e) => e.textContent).join(' ')")
+    for note in update.changes(__version__, "zh-Hant"):   # 「關於」裡這一版改了什麼：我們自己寫的，會提到 Docker
+        text = text.replace(note, "")
     ok("用不到的介面收掉了", not any(x in text for x in ("雲端", "重新看教學", "Docker")) and "閱讀器版本" in text, [x for x in ("雲端", "重新看教學", "Docker") if x in text])
     ok("英文書的排版預設", js("[__cwfm.settings.letterSpacing, __cwfm.settings.lineSpacing]") == [0, 1.5], js("[__cwfm.settings.letterSpacing, __cwfm.settings.lineSpacing]"))
     js("document.documentElement.dataset.cwfmScheme = document.documentElement.dataset.cwfmScheme === 'dark' ? 'light' : 'dark'")
