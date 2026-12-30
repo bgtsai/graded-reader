@@ -416,7 +416,7 @@ MUTANTS = [
     ("prep.py", 'if self.rewriter.costs(book["person"]) and not c.get("paid"):', 'if self.rewriter.pays(book["person"]) and not c.get("paid"):', "paid", "整本書：沒有選過就不做"),
     ("server.py", "if self.rewriter and self.rewriter.costs(person):", "if False:", "paid", "主機的頁面知道"),
     ("hand.py", 'if e.outside and d.get("outside") is not True:', "if False:", "paid", "主機太舊"),
-    ("hand.py", 'lent = self.state != "off" and not self.source', 'lent = state != "off"', "paid", "這台自己的書照樣處理"),
+    ("hand.py", 'lent = self.state != "off" and not self.source', 'lent = self.state != "off"', "paid", "這台自己的書照樣處理"),
     ("rewrite.py", "if lane.gone and not self._stop and not a.on_done and", "if False and", "losing", "別人接手"),
     ("helpers.py", "if not h or h.device != device or h.gone:", "if not h or h.gone:", "pairing", "冒充"),
     ("helpers.py", "if protocol != PROTOCOL:", "if False:", "pairing", "版本不同"),
