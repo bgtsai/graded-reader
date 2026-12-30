@@ -1,6 +1,6 @@
 """介面自檢：把每一個真的頁面打開，深淺兩套，用程式量有沒有被蓋住、格子太滿、對不齊、字被切掉。
 元件展示頁（check_ui.py）看不出這些：元件本身沒錯，放進頁面才出錯。使用者看出來的每一種問題都加成一條規則。
-python3 tests/check_pages.py [--shots 資料夾] [--mutants] [--lang en|long]。--lang 換一種母語，只看淺色：en＝英文；long＝假的語言，每句比中文長、沒有空白以外的斷點，畫面上還有中文就是漏了。
+python3 tests/check_pages.py [--shots 資料夾] [--mutants] [--lang en|fr|ja|long]。--lang 換一種母語，只看淺色：en、fr、ja＝自帶的；long＝假的語言，每句比中文長、沒有空白以外的斷點，畫面上還有中文就是漏了。
 --mutants 把以前真的發生過的樣子放回去，每一條規則都要抓得到。"""
 import faulthandler
 import json
@@ -30,12 +30,12 @@ from graded_reader.story import messages, parse  # noqa: E402
 
 ONLY = os.environ.get("ONLY", "")  # ONLY="設定 關於|閱讀的設定" 只看名稱這樣開頭的幾頁
 LANG = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else ""
-WIDE = """() => { const out = [], han = /[\u3400-\u9fff\uff01-\uff5e\u3001-\u3011]/, top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1) ?? document;
+WIDE = """() => { const out = [], han = __HAN__, top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1) ?? document;
   for (const e of top.querySelectorAll('*')) {
     if (e.closest('script,style,[data-user]') || !e.checkVisibility?.()) continue;
-    for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|這句的中文|這是第[0-9]+句|（週.）|霞鶩文楷|日本語|繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
+    for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|[这這]句的中文|这是第[0-9]+句|這是第[0-9]+句|（週.）|霞鶩文楷|日本語|繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
   }
-  return [...new Set(out)]; }"""
+  return [...new Set(out)]; }""".replace("__HAN__", "/[這說會還沒們對關點讀寫擇顯檔單從〔]/" if LANG == "ja" else r"/[\u3400-\u9fff\uff01-\uff5e\u3001-\u3011]/")   # 日文也用漢字，只找日文不用的寫法
 
 # 每個東西的左緣或右緣，至少要跟別列的東西或內容的邊界在同一條線上。沒有對齊的一定要在這裡寫出理由，沒有理由就是沒做好。
 FREE = {

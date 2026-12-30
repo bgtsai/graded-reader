@@ -61,6 +61,11 @@ def units():
     check("日文改寫：漢字、假名都行，混進韓文不行", why("下人は雨を待っていた。", "下人は雨を待っていました。", "N3", packs.Pair(ja, ZH_HANT)) == [] and why("下人は雨を待っていた。", "下人は비を待っていた。", "N3", packs.Pair(ja, ZH_HANT)) == ["script"])
     fr = packs.Pair(packs.own("book", "fr"), ZH_HANT)
     check("法文翻中文：沒有詞典，只看數字與長度", why("Il y avait 47 chats dans la grande maison noire au bord de la rivière.", "河邊那棟又大又黑的房子裡有很多貓。", "ZH", fr) == ["number"])
+    for code, good, bad in (("fr", "Il a payé 1\u00a0200 livres pour les 47 chevaux.", "Il a payé cher pour les chevaux."), ("ja", "彼は47頭の馬に1200ポンド払った。", "彼は馬に大金を払った。")):
+        mine = packs.Pair(packs.own("book", "en"), packs.own("native", code))
+        s = "He paid 1,200 pounds for the 47 horses."
+        check(f"翻成{code}：千位寫法不同不算漏，真的漏了才算", why(s, good, f"T-{code}", mine) == [] and "number" in why(s, bad, f"T-{code}", mine), look(s, good, f"T-{code}", mine))
+    check("翻成日文：混進英文字、韓文要抓", why("He left suddenly.", "彼はabruptly去った。", "T-ja", mine) == ["script"] and why("He left.", "그는 去った。", "T-ja", mine) == ["script"])
     text = doubt.ask({2: [("words", ["loaves", "fishes"])], 1: [("number", ["47"])]})
     check("重送時講清楚是哪一句、少了什麼", "Sentence 1 must keep the number 47." in text and "Sentence 2 must mention: loaves, fishes." in text and "[1]" not in text, text)
     m = prompts.messages("ZH", ["A.", "B."], PAIR)
@@ -131,6 +136,7 @@ def run(tmp):
 
 MUTANTS = [
     ("graded_reader/doubt.py", "import re\n", "import re  # 對照\n", None),
+    ("graded_reader/doubt.py", '[ ,.](?=', '[,.](?=', "千位寫法不同"),
     ("graded_reader/doubt.py", "if len(lost) >= NOUNS", "if len(lost) >= 1", "只差一個"),
     ("graded_reader/doubt.py", "NOUNS = 2 ", "NOUNS = 9 ", "漏了麵包"),
     ("graded_reader/doubt.py", 's.replace("二", "兩")', "s", "花了兩百鎊"),

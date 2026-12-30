@@ -39,10 +39,14 @@ def _spelled(n):
     return out
 
 
+THOUSAND = re.compile(r"(?<=\d)[ ,.](?=\d{3}(?!\d))")   # 千位的分隔：英文 1,000、法文 1 000（不斷行空白）、德文 1.000
+
+
 def numbers(source, out, han):
     """原文的數字，做好的裡面沒有。"""
-    out, lost = unicodedata.normalize("NFKC", out).replace(",", ""), []
-    for n in re.findall(r"\d+", re.sub(r"(?<=\d),(?=\d{3})|\d+s\b", "", unicodedata.normalize("NFKC", source))):
+    flat = lambda t: THOUSAND.sub("", unicodedata.normalize("NFKC", t))
+    out, lost = flat(out).replace(",", ""), []
+    for n in re.findall(r"\d+", re.sub(r"\d+s\b", "", flat(source))):
         if n in out or len(n) > 4 and n.rstrip("0") in out or int(n) <= SPELLED and not han:
             continue
         if han and any(s in out for s in _spelled(n)) or han and len(n) > 4:      # 一萬、兩百萬：寫法太多，不看

@@ -234,19 +234,26 @@ def opened(found, tmp):
         app.close()
 
 
-def english(found):
-    """自帶的英文：一句都不能漏，也不能留著已經沒有的。"""
-    have = json.loads((ROOT / "packs/en/ui.json").read_text(encoding="utf-8"))
-    missing, more = ms.compare(ms.keys(found), have)
-    check("英文漏了句子（build/make_strings.py --missing en）", not missing, missing[:5])
-    check("英文有用不到的句子", not more, more[:5])
-    left = [k for k, v in have.items() if ms.HAN.search(v.replace("\u3000", ""))]
-    check("英文裡還有中文", not left, left[:5])
+LEFT = re.compile("[這說會還沒們對關點讀寫擇顯檔單從]|〔")   # 日文不用的字與括號：漏翻的中文
+SLOT = re.compile(r"\{(\w+)(?:\|[^}]*)?\}")
+
+
+def translated(found):
+    """自帶的英文、法文、日文：一句都不能漏，也不能留著已經沒有的。"""
+    for code, name in (("en", "英文"), ("fr", "法文"), ("ja", "日文")):
+        have = json.loads((ROOT / f"packs/{code}/ui.json").read_text(encoding="utf-8"))
+        missing, more = ms.compare(ms.keys(found), have)
+        check(f"{name}漏了句子（build/make_strings.py --missing {code}）", not missing, missing[:5])
+        check(f"{name}有用不到的句子", not more, more[:5])
+        left = [k for k, v in have.items() if (LEFT.search(v) if code == "ja" else ms.HAN.search(v.replace("\u3000", "")))]
+        check(f"{name}裡還有中文", not left, left[:5])
+        slots = [k for k, v in have.items() if set(SLOT.findall(k)) != set(SLOT.findall(v))]
+        check(f"{name}的格子跟原句一樣", not slots, slots[:5])
 
 
 def run(root=ROOT):
     found = code(root)
-    english(found)
+    translated(found)
     both(root)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         opened(found, pathlib.Path(t))
@@ -266,6 +273,9 @@ MUTANTS = [
     ("graded_reader/server.py", """'<script src="/text.js"></script>\\n<script '""", "'<script '", "頁面的語言、對照表"),
     ("graded_reader/server.py", '"native": native.short, "words"', '"native": native.own, "words"', "對照表"),
     ("packs/en/ui.json", ' "回收桶":', ' "回收筒":', "英文漏了句子"),
+    ("packs/fr/ui.json", ' "回收桶":', ' "回收筒":', "法文漏了句子"),
+    ("packs/ja/ui.json", '"ゴミ箱"', '"回收桶裡還沒有東西"', "日文裡還有中文"),
+    ("packs/fr/ui.json", '"{0}\u00a0: rangées par page"', '"{1}\u00a0: rangées par page"', "法文的格子跟原句一樣"),
     ("web/index.html", "</main>", "</main><p>忘了</p>", None),
 ]
 

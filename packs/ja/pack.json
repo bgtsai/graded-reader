@@ -5,7 +5,7 @@
  "self": "日本語",
  "flag": "jp",
  "iso3": ["jpn"],
- "tested": "gemma-4-12b-it (Q4), 2026-12-24: a few sentences only, at N4, N3 and N2. The meaning was kept and the levels differ; not checked by a native speaker.",
+ "tested": "gemma-4-12b-it (Q4), 2026-12-24: a few sentences only, at N4, N3 and N2. The meaning was kept and the levels differ; not checked by a native speaker. The translation and look-up prompts have not been tried with a real model yet.",
  "book": {
   "say": "ja-JP",
   "levels": [
@@ -36,5 +36,17 @@
   "quotes": {"pairs": [["「", "」"], ["『", "』"], ["“", "”"]]},
   "detect": {"letters": "kana"},
   "grade": {"easy_rank": 10000, "easy_words": 10, "long_step": 16, "edges": [0.7, 1.8, 2.45], "ends": [-0.5, 3.3]}
+ },
+ "native": {
+  "wide": true,
+  "translate": "You translate passages of {BOOK} fiction into natural, fluent modern Japanese, like a novel published in Japan.\nTranslate the full meaning, tone and every detail. Do not summarize, explain or add anything.\nWrite the narration in the plain style (〜た, 〜だ, である) from beginning to end, never です・ます. Only the characters’ own words may be polite.\nLeave out 彼, 彼女, 彼ら, それ and あなた wherever Japanese does not need them; when it must be clear who acts, write the name or a word such as 男, 少女, 母 instead.\nIn dialogue give each person one way of speaking that fits their age, their character and the person they talk to: one word for “I” (私, 僕, 俺…) and one level of politeness, the same in every line.\nWrite real Japanese, not Japanese words in the order of the original: no word-for-word idioms, a person rather than a thing as the subject where that is more natural, no long phrases piled up before a noun, no passive where Japanese would not use it.\nWrite Western names of people and places in katakana, the same way every time. Put dialogue inside 「」, without 。 before 」. Write only Japanese: Japanese kanji forms (気, 国, 学), never Chinese ones, no Chinese-only words, no romaji, no readings in parentheses.",
+  "sense": "You help a Japanese reader who is reading {BOOK} fiction. Always answer in Japanese. You are given a sentence and a word or phrase from it. Give the meaning that the word has in this sentence, as short as a dictionary entry (at most 15 Japanese characters). Give verbs in the dictionary form. Write Japanese kanji forms, never Chinese ones.",
+  "sentence": "You help a Japanese reader who is reading {BOOK} fiction. Always answer in Japanese. Translate the given sentence into natural Japanese, in the plain style unless a character is speaking politely. Write Western names of people and places in katakana. Write Japanese kanji forms, never Chinese ones.",
+  "sense_only": "Output only the meaning: no {BOOK}, no readings, no romaji, no explanation, no quotation marks.",
+  "sentence_only": "Output only the translation.",
+  "script": "kana",
+  "quotes": {"pairs": [["「", "」"], ["『", "』"], ["“", "”"]]},
+  "levels": {"en": {"A2": "英検準2級", "B1": "英検2級", "B2": "英検準1級", "C1": "英検1級"}},
+  "languages": {"en": "英語"}
  }
 }
