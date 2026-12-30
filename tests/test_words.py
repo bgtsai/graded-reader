@@ -69,6 +69,21 @@ def mouse(c):
     b = card()
     c.rest(500)
     ok("滑鼠還沒進卡片，不會自己關", js("card()") != "")
+    # ---- 句子跨好幾行：避開整句，不是只避開那個字所在的一行 ----
+    wide = b["r"] - b["l"]
+    pg.keyboard.press("Escape")
+    c.rest(400)
+    far = js(WRAPPED, wide)
+    ok("找得到跨行的句子", bool(far), far)
+    if far:
+        pg.mouse.click(far["x"], far["y"])
+        c.until("part('dict')", 3)
+        c.rest(300)
+        ok("跨行的句子：卡片蓋不到下一行", js("lit('gr-word')") == far["word"] and js(CLEAR), (far, js("lit('gr-word')"), js("cardBox()")))
+        pg.keyboard.press("Escape")
+        c.rest(400)
+    b = card()
+    c.rest(300)
     # ---- 內容比放得下的多：換到放得下的那一邊；滾輪捲的是卡片，不是翻頁 ----
     line = "(n) => { const c = document.querySelector('.read-card'); for (let i = 0; i < n; i++) { const d = document.createElement('div'); d.textContent = '多一行解釋'; c.append(d); } __gr.card.place(); return { ...cardBox(), h: c.clientHeight, all: c.scrollHeight }; }"
     big = js(line, 4)
@@ -144,6 +159,25 @@ def mouse(c):
     c.app.settings.update({"auto_add": True})
 
 
+# 卡片有沒有蓋到標起來的那個字所在的句子（每一行都看）
+CLEAR = """() => { const b = cardBox(), f = T.doc().defaultView.frameElement.getBoundingClientRect(), h = F.sentenceOf(...(() => { const r = [...T.doc().defaultView.CSS.highlights.get('gr-word')][0]; return [r.startContainer, r.startOffset] })());
+      const [a, z] = F.ch.paras[h.i].sentences[h.n], p = F.ch.els[h.i], s = T.P.pointAt(p, a), e = T.P.pointAt(p, z, true), r = T.doc().createRange(); r.setStart(s.node, s.offset); r.setEnd(e.node, e.offset);
+      return ![...r.getClientRects()].some((x) => x.width > 1 && x.right + f.left > b.l && x.left + f.left < b.r && x.bottom + f.top > b.t && x.top + f.top < b.b) }"""
+# 找一個句子跨了好幾行、下一行就在卡片正下方的字：只避開那個字所在的一行，會蓋到同一句的下一行
+WRAPPED = """(wide) => { const doc = T.doc(), f = doc.defaultView.frameElement.getBoundingClientRect(), box = (r) => ({ l: r.left + f.left, r: r.right + f.left, t: r.top + f.top, b: r.bottom + f.top });
+  for (const [k, para] of F.ch.paras.entries()) for (const [a, z] of para.sentences ?? []) {
+    const el = F.ch.els[k], text = T.P.paraText(el).slice(a, z);
+    for (const m of text.matchAll(/[A-Za-z]{4,}/g)) {
+      const s = T.P.pointAt(el, a + m.index), e = T.P.pointAt(el, a + m.index + m[0].length, true), r = doc.createRange(); r.setStart(s.node, s.offset); r.setEnd(e.node, e.offset);
+      const w = box(r.getBoundingClientRect()), x = (w.l + w.r) / 2;
+      if (w.l < 60 || w.r > innerWidth - 60 || w.t < 60 || w.b > innerHeight / 2 || r.getClientRects().length !== 1) continue;
+      const from = T.P.pointAt(el, a), to = T.P.pointAt(el, z, true), all = doc.createRange(); all.setStart(from.node, from.offset); all.setEnd(to.node, to.offset);
+      if ([...all.getClientRects()].map(box).some((q) => q.r - q.l > 20 && q.t >= w.b - 4 && q.t < w.b + 30 && q.r > x - wide / 2 + 10 && q.l < x + wide / 2 - 10)) return { x, y: (w.t + w.b) / 2, word: m[0] };
+    }
+  }
+  return null; }"""
+
+
 def asks(c, what):
     p = pathlib.Path(str(c.tmp / "ctl.json") + ".log")
     rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
@@ -179,9 +213,7 @@ def cards(c):
     ok("書裡那個字標出來", js("lit('gr-word')") == "walk", js("lit('gr-word')"))
     ok("模型沒好：寫出來，詞典照用", c.until("part('sense') === '模型還沒好'", 3), js("part('sense')"))
     ok("自動加入單詞本", c.until("/已加入單詞本/.test(card())", 3) and list(words()) == ["walk"], (js("card()"), words()))
-    ok("卡片不蓋住那一句", js("""() => { const b = cardBox(), f = T.doc().defaultView.frameElement.getBoundingClientRect(), h = F.sentenceOf(...(() => { const r = [...T.doc().defaultView.CSS.highlights.get('gr-word')][0]; return [r.startContainer, r.startOffset] })());
-      const [a, z] = F.ch.paras[h.i].sentences[h.n], p = F.ch.els[h.i], s = T.P.pointAt(p, a), e = T.P.pointAt(p, z, true), r = T.doc().createRange(); r.setStart(s.node, s.offset); r.setEnd(e.node, e.offset);
-      return ![...r.getClientRects()].some((x) => x.width > 1 && x.right + f.left > b.l && x.left + f.left < b.r && x.bottom + f.top > b.t && x.top + f.top < b.b) }"""), js("cardBox()"))
+    ok("卡片不蓋住那一句", js(CLEAR), js("cardBox()"))
     c.shot("1_word_no_model")
     c.app.engine.start()
     ok("模型好了，開著的卡片自己補上", c.until("part('sense') === '這個的意思walk'", 15), js("part('sense')"))
@@ -486,7 +518,7 @@ MUTANTS = [
     ("card.js", "Math.max(0, auto ? DOUBLE_MS - (performance.now() - begin) : 0)", "0", "點兩下不加入單詞本"),
     ("input.js", "z === over && word ? 'none' : ''", "''", "小視窗第"),
     ("card.js", "this.unready && engine.state === 'ready'", "false", "模型好了"),
-    ("card.js", "const near = this.rects(spot.keep)", "const near = [on]", "卡片不蓋住那一句"),
+    ("card.js", "const near = this.rects(spot.keep)", "const near = [on]", "跨行的句子：卡片蓋不到下一行"),
     ("card.js", "n.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });", "", "在卡片上轉滾輪"),
     ("words.js", "if ([...range.getClientRects()].some(", "if (true || [...range.getClientRects()].some(", "點縮排的空白不查"),
     ("card.js", "sentence: where.shown, simpler", "sentence: where.text, simpler", "問的是眼前那一句"),
