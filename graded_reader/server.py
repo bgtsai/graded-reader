@@ -722,11 +722,10 @@ def reader_navhist(app, req, book_id):
 
 
 def in_native(app, page):
-    """頁面檔裡的字換成使用者的母語，並且在程式之前先載入對照表。母語是繁體中文就原封不動。"""
-    if not app.packs.words:
-        return page
-    page = re.sub(r">([^<>]*[\u4e00-\u9fff][^<>]*)<", lambda m: f">{html.escape(tr(m[1]))}<", page)
-    page = page.replace('<html lang="zh-Hant">', f'<html lang="{app.packs.native.code}"{" data-wide" if app.packs.native.wide else ""}>', 1)
+    """頁面檔裡的字換成使用者的母語，並且在程式之前先載入對照表與語言的名稱。母語是繁體中文時字不用換。"""
+    if app.packs.words:
+        page = re.sub(r">([^<>]*[\u4e00-\u9fff][^<>]*)<", lambda m: f">{html.escape(tr(m[1]))}<", page)
+        page = page.replace('<html lang="zh-Hant">', f'<html lang="{app.packs.native.code}"{" data-wide" if app.packs.native.wide else ""}>', 1)
     return page.replace("<script ", '<script src="/text.js"></script>\n<script ', 1)
 
 
@@ -734,7 +733,7 @@ def in_native(app, page):
 def words_js(app, req):
     """ui/text.js 用的對照表。"""
     native = app.packs.native
-    return req.script("window.grText = " + json.dumps({"lang": native.code, "native": native.short, "words": app.packs.words}, ensure_ascii=False) + ";\n")
+    return req.script("window.grText = " + json.dumps({"lang": native.code, "native": native.short, "tongues": {p.code: p.own for p in [*app.packs.natives.values(), *app.packs.books.values()]}, "words": app.packs.words}, ensure_ascii=False) + ";\n")
 
 
 @route("GET", r"/read/(\d+)")
@@ -1862,7 +1861,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def page(self, name):
         """web/ 裡的一頁。"""
         path = resource_dir() / "web" / f"{name}.html"
-        return self.html(in_native(self.app, path.read_text(encoding="utf-8"))) if self.app.packs.words else self.file(path, cache=True)
+        return self.html(in_native(self.app, path.read_text(encoding="utf-8")))
 
     def script(self, text):
         return self.html(text, ".js")

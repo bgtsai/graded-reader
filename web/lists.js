@@ -160,7 +160,7 @@ export function openLists({ day, spec, lang, onDay, onClose, start = '' }) {
     named.htmlFor = name.id;
     called.append(named, name);
     tongue.id = 'l-lang';
-    tongue.append(...books.map((b) => new Option(langName(b.code, b.name), b.code)));
+    tongue.append(...books.map((b) => new Option(langName(b.code, b.own), b.code)));
     tongue.value = books.some((b) => b.code === lang) ? lang : books.some((b) => b.code === 'en') ? 'en' : books[0].code;
     const which = el('label', '', tr`哪種語言的字`);
     which.htmlFor = tongue.id;

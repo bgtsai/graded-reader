@@ -140,7 +140,7 @@ export class Panel {
   // ---- 單頁／對照、西文／中日韓 ----
   heads(top, sheet) {
     const mode = (v) => this.pick([v, this.now[1]]);
-    const make = (options, label, on) => { const s = seg(Object.entries(options), Object.keys(options)[0], on); s.node.setAttribute('aria-label', label); return s; };
+    const make = (options, label, on) => { const s = seg(Object.entries(options), Object.keys(options)[0], on); s.node.setAttribute('aria-label', label); s.node.classList.add('gr-full'); return s; };
     this.modes = [make(MODE, tr`單頁還是對照`, mode), make(MODE, tr`單頁還是對照`, mode)];
     this.langs = el('div'); // 這本書畫面上的語言，內容由 tongues() 換
     this.notes = [top, sheet].map((box, k) => {
@@ -203,7 +203,7 @@ export class Panel {
       said.textContent = ok ? tr`正在看的就是這一種，改了馬上看得到。` : small ? tr`視窗要更寬才能對照，可以先在這裡改好。` : stuck ? tr`這本書不能對照，可以先改好給別本用。` : tr`現在畫面上沒有${what}，切過去才看得到。`;
       go.hidden = ok || !!small || !!stuck || !this.flow;
     };
-    tell(this.notes[0], there && this.langsIn(view).includes(lang), tr`${MODE[view]}的${langName(lang)}`);
+    tell(this.notes[0], there && this.langsIn(view).includes(lang), tr`${MODE[view]}的「${langName(lang)}」`);
     tell(this.notes[1], there, MODE[view]);
   }
   goThere() {

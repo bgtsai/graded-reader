@@ -6,17 +6,19 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT)]
-SKIP = {"test_windows", "test_windows_update", "test_browser_guard"}   # 一載入就會開始跑的
+SKIP = {"check_mutants", "check_ui", "check_design", "test_windows", "test_windows_update", "test_browser_guard"}   # 一載入就會開始跑的
 
 
 def main():
     argv, sys.argv = sys.argv, sys.argv[:1]
     bad, seen = 0, 0
-    for path in sorted((ROOT / "tests").glob("test_*.py")):
+    for path in sorted([*(ROOT / "tests").glob("test_*.py"), *(ROOT / "tests").glob("check_*.py")]):
         if path.stem in SKIP:
             continue
         module = importlib.import_module(path.stem)
-        for rows in vars(module).values():
+        for name, rows in vars(module).items():
+            if path.stem.startswith("check_") and name != "MUTANTS":   # check_strings 的 ALLOW 也是三格的表
+                continue
             if not isinstance(rows, list) or not rows or not all(isinstance(x, tuple) and len(x) >= 3 for x in rows):
                 continue
             for file, old, *_ in rows:
@@ -25,7 +27,7 @@ def main():
                     continue
                 seen += 1
                 n = at.read_text(encoding="utf-8").count(old)
-                if n != 1:
+                if n != 1 and not (n and path.stem.startswith("check_")):   # check_* 換的是第一處，有好幾處沒關係
                     bad += 1
                     print(f"FAIL {path.stem}：{file} 裡有 {n} 處  {old[:120]!r}")
     sys.argv = argv

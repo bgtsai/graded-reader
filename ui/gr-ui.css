@@ -538,6 +538,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .cwfm-panel.gr-dress .cwfm-color-mode-tab{height:28px;padding:0;border:0;border-radius:var(--gr-r);line-height:28px;font-size:var(--gr-fs-sm)}
 .cwfm-panel.gr-dress .cwfm-color-mode-tab.active{background:var(--gr-raise);box-shadow:var(--gr-raise-sh);color:var(--gr-fg)}
 .cwfm-panel.gr-dress .cwfm-color-value-input{background:none}
+.cwfm-panel.gr-dress input.gr-input{padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)} /* 閱讀器對 input[type=text] 另有一套，直接寫 .gr-input 蓋不過 */
 .cwfm-panel.gr-dress .cwfm-keychip,.cwfm-panel.gr-dress .cwfm-keychip-add{border-radius:var(--gr-r)}
 .cwfm-panel.gr-dress .cwfm-confirm-cancel,.cwfm-panel.gr-dress .cwfm-btn-danger-outline{flex:0 0 auto;min-width:var(--gr-col);height:28px;padding:0 var(--gr-s2);border-radius:var(--gr-r);font-size:var(--gr-fs)}
 /* 排版的每一套一格（web/reader/sets.js）：上面用那一套的字寫幾個字，下面是名稱；選中的藍框跟 gr-picks 一樣 */

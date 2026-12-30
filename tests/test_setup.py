@@ -56,7 +56,7 @@ def setup(c):
     name("下一步").click()   # 只用這台；連到主機的在 test_join.py
     ok("只用這台：從第 1 步開始", until("/第 1 步/.test(document.body.innerText)"))
     ok("先選要讀的語言，英文先打開", js("[...document.querySelectorAll('.u-box:not([hidden]) .gr-sw')].map((x) => x.getAttribute('aria-checked')).join()") == "true,false,false,true", js(text))
-    pg.get_by_role("switch", name="使用法文", exact=True).click()
+    pg.get_by_role("switch", name="使用Français", exact=True).click()
     ok("打開法文", until("document.querySelectorAll('.u-box:not([hidden]) .gr-sw[aria-checked=true]').length === 3") and set(c.app.packs.chosen) == {"en", "fr", "zh-Hant"}, c.app.packs.chosen)
     c.shot("0_language")
     name("下一步").click()
@@ -93,7 +93,7 @@ def setup(c):
     ok("四級都有範例，先選 B1", js(rows) == "false,true,false,false", js(rows))
     ok("寫出英檢對照", "英檢中級" in js(text))
     pg.locator("section:not([hidden]) .gr-choice").nth(2).click()
-    pg.get_by_role("group", name="法文書的難度").get_by_role("button", name="A2", exact=True).click()
+    pg.get_by_role("group", name="Français書的難度").get_by_role("button", name="A2", exact=True).click()
     ok("選一個", js(rows) == "false,false,true,false")
     c.shot("4_level")
     js("document.body.classList.toggle('gr-dark')")

@@ -216,7 +216,9 @@ def opened(found, tmp):
         check("假的語言包讀得進來", "eo" in app.packs.natives, app.packs.wrong)
         app.settings.update({"setup_done": True})
         raw = (ROOT / "web/index.html").read_text(encoding="utf-8")
-        check("母語是繁體中文：頁面檔原封不動", get("/") == raw and "/text.js" not in raw)
+        check("母語是繁體中文：頁面檔只多載入 /text.js，字不換", get("/") == raw.replace("<script ", '<script src="/text.js"></script>\n<script ', 1) and "/text.js" not in raw)
+        names = json.loads(get("/text.js").split("=", 1)[1].strip().rstrip(";"))["tongues"]
+        check("語言的名稱用語言包自己寫的", {k: names.get(k) for k in ("en", "fr", "ja", "zh-Hant", "eo")} == {"en": "English", "fr": "Français", "ja": "日本語", "zh-Hant": "繁體中文", "eo": "Testiŝ"}, names)
         app.settings.update({"native": "eo"})
         text.use(app.packs.words)
         for path in ("/", "/words", "/review", "/setup"):
@@ -263,6 +265,7 @@ def run(root=ROOT):
 # (改哪一檔, 原本, 換成, 應該抓到哪一條)
 MUTANTS = [
     ("web/shelf.js", "tr`圖片書`", "tr`圖片書`  /* 對照 */", None),
+    ("graded_reader/server.py", "{p.code: p.own for p", "{p.code: p.name for p", "語言的名稱用語言包自己寫的"),
     ("web/shelf.js", "tr`圖片書`", "'圖片書'", "沒有包 tr"),
     ("web/shelf.js", "'aria-description', tr`讀到 ${", "'aria-description', `讀到 ${", "沒有包 tr"),
     ("graded_reader/server.py", 'BadSetting(tr("沒有這種母語。"))', 'BadSetting("沒有這種母語。")', "沒有包 tr"),
@@ -272,7 +275,7 @@ MUTANTS = [
     ("graded_reader/text.py", '== "1" else m[3]', '!= "1" else m[3]', "小程式填出來的不對"),
     ("graded_reader/server.py", "html.escape(tr(m[1]))", "html.escape(m[1])", "頁面檔裡的字沒有換"),
     ("graded_reader/server.py", """'<script src="/text.js"></script>\\n<script '""", "'<script '", "頁面的語言、對照表"),
-    ("graded_reader/server.py", '"native": native.short, "words"', '"native": native.own, "words"', "對照表"),
+    ("graded_reader/server.py", '"native": native.short, "tongues"', '"native": native.own, "tongues"', "對照表"),
     ("packs/en/ui.json", ' "回收桶":', ' "回收筒":', "英文漏了句子"),
     ("packs/fr/ui.json", ' "回收桶":', ' "回收筒":', "法文漏了句子"),
     ("packs/ja/ui.json", '"ゴミ箱"', '"回收桶裡還沒有東西"', "日文裡還有中文"),

@@ -56,8 +56,7 @@ html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 .read-set.read-head>.read-here{min-height:calc(var(--gr-lh-sm)*2)}
 .read-convert{padding-bottom:var(--gr-s3);border-bottom:1px solid var(--gr-line)}
 /* 左右各半，跟下面的拉霸與數字框同一條線；只有一組時佔左半 */
-.read-which{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
-[data-wide] .read-which{grid-template-columns:minmax(0,1fr)}
+.read-which{display:grid;grid-template-columns:minmax(0,1fr)} /* 語言用自己的寫法、長短不一，自己佔一排 */
 /* 找設定 */
 .read-search{margin-bottom:var(--gr-s3)}
 .gr.read-search .gr-input{width:100%;border:0;-webkit-appearance:none;appearance:none}

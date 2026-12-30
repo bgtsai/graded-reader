@@ -79,9 +79,10 @@ LOOK = r"""(FREE) => {
     const parts = [...g.children].filter(shown);
     for (const b of parts) if (!(document.documentElement.lang === 'eo' && css(b).textOverflow === 'ellipsis')) { const free = (box(b).width - width(b)) / 2; if (free < 10) say('格子太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
     const wide = document.documentElement.hasAttribute('data-wide'), n = parts.map((b) => (wide ? Math.round(box(b).width) : b.textContent.trim().length - (b.querySelector('.cwfm-chip-count')?.textContent.length ?? 0))); // 後面的筆數不算
-    if (Math.max(...n) - Math.min(...n) > 1) say('同一組字數差太多', g, n.join());
+    if (Math.max(...n) - Math.min(...n) > 1 && g.getAttribute('aria-label') !== '哪一種語言') say('同一組字數差太多', g, n.join());
   }
   // 3. 按鈕：字的兩側至少留 6
+  for (const b of all.filter((x) => x.matches('input.gr-input'))) if (css(b).borderTopLeftRadius === '0px' || css(b).borderTopWidth !== '0px') say('輸入框跟別的不一樣', b, `圓角 ${css(b).borderTopLeftRadius}、邊框 ${css(b).borderTopWidth}`);
   for (const b of all.filter((x) => x.matches('.gr-btn,.gr-pill') && !(document.documentElement.lang === 'eo' && (css(x).textOverflow === 'ellipsis' || x.querySelector(':scope>.gr-line1'))))) { const free = (box(b).width - width(b)) / 2; if (free < 6) say('按鈕太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
   // 4. 字被切掉：放不下又沒有「…」
   for (const e of all) {
@@ -748,6 +749,7 @@ def run(c):
         ("設定", "沒有對齊", TWO),
         ("設定", "上下錯開", TWO),
         # 閱讀器原本的控制項：以前不在名單裡，歪了也說「全部通過」
+        ("閱讀的設定 文字", "輸入框跟別的不一樣", "() => document.querySelectorAll('.read-set input.gr-input').forEach((e) => { e.style.border = '1px solid'; })"),
         ("閱讀的設定 文字", "拉霸和數字框沒有各佔一半", "() => document.querySelectorAll('.cwfm-slider-row>.cwfm-stepper').forEach((e) => { e.style.width = '130px'; })"),
         ("閱讀的設定 快速鍵", "沒有對齊", "() => document.querySelectorAll('.cwfm-keylist').forEach((e) => { e.style.display = 'flex'; [...e.children].forEach((x) => { x.style.display = 'inline-flex'; }); })"),
         ("閱讀 目錄", "沒有對齊", "() => { const e = document.querySelector('.cwfm-toc-filter'); e.style.display = 'flex'; e.style.gap = '4px'; }"),

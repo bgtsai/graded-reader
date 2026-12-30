@@ -1,7 +1,7 @@
 // 一本書看哪兩份：一份＝語言＋難度（代碼 B1＝改寫、ZH／T-ja＝翻譯自動、T-ja@N3＝翻譯成那一級，看 packs.py 的 aim）。
 // 畫面上照舊叫 simple（第 1 份）、zh（第 2 份），兩個都可以放任何一份；左頁、右頁放哪一個看 sides.js。
 import { el } from '/ui/gr-ui.js';
-import { locale, native, tr } from '/ui/text.js';
+import { locale, native, tongues, tr } from '/ui/text.js';
 import { homeTag } from './hanzi.js';
 import { putSide } from './sides.js';
 
@@ -10,9 +10,21 @@ const SLOTS = ['simple', 'zh'], CODE = /^(ZH|T-[A-Za-z0-9-]+)(?:@(.+))?$/;
 export const aim = (code) => { const m = CODE.exec(code ?? ''); return m ? [m[1], m[2] ?? ''] : ['', '']; };
 export const translated = (code) => CODE.test(code ?? '');
 
-const names = new Intl.DisplayNames([locale, 'en'], { type: 'language', fallback: 'none' });
-/** 語言的名稱：瀏覽器知道的用使用者的語言寫，不知道的（小眾語言）用語言包自己寫的。 */
-export const langName = (code, own = code) => { try { return names.of(code) || own; } catch { return own; } };
+const names = new Map(Object.entries(tongues)); // 語言包自己寫的（pack.json 的 self）
+/** 沒有語言包的：問瀏覽器那種語言自己怎麼寫；瀏覽器沒有那種語言才用介面的語言寫。 */
+function guessed(code) {
+  try {
+    const say = (where) => new Intl.DisplayNames([where], { type: 'language', fallback: 'none' }), own = say(code), base = (c) => c.split('-')[0];
+    const it = base(own.resolvedOptions().locale) === base(code) && own.of(code);
+    return it ? it[0].toLocaleUpperCase(code) + it.slice(1) : say(locale).of(code) || code;
+  } catch { return code; }
+}
+/** 語言的名稱一律用那種語言自己的寫法（English、日本語），不管介面是哪一種。own＝手上就有語言包寫的（剛裝的包，頁面載入時還沒有）。 */
+export function langName(code, own) {
+  if (own) names.set(code, own);
+  if (!names.has(code)) names.set(code, guessed(code));
+  return names.get(code);
+}
 
 const into = (pack, tag) => (pack.into ?? []).find((x) => x.tag === tag);
 /** 這一份是哪種語言：自己的母語寫「中文」這種短的。 */

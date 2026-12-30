@@ -249,9 +249,9 @@ function openBook(b) {
   const go = () => { location.href = `/read/${b.id}`; }, new_ = here && b.pack && !packOf(b.pack.code) ? langs.find((l) => l.code === b.pack.code) : null;
   if (!new_) { go(); return; }
   // 沒勾選的語言：問要不要加。不加也能讀，只是篩選、通用設定那些地方不會列出它
-  const box = dialog(tr`要加入${langName(new_.code, new_.own)}嗎？`), acts = el('div', 'gr-acts');
+  const box = dialog(tr`要加入「${langName(new_.code, new_.own)}」嗎？`), acts = el('div', 'gr-acts');
   acts.append(btn(tr`加入`, async () => { try { await api('PUT', '/api/settings', { languages: [...langs.filter((l) => l.chosen).map((l) => l.code), new_.code] }); } catch (e) { toast.say(e.message); } go(); }), btn(tr`先不要`, go));
-  box.node.append(el('div', 'gr-sm', tr`《${b.title}》是${langName(new_.code, new_.own)}書，這種語言還沒有勾選。加入之後，書架的篩選、通用設定、提示詞都會多這一種；之後在〔設定〕的「語言」可以改。`), acts);
+  box.node.append(el('div', 'gr-sm', tr`《${b.title}》的語言是「${langName(new_.code, new_.own)}」，還沒有勾選。加入之後，書架的篩選、通用設定、提示詞都會多這一種；之後在〔設定〕的「語言」可以改。`), acts);
   box.open();
 }
 /** 用哪個難度打開，只影響這一本。這本沒有單獨改過就照通用設定；原文已經夠簡單的是原文（plain.js），使用者選過的照他的。 */

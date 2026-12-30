@@ -145,7 +145,7 @@ def everywhere(c, eo):
     ok("還沒勾選：篩選、提示詞都沒有它", "eo" not in filters() and "eo" not in api("/api/prompts")["langs"] and "eo" not in [b["code"] for b in api("/api/packs")["books"]], filters())
     # 打開它的書：問要不要加
     pg.get_by_role("button", name="閱讀 " + app.books.public(eo)["title"], exact=True).nth(0 if app.books.shelf()[0]["id"] == eo else 1).click()
-    ok("打開沒勾選的語言的書：先問", c.until("/要加入世界文嗎/.test(document.querySelector('dialog')?.innerText)", 3))
+    ok("打開沒勾選的語言的書：先問", c.until("/要加入「Testiŝ」嗎/.test(document.querySelector('dialog')?.innerText)", 3))
     with pg.expect_navigation():
         pg.get_by_role("button", name="加入", exact=True).click()
     ok("加入就勾選，書照樣打開", until(lambda: "eo" in app.packs.chosen) and f"/read/{eo}" in pg.url, (app.packs.chosen, pg.url))
@@ -227,7 +227,7 @@ def english(c, en, eo):
     got = js("(() => { const f = window.__gr.flow; return [f.want, f.settings.compare_right, f.pack.same, [...document.querySelectorAll('#read-pick-0-lang option')].some((b) => b.textContent === 'English')]; })()")
     ok("書就是母語寫的：不看翻譯，換成改寫，選單裡也沒有自己的語言", got == ["rewrite", "original", True, False], got)
     ok("原本的設定不動", app.settings.get("mode") == "zh" and app.settings.get("compare_right") == "zh", app.settings.get("mode"))
-    ok("畫面上沒有中文", not js("[...document.querySelectorAll('.gr,.cwfm-toolbar-top')].some((e) => /[\u4e00-\u9fff]/.test(e.textContent))"))
+    ok("畫面上沒有中文", not js("[...document.querySelectorAll('.gr,.cwfm-toolbar-top')].some((e) => /[\u4e00-\u9fff]/.test(e.textContent.replaceAll('繁體中文', '').replaceAll('日本語', '')))"))  # 語言的名稱一律用自己的寫法
     c.open(eo)
     c.until("window.__gr.flow.zh && document.querySelector('.read-center')")
     got = js("(() => { const f = window.__gr.flow; return [f.want, f.pack.tag, f.pack.same]; })()")

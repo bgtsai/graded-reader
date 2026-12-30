@@ -25,7 +25,7 @@ export function langRows(got, { books = false, onChange, onWrong, onRemove }) {
     const li = el('li'), item = el('div', 'gr-item'), text = el('div', 'gr-tell'), name = langName(l.code, l.own), chosen = () => got.languages.filter((x) => x.chosen).map((x) => x.code);
     const can = books ? '' : l.book && l.native ? tr`改寫這種語言的書、介面和翻譯` : l.book ? tr`改寫這種語言的書；還沒有介面和翻譯` : tr`介面和翻譯；還不能改寫這種語言的書`;
     const more = l.source === null || books ? '' : tr`來源：${l.source}`, untold = l.book && !l.tested && l.code !== 'en' ? tr`還沒有人試過效果` : '';
-    text.append(named(flag(l.flag, l.code), name === l.own ? name : `${l.own}　${name}`), ...[can, untold, more].filter(Boolean).map((t) => el('div', 'gr-sm', t)));
+    text.append(named(flag(l.flag, l.code), name), ...[can, untold, more].filter(Boolean).map((t) => el('div', 'gr-sm', t)));
     item.append(text);
     if (l.source !== null && onRemove) item.append(icon('trash', tr`移除 ${l.own}`, () => onRemove(l)));
     if (!books && l.book && l.chosen) {
