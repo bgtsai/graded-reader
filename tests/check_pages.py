@@ -433,6 +433,18 @@ def pages(c, book):
                 c.pg.locator(".cwfm-sec-back").click()
             c.pg.locator(f'.cwfm-sec-item[data-cwfm-sec="{group}"]').click()
             c.rest(300)
+    def tongues(what):
+        """勾了好幾種語言時，選哪一頁放什麼的地方最擠。"""
+        was = {k: c.app.settings.get(k) for k in ("languages", "mode")}
+        c.app.settings.update({"languages": ["en", "fr", "ja", "zh-Hant"], "mode": what})
+        try:
+            reading()
+            c.pg.mouse.move(400, 3)
+            c.rest(300)
+            c.pg.locator(".read-pages .gr-btn:visible").first.click()
+            c.rest(300)
+        finally:
+            c.app.settings.update(was)
     return {
         "書架": lambda: go("/"),
         "書架 好幾頁": lambda: (many(), go("/"), c.pg.locator(".s-foot .gr-btn").last.wait_for(), c.rest(300), c.js("document.querySelectorAll('.s-part')[1].scrollIntoView()"), c.rest(100), c.app.settings.update({"folder_path": "", "library_rows": 3})),
@@ -509,6 +521,8 @@ def pages(c, book):
         "書架 連到主機時看這台的": lambda: (hosted(), go("/here")),
         "設定 資料 連到主機": lambda: (hosted(), sets("data", "/here"), click(tr("搬到主機")), hosted(False)),
         "閱讀": reading,
+        "選單 單頁看哪一種": lambda: tongues("rewrite") if c.pg.viewport_size["width"] >= 700 else reading(),
+        "選單 左右放什麼": lambda: tongues("compare") if c.pg.viewport_size["width"] >= 900 else reading(),
         **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},
         "閱讀的設定 匯出": lambda: (reading("gr_profile"), c.pg.locator(".read-set").get_by_role("button", name=tr("匯出"), exact=True).click(), c.rest(200)),
         "閱讀的設定 匯入": lambda: (reading("gr_profile"), c.pg.locator("#read-bring").set_input_files(str(SETS)), c.rest(300)),
