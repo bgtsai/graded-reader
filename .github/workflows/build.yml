@@ -147,9 +147,11 @@ jobs:
       - run: python -u tests/test_update.py chromium
       - run: python -u tests/test_join.py chromium --shots pages/join && python -u tests/test_join.py --mutants
       - run: python -u tests/test_nas.py chromium --shots pages/nas && python -u tests/test_nas.py --mutants
-      - run: python tests/check_pages.py --mutants --shots pages
-      - run: python tests/check_pages.py --lang en --shots pages/en
-      - run: python tests/check_pages.py --lang long
+      # 頁數多了，一種寬度一種寬度排隊會超過 20 分鐘：三種同時跑，只印沒過的
+      - run: bash tests/pages_all.sh --shots pages
+      - run: bash tests/pages_all.sh --lang en --shots pages/en
+      - run: bash tests/pages_all.sh --lang long
+      - run: SIZE=無 python -u tests/check_pages.py --mutants
       - uses: actions/upload-artifact@v7
         if: always()
         with:

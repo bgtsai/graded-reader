@@ -406,9 +406,9 @@ def run(c):
 MUTANTS = [
     ("", "", "", "什麼都沒改壞"),
     ("type.js", "if (values && !values.grType) values.grType", "if (false) values.grType", "測試中斷"),
-    ("type.js", "Object.assign(grType[this.editing], pick(settings));", "for (const g of GROUPS) Object.assign(grType[g], pick(settings));", "其他三組不動"),
+    ("type.js", "Object.assign(this.#group(grType, this.editing), pick(settings));", "for (const g of GROUPS) Object.assign(grType[g], pick(settings));", "其他三組不動"),
     ("type.js", "if (this.#live !== grType) { this.load(settings); return; }", "", "〔還原這次調整〕"),
-    ("type.js", ".gr-zh gr-p{display:block;", ".gr-zh gr-p{", "單頁中文：大小、行距"),
+    ("type.js", "${me} gr-p{display:block;font", "${me} gr-p{font", "單頁中文：大小、行距"),
     ("type.js", "font-size:${zh.fontSize / base.fontSize}em", "font-size:${zh.fontSize / 100}em", "單頁中文：大小、行距"),
     ("type.js", "done < n)", "true)", "重新打開不會又換回來"),
     ("type.js", "done < n)", "!done)", "上一版的設定"),

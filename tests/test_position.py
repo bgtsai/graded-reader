@@ -318,7 +318,7 @@ MUTANTS = [
     ("position.js", "if (n.localName === 'gr-p') return NodeFilter.FILTER_REJECT;", "", "中斷"),
     ("position.js", "if (n.localName === 'gr-o') return NodeFilter.FILTER_SKIP;", "", "中斷"),
     ("position.js", "was && was.s === a ? charIn(a, was.offset) : charIn(a, 0)", "charIn(a, 0)", "改寫頁：看不到的段落換掉"),
-    ("position.js", "n.parentElement?.closest('gr-o') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT", "NodeFilter.FILTER_ACCEPT", "每一段的開頭都排得到頁首"),
+    ("position.js", "n.parentElement?.closest('gr-o,rt,rp') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT", "NodeFilter.FILTER_ACCEPT", "每一段的開頭都排得到頁首"),
     ("position.js", "x.removeAttribute('id')", "void 0", "位置互換"),
     ("bridge.js", "  renderer.render();\n", "\n", "頁首也不動"),
     ("bridge.js", "if (at) { mod.setLock(at); pinned = at; }", "", "每一段的開頭都排得到頁首"),

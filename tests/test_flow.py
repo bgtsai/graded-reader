@@ -499,7 +499,7 @@ MUTANTS = [
     ("flow.js", "performance.now() - this.greenAt < FRESH_GREEN_MS", "false", "剛變綠的那一下不換"),
     ("flow.js", "const at = hit ? this.cfiOf(hit) : this.pageStart();", "const at = this.pageStart();", "點到的那句在頁首"),
     ("flow.js", "this.levelTimer = setTimeout(() => this.settle().catch((e) => this.trouble(e)), LEVEL_WAIT_MS);", "this.settle();", "中間那級不送"),
-    ("flow.js", "if (this.kinds.includes('simple') && this.waiting('simple')) this.replace(null);", "", "直接換，不用點"),
+    ("flow.js", "if (this.kinds.some((k) => this.waiting(k))) this.replace(null);", "", "直接換，不用點"),
     ("flow.js", "const list = this.take();\n      if (!this.cmp.on) place(list);", "", "排版之前就換好了"),
     ("flow.js", "if (!first) this.catchUp();", "", "重新連上後"),
     ("input.js", "if (bar.open || (doc === document && bar.wasOpen))", "if (false)", "只關面板"),

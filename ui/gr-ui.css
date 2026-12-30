@@ -352,7 +352,7 @@
 .gr-sm.gr-two{min-height:calc(var(--gr-lh-sm)*2)}
 .gr-acts{display:flex;gap:var(--gr-s2);margin-top:var(--gr-s3)}
 @media (max-width:560px){ /* 手機一列剛好四顆：平均分滿，左右都切齊 */
- html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4),html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4)~.gr-btn{flex:1 1 0;width:auto}
+ html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4),html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4)~.gr-btn{flex:0 0 calc((100% - var(--gr-s2)*3)/4);width:auto} /* 其中一顆藏起來時其他的不變寬，才對得到上面的左右各半 */
 }
 html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}html:not([data-wide]) .gr .gr-thirds>.gr-btn{width:auto;min-width:0} /* 上面是三格的分段選項：按鈕對著那三格。字長的母語放不下，照平常的排 */
 .gr-acts.gr-far{margin-top:var(--gr-s6)} /* 一整頁一步的，離內容遠一點 */

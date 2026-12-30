@@ -290,7 +290,7 @@ MUTANTS = [
     ("counter.js", "if (key !== this.key) this.reset(key);", "this.key = key;", "字變大"),
     ("counter.js", "this.write(+pick.value, this.total, this.about); });", "});", "拖著的時候"),
     ("counter.js", "Math.max(2, mine.now + Math.sign(at.start - mine.at.start))", "Math.max(2, Math.round(at.start / per * 1.2) + 1)", "對照還沒排過往後"),
-    ("counter.js", "BYTES[type.book] * FULL", "BYTES[type.book] * 4", "從書名頁估"),
+    ("counter.js", "'west'] * FULL);", "'west'] * 4);", "從書名頁估"),
     ("ui/gr-ui.js", "px * k >= RULER_NEAREST", "true", "刻度變疏"),
     ("ui/gr-ui.js", "    pen.innerHTML = out.join('');", "    for (let q = 0; q > -4; q--) put(q, 'small');\n    pen.innerHTML = out.join('');", "刻度只畫在"),
     ("ui/gr-ui.js", "if (Math.abs(c - at) > half) out", "out", "字都不相疊"),

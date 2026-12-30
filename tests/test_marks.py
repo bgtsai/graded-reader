@@ -109,7 +109,7 @@ def steps(c):
 
 MUTANTS = [
     ("marks.js", "nth >= 0 && old.length === now.length", "nth >= 0 && now[nth]", "數量對不上"),
-    ("marks.js", "LETTER.test(text[a - 1] ?? '') || LETTER.test(text[b] ?? '')", "false", "不是完整的字不算"),
+    ("marks.js", "joins(text[a - 1]) || joins(text[b])", "false", "不是完整的字不算"),
     ("marks.js", "[...now[nth], look]", "[...now[0], look]", "有兩個，數得出第幾個"),
     ("marks.js", "strip(part) === strip(src)", "false", "整句斜體"),
     ("marks.js", "|| isNote(c)) continue", ") continue", "註腳號碼不影響位置"),

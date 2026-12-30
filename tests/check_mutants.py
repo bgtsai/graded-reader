@@ -22,8 +22,13 @@ def main():
             if not isinstance(rows, list) or not rows or not all(isinstance(x, tuple) and len(x) >= 3 for x in rows):
                 continue
             for file, old, *_ in rows:
-                at = next((p for p in (ROOT / file, ROOT / "graded_reader" / file) if p.is_file()), None) if isinstance(file, str) and file else None
-                if not at or not isinstance(old, str) or not old:
+                at = next((p for p in (ROOT / file, ROOT / "graded_reader" / file, ROOT / "web/reader" / file) if p.is_file()), None) if isinstance(file, str) and file else None
+                if not isinstance(old, str) or not old:
+                    continue
+                if not at:
+                    if isinstance(file, str) and file.endswith((".js", ".py", ".css", ".json")):   # 檔案搬走、改名了；以前這種直接跳過，看起來像都對得上
+                        bad += 1
+                        print(f"FAIL {path.stem}：找不到檔案 {file}")
                     continue
                 seen += 1
                 n = at.read_text(encoding="utf-8").count(old)
