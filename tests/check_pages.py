@@ -145,6 +145,16 @@ LOOK = r"""(FREE) => {
   }
   // 5b5. 對齊：左緣或右緣至少有一邊，跟別列的東西或內容的邊界同一條線。理由寫在 FREE。只比看得見的邊：說明文字的框會撐滿，右緣是空的，所以只用字的左緣
   const parts = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised:not(.gr-pick),.gr-pill,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input,textarea,.gr-t-page,.gr-t-sec,.gr-choice,.gr-tile,.gr-flag,.gr-item>.gr-tell') && !x.parentElement.closest('.gr-seg,.gr-step,.gr-cover') && !x.matches('.gr-dialog>.gr-row:first-child *'));
+  // 閱讀器自己的控制項只換了外觀，不在 .gr 裡，要另外加進來量（拉霸旁邊的數字框歪了很久都沒被抓到）
+  if (top?.matches('.gr-dress')) parts.push(...[...top.querySelectorAll('.cwfm-stepper,.cwfm-color-mode-tabs,select')].filter((e) => !parts.includes(e) && shown(e)));
+  // 5b11. 拉霸與數字框各佔一半：數字框的左緣在那一類的正中央（右半邊），外面有框、往內縮的也一樣；上面的分段選項右半那一格也從那裡開始
+  for (const e of top?.querySelectorAll('.cwfm-slider-row,.gr-slide') ?? []) {
+    const step = e.querySelector('.cwfm-stepper,.gr-step'), bar = e.querySelector('input[type=range]'), room = e.closest('.cwfm-group');
+    if (!step || !bar || !room || !shown(step)) continue;
+    const mid = (box(room).left + box(room).right) / 2, tab = e.closest('.cwfm-field-boxed')?.querySelector('.cwfm-color-mode-tab:last-child');
+    if (Math.abs(box(step).left - mid - 4) > 1.5 || Math.abs(box(bar).right - mid + 4) > 1.5) say('拉霸和數字框沒有各佔一半', step, `${box(bar).right.toFixed(0)}｜${box(step).left.toFixed(0)}，中央 ${mid.toFixed(0)}`);
+    if (tab && shown(tab) && Math.abs(box(tab).left - box(step).left) > 5) say('數字框沒有對到上面那一格', step, `${box(tab).left.toFixed(0)}`);
+  }
   const wide = document.documentElement.hasAttribute('data-wide'); // 字比中文長的語言，按鈕寬度跟著字變（規則 23）：各列本來就切不齊，只量列尾往左一格的那條線
   const words = (e) => e.matches('.gr-tell,.gr-t-page,.gr-t-sec,.w-book'), edges = (e) => { const r = box(e); if (!words(e)) return [r.left, r.right]; const t = document.createRange(); t.selectNodeContents(e); return [t.getBoundingClientRect().left, NaN]; };
   const ROOM = 'main,.gr-book,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-settings-panel', holds = [top, ...all].filter((x) => x?.matches(ROOM)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
