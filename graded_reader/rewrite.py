@@ -1087,6 +1087,8 @@ class Rewriter:
             if status == "ok" and not job.get("dropped"):
                 self._fill(job)
                 self.rate[translated(level)] = self.rate[translated(level)] * 0.7 + seconds / max(1, job["words"]) * 0.3
+                if hasattr(lane.engine, "paced") and plan.pair.book.code == "en" and not translated(level):   # 一頁幾秒照英文改寫算，別種語言的字數不能比
+                    lane.engine.paced(model, job["words"], seconds)
             elif status == "failed":
                 # 模型當掉也算這一段的：連續兩次就先跳過，不讓一段有問題的文字把模型一直弄掛。
                 # 如果其實是顯示卡的問題，後面的段落也會當，由 engine 的次數上限停下來

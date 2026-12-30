@@ -94,7 +94,7 @@ class Hand:
                 cut = SPLIT.fullmatch(p.name)
                 if p not in out and "mmproj" not in p.name.lower() and (not cut or p.name == next(x.name for x in sorted(folder.glob("*.gguf")) if (m := SPLIT.fullmatch(x.name)) and m.groups() == cut.groups())):   # 分成好幾個檔的只列第一個；mmproj 是看圖用的附件
                     out.append(p)
-        return [{"source": 0, "model": str(p), "name": p.name, "size": p.stat().st_size, "now": not self.source and now != "" and p == pathlib.Path(now)} for p in out] + [
+        return [{"source": 0, "model": str(p), "name": p.name, "size": p.stat().st_size, "pace": self.app.local.pace(str(p)), "now": not self.source and now != "" and p == pathlib.Path(now)} for p in out] + [
             {"source": s["id"], "model": s["model"], "name": s["name"], "url": s["url"], "now": s["id"] == self.source} for s in self.app.sources.rows() if self.app.sources.key(s)[0]]
 
     def use(self, number, model=""):

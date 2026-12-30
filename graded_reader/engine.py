@@ -30,6 +30,9 @@ RESTART_WAIT_S = 2
 
 # 顯示卡記憶體，單位 MB
 FIRST_EXTRA_MB = 1200     # 第一次載入時，估模型檔以外還要多少（對話空間、運算空間）；載入過就用實際量到的
+PAGE_WORDS = 250          # 一頁大約幾個英文字（平裝小說）；選模型時講「一頁大約等幾秒」用
+PAGE_TOKENS = 340         # 改寫這樣一頁大約要寫幾個 token
+PACE_WORDS = 40           # 比這個少的一批不拿來算快慢，零頭會差很多
 EASY_MB = 2048            # 剩這麼多以上才算寬裕；比這個少還是可以用，先跟使用者說很吃緊、讓他決定
 KEEP_MB = 700             # 留給桌面與瀏覽器，載入後至少要剩這麼多
 LOW_MB = 200              # 跑的時候剩不到這麼多，連續 LOW_TIMES 次就先關掉模型
@@ -234,8 +237,10 @@ class Engine:
                 return
             self._set("warming", tr(MESSAGES["warming"]))
         with self.journal.step("模型暖機"):
-            Call(port, key, WARM_UP, 40, quiet_s=WARM_LIMIT_S).text()
+            warm = Call(port, key, WARM_UP, 40, quiet_s=WARM_LIMIT_S)
+            warm.text()
         self._learn(model, free)
+        self._first_pace(model, warm.timings)
         with self._lock:
             if run != self._run:
                 return
@@ -292,6 +297,26 @@ class Engine:
         size = os.path.getsize(model) // gpu.MB
         if before and after is not None and size <= before - after <= size + 2 * FIRST_EXTRA_MB:
             self.settings.update({"vram": {**self.settings.get("vram"), model_id(model): before - after}})
+
+    # ---- 一頁大約等幾秒 ----
+    def pace(self, model):
+        """這個模型檔改寫一頁大約幾秒；沒跑過是 None。"""
+        return self.settings.get("pace").get(model_id(model)) if model else None
+
+    def _first_pace(self, model, timings):
+        """第一次載入：先用暖機寫字的速度估，真的改寫過就用 paced() 量到的。"""
+        speed = timings.get("predicted_per_second")
+        if speed and timings.get("predicted_n", 0) >= 8 and not self.pace(model):
+            self.settings.update({"pace": {**self.settings.get("pace"), model_id(model): round(PAGE_TOKENS / speed, 1)}})
+
+    def paced(self, model, words, seconds):
+        """做完一批英文：慢慢修正。變化很小就不寫，不用每一批都存檔。"""
+        if words < PACE_WORDS or not model:
+            return
+        old, new = self.settings.get("pace").get(model), seconds / words * PAGE_WORDS
+        new = round(old * 0.7 + new * 0.3 if old else new, 1)
+        if not old or abs(new - old) > old * 0.05:
+            self.settings.update({"pace": {**self.settings.get("pace"), model: new}})
 
     def _guard(self, run, proc):
         """模型開著的時候一直看顯示卡：寫進記錄，快用完就先關掉模型，不要等到整台當掉。"""

@@ -177,6 +177,14 @@ def engine_test(tmp):
     e.start()
     check("夠了就載入", until(lambda: e.state == "ready"), e.snapshot())
     check("記住實際占多少", app.settings.get("vram") == {eng.model_id(str(model)): 8100}, app.settings.get("vram"))
+    mid = eng.model_id(str(model))
+    check("一頁幾秒：第一次載入先照暖機的速度估（340 ÷ 33）", app.settings.get("pace") == {mid: 10.3}, app.settings.get("pace"))
+    e.paced(mid, 39, 1000)
+    check("一頁幾秒：字太少的一批不算", e.pace(str(model)) == 10.3, e.pace(str(model)))
+    e.paced(mid, 100, 8)
+    check("一頁幾秒：真的做過就慢慢修正（10.3 → 往 20 走三成）", e.pace(str(model)) == 13.2, e.pace(str(model)))
+    e.paced(mid, 100, 5.4)
+    check("一頁幾秒：差不多就不寫", e.pace(str(model)) == 13.2, e.pace(str(model)))
     e.pause()
     card.free = 8100 + eng.KEEP_MB - 1
     e.start()
@@ -184,6 +192,7 @@ def engine_test(tmp):
     card.free += 1
     e.start()
     check("剛好夠就載入", until(lambda: e.state == "ready"), e.snapshot())
+    check("一頁幾秒：再載入一次不蓋掉", e.pace(str(model)) == 13.2, e.pace(str(model)))
 
     # ---- 跑的時候 ----
     proc, look = e._proc, card.read
@@ -356,6 +365,9 @@ def page_test(tmp):
 MUTANTS = [
     ("engine.py", "LOW_TIMES = 2", "LOW_TIMES = 2  # 沒改", None),  # 對照：什麼都沒壞，要全部通過
     ("engine.py", "if free is None or free >= need or run != self._run:", "if True:", "記憶體不夠：不載入"),
+    ("engine.py", " and not self.pace(model):", ":", "一頁幾秒：再載入一次不蓋掉"),
+    ("engine.py", "if words < PACE_WORDS or not model:", "if not model:", "一頁幾秒：字太少的一批不算"),
+    ("engine.py", "if not old or abs(new - old) > old * 0.05:", "if True:", "一頁幾秒：差不多就不寫"),
     ("engine.py", "need, end = self._need(model) + KEEP_MB,", "need, end = self._need(model),", "下次用實際的數字算，差 1 MB 也不載入"),
     ("engine.py", "low = low + 1 if", "low = 0 if", "快用完就先關掉模型"),
     ("engine.py", 'low + 1 if d["free"] < LOW_MB else 0', '2 if d["free"] < LOW_MB else 0', "只低一下子不關"),

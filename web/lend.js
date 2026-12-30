@@ -2,6 +2,7 @@
 import { btn, el, reword, toggle } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { api } from './reader/store.js';
+import { aPage } from './prep.js';
 import { gb } from './sources.js';
 
 /** sec＝放進哪一段。onModel()＝這台自己的模型也換了。回傳 { event, look }：小程式推 hand 事件時改寫狀態；look()＝能用的模型變了，重新列。 */
@@ -31,7 +32,7 @@ export function lendModel(sec, onModel) {
   /** 能用的直接列出來，按了就換。 */
   const rows = (choices) => list.replaceChildren(...choices.map((c) => {
     const li = el('li'), item = el('div', 'gr-item'), text = el('div', 'm-name');
-    text.append(el('div', '', c.name), el('div', 'gr-sm', c.source ? tr`外部 API，照用量付錢　${c.model}` : tr`這台電腦的模型，不用錢　${gb(c.size)}`));
+    text.append(el('div', '', c.name), el('div', 'gr-sm', c.source ? tr`外部 API，照用量付錢　${c.model}` : [tr`這台電腦的模型，不用錢　${gb(c.size)}`, aPage(c.pace)].filter(Boolean).join('　')));
     item.append(text);
     if (c.now) { item.append(el('span', 'm-now gr-sm gr-is-on', tr`使用中`)); li.setAttribute('aria-current', 'true'); } else {
       const b = btn(tr`使用`, async () => { if (await send('use', { source: c.source, model: c.source ? '' : c.model }) && !c.source) onModel(); });

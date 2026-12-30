@@ -4,6 +4,8 @@ import { native, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 
 export const span = (s) => (s >= 5400 ? tr`${(s / 3600).toFixed(1)} 小時` : s >= 90 ? tr`${Math.round(s / 60)} 分` : tr`${s} 秒`);
+/** 這個模型改寫一頁大約等多久（engine.pace()）；還沒跑過是空的。 */
+export const aPage = (s) => (s ? tr`一頁大約等 ${span(Math.max(1, Math.round(s)))}` : '');
 
 /** 小程式回報的狀態 → 一句話。 */
 export function prepText(p) {

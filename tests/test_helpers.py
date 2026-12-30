@@ -30,6 +30,9 @@ class Local(lanes.Engine):
     message, crash, flood = "", "", False
     down = None
 
+    def pace(self, model):
+        return 12.4 if model.endswith("a.gguf") else None
+
     def call(self, messages, max_tokens, note=None):
         self.note = note
         return Loud(self, messages) if self.crash or self.flood else Call(self, messages)
@@ -328,7 +331,7 @@ def paid(tmp):
         guest.sources._keys.pop(empty)
         guest.db.run("UPDATE source SET sealed='' WHERE id=?", (empty,))
         got = guest.hand.choices()
-        check("裝好的模型、填好金鑰的外部 API 都列出來，不能用的不列", [c["name"] for c in got] == ["a.gguf", "big-00001-of-00002.gguf", "雲端"] and [c["now"] for c in got] == [False, False, True] and key not in json.dumps(got), got)
+        check("裝好的模型、填好金鑰的外部 API 都列出來，不能用的不列", [c["name"] for c in got] == ["a.gguf", "big-00001-of-00002.gguf", "雲端"] and [c["now"] for c in got] == [False, False, True] and [c.get("pace") for c in got] == [12.4, None, None] and key not in json.dumps(got), got)
         guest.start_engine = lambda: None
         guest.hand.use(0, str(folder / "big-00001-of-00002.gguf"))
         check("選另一個模型檔：這台自己也換", guest.settings.get("model_path").endswith("big-00001-of-00002.gguf") and guest.hand.choices()[1]["now"])

@@ -16,6 +16,7 @@ import types
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
 import fixtures as fx  # noqa: E402
+from graded_reader.engine import model_id  # noqa: E402
 from graded_reader import lan, nas, server as srv, vault, who  # noqa: E402
 from test_lan import ask  # noqa: E402
 from test_flow import BAD, ENGINES, QUIET, ROOT, SHOTS, check  # noqa: E402
@@ -309,11 +310,13 @@ def pages(tmp, name, pw):
         (tmp / "models/near.gguf").touch()
         os.truncate(tmp / "models/near.gguf", 1500 << 20)   # 加上運算空間約 2.6 GB，4 GB 的卡剩 1.4 GB
         (tmp / "models/small.gguf").touch()
+        b.app.settings.update({"pace": {model_id(str(tmp / "models/small.gguf")): 21.6}})
         pg.reload()
         for _ in range(2):
             pg.locator("section:not([hidden])").get_by_role("button", name="下一步").click()
         row("big.gguf").wait_for()
         ok("很吃緊的：寫總共、佔多少、剩多少，還是可以用", "很吃緊：顯示卡共 4.0 GB，模型約佔 2.6 GB，只剩 1.4 GB" in row("near.gguf").inner_text() and row("near.gguf").get_by_role("button", name="使用").is_enabled(), row("near.gguf").inner_text())
+        ok("跑過的寫一頁大約等幾秒，沒跑過的不寫", "一頁大約等 22 秒" in row("small.gguf").inner_text() and "一頁" not in row("near.gguf").inner_text(), row("small.gguf").inner_text())
         ok("放不下的先講，放得下的寫要多少", "放不下" in row("big.gguf").inner_text() and "4.0 GB" in row("big.gguf").inner_text() and "吃緊" not in row("small.gguf").inner_text() and "放不下" not in row("small.gguf").inner_text() and "A380" in text("section:not([hidden])"), text("section:not([hidden])"))
         look("3模型_放不下")
         nas.cards = was
@@ -354,6 +357,7 @@ def pages(tmp, name, pw):
 
 
 MUTANTS = [
+    ("跑過的寫一頁大約等幾秒", "web/sources.js", ", aPage(f.pace)]", "]"),
     ("家裡其他人也能管理", "graded_reader/server.py", "and self.app.lan.person_of(self.device) == who.FIRST", ""),
     ("沒有配對也算管理者", "graded_reader/server.py", "self.app.nas and self.device is not None and", "self.app.nas and"),
     ("用不到的沒有關", "graded_reader/server.py", "if nas.OFF.fullmatch(path) or ", "if "),

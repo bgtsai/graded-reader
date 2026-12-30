@@ -27,6 +27,7 @@
   - `segment.py`：切句、段落身分（內文雜湊）；回傳給頁面的位置是 UTF-16。
   - `gpu.py`：顯示卡剩多少、誰占用最多（NVML；別家的顯示卡用 llama.cpp 的數字）。`journal.py`：當機記錄，每一步開始前先寫進硬碟；**不能寫進書的內文**。新增會用到模型的動作要包 `journal.step()`。
   - 顯示卡的規則（`engine.py`）：載入前 `_room()` 不夠就不載入；跑的時候 `_guard()` 每 2 秒看一次，快用完就關掉模型；`LOST`（斷線）與暖機完成前當掉都停住、不重開；上次不正常結束由 `App.first_start()` 先不載入、關掉背景處理。
+  - 一頁大約等幾秒（設定 `pace`，一個模型檔一個數字）：第一次載入照暖機寫字的速度估，之後 `Engine.paced()` 用真的改寫過的英文慢慢修正；`Engine.pace(檔案)` 拿來給頁面，畫面上一律用 `prep.js` 的 `aPage()`。
   - `rewriter.engine` 是手上這一批用的，換來源時要等它停下來才換；問「現在要不要錢、能不能問」一律用 `rewriter.source`（使用者選的那一個）。
   - 模型來源：`app.engine` 是現在用的那一個，`app.local`（`engine.py`）是這台電腦的，外部 API 是 `remote.py` 的 `Remote`，兩個對外的樣子一樣（`ready／state／call()／start／pause／down…`），差別只看 `outside`。換來源一律 `app.use_source(編號)`。
     - `sources.py` 存來源與用量（表 source、usage），`vault.py` 用 Windows DPAPI 加密金鑰；主機（`nas.py`）用另外一個檔案裡的鑰匙；別的系統只放記憶體。金鑰不能出現在回應、紀錄、錯誤訊息裡（`_refused()` 會換掉）；換了網域就要重填。

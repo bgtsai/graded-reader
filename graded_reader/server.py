@@ -1020,7 +1020,7 @@ def engine_do(app, req, what):
 # ---- 模型來源。只有在電腦上能看、能改（lan.py 沒有列） ----
 @route("GET", r"/api/sources")
 def sources_list(app, req):
-    return {"sources": app.sources.public(), "now": app.settings.get("source"), "currencies": CURRENCIES, "can_keep": vault.can_keep, "nas": app.nas}
+    return {"sources": app.sources.public(), "now": app.settings.get("source"), "currencies": CURRENCIES, "can_keep": vault.can_keep, "nas": app.nas, "pace": app.local.pace(app.settings.get("model_path"))}
 
 
 @route("POST", r"/api/sources(?:/(\d+))?")
@@ -1277,7 +1277,7 @@ def download_look(app, req):
     ids = missing(app)
     more = {}
     if app.nas:   # 選之前、下載之前就說放不放得下，不用等到載入
-        more = {"files": [{"path": p, "need": app.local.wants(p)} for p in nas.models(app.download.default)], "cards": nas.cards(app.settings.get("llama_path")), "need": app.local.wants(size=next(i["size"] for i in ITEMS if i["id"] == "model")), "least": KEEP_MB, "easy": EASY_MB}
+        more = {"files": [{"path": p, "need": app.local.wants(p), "pace": app.local.pace(p)} for p in nas.models(app.download.default)], "cards": nas.cards(app.settings.get("llama_path")), "need": app.local.wants(size=next(i["size"] for i in ITEMS if i["id"] == "model")), "least": KEEP_MB, "easy": EASY_MB}
     return {**app.download.look(req.query.get("folder") or app.settings.get("download_path"), ids), "missing": ids, "now": app.download.snapshot(), **more}
 
 

@@ -288,6 +288,7 @@ def run(tmp):
     check("重送補回來的有補", all(out[ps[1]["key"]]) and out[ps[1]["key"]][2].startswith("B1~Miss sentence ccc"), out.get(ps[1]["key"]))
     check("還是漏的記成空的", [bool(x) for x in out[ps[2]["key"]]] == [True, False, True, True, True], out.get(ps[2]["key"]))
     r = app.db.one("SELECT * FROM batch ORDER BY id DESC")
+    check("一頁幾秒：真的改寫過就跟著修正", app.local.pace(app.settings.get("model_path")) not in (None, 10.3), app.settings.get("pace"))
     check("紀錄：漏句與每次原始輸出", json.loads(r["checks"])["missing"] == [12] and len(json.loads(r["attempts"])) == 2 and "Fine" in json.loads(r["attempts"])[0]["raw"], r["checks"])
 
     # 重試補回來
@@ -516,6 +517,7 @@ def real(tmp, exe, gguf):
 
 
 MUTANTS = [
+    ("rewrite.py", "lane.engine.paced(model, job[\"words\"], seconds)", "pass", "一頁幾秒：真的改寫過就跟著修正"),
     ("rewrite.py", "found = {n: self.dict.traditional(t) for n, t in found.items()}", "pass", "中文一句對一句、換成繁體"),
     ("rewrite.py", ">= (1 if level == self.pair.tag else segment.MIN_WORDS)", ">= segment.MIN_WORDS", "太短不改寫的段落也有中文"),
     ("rewrite.py", "for lv in self.show:\n                    add(stage, lv, [page])", "for lv in self.show:\n                    add(stage, lv, pages)", "一頁改寫、一頁中文，然後才是別的難度"),

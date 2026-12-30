@@ -84,6 +84,7 @@ SPEC = {
     "idle_quit_min": _int(10, 0, 240),      # 0＝不自動結束
     "load_s": _int(120, 1, 3600),           # 上次載入花幾秒，用來估剩多久；程式自己更新
     "vram": {"default": {}, "type": "json"},  # 每個模型實際占多少顯示卡記憶體（MB）；程式自己更新
+    "pace": {"default": {}, "type": "json"},  # 每個模型改寫一頁大約幾秒（engine.paced()）；程式自己更新
     "setup_done": _bool(False), "tips_seen": _bool(False),
     "lan": _bool(False),                    # 讓同一個 Wi-Fi 的其他裝置連
     "helping": {"default": {}, "type": "json"},  # 這台電腦的模型借給哪台主機：{on, url, sealed 加密過的通行碼, share 給那邊全家用}，只從 hand.py 改

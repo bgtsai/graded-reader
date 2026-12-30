@@ -4,6 +4,7 @@ import { joined, tr } from '/ui/text.js';
 import { bookText, money, tokens } from './cost.js';
 import { api } from './reader/store.js';
 import { nameOf } from './people.js';
+import { aPage } from './prep.js';
 import { tell } from './sources.js';
 
 /** 常見的幾家：名稱 → 網址。都是 OpenAI 相容的格式。 */
@@ -43,7 +44,7 @@ export async function modelSources(sec, local, values, family, onSwitch) {
   };
   const paint = () => {
     const file = values.model_path.split(/[\\/]/).at(-1), now = got.sources.find((s) => s.id === got.now);
-    list.replaceChildren(item(0, got.nas ? tr`自己的模型` : tr`這台電腦`, file || (got.nas ? tr`有電腦來幫忙時，用它的模型` : tr`還沒選模型`)), ...got.sources.map((s) => item(s.id, s.name, s.locked ? tr`金鑰解不開，要重新填` : s.has_key ? tr`${s.model}（${host(s.url)}）` : tr`還沒有金鑰`, () => edit(s))));
+    list.replaceChildren(item(0, got.nas ? tr`自己的模型` : tr`這台電腦`, file ? [file, aPage(got.pace)].filter(Boolean).join('　') : (got.nas ? tr`有電腦來幫忙時，用它的模型` : tr`還沒選模型`)), ...got.sources.map((s) => item(s.id, s.name, s.locked ? tr`金鑰解不開，要重新填` : s.has_key ? tr`${s.model}（${host(s.url)}）` : tr`還沒有金鑰`, () => edit(s))));
     local.hidden = !!now;
     out.hidden = !now;
     if (now) outside(now);

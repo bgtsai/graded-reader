@@ -1647,6 +1647,7 @@
  "自己的模型": "Your own models",
  "顯示卡：{0}，{1}。": "Graphics card: {0}, {1}.",
  "要約 {0} 記憶體": "Needs about {0} of memory",
+ "一頁大約等 {0}": "about {0} a page",
  "放不下：顯示卡共 {0}，模型約佔 {1}。": "Won’t fit: the graphics card has {0} in total and the model takes about {1}.",
  "很吃緊：顯示卡共 {0}，模型約佔 {1}，只剩 {2} 給其他程式。可以用，但開著別的程式時可能會變慢或停下來。": "Tight: the graphics card has {0} in total, the model takes about {1}, leaving only {2} for other programs. It works, but may slow down or stop when other programs are open.",
  "打開主機的書架": "Open the host’s shelf",

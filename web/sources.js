@@ -1,7 +1,7 @@
 // 書庫與模型從哪裡來。第一次使用（setup.js）與〔設定〕（program.js）共用。
 import { btn, el, setOff } from '/ui/gr-ui.js';
 import { joined, tr } from '/ui/text.js';
-import { span } from './prep.js';
+import { aPage, span } from './prep.js';
 import { api } from './reader/store.js';
 
 const PAUSED = ['paused', 'stopped', 'none', 'error'];
@@ -160,7 +160,7 @@ export class Sources {
       };
       files.replaceChildren(...(room.files.length ? ['', ...room.files] : []).map((f) => {
         const p = f && f.path, li = el('li'), row = el('div', 'gr-item'), name = el('div'), title = p ? p.split('/').at(-1) : tr`不在這台跑`, no = f && fits(f.need);
-        name.append(el('div', 's-path', title), ...(f ? [el('div', `gr-sm${no ? (no.bad ? ' gr-is-bad' : ' gr-is-warn') : ''}`, no?.text ?? tr`要約 ${gb(f.need * 2 ** 20)} 記憶體`)] : []));
+        name.append(el('div', 's-path', title), ...(f ? [el('div', `gr-sm${no ? (no.bad ? ' gr-is-bad' : ' gr-is-warn') : ''}`, [no?.text ?? tr`要約 ${gb(f.need * 2 ** 20)} 記憶體`, aPage(f.pace)].filter(Boolean).join('　'))] : []));
         name.title = p;
         row.append(name);
         if (p === values.model_path) { row.append(el('span', 'm-now gr-sm gr-is-on', tr`使用中`)); li.setAttribute('aria-current', 'true'); } else {
