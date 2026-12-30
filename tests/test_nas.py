@@ -387,7 +387,7 @@ if __name__ == "__main__":
                 code = f.read_text(encoding="utf-8")
                 assert code.count(old) == 1, (name, code.count(old))
                 f.write_text(code.replace(old, new), encoding="utf-8")
-                r = subprocess.run([sys.executable, "tests/test_nas.py", "--no-pages"], cwd=t, capture_output=True, text=True, timeout=120)
+                r = subprocess.run([sys.executable, "tests/test_nas.py", "chromium" if file.startswith("web/") else "--no-pages"], cwd=t, capture_output=True, text=True, timeout=120)
                 print(("對照通過" if r.returncode == 0 else "對照沒過！") if name.startswith("對照") else "抓到" if r.returncode else "沒抓到！", name, [x[5:40] for x in r.stdout.splitlines() if x.startswith("FAIL")][:2], flush=True)
                 if name.startswith("對照") and r.returncode:
                     print(r.stdout[-800:], r.stderr[-800:])
