@@ -53,7 +53,7 @@
 @supports (corner-shape:squircle){
  .gr,.gr-dress{--gr-r:13px;--gr-r-box:17px;--gr-r-panel:24px}
  .gr,.gr *,.gr *::before,.gr *::after{corner-shape:squircle}
- .gr-dress :is(.cwfm-stepper,.cwfm-stepper-btn,select,.cwfm-color-input-group,.cwfm-color-mode-tab,.cwfm-keychip,.cwfm-keychip-add,.cwfm-confirm-cancel,.cwfm-btn-danger-outline){corner-shape:squircle}
+ .gr-dress :is(.cwfm-stepper,.cwfm-stepper-btn,select,.cwfm-color-input-group,.cwfm-color-mode-tab,.cwfm-keychip,.cwfm-keychip-add,.cwfm-confirm-cancel,.cwfm-btn-danger-outline,.cwfm-close-btn,.cwfm-sec-back,.cwfm-prof-restore,.cwfm-prof-status,.cwfm-color-swatch-btn){corner-shape:squircle}
  .gr .gr-dot,.gr .gr-read,.gr .gr-lamp,.gr .gr-sw,.gr .gr-sw>span,.gr .gr-level>i,.gr .gr-bar{corner-shape:round}
 }
 .gr{color:var(--gr-fg);font-family:var(--gr-face);font-size:var(--gr-fs);line-height:var(--gr-lh)}
@@ -540,15 +540,80 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .cwfm-panel.gr-dress .cwfm-color-value-input{background:none}
 .cwfm-panel.gr-dress .cwfm-keychip,.cwfm-panel.gr-dress .cwfm-keychip-add{border-radius:var(--gr-r)}
 .cwfm-panel.gr-dress .cwfm-confirm-cancel,.cwfm-panel.gr-dress .cwfm-btn-danger-outline{flex:0 0 auto;min-width:var(--gr-col);height:28px;padding:0 var(--gr-s2);border-radius:var(--gr-r);font-size:var(--gr-fs)}
+/* 籤片（字型、配色、快速鍵、設定檔）：一列兩格，跟上面分段選項、拉霸和數字框的左右各半同一條線；選中的藍框跟 gr-picks 一樣 */
+.cwfm-panel.gr-dress .cwfm-keylist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gr-s2)}
+.cwfm-panel.gr-dress :is(.cwfm-keylist-sep,.cwfm-keylist-hint){grid-column:1/-1;margin:0}
+.cwfm-panel.gr-dress :is(.cwfm-keychip,.cwfm-keychip-add){display:flex;align-items:center;justify-content:center;gap:var(--gr-s1);box-sizing:border-box;min-width:0;height:28px;min-height:0;padding:0 var(--gr-s2);border:0;font:inherit;font-size:var(--gr-fs);color:var(--gr-fg);background:var(--gr-raise);box-shadow:var(--gr-raise-sh)}
+.cwfm-panel.gr-dress .cwfm-keychip-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cwfm-panel.gr-dress .cwfm-keychip:has(>.cwfm-keychip-remove):has(>.cwfm-keychip-rename){grid-column:1/-1} /* 能改名又能刪掉的：名稱是使用者取的，自己一列才放得下 */
+.cwfm-panel.gr-dress .cwfm-keychip-add{color:var(--gr-dim);cursor:pointer}
+.cwfm-panel.gr-dress .cwfm-keychip-add:disabled{color:var(--gr-accent)}
+.cwfm-panel.gr-dress .cwfm-keychip-selected{outline:2px solid var(--gr-accent);outline-offset:-2px;color:var(--gr-accent)}
+.cwfm-panel.gr-dress .cwfm-keychip-selected .cwfm-keychip-bicon{color:var(--gr-accent)}
+.cwfm-panel.gr-dress .cwfm-keychip:has(>.cwfm-keychip-remove)>:is(.cwfm-keychip-text,span:not([class])){margin-right:auto}
+.cwfm-panel.gr-dress :is(.cwfm-keychip-remove,.cwfm-keychip-rename){width:20px;height:20px;border-radius:6px}
+@media (hover:hover){.cwfm-panel.gr-dress :is(.cwfm-keychip-option,.cwfm-keychip-add):hover{background:var(--gr-raise-hov);box-shadow:var(--gr-raise-sh-hov)}}
+.cwfm-panel.gr-dress .cwfm-color-swatch-btn{border-radius:var(--gr-r-box)}
+.cwfm-panel.gr-dress :is(.cwfm-close-btn,.cwfm-sec-back,.cwfm-prof-restore){box-sizing:border-box;height:28px;border:0;border-radius:var(--gr-r);color:var(--gr-fg);background:var(--gr-raise);box-shadow:var(--gr-raise-sh);font-size:var(--gr-fs)}
+.cwfm-panel.gr-dress .cwfm-close-btn{width:28px;flex:0 0 28px}
+.cwfm-panel.gr-dress :is(.cwfm-sec-back,.cwfm-prof-restore){min-width:var(--gr-col);padding:0 var(--gr-s2)}
+@media (hover:hover){.cwfm-panel.gr-dress :is(.cwfm-close-btn,.cwfm-sec-back,.cwfm-prof-restore):hover{background:var(--gr-raise-hov);box-shadow:var(--gr-raise-sh-hov)}}
+.cwfm-panel.gr-dress .cwfm-prof-status{margin:var(--gr-s2) 0 0;padding:var(--gr-s2) var(--gr-s2) var(--gr-s2) var(--gr-s3);border:0;border-radius:var(--gr-r);color:var(--gr-fg);background:var(--gr-track);box-shadow:inset 3px 0 0 var(--gr-warn)}
+
+/* 目錄、搜尋、書籤卡片、閱讀器自己的對話框：class 由 web/reader/dress.js 換成元件，這裡只補閱讀器才有的部分。內容左右都是 16 */
+.cwfm-panel.gr-dress.gr{font-family:var(--gr-face)}
+.cwfm-panel.gr-dress.gr>.cwfm-panel-header{margin-bottom:0;padding-left:var(--gr-s4);padding-right:var(--gr-s4)}
+.gr .gr-seg.gr-live>button{border:0;background:none;font-size:var(--gr-fs)}
+.gr .gr-seg.gr-live>button[aria-pressed="true"]{background:var(--gr-raise);box-shadow:var(--gr-raise-sh)}
+.gr .gr-seg.gr-live .cwfm-chip-count{margin-left:var(--gr-s1);font-size:var(--gr-fs-sm);color:var(--gr-dim)}
+.gr .cwfm-toc-filter.gr-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) var(--gr-col);gap:var(--gr-s2);margin:0;padding:var(--gr-s3) var(--gr-s4);border-bottom:1px solid var(--gr-line)}
+.gr .cwfm-toc-filter .cwfm-chip-count{font-size:var(--gr-fs-sm)}.gr .cwfm-toc-filter .cwfm-chip-count:empty{display:none}
+.gr .cwfm-toc-filter svg{width:16px;height:16px}
+.gr .cwfm-toc-filter>.gr-btn[data-key][aria-pressed="false"]{opacity:1;color:var(--gr-dim)}
+.gr .cwfm-toc-view{padding:var(--gr-s2) var(--gr-s4) var(--gr-s4)}
+.gr .cwfm-toc-view.gr-flat{padding-left:0;margin-left:calc(var(--gr-s2)*-1)} /* 閱讀器每一層縮進 24：沒有三角形時往左 8，字就在 16 */
+.gr .cwfm-toc-view [role="treeitem"]{min-height:28px;padding-top:var(--gr-s1);padding-bottom:var(--gr-s1);font-size:var(--gr-fs);color:var(--gr-fg)}
+.gr .cwfm-toc-view [role="treeitem"][aria-current="page"]{font-weight:400;color:var(--gr-accent)}
+.gr .cwfm-toc-view [role="treeitem"] svg{width:13px;margin-right:11px} /* 三角形佔剛好一層（24），有沒有三角形字都對齊 */
+.gr .cwfm-bm-list{margin-right:0}
+.gr .cwfm-bm-body{font-size:var(--gr-fs-sm)}
+.gr .cwfm-search-top{padding:var(--gr-s3) var(--gr-s4);border-bottom:1px solid var(--gr-line)}
+.gr .cwfm-search-inputwrap>.gr-input{width:100%;height:var(--gr-h);font-size:var(--gr-fs)}
+.gr .gr-seg.cwfm-search-scope{margin:var(--gr-s2) 0 0}.gr .cwfm-export-formats.gr-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gr-s2);margin:var(--gr-s1) 0 0}
+.gr .cwfm-search-found{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:var(--gr-s2);margin-top:var(--gr-s2)}
+.gr .cwfm-card-head .gr-icon svg{width:16px;height:16px}
+.gr .cwfm-search-found>.gr-btn{width:100%;min-width:0}.gr .cwfm-search-found>.gr-sm{grid-column:1/-1}.gr .cwfm-search-found>.gr-sm:empty{display:none}
+.gr .cwfm-search-count{min-width:0;text-align:left;font-size:var(--gr-fs-sm);font-variant-numeric:tabular-nums}
+.gr .cwfm-search-found>.gr-btn:disabled{opacity:.45;cursor:default}
+.gr .cwfm-search-results{padding:0 var(--gr-s4) var(--gr-s4)}
+.gr .cwfm-search-group{margin:var(--gr-s3) 0 var(--gr-s1);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
+.gr .cwfm-search-hit{margin:0 calc(var(--gr-s2)*-1);padding:var(--gr-s2);border:0;font-size:var(--gr-fs);line-height:var(--gr-lh);background:linear-gradient(var(--gr-line),var(--gr-line)) center bottom/calc(100% - var(--gr-s4)) 1px no-repeat} /* 滑鼠移上去的底往外 8，分隔線跟字同寬 */
+.cwfm-confirm-overlay.gr{background:var(--gr-shade)}
+.cwfm-confirm-overlay .gr-dialog{box-sizing:border-box;margin:0;width:calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2)}
+.cwfm-confirm-overlay .gr-say{margin:var(--gr-s2) 0 0;white-space:pre-line}
+.cwfm-confirm-overlay .gr-field>.gr-input,.cwfm-confirm-overlay .gr-dialog>.gr-input{width:100%}
+.cwfm-confirm-overlay .gr-dialog>.gr-input{margin-top:var(--gr-s3)}
+.cwfm-confirm-overlay .cwfm-bm-dexcerpt{border-left-color:var(--gr-line);background:var(--gr-track);font-size:var(--gr-fs)}
+/* 書籤卡片：外框是閱讀器畫的一筆，換成中性的細線加陰影；是哪一種書籤看圓徽章的顏色 */
+.cwfm-bm-card.gr[data-type]{--cwfm-card-c:var(--gr-line);--cwfm-card-tint:transparent;--cwfm-card-line:var(--gr-line);--cwfm-bg:var(--gr-peek-bg);font-family:var(--gr-face);font-size:var(--gr-fs);line-height:var(--gr-lh);box-shadow:none;filter:var(--gr-peek-sh)}
+.gr .cwfm-card-head{padding:var(--gr-s4) var(--gr-s4) var(--gr-s3);margin-bottom:var(--gr-s3)}
+.gr .cwfm-card-name{font-size:var(--gr-fs-sec);font-weight:400;line-height:var(--gr-lh-sec)}.gr :is(.cwfm-card-sub,.cwfm-card-times){font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
+.gr .cwfm-card-body{padding:0 var(--gr-s4) var(--gr-s3)}.gr .cwfm-card-note{font-size:var(--gr-fs)}
+.gr .cwfm-card-body blockquote{border-left-color:var(--gr-line);background:var(--gr-track)}
+.gr .cwfm-card-badge{corner-shape:round}.gr .cwfm-card-actions>.gr-btn{font:inherit}
+.gr .cwfm-card-actions{flex-wrap:nowrap;gap:var(--gr-s2);margin:0;padding:var(--gr-s3) var(--gr-s4) var(--gr-s4);border-top-color:var(--gr-line)}
+.cwfm-toast.gr{padding:var(--gr-s3) var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);font-size:var(--gr-fs);line-height:var(--gr-lh)}
+.cwfm-preview-bar.gr{gap:var(--gr-s4);padding:var(--gr-s2) var(--gr-s2) var(--gr-s2) var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);font-size:var(--gr-fs)}
 @media not all and (pointer:coarse){.gr-dress{--cwfm-fs-body:14px;--cwfm-fs-label:14px;--cwfm-fs-small:13px;--cwfm-fs-mini:13px}}
 /* 觸控：字與控制項照閱讀器在 iPad 上的大小，兩邊一致 */
 @media (pointer:coarse){
- .gr-dress,.gr-dress .gr{--gr-fs-page:20px;--gr-fs-sec:18px;--gr-lh-sec:26px;--gr-fs:17px;--gr-lh:24px;--gr-fs-sm:15px;--gr-lh-sm:21px;--gr-h:36px;--gr-col:81px}
+ .gr-dress.gr-dress,.gr-dress .gr,.gr:is(.cwfm-confirm-overlay,.cwfm-bm-card,.cwfm-toast,.cwfm-preview-bar){--gr-fs-page:20px;--gr-fs-sec:18px;--gr-lh-sec:26px;--gr-fs:17px;--gr-lh:24px;--gr-fs-sm:15px;--gr-lh-sm:21px;--gr-h:36px;--gr-col:81px}
  .gr-dress .gr .gr-sw{width:60px;border-radius:18px}.gr-dress .gr .gr-sw>span{width:28px;height:28px}.gr-dress .gr .gr-sw[aria-checked="true"]>span{left:28px}
  .cwfm-panel.gr-dress .cwfm-switch{width:60px;height:36px}.cwfm-panel.gr-dress .cwfm-switch-track{border-radius:18px}
  .cwfm-panel.gr-dress .cwfm-switch-track::before{width:28px;height:28px}.cwfm-panel.gr-dress .cwfm-switch input:checked+.cwfm-switch-track::before{transform:translateX(24px)}
  .cwfm-panel.gr-dress .cwfm-checkbox-row,.cwfm-panel.gr-dress .cwfm-row{min-height:36px}
  .cwfm-panel.gr-dress .cwfm-stepper,.cwfm-panel.gr-dress select{height:44px}
+ .cwfm-panel.gr-dress :is(.cwfm-keychip,.cwfm-keychip-add,.cwfm-close-btn,.cwfm-sec-back,.cwfm-prof-restore){height:36px}.cwfm-panel.gr-dress .cwfm-close-btn{width:36px;flex-basis:36px}
  .cwfm-panel.gr-dress .cwfm-stepper-btn,.cwfm-panel.gr-dress .cwfm-stepper-btn:first-child,.cwfm-panel.gr-dress .cwfm-stepper-btn:last-child{width:36px;height:36px}
  .cwfm-panel.gr-dress .cwfm-color-mode-tab,.cwfm-panel.gr-dress .cwfm-confirm-cancel,.cwfm-panel.gr-dress .cwfm-btn-danger-outline{height:36px;line-height:36px}
 }

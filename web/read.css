@@ -48,13 +48,16 @@ html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 .cwfm-settings-panel .read-set [hidden],.cwfm-settings-panel .cwfm-group [hidden],.cwfm-sec-nav>[hidden]{display:none!important}
 .cwfm-settings-panel .read-set .gr-step>input{border:0;background:none;box-shadow:none}
 .cwfm-group-body>*+.read-set:not(:empty),.cwfm-group-body>.read-set:not(:empty)+*,.cwfm-group-body>.read-set+div>.cwfm-field:first-child,.read-convert{margin-top:var(--gr-s4)}
+.cwfm-group .cwfm-field-boxed+.read-set:not(:empty){margin-top:var(--gr-s1)} /* 閱讀器那一格自己下面留了 12 */
 .read-hint{margin-top:var(--gr-s1)}
 .read-ends{margin-top:var(--gr-s2)}
 /* 單頁／對照、西文／中日韓：捲動時留在最上面 */
 .read-head{position:sticky;top:calc(var(--gr-s4)*-1);z-index:2;margin:0 calc(var(--gr-s6)*-2) 0 calc(var(--gr-s4)*-1);padding:var(--gr-s2) calc(var(--gr-s6)*2) var(--gr-s2) var(--gr-s4);background:var(--gr-bg);box-shadow:0 1px 0 var(--gr-line)}
 .read-set.read-head>.read-here{min-height:calc(var(--gr-lh-sm)*2)}
 .read-convert{padding-bottom:var(--gr-s3);border-bottom:1px solid var(--gr-line)}
-[data-wide] .read-which{flex-wrap:wrap}
+/* 左右各半，跟下面的拉霸與數字框同一條線；只有一組時佔左半 */
+.read-which{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-wide] .read-which{grid-template-columns:minmax(0,1fr)}
 /* 找設定 */
 .read-search{margin-bottom:var(--gr-s3)}
 .gr.read-search .gr-input{width:100%;border:0;-webkit-appearance:none;appearance:none}

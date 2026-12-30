@@ -29,8 +29,9 @@ from fake_story import story as fake_story  # noqa: E402
 from graded_reader.story import messages, parse  # noqa: E402
 
 ONLY = os.environ.get("ONLY", "")  # ONLY="設定 關於|閱讀的設定" 只看名稱這樣開頭的幾頁
+SIZE = os.environ.get("SIZE", "")  # SIZE=手機 只看一種寬度，三種可以同時各跑一個；LIGHT=1 只看淺色
 LANG = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else ""
-WIDE = """() => { const out = [], han = __HAN__, top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1) ?? document;
+WIDE = """() => { const out = [], han = __HAN__, top = [...document.querySelectorAll('.cwfm-panel.cwfm-open,.cwfm-bm-card,dialog[open],.cwfm-confirm-overlay>*')].at(-1) ?? document;
   for (const e of top.querySelectorAll('*')) {
     if (e.closest('script,style,[data-user]') || !e.checkVisibility?.()) continue;
     for (const t of [...[...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data), ...['title', 'aria-label', 'placeholder'].map((k) => e.getAttribute(k) ?? '')]) if (han.test(t) && !/[這这][個个]的意思|[这這]句的中文|这是第[0-9]+句|這是第[0-9]+句|（週.）|霞鶩文楷|日本語|繁體中文/.test(t)) out.push(`還有中文：${e.localName}.${e.className} ${t.trim().slice(0, 40)}`);
@@ -40,11 +41,13 @@ WIDE = """() => { const out = [], han = __HAN__, top = [...document.querySelecto
 # 每個東西的左緣或右緣，至少要跟別列的東西或內容的邊界在同一條線上。沒有對齊的一定要在這裡寫出理由，沒有理由就是沒做好。
 FREE = {
     ".gr-toast *": "短訊息浮在畫面下方正中央，寬度跟著字變",
-    ".cwfm-toolbar-top *,.cwfm-toolbar-bottom *,.read-bar *": "閱讀器的工具列：中間那一組對齊書頁，不是對齊別的按鈕",
+    ".cwfm-toolbar-top *,.cwfm-toolbar *,.read-bar *": "閱讀器上下兩條工具列：上面中間那一組對齊書頁，下面整條就是刻度尺、從視窗最左到最右，都不是對齊別的按鈕",
     ".v-acts *,.v-grade *,.v-more *": "複習的答案按鈕置中，跟著卡片",
     ".v-done>*": "複習頁只有一段話的時候，標題、說明、按鈕整塊置中",
     ".gr-peek *": "浮出的卡片貼在書的旁邊，左右跟著那一本",
     ".read-card *": "查字卡片浮在點到的字旁邊，左右跟著那個字",
+    ".gr-due": "短文裡要複習的字，在句子裡面，跟著文章排",
+    ".gr-pick": "封面右上角的圓鈕，跟著封面的角落",
     ".gr-pair>.gr-field:nth-child(2):not(:last-child) *": "三格等寬並排（通用設定），中間那一格照三等分的格線，兩邊那兩格貼齊內容的左右",
 }
 
@@ -54,7 +57,7 @@ LOOK = r"""(FREE) => {
   const shown = (e) => { const r = box(e); return r.width > 0 && r.height > 0 && css(e).visibility !== 'hidden' && e.checkVisibility?.({ opacityProperty: true }) !== false; };
   // 很長的清單自己捲：捲到外面的、只露出一半的不算，捲過去就好了
   const cut = (e) => { const s = e.parentElement?.closest('.gr-scroll'); if (!s) return false; const a = box(e), b = box(s); return a.top < b.top || a.bottom > b.bottom; };
-  const top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1); // 有對話框時只看對話框，後面的頁面本來就被蓋住
+  const top = [...document.querySelectorAll('.cwfm-panel.cwfm-open,.cwfm-bm-card,dialog[open],.cwfm-confirm-overlay>*')].at(-1); // 有對話框時只看對話框，後面的頁面本來就被蓋住
   const all = [...(top ?? document).querySelectorAll('*')].filter((e) => e.closest('.gr') && !e.closest('svg,.cwfm-panel:not(.cwfm-open)') && shown(e) && !cut(e));
   const solid = (e) => { const c = css(e).backgroundColor; return !/, 0\)$|^transparent$/.test(c); };
   const width = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
@@ -75,7 +78,7 @@ LOOK = r"""(FREE) => {
   for (const g of all.filter((x) => x.matches('.gr-seg'))) {
     const parts = [...g.children].filter(shown);
     for (const b of parts) if (!(document.documentElement.lang === 'eo' && css(b).textOverflow === 'ellipsis')) { const free = (box(b).width - width(b)) / 2; if (free < 10) say('格子太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
-    const wide = document.documentElement.hasAttribute('data-wide'), n = parts.map((b) => (wide ? Math.round(box(b).width) : b.textContent.trim().length));
+    const wide = document.documentElement.hasAttribute('data-wide'), n = parts.map((b) => (wide ? Math.round(box(b).width) : b.textContent.trim().length - (b.querySelector('.cwfm-chip-count')?.textContent.length ?? 0))); // 後面的筆數不算
     if (Math.max(...n) - Math.min(...n) > 1) say('同一組字數差太多', g, n.join());
   }
   // 3. 按鈕：字的兩側至少留 6
@@ -127,9 +130,9 @@ LOOK = r"""(FREE) => {
    for (const card of [false, true]) { // 浮出的卡片自己一組，不跟封面下面的比
     const tiles = [...b.querySelectorAll('.gr-tile')].filter((x) => shown(x) && !!x.closest('.gr-peek') === card);
     if (tiles.length < (card ? 1 : 2)) continue;
-    const rows = tiles.flatMap((t) => [...t.querySelectorAll('.gr-fact,.gr-row,.gr-lang')].filter((r) => (r.children.length > 1 || r.firstElementChild?.matches('.gr-trio')) && [...r.children].every(shown)));
-    const off = (f) => new Set(rows.map((r) => Math.round(f(r)))).size > 1;
-    if (off((r) => box(r.children[0]).left) || off((r) => box([...r.children].at(-1)).right)) say('上下兩塊沒對齊', b);
+    const rows = tiles.flatMap((t) => [...t.querySelectorAll('.gr-fact,.gr-row,.gr-lang')].filter((r) => r.children.length > 1 || r.firstElementChild?.matches('.gr-trio')).map((r) => ({ children: [...r.children].filter(shown) })).filter((r) => r.children.length));
+    const full = rows.filter((r) => r.children.length > 1 || r.children[0].matches('.gr-trio')), off = (list, f) => new Set(list.map((r) => Math.round(f(r)))).size > 1; // 右邊是空的那一列只看左邊
+    if (off(rows, (r) => box(r.children[0]).left) || off(full, (r) => box(r.children.at(-1)).right)) say('上下兩塊沒對齊', b);
     if (card) continue;
     const gap = box(tiles[0]).top - box(b.querySelector('.gr-name')).bottom;
     if (gap < 7.5) say('離上面的字太近', tiles[0], gap.toFixed(1));
@@ -144,9 +147,11 @@ LOOK = r"""(FREE) => {
     if (mid < Math.max(r.top, c.top) || mid > Math.min(r.bottom, c.bottom) || (left ? t.right <= r.right : t.left >= r.left)) say('箭頭沒有指著封面', e, `${mid.toFixed(0)}`);
   }
   // 5b5. 對齊：左緣或右緣至少有一邊，跟別列的東西或內容的邊界同一條線。理由寫在 FREE。只比看得見的邊：說明文字的框會撐滿，右緣是空的，所以只用字的左緣
-  const parts = all.filter((x) => x.matches('.gr-btn,.gr-icon.gr-raised:not(.gr-pick),.gr-pill,.gr-seg,.gr-step,.gr-sw,select.gr-input,input.gr-input,textarea,.gr-t-page,.gr-t-sec,.gr-choice,.gr-tile,.gr-flag,.gr-item>.gr-tell') && !x.parentElement.closest('.gr-seg,.gr-step,.gr-cover') && !x.matches('.gr-dialog>.gr-row:first-child *'));
-  // 閱讀器自己的控制項只換了外觀，不在 .gr 裡，要另外加進來量（拉霸旁邊的數字框歪了很久都沒被抓到）
-  if (top?.matches('.gr-dress')) parts.push(...[...top.querySelectorAll('.cwfm-stepper,.cwfm-color-mode-tabs,select')].filter((e) => !parts.includes(e) && shown(e)));
+  // 能操作的不列名單：看得見的 button、input、select… 全部都量，不分自己做的還是閱讀器原本的（拉霸旁邊的數字框歪了很久，就是名單裡沒有它、也沒有人說）。不量的寫進 FREE，要附理由
+  const GROUP = '.gr-seg,.gr-step,.gr-trio,.gr-rungs,.gr-ruler,.cwfm-stepper,.cwfm-color-mode-tabs,.cwfm-progress-wrap,.cwfm-keychip,.cwfm-search-inputwrap,.cwfm-bm-row'; // 合成一塊的，整塊一起量
+  const free = (e) => Object.keys(FREE).some((k) => e.matches(k)), mine = (e) => !e.closest('.cwfm-panel:not(.cwfm-open)') || e.closest('.cwfm-panel') === top, inside = (e) => { let g = null; for (let n = e.parentElement?.closest(GROUP); n; n = n.parentElement?.closest(GROUP)) g = n; return g; }; // 組裡還有組時算最外面那一組
+  const every = [...(top ?? document).querySelectorAll('button,input:not([type=hidden],[type=file]),select,textarea,[role=button],[role=radio],[role=switch],[role=slider]')].filter((e) => mine(e) && shown(e) && !cut(e));
+  const parts = [...new Set([...all.filter((x) => x.matches('.gr-pill,.gr-t-page,.gr-t-sec,.gr-choice,.gr-tile,.gr-flag,.gr-item>.gr-tell') && !inside(x) && !x.closest('.gr-cover')), ...every.map((e) => inside(e) ?? e)])];
   // 5b11. 拉霸與數字框各佔一半：數字框的左緣在那一類的正中央（右半邊），外面有框、往內縮的也一樣；上面的分段選項右半那一格也從那裡開始
   for (const e of top?.querySelectorAll('.cwfm-slider-row,.gr-slide') ?? []) {
     const step = e.querySelector('.cwfm-stepper,.gr-step'), bar = e.querySelector('input[type=range]'), room = e.closest('.cwfm-group');
@@ -156,23 +161,26 @@ LOOK = r"""(FREE) => {
     if (tab && shown(tab) && Math.abs(box(tab).left - box(step).left) > 5) say('數字框沒有對到上面那一格', step, `${box(tab).left.toFixed(0)}`);
   }
   const wide = document.documentElement.hasAttribute('data-wide'); // 字比中文長的語言，按鈕寬度跟著字變（規則 23）：各列本來就切不齊，只量列尾往左一格的那條線
-  const words = (e) => e.matches('.gr-tell,.gr-t-page,.gr-t-sec,.w-book'), edges = (e) => { const r = box(e); if (!words(e)) return [r.left, r.right]; const t = document.createRange(); t.selectNodeContents(e); return [t.getBoundingClientRect().left, NaN]; };
-  const ROOM = 'main,.gr-book,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-settings-panel', holds = [top, ...all].filter((x) => x?.matches(ROOM)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
+  // 看得見的邊：有底、有框、有陰影的是外框；只有字或圖示的是字和圖示的左右，外框（滑鼠移上去才有底）切齊也算
+  const bare = (e) => { const c = css(e); return e.matches('button,[role=button]') && !solid(e) && c.boxShadow === 'none' && !parseFloat(c.borderLeftWidth); };
+  const words = (e) => e.matches('.gr-tell,.gr-t-page,.gr-t-sec,.w-book'), ink = (e) => { const t = document.createRange(); t.selectNodeContents(e); return t.getBoundingClientRect(); };
+  const edges = (e) => { const r = box(e); return words(e) ? [ink(e).left, NaN] : [r.left, r.right]; }, sides = (e) => bare(e) && e.childNodes.length ? [edges(e), [ink(e).left, ink(e).right]] : [edges(e)];
+  const ROOM = 'main,.cwfm-prof-status,.cwfm-toolbar,.cwfm-toolbar-top,.gr-book,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-panel,.cwfm-bm-card', holds = [top, ...(top ?? document).querySelectorAll('*')].filter((x) => x?.matches(ROOM) && mine(x) && shown(x)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
   const near = (a, b) => Math.abs(a - b) <= 1.01, off = [], refs = [...parts, ...[...(top ?? document).querySelectorAll('.cwfm-field,.cwfm-sec-item,.m-now,.w-book')].filter(shown)]; // 拿來比的還有閱讀器自己的欄位與分類、佔一格的〔使用中〕、單詞本書名那一欄的字
-  const free = (e) => Object.keys(FREE).some((k) => e.matches(k));
   for (const e of parts) {
     if (free(e) || !top && document.querySelector('.gr-books') && e.matches('.gr-four .gr-btn,.gr-four .gr-input')) continue; // 書架上面那幾列由 5b6 量：左右兩緣都要在書的格線上，比這一條嚴
-    const r = box(e), [left, right] = edges(e), other = refs.filter((x) => x !== e && !x.contains(e) && !e.contains(x) && (box(x).bottom <= r.top + 1 || box(x).top >= r.bottom - 1));
+    const r = box(e), other = refs.filter((x) => x !== e && !x.contains(e) && !e.contains(x) && (box(x).bottom <= r.top + 1 || box(x).top >= r.bottom - 1));
     const room = holds.filter((h) => h.e !== e && h.e.contains(e));
-    if (![...other.map(edges).flatMap(([l, q]) => [[l, left], [q, right]]), ...room.flatMap((h) => [[h.l, left], [h.r, right], ...(h.e.matches('.gr-list') ? [[h.l + 16, left], [h.r - 16, right]] : []), ...(wide ? [[h.r - 81, right]] : [])])].some(([a, b]) => near(a, b))) off.push(e); // 清單框裡的內容自己縮進 16
+    const hit = ([left, right]) => [...other.map(edges).flatMap(([l, q]) => [[l, left], [q, right]]), ...room.flatMap((h) => [[h.l, left], [h.r, right], ...(h.e.matches('.gr-list,.cwfm-panel,.cwfm-bm-card') ? [[h.l + 16, left], [h.r - 16, right]] : []), ...(wide ? [[h.r - 81, right]] : [])])].some(([a, b]) => near(a, b));
+    if (!sides(e).some(hit)) off.push(e); // 清單框、閱讀器的面板與卡片裡的內容自己縮進 16
   }
   // 一組按鈕緊接著排的（間隔 8）：最外面那一顆對齊就算。只有按鈕接按鈕算一組，選單接開關不算
-  const button = '.gr-btn,.gr-icon.gr-raised';
+  const button = '.gr-btn,.gr-icon.gr-raised,.cwfm-prof-restore,.cwfm-close-btn';
   for (let more = true; more;) { more = false; for (const e of off) { const r = box(e), next = e.matches(button) && refs.find((x) => x !== e && x.matches(`${button},.m-now`) && !off.includes(x) && box(x).top < r.bottom && box(x).bottom > r.top && (near(box(x).left - r.right, 8) || near(r.left - box(x).right, 8))); if (next) { off.splice(off.indexOf(e), 1); more = true; break; } } }
   for (const e of off) say('沒有對齊', e, `${box(e).left.toFixed(0)}～${box(e).right.toFixed(0)}`);
   // 5b8. 錯開：同一區裡上下兩個控制項左右只重疊一部分，看起來就是歪的，至少要有一緣切齊。一個把另一個整個包在裡面的（寬的欄位下面的按鈕）、
   // 一個從最左邊開始而另一個到最右邊為止的（兩邊各自貼著內容的邊界）不算
-  const area = (e) => e.closest('.gr-inset,.gr-alert,.gr-tile,.gr-book,.gr-sec,.gr-sides-pane,.gr-dialog,.gr-box,.gr-panel,.cwfm-settings-panel,main') ?? document.body;
+  const area = (e) => e.closest('.gr-scroll,.gr-inset,.gr-alert,.gr-tile,.gr-book,.gr-sec,.gr-sides-pane,.gr-dialog,.gr-box,.gr-panel,.cwfm-settings-panel,main') ?? document.body;
   const ctrl = parts.filter((x) => !free(x) && x.matches('.gr-btn,.gr-icon.gr-raised,.gr-pill,.gr-seg,.gr-step,.gr-sw,.gr-input,textarea'));
   if (!wide) ctrl.forEach((a, i) => { for (const b of ctrl.slice(i + 1)) {
     const r = box(a), q = box(b);
@@ -443,6 +451,38 @@ def pages(c, book):
                 c.pg.locator(".cwfm-sec-back").click()
             c.pg.locator(f'.cwfm-sec-item[data-cwfm-sec="{group}"]').click()
             c.rest(300)
+    def tool(name):
+        """閱讀頁上面那一排的按鈕（閱讀器原本的：目錄、搜尋、書籤）。"""
+        c.pg.mouse.move(300, 3)
+        c.rest(300)
+        c.pg.locator(f'.cwfm-toolbar-top button[aria-label="{name}"]').click()
+        c.rest(400)
+
+    def marked(what=""):
+        """在書裡加一個書籤，再打開目錄。書籤留在書上，重複加不要緊。"""
+        reading()
+        tool(tr("加入書籤"))
+        c.pg.locator(".cwfm-confirm-overlay textarea").fill("A note" if LANG else "這裡要再看一次")
+        if what == "dialog":
+            return
+        c.pg.locator(".cwfm-confirm-overlay [data-main]").click()
+        c.rest(400)
+        tool(tr("目錄"))
+        if what == "export":
+            c.pg.locator(".cwfm-toc-filter>:last-child").click()
+        elif what:
+            c.pg.locator(".cwfm-bm-exp").first.click()
+            c.rest(200)
+        if what == "delete":
+            c.pg.locator(".cwfm-bm-card .gr-end").click()
+        c.rest(300)
+
+    def search(word):
+        reading()
+        tool(tr("搜尋"))
+        c.pg.keyboard.type(word)
+        c.rest(1500)
+
     def tongues(what):
         """勾了好幾種語言時，選哪一頁放什麼的地方最擠。"""
         was = {k: c.app.settings.get(k) for k in ("languages", "mode")}
@@ -531,6 +571,13 @@ def pages(c, book):
         "書架 連到主機時看這台的": lambda: (hosted(), go("/here")),
         "設定 資料 連到主機": lambda: (hosted(), sets("data", "/here"), click(tr("搬到主機")), hosted(False)),
         "閱讀": reading,
+        "閱讀 加入書籤": lambda: marked("dialog"),
+        "閱讀 目錄": marked,
+        "閱讀 書籤卡片": lambda: marked("card"),
+        "閱讀 刪除書籤": lambda: marked("delete"),
+        "閱讀 匯出書籤": lambda: marked("export"),
+        "閱讀 搜尋": lambda: search("the"),
+        "閱讀 搜尋 找不到": lambda: search("zzyzx"),
         "選單 單頁看哪一種": lambda: tongues("rewrite") if c.pg.viewport_size["width"] >= 700 else reading(),
         "選單 左右放什麼": lambda: tongues("compare") if c.pg.viewport_size["width"] >= 900 else reading(),
         **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},
@@ -648,10 +695,12 @@ def run(c):
     book, watch = fill(c), Watch(c)
     opens = {k: v for k, v in pages(c, book).items() if not ONLY or any(k.startswith(x) for x in ONLY.split("|"))}
     for size, (w, h) in SIZES.items():
+        if SIZE and size != SIZE:
+            continue
         watch.size = {"width": w, "height": h}
         c.pg.set_viewport_size(watch.size)
         for name, go in opens.items():
-            for dark in (False,) if LANG else (False, True):
+            for dark in (False,) if LANG or os.environ.get("LIGHT") else (False, True):
                 label = f"{name}（{size}、{'深' if dark else '淺'}）"
                 watch.scheme = "dark" if dark else "light"
                 c.pg.emulate_media(color_scheme=watch.scheme)
@@ -660,6 +709,9 @@ def run(c):
                 except Exception as e:  # noqa: BLE001 — 一頁打不開，其他頁照看
                     got = [f"打不開：{str(e)[:200]}"]
                 check(label, not got, got)
+                if got and SHOTS:  # 上面那一行太長會截斷，全部的留在這裡
+                    with open(SHOTS / f"{size}.jsonl", "a", encoding="utf-8") as f:
+                        f.write(json.dumps([label, got], ensure_ascii=False) + "\n")
     if "--mutants" not in sys.argv:
         return
     c.pg.set_viewport_size({"width": 1280, "height": 860})
@@ -683,7 +735,7 @@ def run(c):
         ("書架", "離上面的字太近", "() => document.querySelectorAll('.gr-book .gr-tile').forEach((e) => { e.style.marginTop = '4px'; })"),
         ("書架", "淺底沒有邊", "() => document.querySelectorAll('.gr-tile').forEach((e) => { e.style.boxShadow = 'none'; })"),
         ("書架 浮出的卡片", None, "() => {}"),
-        ("書架 浮出的卡片", "上下兩塊沒對齊", "() => { [...document.querySelectorAll('.gr-peek:not([hidden]) .gr-lang')].at(-1).style.paddingLeft = '6px'; }"),
+        ("書架 浮出的卡片", "上下兩塊沒對齊", "() => { document.querySelector('.gr-peek:not([hidden]) .s-grade .gr-lang').style.paddingLeft = '6px'; }"),
         ("書架 浮出的卡片", "箭頭沒有指著封面", "() => { document.querySelector('.gr-peek:not([hidden])>i').style.top = '340px'; }"),
         ("書架 浮出的卡片", "浮出的卡片超出畫面", "() => { document.querySelector('.gr-peek:not([hidden])').style.top = '-400px'; }"),
         ("書架 浮出的卡片", "浮出的卡片離書不對", "() => { document.querySelector('.gr-peek:not([hidden])').style.marginLeft = '-12px'; }"),
@@ -694,6 +746,11 @@ def run(c):
         ("設定 語言", "沒有對齊", "() => { const e = document.querySelector('#s-pack').parentElement.querySelector('.gr-btn'); e.style.position = 'relative'; e.style.left = '5px'; document.querySelector('#s-make').style.marginLeft = '9px'; document.querySelector('#s-make').style.marginRight = '9px'; }"),
         ("設定", "沒有對齊", TWO),
         ("設定", "上下錯開", TWO),
+        # 閱讀器原本的控制項：以前不在名單裡，歪了也說「全部通過」
+        ("閱讀的設定 文字", "拉霸和數字框沒有各佔一半", "() => document.querySelectorAll('.cwfm-slider-row>.cwfm-stepper').forEach((e) => { e.style.width = '130px'; })"),
+        ("閱讀的設定 快速鍵", "沒有對齊", "() => document.querySelectorAll('.cwfm-keylist').forEach((e) => { e.style.display = 'flex'; [...e.children].forEach((x) => { x.style.display = 'inline-flex'; }); })"),
+        ("閱讀 目錄", "沒有對齊", "() => { const e = document.querySelector('.cwfm-toc-filter'); e.style.display = 'flex'; e.style.gap = '4px'; }"),
+        ("閱讀 書籤卡片", "沒有對齊", "() => { document.querySelector('.cwfm-card-actions').style.paddingLeft = '54px'; }"),
         ("設定 語言", "說明縮進去", "() => document.querySelectorAll('.gr-item .gr-sm').forEach((e) => { e.style.paddingLeft = '27px'; })"),
         ("設定 語言", "國旗沒有跟名稱對齊", "() => document.querySelectorAll('.gr-flag').forEach((e) => { e.style.marginTop = '0'; })"),
         ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),

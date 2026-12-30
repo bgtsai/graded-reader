@@ -13,6 +13,7 @@ import { useScript } from './hanzi.js';
 import { opensPlain } from './plain.js';
 import { sidesOf, untranslated } from './sides.js';
 import { translated, twoOf } from './two.js';
+import { dressReader } from './reader/dress.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
 import { Together } from './reader/together.js';
@@ -77,6 +78,7 @@ async function main() {
       document.addEventListener('cwfm:gm-set', () => setTimeout(paint)); // 使用者改了配色
       setTimeout(paint);
       bar.setGroup(setupGroup(panel, flow, settings.spec));
+      dressReader();
       attachInput(flow, bar, mod.view, card);
       flow.start();
       counter.connect(flow, new Measurer(flow));
