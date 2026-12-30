@@ -40,7 +40,7 @@ HELP = """async () => {
     const j = await (await fetch('/api/text/split', { method: 'POST', body: JSON.stringify({ texts: T.paras.map(P.paraText) }) })).json();
     T.info = j.paras;
   };
-  T.fake = (k, i, seed) => seed === 9 ? 'Much longer text. '.repeat(20) : (i % 7 === 6 ? null : `New${seed} words ${k} ${i} ` + 'simple and short text here '.repeat((k * 3 + i * 5 + seed) % 6) + 'end.');
+  T.fake = (k, i, seed) => seed === 9 ? 'Much longer text. '.repeat(20) : (i % 7 === 6 ? null : `New${seed} words ${k} ${i} ` + (seed === 6 ? 'extraordinary misunderstanding of responsibilities ' : 'simple and short text here ').repeat((k * 3 + i * 5 + seed) % 6) + 'end.');
   T.swap = (list, seed = 0, at) => B.change(list.map((k) => ({ p: T.paras[k], sentences: T.info[k].sentences, out: seed < 0 ? null : T.info[k].sentences.map((_, i) => T.fake(k, i, seed)) })), at);
   T.collapsed = (node, o) => { const x = T.doc().createRange(); x.setStart(node, o); x.collapse(true); return x; };
   // 這一頁在視窗裡的範圍（左右留白外面是鄰頁，被裁掉看不到）
@@ -283,6 +283,28 @@ def engine(pw, name, base, app, book, mutant=None):
       T.swap(T.paras.map((_, i) => i), 2, at); return [T.Q.spansOf(T.paras[k])[0].textContent.split(' ').slice(0, 4).join(' '), T.page().slice(0, 40)] })""")
     check(f"{name} 每一段的開頭都排得到頁首", all(b.startswith(a) for a, b in heads), heads)
 
+    if name == "chromium":   # 一頁一頁找，直到頁首是被連字號切開的半個字；只看剛好翻到的那一頁，換一種字型就看不到這種情況了
+        half = """() => { const x = T.r.getVisibleRange(), t = x.startContainer.data ?? '', n = x.startOffset; return n > 0 && /\\p{L}{2}/u.test(t.slice(n - 1, n + 1)); }"""
+        pg.evaluate("T.swap(T.paras.map((_, k) => k), 6)")   # 長的字才會被切開
+        pg.wait_for_timeout(500)
+        found, way = False, "next"
+        for k in range(220):   # 在這一章裡來回翻，不能翻到別章（準備好的只有這一章）；翻到頭就換一種寬度往回翻
+            at, last = pg.evaluate("[T.r.page, T.r.pages - 2]")
+            if way == "next" and at >= last or way == "prev" and at <= 1:
+                way = "prev" if way == "next" else "next"
+                pg.set_viewport_size({"width": 1100 - k, "height": 800})
+                pg.wait_for_timeout(500)
+            else:
+                pg.evaluate(f"T.r.{way}()")
+            pg.wait_for_timeout(100)
+            if found := pg.evaluate(half):
+                break
+        check(f"{name} 頁首是半個字：引擎報的位置要往前找", found)
+        if found:
+            pg.wait_for_timeout(500)
+            stable(pg, f"{name} 頁首是半個字", 5)
+        pg.set_viewport_size({"width": 1100, "height": 800})
+
     # ---- 閱讀器自己的對位關掉、捲動模式 ----
     for label in ("對位關掉", "捲動模式"):
         open_book(pg, base, book)
@@ -323,7 +345,7 @@ MUTANTS = [
     ("bridge.js", "  renderer.render();\n", "\n", "頁首也不動"),
     ("bridge.js", "if (at) { mod.setLock(at); pinned = at; }", "", "每一段的開頭都排得到頁首"),
     ("bridge.js", "view.resolveNavigation = (target) =>", "view.unused = (target) =>", "目錄跳到段落中間的錨點"),
-    ("bridge.js", "at > 0; at--", "false; at--", "改寫頁：畫面沒有動", "chromium"),  # Firefox 剛好沒有排出被切開的頁首
+    ("bridge.js", "at > 0; at--", "false; at--", "頁首是半個字", "chromium"),  # Firefox 剛好沒有排出被切開的頁首
     ("bridge.js", "nav.index === c.index ? nav.anchor(c.doc) : null", "null", "全部換掉後還看得到同一句"),
 ]
 
