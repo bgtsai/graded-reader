@@ -1,6 +1,7 @@
 // 改寫後的句子把原文的斜體、粗體這些套回去。做法跟另存成 EPUB 的 newbook.py `_marks()` 一樣：
 // 同一句裡還有同一個字、而且數得出是第幾個才套；字被換掉就不套，不猜。改一邊就看另一邊，tests/test_marks.py 會比。
 // 認的是瀏覽器算出來的樣子，不是標籤名稱：很多書的斜體是 <span class="c3">。只管字的樣子，大小、浮動（首字放大）不碰。
+import { OPEN, parts, plain } from './mix.js';
 import { rawOf } from '../hanzi.js';
 import { isNote, isOurs } from './paras.js';
 import { SPACELESS } from './tongue.js';
@@ -74,6 +75,17 @@ export const madeText = (s) => said.get(s) ?? s.textContent;
 
 /** 把做好的一句放進 s。runs 沒給＝不套樣式。look＝換成要看的那一種字（hanzi.js）。 */
 export function fill(s, one, runs, text, [a, b], look) {
+  if (one.includes(OPEN)) { // 練單字：換進去的字自己一個標籤，點了看得到原本的詞
+    said.set(s, plain(one));
+    for (const [text, from] of parts(one)) {
+      if (!from) { s.append(look(text)); continue; }
+      const w = s.ownerDocument.createElement('gr-mix');
+      w.dataset.from = from;
+      w.append(text);
+      s.append(w);
+    }
+    return;
+  }
   said.set(s, one);
   const made = look(one), doc = s.ownerDocument, order = runs?.length && made.length === one.length ? marks(runs, text, a, b, one).sort((p, q) => p[0] - q[0] || q[1] - p[1]) : [];
   const stack = [[made.length, s]];

@@ -6,7 +6,7 @@ import { madeText } from './marks.js';
 import { spansOf } from './position.js';
 import { namesDo, swapped } from '../names.js';
 import { speaker, voice } from '../say.js';
-import { translated } from '../two.js';
+import { mixed, translated } from '../two.js';
 import { api } from './store.js';
 import { countWords, readable } from './tongue.js';
 import { caretAt, findWord, looseSentence, said, wordAt } from './words.js';
@@ -80,6 +80,7 @@ export class Card {
   // ---- 三種 ----
   word(e) {
     this.close();
+    if (this.practice(e)) return;
     if (this.chinese(e)) return;
     const side = this.flow.inCompare(e.target) ? this.flow.sentenceUnder(e) : null, source = this.sourceOf(side);
     if (side && side.side !== 'original' && this.flow.foreign(side.side)) { // 譯文對不到是哪個原文的字，只標出左右對應的那一句
@@ -101,6 +102,21 @@ export class Card {
       this.peekSpot = { anchor: source.range, keep: source.range, wide: true };
     }
     this.fill(hit.word, where, true, hit.named);
+  }
+
+  /** 練單字換進去的字：查的是要學的那種語言，意思就是原本的詞。回傳有沒有出卡片。 */
+  practice(e) {
+    const w = e.target.closest?.('gr-mix'), at = w && this.flow.sentenceOf(w.firstChild, 0), code = at && (at.side ? this.flow.codeOf(at.side, this.flow.ch.els[at.i]) : this.flow.codes[0]);
+    if (!mixed(code)) return false;
+    const { lang } = mixed(code), s = w.closest('gr-s'), range = w.ownerDocument.createRange(), { flow } = this;
+    range.selectNodeContents(w);
+    const where = { ...(at.side ? this.whereInCompare(w, at, '') : this.where(w.firstChild, 0)), range, tongue: { lang, zh: w.dataset.from, book: flow.pack.code === lang } };
+    // 例句：書本身就是那種語言時用原文，不然用換好的那一句
+    if (!where.tongue.book) where.text = where.shown = [...s.childNodes].map((n) => (n.nodeName === 'GR-MIX' ? ` ${n.textContent} ` : n.textContent)).join('');
+    this.show(range, where, tr`單字`);
+    this.both(where, range, w.textContent);
+    this.fill(w.textContent, where, true);
+    return true;
   }
 
   /** 單頁看中文：點哪一句就帶出那一句的原文。回傳有沒有出卡片。 */
@@ -189,7 +205,7 @@ export class Card {
     const mine = this.now, { node, flow } = this, phrase = countWords(word) <= PHRASE_WORDS;
     const head = el('div', 'gr-row'), name = el('div', 'gr-head', word), tone = ipa('');
     head.append(name);
-    const sound = phrase && speaker(word, this.flow.pack.say);
+    const sound = phrase && speaker(word, where.tongue ? where.tongue.lang : this.flow.pack.say);
     if (sound) head.append(sound);
     this.zh = el('div', 'gr-ctx');
     this.zh.dataset.part = 'sense';
@@ -202,8 +218,8 @@ export class Card {
     this.place();
 
     // 看原文時點的字，改寫版換成了什麼
-    const simpler = where.hit && !where.level && phrase ? flow.simpler(where.hit) : '';
-    const askZh = this.askZh = () => (phrase
+    const simpler = where.hit && !where.level && phrase && !where.tongue ? flow.simpler(where.hit) : '';
+    const askZh = this.askZh = () => (where.tongue ? (delete this.zh.dataset.wait, this.zh.textContent = tr`這裡的意思：${where.tongue.zh}`, this.place()) : phrase
       ? this.ask(mine, this.zh, tr`查詢中`, '/api/ask/sense', { word, sentence: where.shown, simpler }).then((r) => {
         if (this.now !== mine || !r?.simple) return;
         simple.textContent = tr`簡單說法：${r.simple}`;
@@ -211,11 +227,11 @@ export class Card {
         this.place();
       })
       : this.ask(mine, this.zh, tr`翻譯中`, '/api/ask/sentence', { text: word, before: where.before }));
-    const save = { word, book_id: flow.bookId, title: flow.title, chapter: this.chapter, lang: flow.lang, cfi: where.cfi, sentence: where.text, shown: where.shown, level: where.level };
+    const save = { word, book_id: flow.bookId, title: flow.title, chapter: this.chapter, lang: flow.lang, ...(where.tongue && { tongue: where.tongue.lang }), cfi: where.cfi, sentence: where.text, shown: where.shown, level: where.level };
     const begin = performance.now();
     let found = null;
     if (phrase) {
-      try { found = await api('GET', `/api/dict?w=${encodeURIComponent(word)}${this.flow.bookId ? `&book=${this.flow.bookId}` : `&lang=${this.flow.lang}`}`); } catch (e) { console.error('[gr] 查不了詞典', e); }
+      try { found = await api('GET', `/api/dict?w=${encodeURIComponent(word)}${where.tongue ? `&lang=${where.tongue.lang}` : this.flow.bookId ? `&book=${this.flow.bookId}` : `&lang=${this.flow.lang}`}`); } catch (e) { console.error('[gr] 查不了詞典', e); }
       if (this.now !== mine) return;
       const has = found && this.dictionary(dict, tone, found, auto);
       if (!has) { label.textContent = tr`模型解釋`; label.hidden = false; }

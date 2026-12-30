@@ -114,7 +114,7 @@ def pages(c):
     pg.get_by_role("button", name="通用設定", exact=True).click()
     pg.locator(".s-usual").first.wait_for()
     names = pg.locator("#s-usual-en-1-lang option").all_inner_texts()
-    ok("可以選的語言：原文、改寫、勾選的語言（不含書自己的）", sorted(names) == sorted(["原文", "改寫", "中文", "日本語", "Français"]), names)
+    ok("可以選的語言：原文、改寫、勾選的語言（不含書自己的）", sorted(names) == sorted(["原文", "改寫", "中文", "日本語", "Français", "練單字 English", "練單字 日本語", "練單字 Français"]), names)
     pg.locator("#s-usual-en-1-lang").select_option("T-ja")
     pg.locator("#s-usual-en-1-level").select_option("T-ja@N3")
     ok("右頁選日文 N3：存成第 2 份，左右位置不動", until(lambda: app.settings.get("versions") == {"en": ["", "T-ja@N3"]}) and app.settings.get("sides")["en"] == ["simple", "zh"], (app.settings.get("versions"), app.settings.get("sides")))
@@ -165,7 +165,7 @@ def pages(c):
     c.rest(100)
     ok("換成別種語言：舊的先拿掉，不會把英文當成中文放著", js("!F.cmp.doc.querySelectorAll('gr-row>gr-cell:last-child .gr-zh').length && F.cmp.doc.querySelectorAll('gr-cell:last-child gr-wait').length > 0"))
     top(".read-pages [data-side=right]")
-    menu.get_by_role("menuitemradio", name="Français").click()
+    menu.get_by_role("menuitemradio", name="Français", exact=True).click()
     js("F.setMode('zh')")
     settled()
     c.until("F.ch.els.some((p) => p.dataset.grSet === 'en')")
@@ -184,7 +184,7 @@ MUTANTS = [
     ("graded_reader/prompts.py", '.replace("{BOOK}", pair.book.name) + pair.rules(kind)', '.replace("{BOOK}", pair.book.name)', "接上那一級的規則"),
     ("graded_reader/names.py", "(level=? OR level GLOB ?)", "(level=? OR 0 AND level GLOB ?)", "指定難度的也一起換"),
     ("graded_reader/books.py", 'if x and (x == "*" or pair.can(x))', "if x", "語言包沒有的當成沒選"),
-    ("graded_reader/prep.py", "for k in pair.family(one)]", "for k in [one]]", "數得到同一種語言的每一級"),
+    ("graded_reader/prep.py", "else pair.family(one) if translated(one)", "else [one] if translated(one)", "數得到同一種語言的每一級"),
     ("graded_reader/prep.py", "for k in order if k in kinds", "for k in kinds if k in order", "由簡到難"),
     ("web/two.js", "x === '*' ? level : x; };", "x; };", "測試中斷"),
     ("web/two.js", "usual === SLOTS.indexOf(sides[1 - i]) ? 1 - usual : usual", "usual", "左頁再選中文"),

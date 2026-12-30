@@ -1,7 +1,7 @@
 // 改寫的流程：目前頁的狀態、什麼時候換成改寫、告訴小程式接下來要改哪些。
 // 原則：已經在看的頁不會自己換掉。翻頁、跳轉、使用者自己換難度時，準備好的直接就是改寫；
 // 正在看的頁等使用者點一下才換。
-import { tr } from '/ui/text.js';
+import { native, tr } from '/ui/text.js';
 import { foreign, useScript } from '../hanzi.js';
 import { live } from '../live.js';
 import { change, coverWith, place } from './bridge.js';
@@ -26,7 +26,7 @@ const SENTENCE_BEFORE_CHARS = 600;
 const ENOUGH_LETTERS = 300;
 
 import { putSide } from '../sides.js';
-import { aim, keepOf, localeOf, nameOf, put, seen, stepsOf, tongueOf, translated } from '../two.js';
+import { aim, keepOf, kinOf, localeOf, mixed, nameOf, put, rewritten, seen, stepsOf, tongueOf, translated } from '../two.js';
 import { use as useTongue } from './tongue.js';
 
 const pick = (x) => (Array.isArray(x) ? x[0] : x);
@@ -56,6 +56,7 @@ export class Flow {
     this.other = settings.single; // 單頁看哪一種
     this.client = crypto.randomUUID();
     this.chapters = new Chapters(this.view, bookId);
+    this.chapters.ratio = settings.mix_ratio;
     this.ch = null;            // 開著的那一章 { index, doc, els, paras, texts }
     this.shown = new WeakMap(); // 段落 → 顯示的是哪一級
     this.outs = new WeakMap(); // 段落 → 顯示的內容
@@ -364,7 +365,7 @@ export class Flow {
     if (this.mode === 'original') return S('idle', tr`看原文`);
     if (!this.ch?.paras) return this.error ? S('bad', this.error) : S('idle', tr`正在讀這一章`);
     const page = this.pages[0], { kinds } = this, want = page.filter((i) => kinds.some((k) => this.wanted(i, k))), left = kinds.filter((k) => this.pending(k).length);
-    const zhOnly = kinds.every((k) => this.foreign(k)), done1 = zhOnly ? tr`已經翻好` : tr`已改寫`;
+    const zhOnly = kinds.every((k) => this.foreign(k)), done1 = kinds.every((k) => mixed(this.levelOf(k))) ? tr`已經換好` : zhOnly ? tr`已經翻好` : tr`已改寫`;
     if (!want.length) return S('idle', zhOnly ? tr`這一頁不用翻譯` : tr`這一頁不用改寫`);
     const gaps = want.reduce((n, i) => n + (this.gapsOf(i)), 0);
     if (!left.length) return gaps ? S('warn', done1, { gaps }) : S('ok', done1, { gaps });
@@ -391,7 +392,8 @@ export class Flow {
     const share = Math.max(done / total, p?.sentences ? p.done / p.sentences : 0);
     const eta = p?.eta_s ? tr`，約 ${this.about(p.eta_s)}` : '';
     const now = lines.length ? 'simple' : 'zh', code = this.levelOf(now), name = nameOf(this.pack, code);
-    if (this.foreign(now)) return S('busy', tr`${name}翻譯中${eta}`, { ring: share, gaps, original });
+    if (mixed(code) && (!mixed(code).base || page.every((i) => !this.wanted(i, now) || this.chapters.raw(this.ch.paras[i].key, mixed(code).base)))) return S('busy', tr`${name}，正在挑字${eta}`, { ring: share, gaps, original });
+    if (this.foreign(now)) return S('busy', tr`${mixed(code) ? native : name}翻譯中${eta}`, { ring: share, gaps, original });
     if (now === 'zh') return S('busy', tr`${code} 改寫中${eta}`, { ring: share, gaps, original });
     const other = shown && !original && shown !== code ? tr`先顯示 ${translated(shown) ? nameOf(this.pack, shown) : shown}，` : '';
     return S('busy', tr`${other}${code} ${shown === code ? tr`重新` : ''}改寫中${eta}`, { ring: share, gaps, original });
@@ -407,6 +409,7 @@ export class Flow {
   }
 
   update() {
+    for (const d of [this.ch?.doc, this.cmp.on && this.cmp.doc]) d?.documentElement?.toggleAttribute('data-gr-bare', !this.settings.mix_line);
     const s = this.state();
     if (s.green && !this.green) this.greenAt = performance.now();
     this.green = !!s.green;
@@ -482,7 +485,7 @@ export class Flow {
       } else if (e.type === 'para') {
         this.chapters.put(e.key, e.level, e.out);
         this.onMade?.();
-        this.renew(e);
+        this.heard(e.key, e.level);
         this.restSoon(false);
       } else if (e.type === 'remade') {
         this.remade(e).catch((x) => this.trouble(x));
@@ -498,6 +501,10 @@ export class Flow {
     }, 1000);
   }
 
+  /** 存檔裡這一段換了：畫面上用到它的每一份都要看（練單字換在翻譯上，翻譯重做它也跟著變）。 */
+  heard(key, level) {
+    for (const code of this.two) if (code && (code === level || mixed(code)?.base === level)) { const out = this.chapters.get(key, code); if (out) this.renew({ key, level: code, out }); }
+  }
   /** 已經在畫面上的段落又做了一份（改了提示詞、選了重做）：跟〔重新改寫〕一樣，點一下或翻頁才換。 */
   renew({ key, level, out }) {
     const kind = ['simple', 'zh'][this.two.indexOf(level)], text = JSON.stringify(out), [stale, shown] = kind === 'zh' ? [this.zhStale, this.zhCode] : [this.stale, this.shown];
@@ -515,8 +522,8 @@ export class Flow {
     for (const [n, code] of this.two.entries()) { // 同一種語言的每一級都換了
       const mine = new Set(aim(code)[0] === tag ? keys.filter((k) => this.chapters.get(k, code)) : []);
       if (!mine.size) continue;
-      const { paras } = await api('POST', '/api/rewrite/get', { keys: [...mine], level: code, book_id: this.bookId });
-      for (const k of mine) if (paras[k]) this.chapters.put(k, code, paras[k].out);
+      const { paras } = await api('POST', '/api/rewrite/get', { keys: [...mine], level: mixed(code)?.base ?? code, book_id: this.bookId });
+      for (const k of mine) if (paras[k]) this.chapters.put(k, mixed(code)?.base ?? code, paras[k].out);
       if (this.ch !== ch || !ch?.paras) return;
       const [shown, stale] = n ? [this.zhCode, this.zhStale] : [this.shown, this.stale];
       ch.paras.forEach((p, i) => { if (mine.has(p.key) && shown.has(ch.els[i])) stale.add(ch.els[i]); });
@@ -535,7 +542,7 @@ export class Flow {
       const out = paras[key]?.out;
       if (!out) { this.chapters.drop(key, level); continue; }
       this.chapters.put(key, level, out);
-      this.renew({ key, level, out });
+      this.heard(key, level);
     }
     this.onMade?.();
     this.restSoon(false);
@@ -563,7 +570,7 @@ export class Flow {
   /** 改寫的難度。看的是兩種翻譯時只記著，換回改寫才用。 */
   setLevel(lv) {
     if (!lv || this.blocked || !this.pack.levels.includes(lv)) return;
-    if (translated(this.two[0])) { this.level = lv; this.save({ level: lv }); this.update(); } else this.setCode('simple', lv);
+    if (!rewritten(this.two[0])) { this.level = lv; this.save({ level: lv }); this.update(); } else this.setCode('simple', lv);
   }
   /** 這本書要存的，停手了才一起送。 */
   save(what) {
@@ -574,16 +581,16 @@ export class Flow {
   /** 第 1 份或第 2 份換成別的語言、別的難度。只影響這一本，所以存在書上（通用設定那一層不動）。 */
   setCode(kind, code) {
     if (!code || this.blocked || code === this.levelOf(kind)) return;
-    const n = kind === 'zh' ? 1 : 0, tongue = localeOf(this.pack, code) !== localeOf(this.pack, this.two[n]), [shown, stale] = n ? [this.zhCode, this.zhStale] : [this.shown, this.stale], was = !translated(this.two[0]) && this.level;
+    const n = kind === 'zh' ? 1 : 0, tongue = localeOf(this.pack, code) !== localeOf(this.pack, this.two[n]), [shown, stale] = n ? [this.zhCode, this.zhStale] : [this.shown, this.stale], was = rewritten(this.two[0]) && this.level;
     this.two = this.two.map((x, i) => (i === n ? code : x));
-    if (!translated(this.two[0])) [this.level] = this.two;
+    if (rewritten(this.two[0])) [this.level] = this.two;
     this.told = false;
     if (tongue) this.clear(kind);
     // 翻回去的頁可以留著舊的難度，但從這一頁開始都要新的
     else if (this.ch?.paras) for (let i = this.pages[0][0] ?? 0; i < this.ch.els.length; i++) if (shown.get(this.ch.els[i]) !== code) stale.add(this.ch.els[i]);
     this.update();
     const keep = keepOf(this.pack, this.two);
-    this.save({ versions: keep.some(Boolean) ? keep : null, ...(this.level !== was && !translated(this.two[0]) && { level: this.level }) });
+    this.save({ versions: keep.some(Boolean) ? keep : null, ...(this.level !== was && rewritten(this.two[0]) && { level: this.level }) });
   }
   /** 停手了才存：存了背景處理會跟著換，連按時中間那幾級不能每級都換一次。還沒停手就離開這一頁，離開時存。 */
   keepLevel() {
@@ -612,8 +619,22 @@ export class Flow {
     Object.assign(this.settings, changes);
     const is = (...names) => names.some((n) => n in changes);
     if (is('compare_ratio', 'compare_gap', 'compare_margin', 'compare_edge', 'compare_dim')) this.cmp.again();
+    if (is('mix_ratio')) this.remix();
+    this.retell?.(changes);
     if (is('pages_stock')) this.refresh(); // 要告訴小程式的頁數變了
-    else if (is('redo_on_back')) this.update();
+    else if (is('redo_on_back', 'mix_line')) this.update();
+  }
+
+  /** 練單字的比例變了：不用問模型，眼前這一頁馬上換。 */
+  remix() {
+    this.chapters.ratio = this.settings.mix_ratio;
+    if (!this.ch?.paras) return;
+    this.two.forEach((code, n) => {
+      if (!mixed(code)) return;
+      const kind = n ? 'zh' : 'simple', [has, stale] = n ? [this.zhCode, this.zhStale] : [this.shown, this.stale];
+      this.ch.paras.forEach((p, i) => { const el = this.ch.els[i]; if (has.get(el) === code && this.outOf(i, kind) !== this.chapters.get(p.key, code)) stale.add(el); });
+    });
+    if (this.swap()) this.refresh();
   }
 
   /** 簡繁換一種。書的內文要在排版之前換，所以中文書重新打開；別種語言的書只有翻譯會變，當場換。 */
@@ -733,7 +754,7 @@ export class Flow {
     return { text: texts[i].slice(a, b).replace(/\s+/g, ' '), before: before.slice(-SENTENCE_BEFORE_CHARS) };
   }
   /** 這一句的改寫（不管現在顯示的是不是它）；沒有改寫或是漏句回傳空字串。 */
-  simpler({ i, n }) { return this.chapters.get(this.ch.paras[i].key, this.two.find((x) => x && !translated(x)) ?? this.level)?.[n] ?? ''; }
+  simpler({ i, n }) { return this.chapters.get(this.ch.paras[i].key, this.two.find(rewritten) ?? this.level)?.[n] ?? ''; }
 
   inCompare(node) { return this.cmp.on && node?.ownerDocument === this.cmp.doc; }
   /** 書裡的一點是哪一段第幾句。 */
@@ -788,7 +809,7 @@ export class Flow {
   async redoOne(ch, kind, mine, reason) {
     const level = this.levelOf(kind), [shown, stale] = kind === 'zh' ? [this.zh, this.zhStale] : [this.shown, this.stale];
     // 先丟掉舊的再送：新的可能比這個回應先到
-    const old = mine.map((k) => [k, this.chapters.get(k, level)]);
+    const old = mine.map((k) => [k, this.chapters.raw(k, level)]);
     for (const k of mine) this.chapters.drop(k, level);
     try {
       await api('POST', '/api/rewrite/redo', { keys: mine, level, kind: reason, book_id: this.bookId });
@@ -796,7 +817,7 @@ export class Flow {
       ch.paras.forEach((p, i) => { if (mine.includes(p.key) && shown.has(ch.els[i])) stale.add(ch.els[i]); });
       this.refresh(true);
     } catch (e) {
-      for (const [k, out] of old) if (out && !this.chapters.get(k, level)) this.chapters.put(k, level, out);
+      for (const [k, out] of old) if (out && !this.chapters.raw(k, level)) this.chapters.put(k, level, out);
       this.trouble(e);
     }
   }
@@ -835,7 +856,7 @@ export class Flow {
   setAlone(code) {
     let n = this.two.indexOf(code);
     if (code !== 'original' && n < 0) {
-      const at = this.two.findIndex((x) => x && aim(x)[0] === aim(code)[0]);
+      const at = this.two.findIndex((x) => x && kinOf(x) === kinOf(code));
       n = at >= 0 ? at : translated(code) ? 1 : 0;
       this.setCode(n ? 'zh' : 'simple', code);
     }

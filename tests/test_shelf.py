@@ -604,7 +604,7 @@ def group(c):
     # 邊調邊看畫面的有滑桿：按住出現刻度尺、面板變淡，放開才存
     bar = pg.get_by_role("slider", name="左邊佔幾 %", exact=True)
     ok("滑桿跟著數字走", bar.input_value() == "60", bar.input_value())
-    ok("對照的五項都有滑桿，秒數、頁數沒有", js("document.querySelectorAll('.read-set .gr-range').length") == 5 and pg.get_by_role("slider", name="最多備幾頁", exact=True).count() == 0)
+    ok("對照的五項、練單字的比例有滑桿，秒數、頁數沒有", js("document.querySelectorAll('.read-set .gr-range').length") == 6 and pg.get_by_role("slider", name="最多備幾頁", exact=True).count() == 0)
     r = bar.bounding_box()
     y, wide = r["y"] + r["height"] / 2, js(left)
     pg.mouse.move(r["x"] + r["width"] * .75, y)

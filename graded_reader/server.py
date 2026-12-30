@@ -1445,7 +1445,7 @@ def newbook_info(app, req, book_id):
     return {"kinds": out}
 
 
-@route("GET", r"/api/books/(\d+)/newbook/([A-Za-z0-9+.@~-]+)\.epub")
+@route("GET", r"/api/books/(\d+)/newbook/([A-Za-z0-9+.@-]+)\.epub")
 def newbook_file(app, req, book_id, kind):
     pair = app.books.pair(int(book_id))
     if mixed(kind) or not pair.can(kind) and (kind != newbook.BOTH or pair.same):

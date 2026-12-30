@@ -17,6 +17,8 @@ gr-s.gr-over *{background:transparent!important}
 gr-s.gr-mark{background:var(--gr-mark)!important;border-radius:4px;transition:background .6s}
 gr-s.gr-mark *{background:transparent!important}
 gr-s.gr-mark.gr-fade{background:transparent!important}
+gr-mix{margin:0 .12em}
+:root:not([data-gr-bare]) gr-mix{box-shadow:0 1px 0 var(--gr-mix)}
 gr-s.gr-gap{text-decoration:underline dashed 2px var(--gr-gap)!important;text-underline-offset:.25em;cursor:help}
 ::highlight(gr-word){background-color:var(--gr-word)}
 gr-s.gr-lit{background:var(--gr-mark)!important}

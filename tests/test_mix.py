@@ -12,7 +12,10 @@ ROOT, HERE = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).re
 sys.path[:0] = [str(ROOT), str(HERE)]
 import fixtures as fx  # noqa: E402
 import test_doubt  # noqa: E402
+import test_flow as tf  # noqa: E402
+import test_position as tp  # noqa: E402
 from graded_reader import mix, packs, prompts, segment  # noqa: E402
+from test_flow import SHOTS  # noqa: E402
 from test_doubt import BAD, check, until  # noqa: E402
 
 PACKS = packs.Packs({"native": "zh-Hant", "languages": ["en"]}, pathlib.Path("/nonexistent"))
@@ -104,10 +107,72 @@ def run(tmp):
         call("POST", "/api/words", {"word": "vast", "book_id": en, "title": "E", "chapter": "", "cfi": "", "sentence": text, "shown": "", "level": ""})
         words = call("GET", "/api/mix/words?lang=en")
         check("剛收進單詞本的先換", words["first"] == ["vast"] and words["known"] == [], words)
+        call("POST", "/api/words", {"word": "chest", "tongue": "en", "book_id": zh, "title": "C", "chapter": "", "cfi": "", "sentence": "打開 chest ，", "shown": "", "level": ""})
+        got = app.db.one("SELECT lang, zh FROM word WHERE key='chest'")
+        check("中文書裡換進去的英文字：收進單詞本算英文", got and got["lang"] == "en" and got["zh"], got and dict(got))
         check("比例有範圍", call("PUT", "/api/settings", {"mix_ratio": 21}).get("status") == 400 and call("PUT", "/api/settings", {"mix_ratio": 20}).get("status") is None)
     finally:
         server.shutdown()
         app.close()
+
+
+def pages(c):
+    """閱讀頁：從選單選練單字，換進去的字、比例、底線、卡片。"""
+    app, pg, js, ok = c.app, c.pg, c.js, c.ok
+    app.settings.update({"languages": ["en"], "mode": "zh", "single": "zh", "versions": {}, "prep": False, "mix_ratio": 20})
+    c.ctl(load_s=0.1, mix={"遼闊": "vast", "木箱": "chest", "草原": "plain", "中文字": "vast"})
+    app.start_engine()
+    en = c.add(fx.epub(c.tmp / "en.epub", title="E", chapters=["The old man saw a vast plain. He walked home slowly and did not stop. " * 6] * 2))
+    zh = c.add(fx.epub(c.tmp / "zh.epub", title="C", lang="zh-Hant", chapters=[CHINESE * 3] * 2))
+    mixes = "[...T.doc().querySelectorAll('gr-mix')].map((e) => [e.textContent, e.dataset.from])"
+    c.open(en)
+    c.until("T.doc().querySelector('.gr-zh')", 20)
+    ok("還沒選：沒有換字", js(mixes) == [], js(mixes))
+    before = js("[...T.doc().querySelectorAll('.gr-zh gr-s')].map((e) => e.textContent)")
+    pg.mouse.move(400, 3)
+    c.rest(350)
+    pg.locator(".read-pages [data-side=one]").click()
+    pg.get_by_role("menuitemradio", name="練單字 English").click()
+    ok("選了練單字：翻譯裡換進英文字", c.until(f"{mixes}.length > 0 || S().green", 20), js("S()"))
+    if not js(mixes):
+        pg.keyboard.press("Enter")
+    ok("換進去的字標得出原本的詞", c.until(f"{mixes}.length > 0", 5) and js(mixes)[0] == ["vast", "中文字"], js(mixes)[:3])
+    ok("只記在這一本", until(lambda: app.books.state(en).get("versions") == ["", "ZH~en@B1"]) and app.settings.get("versions") == {}, app.books.state(en))
+    after = js("[...T.doc().querySelectorAll('.gr-zh gr-s')].map((e) => [...e.childNodes].map((n) => n.dataset?.from ?? n.textContent).join(''))")
+    ok("其他的字一個都沒動", after[:len(before)] == before, [x for x in zip(before, after) if x[0] != x[1]][:2])
+    many = js(mixes + ".length")
+    js("F.tune({ mix_ratio: 1 })")
+    few = js(mixes + ".length")
+    ok("比例調低：馬上變少，不用問模型", few < many, (few, many))
+    js("F.tune({ mix_ratio: 20 })")
+    ok("調回去：跟剛才一模一樣", js(mixes + ".length") == many, js(mixes + ".length"))
+    line = "getComputedStyle(T.doc().querySelector('gr-mix')).boxShadow"
+    ok("預設有底線", js(line) != "none", (js(line), js("getComputedStyle(T.doc().documentElement).getPropertyValue('--gr-accent') + T.doc().documentElement.outerHTML.slice(0, 200)")))
+    pg.mouse.move(400, 3)
+    c.rest(350)
+    pg.locator(".read-center .gr-pill").click()
+    box = pg.locator(".read-pop:visible")
+    ok("點級數那顆：有比例與底線", box.get_by_label("練單字換多少（%）").first.is_visible() and box.get_by_role("switch", name="換進去的字加底線").is_visible())
+    box.get_by_role("switch", name="換進去的字加底線").click()
+    ok("底線可以關、記得住", js(line) == "none" and until(lambda: app.settings.get("mix_line") is False), js(line))
+    if SHOTS:
+        pg.screenshot(path=str(SHOTS / f"mix_{c.name}.png"))
+    pg.keyboard.press("Escape")
+    xy = js("(() => { const r = [...T.doc().querySelectorAll('gr-mix')].map((e) => e.getBoundingClientRect()).find((r) => r.left >= 0 && r.top > 80 && r.left < innerWidth), f = T.doc().defaultView.frameElement.getBoundingClientRect(); return [r.left + f.left + r.width / 2, r.top + f.top + r.height / 2]; })()")
+    pg.mouse.click(*xy)
+    card = "document.querySelector('.read-card')?.innerText ?? ''"
+    ok("點換進去的字：卡片寫原本的詞與詞典", c.until(f"/vast/.test({card}) && /中文字/.test({card})", 6), js(card))
+    ok("收進單詞本，算英文", until(lambda: [r["key"] for r in app.db.all("SELECT key FROM word")] == ["vast"]), [r["key"] for r in app.db.all("SELECT key FROM word")])
+    c.open(en)
+    ok("重新打開還是練單字", c.until(f"{mixes}.length > 0", 15), js("F.two"))
+    app.settings.update({"mode": "rewrite", "single": "rewrite"})
+    c.open(zh)
+    c.until("window.__gr.flow.ch?.paras")
+    js("F.setAlone('~en@B1')")
+    ok("中文書：直接換在書上", c.until("S().green", 20) or js(mixes))
+    pg.keyboard.press("Enter")
+    ok("中文書：遼闊換成 vast", c.until(f"{mixes}.some(([a, b]) => a === 'vast' && b === '遼闊')", 5), js(mixes))
+    ok("狀態寫已經換好", "換好" in js("S().text"), js("S()"))
 
 
 MUTANTS = [
@@ -117,6 +182,9 @@ MUTANTS = [
     ("graded_reader/mix.py", " or not self.fits(word, book, level)", "", "不是這一級的不收"),
     ("graded_reader/mix.py", "if at < 0 or any(base in n or n in base for n in said):", "if at < 0:", "人名不收"),
     ("graded_reader/rewrite.py", "if need := self.pair.needs(lv):", "if need := '':", "先翻譯，再挑字"),
+    ("web/reader/chapters.js", "if (!base || !picks) return base;", "return base;", "標得出原本的詞"),
+    ("web/reader/flow.js", "if (is('mix_ratio')) this.remix();", "", "馬上變少"),
+    ("graded_reader/words.py", "if tongue or book is None and lang else", "if book is None and lang else", "收進單詞本算英文"),
     ("graded_reader/prep.py", 'for x in (book["pair"].needs(k), k) if x', "for x in (k,)", "翻譯排在前面"),
 ]
 
@@ -126,5 +194,19 @@ if __name__ == "__main__":
         sys.exit(bool(test_doubt.mutants("tests/test_mix.py", lambda file: ["chromium"] if file.startswith("web/") else ["--no-pages"])))
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
         run(pathlib.Path(t))
+    if "--no-pages" not in sys.argv:
+        with tf.sync_playwright() as pw:
+            for name in tf.ENGINES:
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
+                    c = tf.Case(pw, name, pathlib.Path(t))
+                    try:
+                        pages(c)
+                        wrong = [e for e in c.errs if "/api/calibre/books" not in e]
+                        c.ok("沒有錯誤訊息", not wrong, wrong[:5])
+                    except Exception as e:  # noqa: BLE001
+                        c.ok("測試中斷", False, (str(e)[:300], c.errs[-4:]))
+                    finally:
+                        c.close()
+        BAD.extend(tp.BAD if tp.BAD is not BAD else [])
     print("全部通過" if not BAD else f"{len(BAD)} 項沒過")
     sys.exit(bool(BAD))

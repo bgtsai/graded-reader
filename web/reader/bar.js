@@ -1,10 +1,11 @@
 // 閱讀頁自己的介面：工具列中間那一組、狀態面板、光圈、提示。只負責畫，事情交給 Flow。
-import { btn, el, icon, pill, ring, seg, setOff } from '/ui/gr-ui.js';
+import { btn, el, icon, pill, ring, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { rememberScheme } from '../theme.js';
-import { aim, choices, nameOf, stepsOf, translated, twoPick } from '../two.js';
+import { aim, choices, kinOf, mixed, nameOf, startOf, stepsOf, translated, twoPick } from '../two.js';
 import { api } from './store.js';
 import { counter } from './counter.js';
+import { MIX } from './mix.js';
 
 const SHELF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
   + '<path d="M4 4v16"/><path d="M9 4v16"/><path d="m14 4.5 5.5 15"/><path d="M3 20h18"/></svg>';
@@ -12,7 +13,7 @@ const WORDS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
   + '<path d="M4 19.5V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-1.5A2 2 0 0 1 6 17h14"/><path d="m9 13 3-7 3 7"/><path d="M10 11h4"/></svg>';
 const FLIP = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/></svg>';
 /** 工具列上寫的：改寫的級數就在旁邊，不用再寫一次；放了兩份改寫才寫是哪一級。 */
-const short = (s, code) => (code === 'original' ? tr`原文` : translated(code) ? nameOf(s.pack, code) : code === s.level ? tr`改寫` : nameOf(s.pack, code));
+const short = (s, code) => (code === 'original' ? tr`原文` : mixed(code) ? tr`練單字` : translated(code) ? nameOf(s.pack, code) : code === s.level ? tr`改寫` : nameOf(s.pack, code));
 const NOTICE_MS = 6000;
 const NEAR_PX = 8; // 自己的幾組之間至少隔這麼遠
 const GAP_PX = 16; // 跟左右圖示至少隔這麼遠
@@ -103,10 +104,10 @@ export class Bar {
     const { node, name } = this.page[which], { last, flow } = this, single = which === 'one', i = which === 'right' ? 1 : 0, now = last.codes[i], other = single ? '' : last.codes[1 - i], title = single ? tr`看哪一種` : tr`${name}放什麼`;
     this.menu.setAttribute('aria-label', title);
     const pick = (code) => { this.closePops(); if (code === now) return; if (single) flow.setAlone(code); else flow.setPage(i, code); };
-    const kin = (a, b) => (a === 'original' || b === 'original' ? a === b : !!b && aim(a)[0] === aim(b)[0]);
+    const kin = (a, b) => (a === 'original' || b === 'original' ? a === b : !!b && kinOf(a) === kinOf(b));
     /** 一種語言一列：按名稱＝換成那種語言，按級數＝連難度一起選。 */
     this.menu.replaceChildren(el('div', 'gr-sm gr-pad', title), ...[...choices(last.pack), ['original', tr`原文`, []]].map(([tag, text, levels]) => {
-      const code = levels.length ? last.two.find((x) => x && kin(x, levels[0][0])) ?? (tag || last.level) : 'original', on = kin(now, code);
+      const code = levels.length ? last.two.find((x) => x && kin(x, levels[0][0])) ?? (tag ? startOf(last.pack, tag, last.level) : last.level) : 'original', on = kin(now, code);
       const line = el('div', 'read-line'), b = el('button', 'read-item');
       b.type = 'button';
       b.setAttribute('role', 'menuitemradio');
@@ -127,6 +128,21 @@ export class Bar {
     const r = node.getBoundingClientRect();
     this.place(this.menu, r.left + r.width / 2, r.bottom + GAP_PX);
     this.menu.querySelector('.read-item[aria-checked="true"]').focus({ preventScroll: true });
+  }
+
+  /** 練單字：換多少、要不要底線。跟閱讀設定裡的是同一個，改了馬上看得到。 */
+  mixBox() {
+    const box = this.mix = el('div', 'gr-sec'), ratio = el('div', 'gr-row gr-slide'), bar = el('input', 'gr-range'), line = el('div', 'gr-row');
+    const keep = (k, v) => { this.flow.tune({ [k]: v }); api('PUT', '/api/settings', { [k]: v }).catch((e) => console.error('[gr] 沒有存到', e)); };
+    Object.assign(bar, { type: 'range', min: MIX.min, max: MIX.max, step: 1 });
+    bar.setAttribute('aria-label', MIX.name);
+    const count = stepper({ ...MIX, step: 1 }, MIX.min, (v) => keep('mix_ratio', v), MIX.name), under = toggle(true, (v) => keep('mix_line', v), MIX.line);
+    bar.addEventListener('input', () => keep('mix_ratio', Number(bar.value)));
+    ratio.append(el('span', '', MIX.name), bar, count.node);
+    line.append(el('span', '', MIX.line), under.node);
+    box.append(ratio, line, el('div', 'gr-sm', MIX.note));
+    this.setMix = () => { const { flow } = this, s = flow.settings; bar.value = s.mix_ratio; count.set(s.mix_ratio); under.set(s.mix_line); box.hidden = !flow.kinds.some((k) => mixed(flow.levelOf(k))); };
+    return box;
   }
 
   buildPanel() {
@@ -155,7 +171,7 @@ export class Bar {
     this.sides.append(flip);
     const acts = el('div', 'gr-acts');
     acts.append(this.easier2, this.harder2, this.again, this.retry);
-    this.panel.append(this.title, this.now, this.engineLine, this.aheadLine, this.gapLine, this.timeLine, this.modeRow, this.oneRow, this.sides, acts);
+    this.panel.append(this.title, this.now, this.engineLine, this.aheadLine, this.gapLine, this.timeLine, this.mixBox(), this.modeRow, this.oneRow, this.sides, acts);
   }
 
   /** 閱讀器做好工具列時呼叫。 */
@@ -252,14 +268,15 @@ export class Bar {
     const docs = [doc, this.flow?.cmp.doc].filter(Boolean);
     this.paper.classList.toggle('gr-paper-dark', paperIsDark(doc));
     const from = getComputedStyle(this.paper);
-    for (const name of ['--gr-over', '--gr-mark', '--gr-gap', '--gr-word', '--gr-blend']) for (const d of docs) d.documentElement.style.setProperty(name, from.getPropertyValue(name));
+    for (const name of ['--gr-mix', '--gr-over', '--gr-mark', '--gr-gap', '--gr-word', '--gr-blend']) for (const d of docs) d.documentElement.style.setProperty(name, from.getPropertyValue(name));
   }
 
   show(s) {
     const was = this.last, moved = was?.mode !== s.mode || was.left !== s.left || was.right !== s.right || was.blocked !== s.blocked || was.codes.join() !== s.codes.join();
     this.last = s;
+    this.setMix();
     this.buildPicks(s.pack);
-    const { notes } = s.pack, code = s.main ? s.two[s.main === 'zh' ? 1 : 0] : s.level, levels = stepsOf(s.pack, code), i = levels.indexOf(code), level = aim(code)[1] || code;
+    const { notes } = s.pack, code = s.main ? s.two[s.main === 'zh' ? 1 : 0] : s.level, levels = stepsOf(s.pack, code), i = levels.indexOf(code), level = mixed(code)?.level || aim(code)[1] || code;
     const simple = !!s.main || !s.kinds.length;
     this.pill.set(s.kind, simple ? level : tr`翻譯`);
     this.pill.node.classList.toggle('read-wide', !simple);
@@ -275,7 +292,7 @@ export class Bar {
     this.ring.set(s.ring === null ? 'off' : s.green ? 'ok' : 'busy', s.ring ?? 0);
 
     const line = (n, text) => { n.textContent = text ?? ''; n.hidden = !text; };
-    line(this.title, simple && !translated(code) ? code + (notes[code] ? tr`（${notes[code]}）` : '') : tr`${nameOf(s.pack, simple ? code : s.two[s.kinds[0] === 'zh' ? 1 : 0])}翻譯`);
+    line(this.title, mixed(code) && simple ? nameOf(s.pack, code) : simple && !translated(code) ? code + (notes[code] ? tr`（${notes[code]}）` : '') : tr`${nameOf(s.pack, simple ? code : s.two[s.kinds[0] === 'zh' ? 1 : 0])}翻譯`);
     this.easier2.hidden = this.harder2.hidden = !s.main;
     line(this.now, s.text);
     this.now.classList.toggle('gr-is-bad', s.kind === 'bad');

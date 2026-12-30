@@ -1858,5 +1858,13 @@
  "第 {0} 套": "Style {0}",
  "只剩這一套，不能刪": "C’est le seul, il ne peut pas être supprimé",
  "這一套回到預設": "Réinitialiser ce style",
- "平常": "Habituel"
+ "平常": "Habituel",
+ "已經換好": "Mots remplacés",
+ "{0}，正在挑字{1}": "{0} : choix des mots{1}",
+ "練單字換多少（%）": "Mots à remplacer (%)",
+ "換進去的字加底線": "Souligner ces mots",
+ "先換該複習的，再換沒學過的。": "D’abord les mots à réviser, puis les nouveaux.",
+ "練單字": "Vocabulaire",
+ "{0}在書上方中間那顆選「練單字」。": "{0} Choisissez « Vocabulaire » avec le bouton en haut au centre du livre.",
+ "練單字 {0}": "Mots {0}"
 }

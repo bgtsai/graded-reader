@@ -1858,5 +1858,13 @@
  "第 {0} 套": "Style {0}",
  "只剩這一套，不能刪": "This is the only one left, so it can’t be deleted",
  "這一套回到預設": "Reset this style",
- "平常": "Usual"
+ "平常": "Usual",
+ "已經換好": "Words swapped",
+ "{0}，正在挑字{1}": "{0}: choosing words{1}",
+ "練單字換多少（%）": "Words to swap (%)",
+ "換進去的字加底線": "Underline swapped words",
+ "先換該複習的，再換沒學過的。": "Words due for review come first, then new ones.",
+ "練單字": "Word practice",
+ "{0}在書上方中間那顆選「練單字」。": "{0} Choose “Word practice” from the button at the top centre of the book.",
+ "練單字 {0}": "Words {0}"
 }

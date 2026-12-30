@@ -24,6 +24,11 @@ FILES = {
 }
 # (檔案, 句子裡有這個, 為什麼不翻)
 ALLOW = [
+    ("graded_reader/mix.py", '[)）', "拆詞典、拆模型回答用的標點"),
+    ("graded_reader/mix.py", '的地', "拆詞典、拆模型回答用的標點"),
+    ("graded_reader/mix.py", '[,，', "拆詞典、拆模型回答用的標點"),
+    ("graded_reader/mix.py", '[;；', "拆詞典、拆模型回答用的標點"),
+    ("graded_reader/mix.py", '「」', "拆詞典、拆模型回答用的標點"),
     ("graded_reader/__main__.py", "跑在 NAS", "命令列的說明"),
     ("graded_reader/nas.py", "還沒有管理者的裝置", "寫在容器紀錄裡，中英文一起印"),
     ("graded_reader/nas.py", "要多加一台管理者的裝置", "同上"),

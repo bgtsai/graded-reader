@@ -521,7 +521,7 @@ MUTANTS = [
     ("rewrite.py", "lane.engine.paced(model, job[\"words\"], seconds)", "pass", "一頁幾秒：真的改寫過就跟著修正"),
     ("rewrite.py", "found = {n: self.dict.traditional(t) for n, t in found.items()}", "pass", "中文一句對一句、換成繁體"),
     ("rewrite.py", ">= (1 if translated(level) else segment.MIN_WORDS)", ">= segment.MIN_WORDS", "太短不改寫的段落也有中文"),
-    ("rewrite.py", "for lv in self.show:\n                    add(stage, lv, [page])", "for lv in self.show:\n                    add(stage, lv, pages)", "一頁改寫、一頁中文，然後才是別的難度"),
+    ("rewrite.py", "                    add(stage, lv, [page])", "                    add(stage, lv, pages)", "一頁改寫、一頁中文，然後才是別的難度"),
     ("rewrite.py", "if level == plan.pair.tag and self.on_chinese:", "if False:", "整句卡片直接用翻好的"),
     ("rewrite.py", '(s["near_levels"] if self.level in self.show else 0)', 's["near_levels"]', "左右是原文和中文時不改寫"),
     ("rewrite.py", "if len(mine) > len(asked & old.keys()):", "if False:", "重送補回來的有補"),
