@@ -28,7 +28,6 @@ POSTS = ("zh-hant",)                 # 程式內建的處理，包裡只能寫�
 DICTIONARIES = ("en",)
 LOOK = 1                 # 核對語言的做法變了就加一，書架上的全部再看一次
 SURE = 1.3               # 內文要比平常再像這麼多倍，才推翻書檔標的語言
-CHINESE = ("zh", "zho", "chi", "cmn", "yue", "lzh", "nan", "wuu", "hak")   # 都寫漢字，不能因為標得細就算不合
 
 
 class BadPack(ValueError):
@@ -439,7 +438,7 @@ class Packs:
             if looks_like(text, b, 1 if said == "" else SURE):
                 return b.code
         got = "" if said == "" else written(text)
-        return "" if got == ("zh" if first in CHINESE else SHORT.get(first, first)) else got
+        return "" if got == SHORT.get(first, first) else got
 
     def tags(self, pair):
         """這本書可以翻成哪幾種：勾選的語言裡有翻譯提示詞的，自己的母語在最前面，不含書自己的語言。"""

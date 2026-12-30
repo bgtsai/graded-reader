@@ -19,6 +19,7 @@ EN_TEXT, FR_TEXT, JA_TEXT = " ".join(fx.ENGLISH), " ".join(FRENCH) * 3, " ".join
 ZH_TEXT = "從前有一個人住在山上，他每天早上都到河邊去看水。" * 60
 # 西班牙文這類：法文的常用字也佔三成多，標了就不能推翻
 NEAR = "La noche de invierno el viento movía los árboles y un hombre viejo entró en la casa de su madre, que dormía sola. " * 8
+KO_TEXT = "옛날 어느 산골 마을에 가난한 나무꾼이 살고 있었습니다. " * 40   # 沒有包的語言，只看文字認得出來
 SERBIAN = "Стари човек је ишао полако према реци и гледао у воду. " * 12
 
 
@@ -37,6 +38,7 @@ def guess():
         (EN_TEXT, "en", ""), (EN_TEXT, "en-us", ""), (EN_TEXT, "fr", "en"), (EN_TEXT, "zh", "en"), (EN_TEXT, "de", "en"), (EN_TEXT, "english", "en"), (EN_TEXT, "", "en"), (EN_TEXT, "und", "en"),
         (FR_TEXT, "fre", ""), (FR_TEXT, "en", "fr"), (JA_TEXT, "en", "ja"), (JA_TEXT, "jpn", ""), (JA_TEXT, "zh", "ja"),
         (ZH_TEXT, "en", "zh-Hant"), (ZH_TEXT, "zh-tw", ""), (ZH_TEXT, "zho", ""), (ZH_TEXT, "yue", ""), (ZH_TEXT, "ja", "zh-Hant"),
+        (KO_TEXT, "en", "ko"), (KO_TEXT, "kor", ""), (KO_TEXT, "ko", ""), (KO_TEXT, "", ""),
         (NEAR, "es", ""), (NEAR, "", "fr"), (SERBIAN, "en", ""), ("Too short to tell.", "fr", ""), ("Zug um Zug " * 60, "en", ""),
         (EN_TEXT[:3000] + ZH_TEXT[:900], "en", ""), (EN_TEXT[:3000] + ZH_TEXT[:900], "zh", ""),   # 中英對照的書照標的
     ]:
@@ -190,8 +192,8 @@ def pages(c):
 MUTANTS = [
     ("graded_reader/epub.py", "import html\n", "import html  # 對照\n", None),
     ("graded_reader/packs.py", "SURE = 1.3 ", "SURE = 1.0 ", "標 es"),
-    ("graded_reader/packs.py", 'got = "" if said == "" else written(text)', 'got = ""', "標 en、內文「從前"),
-    ("graded_reader/packs.py", '"zh" if first in CHINESE else ', "", "標 yue"),
+    ("graded_reader/packs.py", 'got = "" if said == "" else written(text)', 'got = ""', "標 en、內文「옛날"),
+    ("graded_reader/packs.py", "got == SHORT.get(first, first)", "got == first", "標 kor"),
     ("graded_reader/packs.py", 'return info.get("guess") or info.get("lang") or ""', 'return info.get("lang") or info.get("guess") or ""', "→ 法文"),
     ("graded_reader/epub.py", "for i in range(SAMPLE_PIECES))", "for i in range(1))", "看整本"),
     ("graded_reader/books.py", 'self._put(book_id, {"prep": {**state["prep"], "paid": False}})', "pass", "外部 API"),

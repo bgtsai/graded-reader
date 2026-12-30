@@ -192,6 +192,12 @@ LOOK = r"""(FREE) => {
     const room = holds.filter((h) => h.e.contains(a) && h.e.contains(b));
     if (p.right > n.left + 1 && p.right < n.right && !(room.some((h) => near(h.l, p.left)) && room.some((h) => near(h.r, n.right)))) say('上下錯開', a, `${r.left.toFixed(0)}～${r.right.toFixed(0)}；${name(b)} ${q.left.toFixed(0)}～${q.right.toFixed(0)}`);
   } });
+  // 5b8b. 寫了幾格寬的欄位真的是那麼寬（gr-w3 直接放在 gr-field 裡沒有作用，寬度變成瀏覽器決定，本機剛好過、Actions 上歪掉）
+  for (const e of all.filter((x) => x.matches('.gr-input:is(.gr-w1,.gr-w2,.gr-w3,.gr-w5)') && !css(x.parentElement).display.includes('flex'))) {
+    const n = +e.className.match(/gr-w([1235])/)[1], up = css(e.parentElement), px = (k) => parseFloat(css(e).getPropertyValue(k));
+    const want = Math.min(px('--gr-col') * n + px('--gr-s2') * (n - 1), e.parentElement.clientWidth - parseFloat(up.paddingLeft) - parseFloat(up.paddingRight));
+    if (!near(box(e).width, want)) say('幾格寬沒有作用', e, `${box(e).width.toFixed(0)}，要 ${want.toFixed(0)}`);
+  }
   // 5b9. 清單裡每一行字都從最左邊開始，跟畫面其他的字同一條線（語言頁的說明縮進去過）
   for (const e of all.filter((x) => x.matches('.gr-open .gr-item>:first-child .gr-sm') && css(x).display === 'block' && x.textContent.trim())) {
     const t = document.createRange(), item = e.closest('.gr-item'), at = box(item).left + parseFloat(css(item).paddingLeft);
@@ -801,6 +807,7 @@ def run(c):
         ("設定 語言", "沒有對齊", "() => { const e = document.querySelector('#s-pack').parentElement.querySelector('.gr-btn'); e.style.position = 'relative'; e.style.left = '5px'; document.querySelector('#s-make').style.marginLeft = '9px'; document.querySelector('#s-make').style.marginRight = '9px'; }"),
         ("設定", "沒有對齊", TWO),
         ("設定", "上下錯開", TWO),
+        ("設定 備份金鑰", "幾格寬沒有作用", "() => document.querySelectorAll('.gr-field>.gr-w3').forEach((e) => { e.style.width = '190px'; })"),   # Actions 上瀏覽器自己決定的寬度；本機的字型剛好是 234，看不出來
         # 閱讀器原本的控制項：以前不在名單裡，歪了也說「全部通過」
         ("閱讀的設定 文字", "輸入框跟別的不一樣", "() => document.querySelectorAll('.read-set input.gr-input').forEach((e) => { e.style.border = '1px solid'; })"),
         ("閱讀的設定 文字", "拉霸和數字框沒有各佔一半", "() => document.querySelectorAll('.cwfm-slider-row>.cwfm-stepper').forEach((e) => { e.style.width = '130px'; })"),
@@ -813,6 +820,8 @@ def run(c):
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
         ("單詞本", "被蓋住點不到", "() => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;z-index:99'; document.body.append(e); }"),
     ]:
+        if ONLY and name not in opens:   # 只看幾頁時，別頁的反證跳過
+            continue
         watch.size = {"width": 1280, "height": 860}
         got = watch.again(lambda: (opens[name](), look(c, name, False, "", spoil))[1])
         hit = any(g.startswith(rule) for g in got) if rule else not got
