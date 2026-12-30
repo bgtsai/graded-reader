@@ -476,7 +476,8 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr-fact.gr-band>:first-child{align-self:start;transform:translateY(1px)}
 .gr .gr-fact .gr-input{width:100%;color:var(--gr-fg)}
 /* 圈起來的短標籤，接在名稱後面 */
-.gr-own{display:inline-block;padding:0 var(--gr-s2);border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-dim);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
+/* 小標籤（原文就是這一級）：淡底、沒有外框。這麼矮的一塊配控制項的圓角，兩邊會彎成半圓、加上黑線很突兀 */
+.gr-own{display:inline-block;padding:0 var(--gr-s2);border-radius:var(--gr-s1);background:var(--gr-tile-hov);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 /* 一種語言一條：上面一行名稱（右邊是說明），下面每一級一格。選中的那一格用浮起來的底圈住，連上面的三角形、下面的數字一起 */
 .gr-lang{display:flex;justify-content:space-between;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .gr-row+.gr-lang{margin-top:var(--gr-s2)}
