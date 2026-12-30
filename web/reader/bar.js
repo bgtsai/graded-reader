@@ -316,7 +316,7 @@ export class Bar {
       setOff(node, s.blocked, s.blocked);
       this.picks[2].set(s.codes[0], s.level);
     }
-    this.again.textContent = !s.kinds.length || s.kinds.some((k) => !translated(s.two[k === 'zh' ? 1 : 0])) ? tr`重新改寫` : tr`重新翻譯`;
+    this.again.textContent = s.kinds.length && s.kinds.every((k) => mixed(s.two[k === 'zh' ? 1 : 0])) ? tr`重新挑字` : !s.kinds.length || s.kinds.some((k) => !translated(s.two[k === 'zh' ? 1 : 0])) ? tr`重新改寫` : tr`重新翻譯`;
     setOff(this.again, s.blocked || !s.kinds.length, s.blocked || tr`現在看的是原文`);
     const mine = e.run !== false; // 不是主人不能啟動模型，按了也沒用
     this.retry.hidden = !(s.failed || s.gaps || mine && ['error', 'stopped', 'paused'].includes(e.state)) || !!s.blocked;
