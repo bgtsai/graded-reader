@@ -308,7 +308,7 @@ export class Compare {
       const late = () => { if (this.on && this.dressed === book && this.style === style) this.again(); };
       doc.fonts?.ready.then(late);
       // 剛換上樣式、還沒排版時 ready 可能馬上就好；使用者的字型自己叫它載入，載好再照真的字型排
-      const mineFonts = new Set(['en', 'zh'].map((l) => type.of(window.__cwfm.settings, l).fontFamily).filter(Boolean));
+      const mineFonts = new Set(type.here.map((l) => type.of(window.__cwfm.settings, l).fontFamily).filter(Boolean));
       if (mineFonts.size) Promise.all([...mineFonts].map((n) => doc.fonts?.load(`16px ${JSON.stringify(n)}`, 'Aa中'))).then(late, (e) => console.error('[gr] 字型載不進來', e));
       // 書頁底色：跟閱讀器一樣先看書，都透明就往外找
       const seen = (e) => { const c = e.ownerDocument.defaultView.getComputedStyle(e).backgroundColor; return /^rgba\(.*, 0\)$|^transparent$/.test(c) ? '' : c; };

@@ -11,7 +11,7 @@ import { pagesFrom } from './pages.js';
 import { offsetIn, paraText, paragraphs, pointAt } from './paras.js';
 import { sentenceAt, spansOf } from './position.js';
 import { api } from './store.js';
-import { DENSE_SCRIPT, type } from './type.js';
+import { type } from './type.js';
 
 /** 沒有合的語言包的書也打得開，只是不改寫；這些值只是讓畫面有東西可以算。 */
 const NO_PACK = { code: '', levels: ['A2', 'B1', 'B2', 'C1'], level: 'B1', tag: 'ZH', same: false, say: 'en-US', notes: {}, spaced: true };
@@ -156,17 +156,16 @@ export class Flow {
     const tag = this.tag || pick(this.view.book?.metadata?.language);
     if (typeof tag === 'string' && tag && !/^(und|mul|zxx)/i.test(tag)) {
       this.guessed = true;
-      this.isEast(DENSE_SCRIPT.test(tag));
+      this.written(type.groupOf(tag));
       return;
     }
     const text = els.slice(0, 40).map(paraText).join(' ');
     if (text.replace(/[\s\d\p{P}]/gu, '').length < ENOUGH_LETTERS) return; // 書名頁之類，下一章再看
     this.guessed = true;
-    this.isEast((text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0) > text.length / 3);
+    this.written((text.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/gu)?.length ?? 0) > text.length / 3 ? 'zh' : 'en');
   }
-  /** 原文照中日韓那一組排，還是西文那一組。 */
-  isEast(yes) {
-    const now = yes ? 'zh' : 'en';
+  /** 原文照哪一種語言那一組排。 */
+  written(now) {
     if (now === type.book) return;
     type.book = now;
     this.mod.restyle();
@@ -677,7 +676,7 @@ export class Flow {
 
   /** 單頁與對照的排版各記各的，換過去時套用那一組；兩組一樣就不用重排。 */
   dress() {
-    const { settings } = window.__cwfm, was = type.view, now = this.mode === 'compare' ? 'compare' : 'single', of = (v) => JSON.stringify([type.of(settings, 'en', v), type.of(settings, 'zh', v)]);
+    const { settings } = window.__cwfm, was = type.view, now = this.mode === 'compare' ? 'compare' : 'single', of = (v) => JSON.stringify(type.here.map((l) => type.of(settings, l, v)));
     type.view = now;
     if (was !== now && of(was) !== of(now)) this.mod.restyle();
   }
@@ -821,7 +820,7 @@ export class Flow {
   /** 畫面上的翻譯要用哪幾組排版：字型要先拿到。 */
   tongues() {
     const more = ['simple', 'zh'].filter((k) => this.levelOf(k) && this.foreign(k)).map((k) => type.groupOf(this.langOf(k)));
-    const fresh = more.some((g) => ![type.book, type.home, ...type.more].includes(g));
+    const fresh = more.some((g) => !type.here.includes(g));
     type.more = more;
     if (fresh) this.mod.restyle();
   }

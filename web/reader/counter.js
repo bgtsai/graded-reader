@@ -3,12 +3,12 @@
 // 停下來時在背景一章一章排過（measure.js），全部排完一次換成真的。字型、大小、視窗、單頁對照一變就全部重來。
 import { tr } from '/ui/text.js';
 import { el, ruler } from '/ui/gr-ui.js';
-import { type } from './type.js';
+import { DENSE_SCRIPT, type } from './type.js';
 
 const SLIPS_MAX = 3;
 const ENOUGH_PAGES = 3;    // 這麼多頁以上的章節才拿來推別章：書名頁、版權頁大半是空的
 const FULL = 0.8;          // 一頁通常只放到這麼滿
-const BYTES = { en: 2.2, zh: 3 }; // 一個字高的正方形裡大約幾個位元組（英文一個字母約半格寬；中文一個字三個位元組）
+const BYTES = { west: 2.2, east: 3 }; // 一個字高的正方形裡大約幾個位元組（英文一個字母約半格寬；中文一個字三個位元組）
 const REST_MS = 1200;      // 停下來這麼久才在背景算
 const MADE_MS = 3000;      // 又做好一段改寫：等這麼久沒有新的，才重算那一章
 const EDGE = 1e-6;         // 換算成書的幾分之幾時，離章節的交界遠一點點
@@ -76,7 +76,7 @@ class Counter {
       wide = column ? column * Math.max(1, Math.round(renderer.size / (column + (parseFloat(css.columnGap) || 0)))) : root.clientWidth;
       if (column) high = root.clientHeight || high;
     }
-    return Math.max(200, wide * high / (px * px * lineSpacing) * BYTES[type.book] * FULL);
+    return Math.max(200, wide * high / (px * px * lineSpacing) * BYTES[DENSE_SCRIPT.test(type.book) ? 'east' : 'west'] * FULL);
   }
 
   /** 這一章的第幾頁、一共幾頁。 */

@@ -73,6 +73,7 @@ ALLOW = [
     ("graded_reader/rewrite.py", "背景處理", "同上"),
     ("graded_reader/rewrite.py", "閱讀中", "同上"),
     ("graded_reader/server.py", "\\s*[:：(（]", "規則"),
+    ("web/reader/sets.js", "桃樂絲", "範例是那種文字本身，不跟著母語換"),
     ("graded_reader/vault.py", "失敗（", "Windows 的錯誤代碼，只進紀錄檔"),
     ("graded_reader/words.py", "。，、；：！？", "單字頭尾要去掉的標點"),
 ]

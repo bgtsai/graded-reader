@@ -33,7 +33,7 @@ class Ghost extends Compare {
     this.dress();
     if (!this.blocks.length) return [0];
     this.fill({ b: 0, n: 0 }); // 先放一頁，字型才會開始載
-    await Promise.all(['en', 'zh'].map((l) => type.of(window.__cwfm.settings, l).fontFamily).filter(Boolean).map((n) => doc.fonts.load(`16px ${JSON.stringify(n)}`, 'Aa\u4e2d').catch(() => {})));
+    await Promise.all(type.here.map((l) => type.of(window.__cwfm.settings, l).fontFamily).filter(Boolean).map((n) => doc.fonts.load(`16px ${JSON.stringify(n)}`, 'Aa\u4e2d').catch(() => {})));
     await doc.fonts.ready;
     let at = { b: 0, n: 0 }, since = performance.now();
     while (at.b < this.blocks.length) {

@@ -10,6 +10,7 @@ import { seen, twoPick } from '../two.js';
 import { api } from './store.js';
 import { showTips } from '../tips.js';
 import { Share } from './share.js';
+import { sets } from './sets.js';
 import { type } from './type.js';
 
 const STATS_MS = 3000;
@@ -229,19 +230,16 @@ export function setupGroup(panel, flow, spec) {
   row(boxes.convert, tr`簡體或繁體`, script.node);
   boxes.convert.append(el('div', 'gr-sm', tr`書、改寫、翻譯裡的中文都照這個顯示，存起來的不變。`));
 
-  // ---- 文字：四組之間 ----
-  const same = el('div', 'gr-row'), sameText = el('span', 'gr-sm'), back = el('div', 'gr-row'), backText = el('span', 'gr-sm');
-  const put = (group, values) => { Object.assign(panel.settings.grType[group], values); type.load(panel.settings); panel.reread(); panel.apply(); };
-  const other = () => `${panel.now[0] === 'single' ? 'compare' : 'single'}_${panel.now[1]}`;
-  same.append(sameText, btn(tr`套用`, () => { put(other(), { ...panel.settings.grType[type.editing] }); sameText.textContent = tr`套用好了。`; }));
-  back.append(backText, btn(tr`還原`, () => put(type.editing, panel.fresh()[type.editing])));
+  // ---- 文字：這一頁用哪一套 ----
+  const back = el('div', 'gr-row'), backText = el('span', 'gr-sm');
+  const redo = () => { panel.reread(); panel.apply(); };
+  sets(boxes.sets, panel, redo);
+  back.append(backText, btn(tr`還原`, () => { Object.assign(type.of(panel.settings, panel.now[1], panel.now[0]), type.origin(panel.fresh(), type.editing)); type.load(panel.settings); redo(); }));
   const ends = el('div', 'read-ends');
-  ends.append(same, back);
+  ends.append(back);
   boxes.textEnd.append(ends);
   const names = () => {
-    const [view, lang] = panel.now, word = panel.LANG[lang];
-    sameText.textContent = tr`${view === 'single' ? tr`對照` : tr`單頁`}的${word}也用這一組`;
-    backText.textContent = tr`${view === 'single' ? tr`單頁` : tr`對照`}的${word}回到預設`;
+    backText.textContent = tr`這一套回到預設`;
   };
   panel.wrap.addEventListener('gr:pick', names);
 

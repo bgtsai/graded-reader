@@ -93,7 +93,7 @@ def steps(c):
     pg.mouse.move(400, 3)
     c.rest(300)
     pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
-    pg.locator(".read-head:visible").get_by_role("button", name="中日韓", exact=True).click()
+    pg.locator(".read-head:visible").get_by_role("button", name="中文", exact=True).click()
     group = pg.get_by_role("group", name="簡體或繁體")
     ok("三個選項，現在的是原樣", group.get_by_role("button").all_inner_texts() == ["原樣", "繁體", "簡體"] and group.locator("[aria-pressed=true]").inner_text() == "原樣", group.get_by_role("button").all_inner_texts())
     c.shot("script_panel")

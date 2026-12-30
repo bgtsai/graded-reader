@@ -63,6 +63,8 @@ APP = [
     ("括號 1", "+ '（' + t('bm_placeholder_name') + '）';", "+ window.__gr.said.wrap(t('bm_placeholder_name'));"),
     ("括號 2", "t('export_format') + '（' + list.length + '）';", "t('export_format') + window.__gr.said.wrap(list.length);"),
     ("括號 3", "+ '（' + r.subitems.length + '）';", "+ window.__gr.said.wrap(r.subitems.length);"),
+    ("設定檔改過沒有 1", "const js = JSON.stringify(snap);", "const js = window.__gr.type.key(snap);"),
+    ("設定檔改過沒有 2", "cwfmBookTrack.baseline = JSON.stringify(values);", "cwfmBookTrack.baseline = window.__gr.type.key(values);"),
     ("翻頁鈕的名稱 1", "'aria-label', 'Previous page'", "'aria-label', window.__gr.said.page_prev"),
     ("翻頁鈕的名稱 2", "'aria-label', 'Next page'", "'aria-label', window.__gr.said.page_next"),
     # 字的排版分四組（web/reader/type.js）：設定檔存 grType，套用與存檔之前先把面板正在改的那一組抄回去
@@ -158,6 +160,11 @@ def build(mod, out=OUT):
         bundle = replace_once(bundle, label, old, new)
     for label, old, new in APP:
         app = replace_once(app, label, old, new)
+    # 設定檔改過沒有：四處都比同一串，用到才自動補上的排版不算改過（type.js 的 key()）
+    snap = "JSON.stringify(cwfmThemeSnapshot(settings))"
+    if app.count(snap) != 4:
+        sys.exit(f"比設定檔的地方要剛好四處，現在是 {app.count(snap)} 處")
+    app = app.replace(snap, "window.__gr.type.key(cwfmThemeSnapshot(settings))")
     app = app.replace("__VIEWER_SELECTOR__", "#viewer")
     app = replace_once(app, "版本", '= "__CWFM_VERSION__";', "= " + json.dumps(version) + ";")
     left = set(re.findall(r"""= ['"](__[A-Z_]+__)['"];""", app))

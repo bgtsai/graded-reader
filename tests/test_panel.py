@@ -53,7 +53,8 @@ def run(c):
     until("F.ch?.paras?.length > 0")
     c.rest(500)
 
-    got = js(TYPE)
+    FLAT = """(() => { const { sets, use, ...flat } = __cwfm.settings.grType; return flat; })()"""
+    got = js(FLAT)
     old_zh, old_en = {**OLD, "fontFamily": "霞鶩文楷"}, {**OLD, "fontFamily": "Source Serif 4"}
     ok("舊設定搬到四組，沒選過字型的換成內建的", got == {"single_en": old_en, "single_zh": old_zh, "compare_en": old_en, "compare_zh": old_zh, "font": 3}, got)
     ok("其他舊設定照舊", js("[__cwfm.settings.targetContentWidthPx, __cwfm.settings.customBackgroundColor]") == [640, "#fafafa"])
@@ -117,17 +118,17 @@ def run(c):
     # ---- 四組各記各的 ----
     panel("gr_text")
     seg("單頁").click()
-    seg("西文").click()
+    seg("英文").click()
     put("fontSize", 160)
     put("lineSpacing", 2)
     a = js(LOOK, "single")["en"]
     ok("改單頁的英文，馬上看得到", abs(a[0] - 25.6) < 0.1 and abs(a[1] - 51.2) <= 1.5, a)
     g = js(TYPE)
     ok("其他三組不動", g["single_zh"] == g["compare_zh"] == old_zh and g["compare_en"] == old_en and g["single_en"]["fontSize"] == 160, g)
-    seg("中日韓").click()
+    seg("中文").click()
     c.rest(100)
     ok("換成中文，畫面不跟著變", js(LOOK, "single")["en"] == a and box("fontSize").input_value() == "130", box("fontSize").input_value())
-    ok("沒看到這一種時會說，可以切過去", "單頁的中日韓" in js("document.querySelector('.read-here').innerText"))
+    ok("沒看到這一種時會說，可以切過去", "單頁的中文" in js("document.querySelector('.read-here').innerText"))
     put("fontSize", 200)
     put("lineSpacing", 1.4)
     put("letterSpacing", 0.3)
@@ -176,16 +177,43 @@ def run(c):
     # ---- 套用到另一種、還原 ----
     panel("gr_text")
     seg("對照").click()
-    seg("中日韓").click()
-    pg.locator(".read-ends").get_by_role("button", name="套用").click()
+    seg("中文").click()
+    pg.locator(".gr-sets").get_by_role("button", name="平常").click()
     c.rest(300)
     g = js(TYPE)
     ok("單頁的中文也用這一組", g["single_zh"] == g["compare_zh"] and g["single_en"]["fontSize"] == 160, g)
     pg.locator(".read-ends").get_by_role("button", name="還原").click()
     c.rest(400)
     g = js(TYPE)
-    ok("只還原這一組", g["compare_zh"]["lineSpacing"] == 1.8 and g["compare_zh"]["letterSpacing"] == 0.2 and g["single_zh"]["fontSize"] == 110 and g["single_en"]["fontSize"] == 160, g)
+    ok("用同一套的兩頁一起還原，別的語言不動", g["compare_zh"]["lineSpacing"] == 1.8 and g["compare_zh"]["letterSpacing"] == 0.2 and g["single_zh"] == g["compare_zh"] and g["single_en"]["fontSize"] == 160, g)
     ok("控制項跟著變", box("lineSpacing").input_value() == "1.8", box("lineSpacing").input_value())
+
+    # ---- 另存一套、改名、刪掉、復原 ----
+    tiles = lambda: js("[...document.querySelectorAll('.gr-set')].map((b) => [b.querySelector('.gr-set-name').textContent, b.getAttribute('aria-pressed')])")
+    was, before = js(f"{TYPE}.compare_zh.fontSize"), tiles()
+    pg.locator(".gr-set").last.click()
+    pg.locator(".gr-sets+.gr-row input").fill("睡前大字")
+    pg.locator(".gr-sets+.gr-row input").press("Enter")
+    box("fontSize").fill("210")
+    box("fontSize").press("Enter")
+    c.rest(300)
+    ok("另存一套馬上用它，名稱自己取", len(tiles()) == len(before) + 1 and ["睡前大字", "true"] in tiles(), tiles())
+    ok("另存的是抄一份，改它不動原本的", js(f"{TYPE}.compare_zh.fontSize") == 210 and js(f"{TYPE}.single_zh.fontSize") == was, js(TYPE))
+    seg("單頁").click()
+    pg.locator(".gr-sets").get_by_role("button", name="睡前大字").click()
+    c.rest(200)
+    ok("單頁也能用同一套", js(f"{TYPE}.single_zh.fontSize") == 210)
+    pg.locator(".gr-sets+.gr-row .gr-btn").click()
+    c.rest(200)
+    ok("刪掉的那一套，另一頁也換成剩下的", js(f"{TYPE}.single_zh.fontSize") == was and js(f"{TYPE}.compare_zh.fontSize") == was and len(tiles()) == len(before), js(TYPE))
+    pg.locator(".gr-sets+.gr-row .gr-btn").click()
+    c.rest(200)
+    ok("復原：兩頁都換回來", js(f"{TYPE}.single_zh.fontSize") == 210 and js(f"{TYPE}.compare_zh.fontSize") == 210 and ["睡前大字", "true"] in tiles(), tiles())
+    pg.locator(".gr-sets").get_by_role("button", name="平常").click()
+    seg("對照").click()
+    pg.locator(".gr-sets").get_by_role("button", name="平常").click()
+    c.rest(200)
+    g = js(TYPE)
 
     # ---- 關掉再開、還原這次調整 ----
     close()
@@ -202,7 +230,7 @@ def run(c):
     panel()
     ok("在對照打開：停在對照", now().startswith("compare"), now())
     seg("單頁").click()
-    seg("西文").click()
+    seg("英文").click()
     put("fontSize", 90)
     pg.locator(".cwfm-prof-restore-hdr").click()
     c.rest(400)
@@ -316,7 +344,7 @@ def run(c):
     c.rest(500)
     c.shot("9_wenkai")
     panel("gr_text")
-    seg("中日韓").click()
+    seg("中文").click()
     chip = lambda t: pg.locator('[data-setting="font"] .cwfm-keychip').filter(has_text=t).first
     ok("標籤裡有內建的，而且選著", "cwfm-keychip-selected" in chip("霞鶩文楷").get_attribute("class"))
     c.shot("10_font_panel")
@@ -326,7 +354,7 @@ def run(c):
     close()
     c.open(int(pg.url.rsplit("/", 1)[1].split("#")[0]))
     c.rest(500)
-    ok("選了不指定，重新打開不會又換回來", js(f"{TYPE}.single_zh.fontFamily") == "" and js(f"{TYPE}.compare_zh.fontFamily") == "霞鶩文楷", js(TYPE))
+    ok("選了不指定，重新打開不會又換回來", js(f"{TYPE}.single_zh.fontFamily") == "" and js(f"{TYPE}.compare_zh.fontFamily") == "", js(TYPE))
 
     ok("上一版的設定：只補英文，選過不指定的中文、選過字型的英文不動", js("""async () => { const { Type } = await import('/web/reader/type.js'), t = new Type(), g = { font: 1 };
       for (const k of ['single_en', 'single_zh', 'compare_en', 'compare_zh']) g[k] = { fontFamily: k === 'compare_en' ? 'Mine' : '' };
@@ -342,7 +370,7 @@ def run(c):
     c.rest(500)
     c.shot("11_source_serif")
     panel("gr_text")
-    seg("西文").click()
+    seg("英文").click()
     chip("TeX Gyre Schola").click()
     ok("換成 TeX Gyre Schola，畫面跟著換", real("TeX Gyre Schola") and js("getComputedStyle(F.ch.doc.querySelector('p')).fontFamily").find("TeX Gyre Schola") >= 0, faces())
     c.shot("12_schola")
@@ -362,14 +390,14 @@ def run(c):
     font = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans:style=Book"], capture_output=True, text=True).stdout if os.name == "posix" else ""
     if font.endswith(".ttf"):
         panel("gr_text")
-        seg("中日韓").click()
+        seg("中文").click()
         pg.locator('.cwfm-settings-panel [data-setting="font"] input[type="file"]').set_input_files(font)
         until("__cwfm.settings.uploadedFonts.length === 1")
         name = js("__cwfm.settings.uploadedFonts[0].name")
         pg.locator('[data-setting="font"] .cwfm-keychip', has_text=name).first.click()
         until("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))", 5)
         ok("上傳的字型只給中文用", js(f"{TYPE}.single_zh.fontFamily") == name and js(f"{TYPE}.single_en.fontFamily") == "TeX Gyre Schola" and js("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))"))
-        seg("西文").click()
+        seg("英文").click()
         js("""(() => { const s = __cwfm.settings; s.uploadedFonts[0].name = '新名字'; __gr.panel.apply(); })()""")
         ok("字型改名，其他組跟著改", js(f"{TYPE}.single_zh.fontFamily") == "新名字")
         close()
@@ -400,7 +428,9 @@ MUTANTS = [
     ("flow.js", "if (r.width < 20 || a < -1 || b > innerWidth + 1) continue;", "", "留白量得準"),
     ("bridge.js", "? STATUS_PX : 0", "? 0 : 0", "iPad 全螢幕（工具列一直在"),
     ("web/read.css", "html.cwfm-ipad-fs .cwfm-toolbar-top{padding-top:calc(8px + var(--gr-status))}", "", "iPad 全螢幕"),
-    ("setup.js", "const other = () => `${panel.now[0] === 'single' ? 'compare' : 'single'}_${panel.now[1]}`;", "const other = () => 'single_en';", "單頁的中文也用這一組"),
+    ("sets.js", "type.choose(settings, group, x.id); gone = null;", "gone = null;", "單頁的中文也用這一組"),
+    ("type.js", "all[id] = { name, values: { ...this.#group(settings.grType, group) } };", "all[id] = { name, values: this.#group(settings.grType, group) };", "另存的是抄一份，改它不動原本的"),
+    ("type.js", "if (used === id && group.split('_')[1] === lang)", "if (used === id && group.split('_')[1] === lang && group === this.editing)", "刪掉的那一套，另一頁也換成剩下的"),
 ]
 
 

@@ -540,6 +540,14 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .cwfm-panel.gr-dress .cwfm-color-value-input{background:none}
 .cwfm-panel.gr-dress .cwfm-keychip,.cwfm-panel.gr-dress .cwfm-keychip-add{border-radius:var(--gr-r)}
 .cwfm-panel.gr-dress .cwfm-confirm-cancel,.cwfm-panel.gr-dress .cwfm-btn-danger-outline{flex:0 0 auto;min-width:var(--gr-col);height:28px;padding:0 var(--gr-s2);border-radius:var(--gr-r);font-size:var(--gr-fs)}
+/* 排版的每一套一格（web/reader/sets.js）：上面用那一套的字寫幾個字，下面是名稱；選中的藍框跟 gr-picks 一樣 */
+.gr .gr-sets+.gr-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:var(--gr-s2)}.gr .gr-sets+.gr-row>.gr-input{grid-column:1/3}.gr .gr-sets+.gr-row>.gr-btn{grid-column:4;width:100%;min-width:0} /* 名稱佔左半、按鈕在最後一格，跟上面四格同一條線 */
+.gr-sets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gr-s2);margin-top:var(--gr-s1)}
+.gr .gr-set{display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-width:0;height:64px;padding:var(--gr-s2) var(--gr-s1) var(--gr-s1);border-radius:var(--gr-r);cursor:pointer}
+.gr .gr-set[aria-pressed="true"]{outline:2px solid var(--gr-accent);outline-offset:-2px;color:var(--gr-accent)}
+.gr-set>*{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.gr-set-show{display:flex;align-items:center;height:28px;font-family:var(--gr-set-font,inherit);font-size:var(--gr-set-size,20px);letter-spacing:var(--gr-set-space,0);line-height:28px}
+.gr-set-name{font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 /* 籤片（字型、配色、快速鍵、設定檔）：一列兩格，跟上面分段選項、拉霸和數字框的左右各半同一條線；選中的藍框跟 gr-picks 一樣 */
 .cwfm-panel.gr-dress .cwfm-keylist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gr-s2)}
 .cwfm-panel.gr-dress :is(.cwfm-keylist-sep,.cwfm-keylist-hint){grid-column:1/-1;margin:0}

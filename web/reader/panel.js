@@ -4,6 +4,7 @@
 import { btn, el, seg } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { HOME } from '../hanzi.js';
+import { langName } from '../two.js';
 import { type } from './type.js';
 
 const NAMES = {
@@ -73,6 +74,7 @@ export class Panel {
     // 左右點擊區蓋到字的提醒：調寬度的地方、調單頁留白的地方各一個（對照的在 boxes.compare），內容由 setup.js 填
     this.wide = ['tapZoneWidthPx', 'horizontalSizeMode'].map((name) => { const n = el('div', 'gr read-set'); field(name).after(n); this.nodes.push(n); return n; });
     const top = own('gr_text');
+    this.boxes.sets = own('gr_text');
     move('gr_text', 'group_font', 'group_typography');
     this.convert = el('div', 'read-convert');
     this.convert.append(this.boxes.convert = el('div', 'gr read-set'));
@@ -137,21 +139,34 @@ export class Panel {
 
   // ---- 單頁／對照、西文／中日韓 ----
   heads(top, sheet) {
-    const mode = (v) => this.pick([v, this.now[1]]), lang = (v) => this.pick([this.now[0], v]);
+    const mode = (v) => this.pick([v, this.now[1]]);
     const make = (options, label, on) => { const s = seg(Object.entries(options), Object.keys(options)[0], on); s.node.setAttribute('aria-label', label); return s; };
     this.modes = [make(MODE, tr`單頁還是對照`, mode), make(MODE, tr`單頁還是對照`, mode)];
-    this.langs = make(LANG, tr`哪一種文字`, lang);
+    this.langs = el('div'); // 這本書畫面上的語言，內容由 tongues() 換
     this.notes = [top, sheet].map((box, k) => {
       const row = el('div', 'gr-row read-which'), note = el('div', 'gr-row read-here'), said = el('div', 'gr-sm');
       const go = btn(tr`切過去`, () => this.goThere());
-      row.append(this.modes[k].node, ...(k ? [] : [this.langs.node]));
+      row.append(this.modes[k].node, ...(k ? [] : [this.langs]));
       note.append(said, go);
       box.classList.add('read-head');
       box.append(row, note);
       return { said, go };
     });
   }
-  /** 畫面上現在是哪一種：[單頁還是對照, 哪一種文字]。 */
+  /** 這本書的頁面上有哪幾種語言，先後照對照的左右，後面接母語的翻譯。只有一種就不用選。 */
+  tongues(lang) {
+    const all = [...new Set([...this.langsIn('compare'), ...this.langsIn('single'), ...type.here, lang])], key = all.join();
+    if (this.langs.dataset.all !== key) {
+      const s = this.lang = seg(all.map((l) => [l, langName(l)]), lang, (v) => this.pick([this.now[0], v]));
+      s.node.setAttribute('aria-label', tr`哪一種語言`);
+      s.node.classList.add('gr-full');
+      this.langs.replaceChildren(s.node);
+      this.langs.dataset.all = key;
+      this.langs.hidden = all.length < 2;
+    }
+    this.lang.set(lang);
+  }
+  /** 畫面上現在是哪一種：[單頁還是對照, 哪一種語言]。 */
   seen() {
     const { flow } = this, view = flow ? (flow.mode === 'compare' ? 'compare' : 'single') : type.view;
     const there = this.langsIn(view);
@@ -164,33 +179,32 @@ export class Panel {
     if (view === 'single') return [type.groupOf(flow.kinds[0] && flow.langOf(flow.kinds[0]))];
     const { compare_left: a, compare_right: b } = flow.settings;
     const there = [a, b].map((x) => type.groupOf(x === 'original' ? '' : flow.langOf(x)));
-    return ['en', 'zh'].filter((l) => there.includes(l));
+    return [...new Set(there)];
   }
   pick([view, lang]) {
     this.now = [view, lang];
     const group = `${view}_${lang}`;
     if (type.editing !== group) { type.edit(this.settings, group); this.reread(); }
     for (const m of this.modes) m.set(view);
-    this.langs.set(lang);
+    this.tongues(lang);
     this.single.hidden = view !== 'single';
     this.boxes.compare.hidden = view !== 'compare';
-    this.convert.hidden = lang !== 'zh' || !this.chinese;
+    this.convert.hidden = lang !== 'zh';
     this.show();
     this.wrap.dispatchEvent(new CustomEvent('gr:pick'));
   }
   /** 書或翻譯是中文，才有簡體繁體可以選。 */
-  get chinese() { return !!HOME || (type.book === 'zh' && !/^(ja|ko)/i.test(this.flow?.tag ?? '')); }
+  get chinese() { return !!HOME || type.book === 'zh'; }
   /** 說明現在改的看不看得到。 */
   show() {
     const [view, lang] = this.now, there = view === this.seen()[0];
-    const never = ![type.book, type.home, ...type.more].includes(lang);
-    const tell = ({ said, go }, ok, what, no) => {
+    const tell = ({ said, go }, ok, what) => {
       const small = view === 'compare' && this.flow?.narrow, stuck = view === 'compare' && this.flow?.blocked;
-      said.textContent = no ? tr`這本書和翻譯都沒有${LANG[lang]}的字，可以先改好給別本用。` : ok ? tr`正在看的就是這一種，改了馬上看得到。` : small ? tr`視窗要更寬才能對照，可以先在這裡改好。` : stuck ? tr`這本書不能對照，可以先改好給別本用。` : tr`現在畫面上沒有${what}，切過去才看得到。`;
-      go.hidden = no || ok || !!small || !!stuck || !this.flow;
+      said.textContent = ok ? tr`正在看的就是這一種，改了馬上看得到。` : small ? tr`視窗要更寬才能對照，可以先在這裡改好。` : stuck ? tr`這本書不能對照，可以先改好給別本用。` : tr`現在畫面上沒有${what}，切過去才看得到。`;
+      go.hidden = ok || !!small || !!stuck || !this.flow;
     };
-    tell(this.notes[0], there && this.langsIn(view).includes(lang), tr`${MODE[view]}的${LANG[lang]}`, never);
-    tell(this.notes[1], there, MODE[view], false);
+    tell(this.notes[0], there && this.langsIn(view).includes(lang), tr`${MODE[view]}的${langName(lang)}`);
+    tell(this.notes[1], there, MODE[view]);
   }
   goThere() {
     const { flow } = this, [view, lang] = this.now, book = lang === type.book;

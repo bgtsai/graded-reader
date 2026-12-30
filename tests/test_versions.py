@@ -169,7 +169,7 @@ def pages(c):
     js("F.setMode('zh')")
     settled()
     c.until("F.ch.els.some((p) => p.dataset.grSet === 'en')")
-    ok("單頁看法文：用西文那一組排", js("F.ch.els.filter((p) => p.dataset.grSet).every((p) => p.dataset.grSet === 'en' && p.querySelector('gr-p').lang === 'fr')"))
+    ok("單頁看法文：照法文自己那一組排", js("F.ch.els.filter((p) => p.dataset.grSet).every((p) => p.dataset.grSet === 'fr' && p.querySelector('gr-p').lang === 'fr')"))
     js("F.setAlone('B2')")
     settled()
     ok("單頁選改寫 B2", codes().split("|")[0] == "B2" and js("!F.ch.els.some((p) => p.dataset.grSet)"), codes())
@@ -189,7 +189,7 @@ MUTANTS = [
     ("web/two.js", "x === '*' ? level : x; };", "x; };", "測試中斷"),
     ("web/two.js", "usual === SLOTS.indexOf(sides[1 - i]) ? 1 - usual : usual", "usual", "左頁再選中文"),
     ("web/reader/flow.js", "if (tongue) this.clear(kind);", "if (false) this.clear(kind);", "舊的先拿掉"),
-    ("web/reader/type.js", "DENSE_SCRIPT.test(lang) ? 'zh' : 'en') : this.book", "this.home) : this.book", "用西文那一組排"),
+    ("web/reader/type.js", "return lang ? baseOf(lang) : this.book;", "return lang ? this.home : this.book;", "照法文自己那一組排"),
     ("web/shelf.js", "translated(v) ? 1 : 0] = v", "1] = v", "按英文 B2"),
     ("graded_reader/rewrite.py", 'self.other = d.get("other") or self.pair.tag', "self.other = self.pair.tag", "兩份都做"),
 ]
