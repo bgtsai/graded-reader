@@ -92,7 +92,7 @@ def finding(app):
 
 def fake(tmp, **kw):
     (tmp / "ctl.tmp").write_text(json.dumps({"delay": 0.005, **kw}))
-    os.replace(tmp / "ctl.tmp", tmp / "ctl.json")
+    fx.swap(tmp / "ctl.tmp", tmp / "ctl.json")
 
 
 def asked(tmp):

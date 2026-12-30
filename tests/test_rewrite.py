@@ -119,7 +119,7 @@ def run(tmp):
 
     def control(**kw):
         (tmp / "ctl.tmp").write_text(json.dumps(kw))
-        os.replace(tmp / "ctl.tmp", ctl)
+        fx.swap(tmp / "ctl.tmp", ctl)
     control(load_s=0.3)
 
     def log(kind=None):

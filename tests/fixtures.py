@@ -1,4 +1,6 @@
 """測試用的書與假書庫。文字都是公版（Project Gutenberg）。"""
+import time
+import os
 import io
 import json
 import pathlib
@@ -74,6 +76,17 @@ def epub(path, title="Pride and Prejudice", author="Jane Austen", lang="en", cha
                    f'<dc:title>{title}</dc:title><dc:creator>{author}</dc:creator>{language}{meta}</metadata>'
                    f'<manifest>{"".join(items)}</manifest><spine>{"".join(refs)}</spine></package>')
     return path
+
+
+def swap(new, old):
+    """換掉控制檔。Windows 上別的行程剛好在讀那個檔就換不了，等一下再換。"""
+    for left in range(40, -1, -1):
+        try:
+            return os.replace(new, old)
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.05)
 
 
 def rich_epub(path, repeat=6, unique=False, short=False, cap=False):

@@ -71,7 +71,7 @@ class Case:
         path = self.tmp / "ctl.json"
         os.environ["FAKE_CTL"] = str(path)
         (self.tmp / "ctl.tmp").write_text(json.dumps({"shrink": True, **kw}))
-        os.replace(self.tmp / "ctl.tmp", path)
+        fx.swap(self.tmp / "ctl.tmp", path)
 
     def close(self):
         self.br.close()

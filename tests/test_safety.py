@@ -150,7 +150,7 @@ def engine_test(tmp):
 
     def control(**kw):
         (tmp / "ctl.tmp").write_text(json.dumps(kw))
-        os.replace(tmp / "ctl.tmp", ctl)
+        fx.swap(tmp / "ctl.tmp", ctl)
     control()
 
     def starts():
