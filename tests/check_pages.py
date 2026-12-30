@@ -264,9 +264,9 @@ def pages(c, book):
         """只留「借給另一台電腦」那一段：前面的幾段別的畫面看過了，捲到一半會被標題蓋住。"""
         c.js("() => { const sec = document.querySelector('#s-host').closest('.gr-sec'); for (const x of [...sec.parentElement.children]) if (x !== sec && x.matches('.gr-sec')) x.remove(); }")
 
-    def sets(key=None):
+    def sets(key=None, page="/"):
         """書架的〔設定〕，直接換到某一類；None＝剛打開的樣子（手機是分類清單）。"""
-        go("/")
+        go(page)
         click(tr("設定"))
         if key:
             c.tab(key)
@@ -390,6 +390,10 @@ def pages(c, book):
         c.pg.locator(".gr-peek:visible").wait_for()
         c.rest(250)
 
+    def hosted(on=True):
+        """平常看主機的書架（主機沒開）。"""
+        c.app.settings.update({"helping": {"url": "http://127.0.0.1:9"} if on else {}, "follow_host": on})
+
     def undone():
         for t in ("review", "review_log"):
             c.app.db.run(f"DELETE FROM {t}")
@@ -498,7 +502,12 @@ def pages(c, book):
         "短文 還沒寫": lambda: (story(False), source(1), go("/review"), c.rest(400), source(0)),
         "短文 讀完": lambda: (story(), go("/review"), c.pg.locator(".v-acts [data-main]").click(), c.rest(500), undone()),
         "提示詞 複習短文": lambda: (sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("STORY")),
-        "第一次使用": lambda: go("/setup"),
+        "第一次使用": lambda: (go("/setup"), click(tr("下一步"))),
+        "第一次使用 怎麼用": lambda: go("/setup"),
+        "第一次使用 連到主機": lambda: (go("/setup"), c.pg.locator(".gr-choice").nth(1).click(), click(tr("下一步")), c.pg.get_by_label(tr("配對碼")).fill("123456"), click(tr("連上主機"))),
+        "連不上主機": lambda: (hosted(), go("/host"), c.rest(400)),
+        "書架 連到主機時看這台的": lambda: (hosted(), go("/here")),
+        "設定 資料 連到主機": lambda: (hosted(), sets("data", "/here"), click(tr("搬到主機")), hosted(False)),
         "閱讀": reading,
         **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},
         "閱讀的設定 匯出": lambda: (reading("gr_profile"), c.pg.locator(".read-set").get_by_role("button", name=tr("匯出"), exact=True).click(), c.rest(200)),
@@ -681,7 +690,7 @@ if __name__ == "__main__":
         c = Case(pw, "chromium", pathlib.Path(t))
         try:
             run(c)
-            errs = [e for e in c.errs if "/api/calibre/" not in e]  # 測試沒有書庫
+            errs = [e for e in c.errs if "/api/calibre/" not in e and "/api/host/" not in e]  # 測試沒有書庫，也沒有真的主機
             check("沒有錯誤訊息", not errs, errs[:4])
         finally:
             c.close()

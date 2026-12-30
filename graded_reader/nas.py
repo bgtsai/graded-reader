@@ -3,7 +3,7 @@
 跟一台 PC 的差別只有三個：
 - 沒有「就在這台電腦上」：只開聽區域網路的那個埠，每台裝置都要配對。原本只有電腦上能做的，改成管理者（第 1 個人）的裝置能做。
 - 第一次沒有人可以按出配對碼，所以寫在容器的紀錄裡（Lan.door()）。
-- 選檔視窗、自動更新、搬資料、借模型給別台用不到，網址整個關掉（OFF）。
+- 選檔視窗、自動更新、搬資料、借模型給別台、連到另一台主機用不到，網址整個關掉（OFF）。
 模型可以在這台跑（llama.cpp 在映像檔裡，模型檔自己放或按〔下載〕），也可以不跑，讓家裡的電腦來幫忙；兩種可以一起。"""
 import os
 import pathlib
@@ -12,7 +12,7 @@ import urllib.parse
 
 from . import __version__
 
-OFF = re.compile(r"/api/(pick/.+|update(/.+)?|place(/.+)?|carry/.+|hand(/.+)?)")
+OFF = re.compile(r"/api/(pick/.+|update(/.+)?|place(/.+)?|carry/.+|hand(/.+)?|host(/.+)?)")
 HOME_NAMES = (".local", ".lan", ".home", ".home.arpa", ".internal")   # 外面的網站申請不到的名稱
 MOST = 6       # 找到的資料夾最多列幾個
 

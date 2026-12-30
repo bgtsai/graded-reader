@@ -129,15 +129,15 @@ class Hand:
         self.app.hub.send("hand", **self.snapshot())
 
     def resume(self):
-        """開程式時：上次在幫忙就接著連。"""
+        """開程式時：上次在幫忙就接著連。沒在幫忙也要拿出通行碼：看主機的書（join.py）、之後再按〔開始幫忙〕都要用。"""
         d = self.app.settings.get("helping")
-        if not d.get("on"):
-            return
         try:
             self._token = vault.unseal(d.get("sealed", "")) if d.get("sealed") else ""
         except vault.Locked:
             self._token = ""
-        self._go() if self._token else self._set("error", tr("要重新配對主機。"))
+        self.lend()
+        if d.get("on"):
+            self._go() if self._token else self._set("error", tr("要重新配對主機。"))
 
     def pair(self, url, code):
         """用主機上的配對碼連上，之後就記得。"""
@@ -169,7 +169,7 @@ class Hand:
         self.close()
         if forget:
             self._token = ""
-            self.app.settings.update({"helping": {}})
+            self.app.settings.update({"helping": {}, "follow_host": False})
         elif d.get("on"):
             self.app.settings.update({"helping": {**d, "on": False}})
         self._set("off")
@@ -192,7 +192,11 @@ class Hand:
         if (state, message) != (self.state, self.message):
             self.state, self.message = state, message
             self.app.hub.send("hand", **self.snapshot())
-        lent = state != "off" and not self.source   # 借的是外部 API 時，這台的模型還是自己的
+        self.lend()
+
+    def lend(self):
+        """這台自己的背景處理要不要先停：模型借出去了，或現在看的是主機的書。"""
+        lent = self.state != "off" and not self.source or self.app.join.away   # 借的是外部 API 時，這台的模型還是自己的
         if lent != self.app.prep.lent:
             self.app.prep.lent = lent
             self.app.prep.changed()
@@ -215,9 +219,13 @@ class Hand:
         finally:
             con.close()
 
-    def _host(self, method, path, body=None):
+    @property
+    def token(self):
+        return self._token
+
+    def host(self, method, path, body=None, timeout=WAIT_S + 10):
         u = urllib.parse.urlsplit(self.app.settings.get("helping").get("url", ""))
-        status, d, _ = self._ask((u.hostname, u.port), method, path, body)
+        status, d, _ = self._ask((u.hostname, u.port), method, path, body, timeout=timeout)
         if status != 200:
             raise Refused(str(d.get("message") or status), d.get("error", ""))
         return d
@@ -243,20 +251,20 @@ class Hand:
                         time.sleep(1)
                         continue
                     model = e.model
-                    d = self._host("POST", "/api/help/hello", {"protocol": PROTOCOL, "name": platform.node() or "PC", "model": model, **self._me()})
+                    d = self.host("POST", "/api/help/hello", {"protocol": PROTOCOL, "name": platform.node() or "PC", "model": model, **self._me()})
                     number, said = d["id"], None
                     if e.outside and d.get("outside") is not True:   # 舊的主機會當成不用錢的，一直派工作過來
-                        self._host("POST", "/api/help/bye", {"id": number})
+                        self.host("POST", "/api/help/bye", {"id": number})
                         return self._set("error", tr("主機的程式比較舊，請更新主機。"))
                 tries, me = 0, self._me()
                 if e.model != model:  # 換了模型：主機那邊要當成另一個
                     number = ""
                     continue
                 if me != said:
-                    self._host("POST", "/api/help/state", {"id": number, **me})
+                    self.host("POST", "/api/help/state", {"id": number, **me})
                     said = me
                 self._set("ready" if me["ready"] else "waiting", "" if me["ready"] else me["message"])
-                job = self._host("GET", f"/api/help/next?id={number}&wait={WAIT_S if me['ready'] else 2}").get("job")
+                job = self.host("GET", f"/api/help/next?id={number}&wait={WAIT_S if me['ready'] else 2}").get("job")
                 if job and turn == self._turn:
                     if self._work(number, job, turn):
                         said = None  # 主機聽到「現在不行」就先不派工作了：好了要再說一次
@@ -272,7 +280,7 @@ class Hand:
                 number, tries = "", self._rest(turn, tries, str(x))
         if number:
             try:
-                self._host("POST", "/api/help/bye", {"id": number})
+                self.host("POST", "/api/help/bye", {"id": number})
             except (Refused, Lost):
                 pass
 
@@ -297,7 +305,7 @@ class Hand:
                 n = len(box)
                 text = "".join(box[:n])
                 try:
-                    go = self._host("POST", "/api/help/said", {"id": number, "job": job["id"], "text": text, **(end if last else {})}).get("go")
+                    go = self.host("POST", "/api/help/said", {"id": number, "job": job["id"], "text": text, **(end if last else {})}).get("go")
                 except (Refused, Lost):
                     go = False
                 del box[:n]

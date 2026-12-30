@@ -1,4 +1,4 @@
-# NAS 上的 docker-compose。第一次開起來，管理者的配對碼在容器的紀錄（日誌）裡。
+# NAS 上的 Docker Compose 檔。第一次開起來，管理者的配對碼在容器的紀錄（日誌）裡。
 services:
   graded-reader:
     image: ghcr.io/bgtsai/graded-reader:latest

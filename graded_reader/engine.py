@@ -139,11 +139,11 @@ class Engine:
             self._end()
             self._set("stopped", tr(MESSAGES["stopped"]))
 
-    def hold(self, message):
+    def hold(self, message, state="error"):
         """先不載入，等使用者自己按啟動。"""
         with self._lock:
             self._end()
-            self._set("error", message)
+            self._set(state, message)
 
     def hung(self):
         """改寫那邊發現模型當住了：關掉，_watch 會當成當機重開。"""

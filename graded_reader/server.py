@@ -19,6 +19,7 @@ import urllib.parse
 from . import nas as nas_
 from . import __released__, __version__, export, nas, newbook, pick, prompts, segment, vault, who
 from .books import Books, NotFound
+from .bring import BadBring, Bring, done, swap_in
 from .calibre import LibraryError, find_libraries
 from .carry import Carry
 from .db import SETTING_MIGRATIONS, Database
@@ -32,6 +33,7 @@ from .getpack import ZIP_MAX, BadZip, GetPack, fetch, found
 from .grade import Grades
 from .hand import BadHost, Hand
 from .helpers import BadHelper, Helper, Helpers, WAIT_S, end_of
+from .join import Join
 from .journal import Journal
 
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, OWN, Lan, near
@@ -87,11 +89,15 @@ class App:
         self.run, self.restart = os.urandom(4).hex(), None  # restart()：整個重開（__main__.py 接上），沒有接就是 None
         self.place = Place(folder, program)
         self.place.app = self
+        brought = swap_in(self.place.data, folder)   # 別台電腦搬來的，重開時換上（bring.py）
         self.db = Database(self.place.data / DB)
         self.base = Database(folder / SETTINGS, SETTING_MIGRATIONS)
         self.settings = Settings(self.base)
         self.settings.split(self.db)
         self.settings.renew()
+        if brought is not None:
+            self.settings.update(brought)
+            done(self.place.data)
         self.packs = Packs(self.settings, folder / "packs")
         self.get_pack = GetPack(folder / "packs", folder)
         if not self.settings.get("setup_done") and not self.settings.has("native"):  # 第一次使用：跟作業系統一樣的語言。已經在用的人不動
@@ -118,6 +124,7 @@ class App:
         self.carry = Carry(self)
         self.update = Updater(self, program)
         self.rewriter = self.helpers = self.hand = None
+        self.join, self.bring = Join(self), Bring(self)
         if nas:
             vault.keep_in(folder / "key")
             if nas_.llama() and self.settings.get("llama_path") != nas_.llama():
@@ -230,6 +237,7 @@ class App:
         self.prep.changed()
 
     def start_engine(self):
+        self.join.held = False
         if not self.engine.outside:
             self.notice.engine_started()
         if self.rewriter:
@@ -239,6 +247,9 @@ class App:
 
     def first_start(self):
         """開程式時載入模型。上次開著模型卻沒有正常結束的話，先不載入，讓使用者決定。"""
+        if self.join.on and not self.hand.on and not self.engine.outside:
+            self.join.held = True
+            return self.engine.hold(tr("書在主機那邊，這台也沒有在幫忙，所以沒有載入模型。"), "paused")
         last = self.journal.last
         if not last or not last["model"] or self.engine.outside:
             return self.start_engine()
@@ -290,6 +301,7 @@ class App:
         if closed:  # 關機時會先收一次
             return
         self.journal.leaving()
+        self.join.stop()
         self.hand.close()
         self.helpers.close()
         self.lan.stop()
@@ -345,7 +357,7 @@ def put_settings(app, req):
         check(k, v)
     if "native" in d or "languages" in d:
         d["languages"] = list(dict.fromkeys([*d.get("languages", app.packs.chosen), d.get("native", app.packs.native.code)]))
-    if "helping" in d:
+    if "helping" in d or "follow_host" in d:
         raise BadSetting(tr("這個不能這樣改。"))
     app.settings.update(d)
     if mine:
@@ -427,7 +439,7 @@ def reset_settings(app, req):
         mine = [k for k in keys if req.device and k in OWN]
         if mine:
             app.lan.reset(req.device, mine)
-        app.settings.reset([k for k in keys if k != "helping" and k not in mine])
+        app.settings.reset([k for k in keys if k not in ("helping", "follow_host") and k not in mine])
     app.rewriter.wake()
     app.prep.changed()
     return {"values": values_for(app, req)}
@@ -1289,11 +1301,28 @@ def notice_seen(app, req, number):
 
 @route("GET", r"/")
 def home(app, req):
+    if app.join.away and not req.lan:
+        req._head(302, TYPES[".html"], 0, [("Location", "/host"), ("Cache-Control", "no-store")])
+        return SENT
     if app.settings.get("setup_done") or not req.admin and app.nas:
         return req.page("index")
     # 由伺服器轉，不由頁面轉：頁面還在載入時自己換頁，WebKit 偶爾會停在原地
     req._head(302, TYPES[".html"], 0, [("Location", "/setup"), ("Cache-Control", "no-store")])
     return SENT
+
+
+@route("GET", r"/host")
+def host_page(app, req):
+    """連到主機的那台 PC：打開就去主機的書架，連不上才停在這一頁（web/host.js）。"""
+    app.join.look_here(False)
+    return req.page("host")
+
+
+@route("GET", r"/here")
+def here_page(app, req):
+    """連到主機的那台 PC：這次先看它自己的。"""
+    app.join.look_here(True)
+    return req.page("index")
 
 
 @route("GET", r"/setup")
@@ -1580,6 +1609,68 @@ def hand_do(app, req, what):
     else:
         app.hand.stop(forget=what == "forget")
     return {**app.hand.snapshot(), "choices": app.hand.choices()}
+
+
+# ---- 這台電腦怎麼用：自己用，或連到主機（join.py）。只有在電腦上能改 ----
+@route("GET", r"/api/host")
+def host_info(app, req):
+    return app.join.info()
+
+
+@route("POST", r"/api/host/(join|leave|open|look|move|stop)")
+def host_do(app, req, what):
+    if what == "join":
+        d = req.json_object()
+        app.join.join(d.get("url", ""), d.get("code", ""))
+    elif what == "open":
+        return {"url": app.join.open()}
+    elif what == "look":
+        return app.join.look()
+    else:
+        getattr(app.join, what)()
+    return app.join.info()
+
+
+# ---- 別台電腦連到這台主機（主機這一邊，bring.py） ----
+@route("POST", r"/api/pass")
+def host_pass(app, req):
+    if not req.device:
+        raise HttpError(404, tr("沒有這個頁面"), "not_found")
+    mine = req.json_object().get("settings")
+    return {"key": app.lan.pass_for(req.device, mine if isinstance(mine, dict) else {})}
+
+
+def boss(app, req):
+    """搬資料會換掉整個主機的，只收管理者的裝置。"""
+    if not req.device or app.lan.person_of(req.device) != who.FIRST:
+        raise HttpError(403, tr("這個要管理者才能做。"), "not_admin")
+
+
+@route("GET", r"/api/bring")
+def bring_info(app, req):
+    boss(app, req)
+    return {"has": app.bring.has()}
+
+
+@route("POST", r"/api/bring/(start|finish|stop)")
+def bring_do(app, req, what):
+    boss(app, req)
+    d = req.json_object()
+    if what == "start":
+        return app.bring.start(d)
+    if what == "finish":
+        return {"restarting": app.bring.finish(d.get("id"), d.get("settings"))}
+    app.bring.stop(d.get("id"))
+    return {}
+
+
+@route("PUT", r"/api/bring/file")
+def bring_file(app, req):
+    boss(app, req)
+    number, name = req.query.get("id", ""), req.query.get("name", "")
+    app.bring.put(number, name, req.rfile, req.length(app.bring.size(number, name)[0]))
+    req.body_read = True
+    return {}
 
 
 @route("GET", r"/api/events")
@@ -1878,6 +1969,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self._fail(409, str(e), e.code)
         except BadHost as e:
             self._fail(400, str(e), "bad_host")
+        except BadBring as e:
+            self._fail(409, str(e), "bring")
         except NotReady as e:
             self._fail(503, str(e), "model_not_ready")
         except Superseded as e:

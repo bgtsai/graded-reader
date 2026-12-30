@@ -35,11 +35,14 @@ const { nas } = document.body.dataset; // 沒有螢幕的主機：first＝還沒
 app.append(el('h1', 'gr-t-page', nas === 'first' ? tr`第一次使用` : nas ? tr`配對` : tr`跟電腦配對`), el('p', '', nas === 'first' ? tr`管理者的配對碼寫在容器的紀錄裡。在 NAS 的 Container Manager 打開 graded-reader 這個容器的「日誌」，輸入裡面的 6 位數。`
   : nas ? tr`請管理者打開書架的〔其他裝置〕，輸入上面的 6 位數配對碼。` : tr`電腦的書架按〔其他裝置〕，輸入上面的 6 位數配對碼。`), form, said);
 
-function scanned() {
+async function scanned() {
   const key = location.hash.slice(1);
   if (!key) return;
   history.replaceState(null, '', '/pair'); // 鑰匙只能用一次，不留在網址與歷史裡
-  send({ key });
+  if (!key.startsWith('~')) { send({ key }); return; }
+  // 家裡的電腦打開主機的書架（web/host.js）：這個瀏覽器配對過就直接過去，不要每次都多一台裝置
+  const known = await fetch('/api/status').then((r) => r.ok, () => false);
+  if (known) location.replace('/'); else send({ key: key.slice(1) });
 }
 addEventListener('hashchange', scanned); // 停在這一頁時又掃了一次
 scanned();

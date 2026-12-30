@@ -131,6 +131,11 @@ class IdleQuit:
 OFF = ("paused", "stopped", "error")
 
 
+def front(app, port):
+    """打開哪一頁：連到主機的去主機，就算剛才先看過這台自己的。"""
+    return url(port) + ("host" if app.join.on else "")
+
+
 def menu(app, port, quit_, logs):
     """小圖示的選單：[(文字, 能不能按, 做什麼)]，None＝分隔線。每次打開都重新問。"""
     state = app.engine.state
@@ -139,7 +144,8 @@ def menu(app, port, quit_, logs):
     else:
         engine = (tr("暫停模型"), state != "none", app.engine.pause)
     on = app.prep.on
-    return [(tr("開啟"), True, lambda: show_page(url(port))), engine, (tr("背景處理（開／關）：{0}", tr("開") if on else tr("關")), True, lambda: app.set_prep(not on)), (tr("開啟紀錄資料夾"), True, lambda: show_folder(logs)), None, (tr("結束"), True, quit_)]
+    away = [(tr("這台電腦的設定"), True, lambda: show_page(url(port) + "here#set=data"))] if app.join.on else []   # 平常看的是主機的，這台自己的設定要從這裡進來
+    return [(tr("開啟"), True, lambda: show_page(front(app, port))), *away, engine, (tr("背景處理（開／關）：{0}", tr("開") if on else tr("關")), True, lambda: app.set_prep(not on)), (tr("開啟紀錄資料夾"), True, lambda: show_folder(logs)), None, (tr("結束"), True, quit_)]
 
 
 def tip(app):

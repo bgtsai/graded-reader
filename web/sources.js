@@ -92,7 +92,7 @@ export class Sources {
     sec.append(found);
     api('GET', '/api/calibre/libraries').then((d) => {
       list = d.found;
-      if (this.status.nas && !list.length && !d.folders.length) tell(box.said, tr`容器裡沒有找到 /books 或 /calibre，檢查 docker-compose 的 volumes。`, true);
+      if (this.status.nas && !list.length && !d.folders.length) tell(box.said, tr`容器裡沒有找到 /books 或 /calibre，檢查 compose.yaml 的 volumes。`, true);
       others();
       if (first && !values.library_path && list[0]) box.save(list[0]);
       else if (first && !this.status.nas && !list.length && !values.library_path) tell(box.said, tr`沒有自動找到書庫。`);

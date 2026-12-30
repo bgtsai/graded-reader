@@ -7,6 +7,7 @@ import { prepRows } from './prep.js';
 import { carryModel } from './carry.js';
 import { lendModel } from './lend.js';
 import { modelSources } from './models.js';
+import { joinPart } from './join.js';
 import { dataPlace } from './place.js';
 import { languages } from './packs.js';
 import { openPrompts } from './prompts.js';
@@ -97,9 +98,13 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
     if (here) from.event(e);
     live.lend?.event(e);
     live.place?.event(e);
+    live.join?.event(e);
     if (e.type === 'carrying') live.carry?.paint(e);
     if (e.type === 'hello' || e.type === 'prep') rows.tell(e.type === 'hello' ? e.prep : e);
   };
+
+  // ---- 只用這台，或連到主機 ----
+  if (here && !nas) live.join = joinPart(part('data', tr`這台電腦怎麼用`));
 
   // ---- 資料放在哪裡 ----
   if (here && !nas) live.place = dataPlace(part('data', tr`資料放在哪裡`, tr`換位置時先複製、核對過才改用新的，原本的不會刪。`), models, status.can_pick, status.run, (d) => live.carry.paint(d));

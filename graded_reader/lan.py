@@ -13,7 +13,7 @@ import threading
 import time
 
 from . import nas, who
-from .settings import PERSONAL, SPEC, old_script
+from .settings import PERSONAL, SPEC, BadSetting, check, old_script
 from .text import tr
 
 PORT = 43217
@@ -23,6 +23,7 @@ COOKIE_S = 365 * 86400
 INVITE_S = 600         # 配對碼與 QR 多久失效；對話框開著時會自己換新的
 WRONG_MAX, LOCK_S = 10, 600
 SEEN_EVERY_S = 60
+PASS_S, PASSES = 60, 20
 
 ALLOW = [(m, re.compile(p)) for m, p in [
     ("GET", r"/|/read/\d+|/words|/review"),
@@ -35,6 +36,7 @@ ALLOW = [(m, re.compile(p)) for m, p in [
     ("POST", r"/api/words|/api/words/state|/api/words/\d+/(restore|explain)|/api/lists|/api/lists/look|/api/lists/\d+/restore|/api/review|/api/review/undo|/api/review/more|/api/story|/api/story/\d+/(done|undo|skip|keep|zh)"), ("PUT", r"/api/story/\d+|/api/story/ahead|/api/lists/\d+"), ("DELETE", r"/api/words/\d+|/api/lists/\d+"),
     ("POST", r"/api/help/(hello|state|said|bye)"), ("GET", r"/api/help/next"),
     ("GET", r"/api/prompts"), ("POST", r"/api/prompts|/api/prompts/try"), ("DELETE", r"/api/books/\d+/own/[A-Za-z0-9+.-]+"), ("POST", r"/api/books/\d+/own/[A-Za-z0-9+.-]+/(restore|share|unshare)"),
+    ("POST", r"/api/pass|/api/bring/(start|finish|stop)"), ("GET", r"/api/bring"), ("PUT", r"/api/bring/file"),   # 搬資料只收第 1 個人的裝置，在 server.py 擋
     ("POST", r"/api/engine/(start|pause)|/api/notice/\d+/seen"),
 ]]
 OPEN = re.compile(r"/pair|/text\.js|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f]{24}\.png")  # 還沒配對也能拿：配對頁、畫面上的字、本來就公開的程式檔，以及網址猜不到的主畫面圖示
@@ -44,7 +46,7 @@ OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "side
 OWN_FRESH = {"reader", "review_type", "tips_seen"}  # 第一次用時不沿用電腦的：電腦大螢幕的排版放到平板、手機上不合適
 SHARED = {"levels", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "mark_seconds",
           "redo_on_back", "review_day", "story_genres", "story_size", "auto_add"}
-HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port", "helping"}
+HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port", "helping", "follow_host"}
 
 
 def addresses():
@@ -96,6 +98,7 @@ class Lan:
         self.server, self.error = None, ""
         self._invites = {}        # 每個人一組配對碼：{是誰的: {key, code, until}}
         self._door = None         # 沒有螢幕的主機（nas.py）：寫在紀錄裡、給管理者用的那一組
+        self._passes = {}         # 配對過的電腦替自己的瀏覽器要的：{鑰匙: (是誰的, 到什麼時候, 排版這些設定)}
         self._wrong, self._locked = 0, 0.0
         self._seen, self._cache, self._owner = {}, {}, {}   # _owner：裝置 → 是誰的
         self.reading = 0          # 其他裝置現在開著幾頁
@@ -172,10 +175,37 @@ class Lan:
         with self._lock:
             self._invites = {}
 
+    def pass_for(self, device, settings):
+        """配對過的電腦（join.py）替它的瀏覽器要一把鑰匙：同一個人的、一分鐘內用一次。settings＝那台的閱讀排版，配對時跟著過去。"""
+        now, key, ok = time.time(), secrets.token_urlsafe(16), {}
+        for k, v in settings.items():
+            if k in OWN:
+                try:
+                    ok[k] = check(k, v)
+                except BadSetting:
+                    pass   # 那台的版本不一樣：這一項照主機預設的
+        with self._lock:
+            live = [(k, p) for k, p in self._passes.items() if p[1] > now]
+            self._passes = {**dict(live[-PASSES + 1:]), key: (self.person_of(device), now + PASS_S, ok)}
+        return key
+
+    def _admit(self, person, agent, touch, settings=None):
+        """收下這台裝置。"""
+        token, name, now = secrets.token_urlsafe(32), device_name(agent, touch), time.time()
+        device = self.db.run("INSERT INTO device(hash,name,added_at,seen_at,person) VALUES(?,?,?,?,?)", (_hash(token), name, now, now, person))
+        if settings:
+            self.put(device, settings)
+        return token, name
+
     def pair(self, key, code, agent, touch):
         """成功回傳 (cookie, 名字)；不成功回傳要給使用者看的原因。"""
         now = time.time()
         with self._lock:
+            person, until, settings = self._passes.pop(key, (0, 0, None)) if key else (0, 0, None)
+            if until > now:
+                got = self._admit(person, agent, touch, settings)
+                self.app.hub.send("lan")
+                return got
             live = [(p, i) for p, i in [*self._invites.items(), *([(who.FIRST, self._door)] if self._door else [])] if i["until"] > now]
             what, said = ("key", key) if key else ("code", code)
             person, used = next(((p, i) for p, i in live if secrets.compare_digest(said.encode(), i[what].encode())), (None, None))
@@ -195,8 +225,7 @@ class Lan:
                             self.door() if i is self._door else self._fresh(p)
                     return tr("配對碼不對，看電腦上現在顯示的那一組。")
             self._wrong = 0
-            token, name = secrets.token_urlsafe(32), device_name(agent, touch)
-            self.db.run("INSERT INTO device(hash,name,added_at,seen_at,person) VALUES(?,?,?,?,?)", (_hash(token), name, now, now, person))
+            token, name = self._admit(person, agent, touch)
             if used is self._door:
                 self._door = None
             else:

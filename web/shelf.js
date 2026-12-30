@@ -132,7 +132,12 @@ const rest = part(tr`全部書籍`, 'library', (b) => tile({ ...b, speaks: b.lan
   () => put(b).then(() => toast.say(tr`已加入 ${b.title}`))));
 const drop = el('div', 's-drop gr-t-page', tr`放開就加入書架`);
 drop.hidden = true;
-app.append(head, mine.sec, rest.sec);
+// 這台平常看的是主機的書架（join.py），現在看的是它自己的：兩邊長得一樣，要講清楚
+const own = el('div', 'gr-inset'), ownRow = el('div', 'gr-row');
+ownRow.append(el('div', '', tr`這是這台電腦自己的書架，平常打開的是主機的。`), btn(tr`看主機的書架`, () => { location.href = '/host'; }, { wide: true }));
+own.append(ownRow);
+own.hidden = true;
+app.append(head, own, mine.sec, rest.sec);
 document.body.append(toast.node, drop);
 /** 換了搜尋、語言、排序：兩區都從第一頁開始。 */
 const afresh = () => { drawShelf(); drawAll(); };
@@ -573,6 +578,7 @@ async function settings(open = openProgram, at) {
     here = local;
     nas = host;
     others.hidden = !here;
+    if (here && !nas) own.hidden = !(await api('GET', '/api/host')).on;
     ({ shelf_sort: sort, shelf_lang: lang } = values);
     for (const x of values.shelf_hide) away.add(x);
     for (const [x, key] of [[mine, 'shelf'], [rest, 'library']]) { x.open = !values[`${key}_fold`]; x.rows = values[`${key}_rows`]; }
@@ -605,5 +611,6 @@ live((e) => {
   }
   if (e.type === 'packs') loadPacks().then(() => { again(); if (e.what !== 'levels') loadAll(); }).catch(quiet);
   if (e.type === 'grade') graded(e);
+  if (e.type === 'host') own.hidden = !e.on;
   program?.event?.(e);
 }, (text) => toast.say(text));

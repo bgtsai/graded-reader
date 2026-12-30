@@ -21,7 +21,7 @@ from test_lan import ask  # noqa: E402
 from test_flow import BAD, ENGINES, QUIET, ROOT, SHOTS, check  # noqa: E402
 
 CODE = re.compile(r"^     (\d{3}) (\d{3})$", re.M)
-CLOSED = ["/api/pick/model", "/api/update", "/api/place", "/api/carry/look", "/api/hand"]
+CLOSED = ["/api/pick/model", "/api/update", "/api/place", "/api/carry/look", "/api/hand", "/api/host"]
 
 
 def told(do):

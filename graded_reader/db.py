@@ -318,6 +318,11 @@ class Database:
             old, self._con, self.path = self._con, new, pathlib.Path(path)
         old.close()
 
+    def copy(self, path):
+        """抄一份到別處，自己照樣用原本的。"""
+        with self._lock:
+            copy_db(self._con, path)
+
     def _views(self, con):
         if self.migrations is MIGRATIONS:   # 設定那一個檔沒有這些表；測試開的舊版也沒有
             con.executescript(VIEWS)

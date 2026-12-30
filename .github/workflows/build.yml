@@ -145,6 +145,7 @@ jobs:
       - run: python tests/check_strings.py --mutants
       - run: python tests/check_ui.py
       - run: python -u tests/test_update.py chromium
+      - run: python -u tests/test_join.py chromium --shots pages/join && python -u tests/test_join.py --mutants
       - run: python -u tests/test_nas.py chromium --shots pages/nas && python -u tests/test_nas.py --mutants
       - run: python tests/check_pages.py --mutants --shots pages
       - run: python tests/check_pages.py --lang en --shots pages/en
@@ -176,7 +177,7 @@ jobs:
       - name: 還沒發布，先給檔案：在 NAS 匯入這個映像檔
         run: |
           mkdir nas && docker save ghcr.io/bgtsai/graded-reader:latest | gzip > nas/graded-reader-image.tar.gz
-          cp docker/docker-compose.yml nas/ && ls -la nas
+          cp docker/compose.yaml nas/ && ls -la nas
       - uses: actions/upload-artifact@v7
         with:
           name: graded-reader-nas

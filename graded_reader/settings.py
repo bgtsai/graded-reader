@@ -87,6 +87,7 @@ SPEC = {
     "setup_done": _bool(False), "tips_seen": _bool(False),
     "lan": _bool(False),                    # 讓同一個 Wi-Fi 的其他裝置連
     "helping": {"default": {}, "type": "json"},  # 這台電腦的模型借給哪台主機：{on, url, sealed 加密過的通行碼, share 給那邊全家用}，只從 hand.py 改
+    "follow_host": _bool(False),            # 打開小程式就去主機的書架，只從 join.py 改
     "port": _int(0, 0, 65535),              # 0＝用預設值
     "prompts": {"default": {}, "type": "json"},  # 使用者改過的提示詞，只從 prompts.py 改
     "prompts_mine": {"default": {}, "type": "json"},  # 只有自己用的那幾種，樣子跟上面一樣；沒有的照全家的

@@ -308,7 +308,7 @@
 :where(.gr-input)+:where(.gr-row,.gr-sm),:where(.gr-sec,.gr-box)>:where(*)+:where(div:not([class])){margin-top:var(--gr-s2)}
 :where(.gr-sm)+:where(.gr-sm){margin-top:var(--gr-s1)}
 /* 中間夾著藏起來的說明也一樣隔 8 */
-:where(.gr-row,.gr-field,.gr-inset)+:where([hidden])+:where(.gr-sm),:where(.gr-row,.gr-field,.gr-inset)+:where([hidden])+:where([hidden])+:where(.gr-sm){margin-top:var(--gr-s2)}
+:where(.gr-sm)+:where([hidden])+:where(.gr-row),:where(.gr-row,.gr-field,.gr-inset)+:where([hidden])+:where(.gr-sm),:where(.gr-row,.gr-field,.gr-inset)+:where([hidden])+:where([hidden])+:where(.gr-sm){margin-top:var(--gr-s2)}
 :where(*)+:where(.gr-field,.gr-pair){margin-top:var(--gr-s3)} /* 下一個欄位的名稱，離上一格要比離自己的遠 */
 :where(*)+:where(.gr-t-sec){margin-top:var(--gr-s4)} /* 同一塊裡的下一個小標題 */
 :where(.gr-tips)+:where(.gr-sm),:where(*)+:where(.gr-list:not(.gr-box)),:where(.gr-list:not(.gr-box))+:where(*),:where(*)+:where(.gr-versus){margin-top:var(--gr-s3)}

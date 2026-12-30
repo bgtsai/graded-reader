@@ -172,6 +172,7 @@ def pages(c):
     with pg.expect_navigation():
         pick.select_option("en")
     c.rest(600)
+    pg.get_by_role("button", name="Next", exact=True).click()   # PC 先問這台怎麼用
     ok("第一次使用就能換", "Step 1 of 4" in pg.locator("#app").inner_text(), pg.locator("#app").inner_text()[:80])
     app.settings.update({"native": "zh-Hant"})
 

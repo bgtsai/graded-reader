@@ -264,14 +264,14 @@ def paid(tmp):
     number = guest.sources.save({"name": "雲端", "url": "https://api.example.com/v1", "model": "big", "key": key, "price_in": 1, "price_out": 1})
     made, sent = [], []
     guest.sources.remote = lambda n, told: made.append(Api(guest, n, told)) or made[-1]
-    talk = guest.hand._host
+    talk = guest.hand.host
 
 
     def tell(m, p, body=None):
         body = {**body, "share": True} if body and body.get("outside") else body   # 就算那台說要給全家，主機也不收
         sent.append(json.dumps(body, ensure_ascii=False))
         return talk(m, p, body)
-    guest.hand._host = tell
+    guest.hand.host = tell
     try:
         join(host, guest)
         check("平常借的是這台的模型", host.helpers.all()[0].outside is False and guest.hand.snapshot()["source"] == 0)
@@ -315,7 +315,7 @@ def paid(tmp):
         guest.hand.use(0)
         check("換回這台的模型", until(lambda: any(x.ready and not x.outside for x in host.helpers.all()), 8) and guest.hand.snapshot()["source"] == 0 and guest.prep.lent is True)
         # 舊版的主機不懂「要花錢」：不能借給它
-        guest.hand._host = lambda m, p, body=None: {k: v for k, v in talk(m, p, body).items() if k != "outside"}
+        guest.hand.host = lambda m, p, body=None: {k: v for k, v in talk(m, p, body).items() if k != "outside"}
         guest.hand.use(number)
         check("主機太舊、分不出要花錢：不借", until(lambda: guest.hand.state == "error") and "更新主機" in guest.hand.message and until(lambda: not host.helpers.all()), guest.hand.snapshot())
         # 能用的直接列出來
@@ -416,7 +416,7 @@ MUTANTS = [
     ("prep.py", 'if self.rewriter.costs(book["person"]) and not c.get("paid"):', 'if self.rewriter.pays(book["person"]) and not c.get("paid"):', "paid", "整本書：沒有選過就不做"),
     ("server.py", "if self.rewriter and self.rewriter.costs(person):", "if False:", "paid", "主機的頁面知道"),
     ("hand.py", 'if e.outside and d.get("outside") is not True:', "if False:", "paid", "主機太舊"),
-    ("hand.py", 'lent = state != "off" and not self.source', 'lent = state != "off"', "paid", "這台自己的書照樣處理"),
+    ("hand.py", 'lent = self.state != "off" and not self.source', 'lent = state != "off"', "paid", "這台自己的書照樣處理"),
     ("rewrite.py", "if lane.gone and not self._stop and not a.on_done and", "if False and", "losing", "別人接手"),
     ("helpers.py", "if not h or h.device != device or h.gone:", "if not h or h.gone:", "pairing", "冒充"),
     ("helpers.py", "if protocol != PROTOCOL:", "if False:", "pairing", "版本不同"),
@@ -428,14 +428,14 @@ MUTANTS = [
     ("hand.py", 'elif x.code in ("pair", "helper_version", "forbidden"):', "elif False:", "pairing", "移除"),
     ("hand.py", "if e.model != model:", "if False:", "losing", "換了模型"),
     ("hand.py", "if self.app.rewriter.wanted and not end and not engine.outside:", "if False:", "working", "先做自己的事"),
-    ("hand.py", '        if number:\n            try:\n                self._host("POST", "/api/help/bye", {"id": number})', "        if number:\n            try:\n                pass", "pairing", "馬上離開"),
+    ("hand.py", '        if number:\n            try:\n                self.host("POST", "/api/help/bye", {"id": number})', "        if number:\n            try:\n                pass", "pairing", "馬上離開"),
     ("hand.py", '            self.app.prep.lent = lent', "            pass", "losing", "先不處理"),
     ("rewrite.py", "                if clash:\n", "                if False:\n", "names", None),
     ("rewrite.py", 'job["result"].update({(key, j): t for j, t in enumerate(out)})', "return", "names", "頁面收到"),
     ("names.py", "clash[name] = said, table[name]", "pass", "names", "後來的知道"),
-    ("server.py", 'if "helping" in d:', "if False:", "settings", "不能直接改"),
+    ("server.py", 'if "helping" in d or "follow_host" in d:', "if False:", "settings", "不能直接改"),
     ("server.py", 'if k != "sealed"}', "}", "pairing", "通行碼不給"),
-    ("lan.py", '| {"port", "helping"}', '| {"port"}', "pairing", "通行碼不給"),
+    ("lan.py", '| {"port", "helping", "follow_host"}', '| {"port"}', "pairing", "通行碼不給"),
 ]
 
 

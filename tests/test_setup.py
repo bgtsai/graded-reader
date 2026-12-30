@@ -52,7 +52,9 @@ def setup(c):
 
     # ---- 書庫 ----
     pg.goto(c.base + "/")
-    ok("第一次打開就到這裡", until("location.pathname === '/setup' && /第 1 步/.test(document.body?.innerText)"), pg.url)
+    ok("第一次打開就到這裡", until("location.pathname === '/setup' && /這台電腦要怎麼用/.test(document.body?.innerText)"), pg.url)
+    name("下一步").click()   # 只用這台；連到主機的在 test_join.py
+    ok("只用這台：從第 1 步開始", until("/第 1 步/.test(document.body.innerText)"))
     ok("先選要讀的語言，英文先打開", js("[...document.querySelectorAll('.u-box:not([hidden]) .gr-sw')].map((x) => x.getAttribute('aria-checked')).join()") == "true,false,false", js(text))
     pg.get_by_role("switch", name="使用法文", exact=True).click()
     ok("打開法文", until("document.querySelectorAll('.u-box:not([hidden]) .gr-sw[aria-checked=true]').length === 2") and set(c.app.packs.chosen) == {"en", "fr", "zh-Hant"}, c.app.packs.chosen)
@@ -87,10 +89,10 @@ def setup(c):
     ok("不用等，直接下一步", until("/第 4 步/.test(document.body.innerText)"))
 
     # ---- 難度 ----
-    rows = "[...document.querySelectorAll('.gr-choice')].map((b) => b.getAttribute('aria-pressed')).join()"
+    rows = "[...document.querySelectorAll('section:not([hidden]) .gr-choice')].map((b) => b.getAttribute('aria-pressed')).join()"
     ok("四級都有範例，先選 B1", js(rows) == "false,true,false,false", js(rows))
     ok("寫出英檢對照", "英檢中級" in js(text))
-    pg.locator(".gr-choice").nth(2).click()
+    pg.locator("section:not([hidden]) .gr-choice").nth(2).click()
     pg.locator(".gr-seg").get_by_role("button", name="A2", exact=True).click()
     ok("選一個", js(rows) == "false,false,true,false")
     c.shot("4_level")
@@ -212,7 +214,7 @@ def run(pw, name, tmp, mutant=None):
 
 
 MUTANTS = [
-    ("web/setup.js", "let from = null, last = null, pages = [];", "let from = null, last = null, pages = [] ;", None),
+    ("web/setup.js", "let from = null, last = null, pages = [], use = null,", "let from = null, last = null, pages = [] , use = null,", None),
     ("web/sources.js", "if (first && !values.library_path && list[0]) box.save(list[0]);", "if (false) ;", "自動用找到的書庫"),
     ("web/sources.js", "if (download) paint(download);", "", "下載中：進度"),
     ("web/sources.js", "[...fields, place].forEach((f) => f?.show());", "", "下載好就自己載入、欄位補上"),

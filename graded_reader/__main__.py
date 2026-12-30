@@ -72,7 +72,7 @@ class Program:
     def watch(self):
         """頁面全關一段時間就結束；順便更新小圖示的說明。"""
         app, told = self.app, ""
-        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.place.busy or app.carry.busy or app.update.busy or app.prep.busy() or app.lan.on or app.hand.on)
+        idle = desktop.IdleQuit(app.hub, app.settings, lambda: app.download.busy or app.place.busy or app.carry.busy or app.update.busy or app.prep.busy() or app.lan.on or app.hand.on or app.join.busy)
         while not self.over.wait(desktop.TICK_S):
             if idle.due():
                 print("頁面都關了，自動結束。", flush=True)
@@ -92,7 +92,7 @@ class Program:
         if WINDOWS:
             from .tray import Tray
             self.tray = Tray(resource_dir() / "ui" / "icon.ico", lambda: desktop.menu(self.app, self.port, self.quit, self.logs), lambda: desktop.tip(self.app),
-                             lambda: desktop.show_page(desktop.url(self.port)), self.end_session)
+                             lambda: desktop.show_page(desktop.front(self.app, self.port)), self.end_session)
             self.app.notice.popup = self.tray.popup
         threading.Thread(target=self.watch, daemon=True).start()
         self.app.first_start()
@@ -158,7 +158,7 @@ def main(argv=None):
                 if beside and use == folder:
                     place.remember(user_dir(), folder)
                 if not again or now != port:
-                    show(desktop.url(now))
+                    show(desktop.front(program.app, now))
                 if told and not again:
                     print(told, flush=True)
                     program.app.notice.say(told, True)

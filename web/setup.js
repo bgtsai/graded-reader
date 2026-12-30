@@ -1,6 +1,8 @@
 // 第一次使用：語言、書庫、模型、難度。每一步都可以直接下一步，之後在〔設定〕都改得到。
-import { btn, el, flag, seg, toaster } from '/ui/gr-ui.js';
+// PC 上最前面多問一題：只用這台，或連到主機（連到主機就不用走那四步，書在主機那邊）。
+import { btn, el, flag, seg, toaster, toggle } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
+import { joinForm, joinPart } from './join.js';
 import { langRows, nativeSelect } from './packs.js';
 import { langName } from './ready.js';
 import { live } from './live.js';
@@ -20,21 +22,23 @@ const app = document.getElementById('app'), toast = toaster();
 followScheme(document.body);
 document.body.append(toast.node);
 
-let from = null, last = null, pages = [];
-live((e) => { if (e.type === 'hello') last = e; from?.event(e); }, (text) => toast.say(text));
+let from = null, last = null, pages = [], use = null, heard = null; // use＝PC 才有的那一題
+live((e) => { if (e.type === 'hello') last = e; from?.event(e); heard?.(e); }, (text) => toast.say(text));
 
 function page(n, title, note, ...body) {
   const box = el('section', 'gr-box u-box'), acts = el('div', 'gr-acts gr-far');
   box.append(el('h2', 'gr-t-sec', title), el('p', 'gr-sm', note), ...body, acts);
   acts.append(n < 3 ? btn(tr`下一步`, () => show(n + 1)) : btn(tr`開始使用`, finish));
-  if (n) acts.append(btn(tr`上一步`, () => show(n - 1)));
+  if (n || use) acts.append(btn(tr`上一步`, () => { if (n) show(n - 1); else use.show(); }));
   box.hidden = true;
   return box;
 }
 let draw = null;
 const step = el('div', 'gr-sm');
 function show(n) {
+  use?.hide();
   pages.forEach((p, i) => { p.hidden = i !== n; });
+  step.hidden = false;
   step.textContent = tr`第 ${n + 1} 步，共 4 步`;
   if (n === 3) draw?.();
   scrollTo(0, 0);
@@ -57,6 +61,51 @@ function levels(value, set) {
   box.setAttribute('aria-label', tr`難度`);
   paint(value);
   return box;
+}
+
+/** 這台電腦要怎麼用：三塊（選哪一種、連上主機、連上之後），一次只看得到一塊。 */
+function useOf() {
+  const box = (title, note, ...body) => { const b = el('section', 'gr-box u-box'); b.append(el('h2', 'gr-t-sec', title), el('p', 'gr-sm', note), ...body); b.hidden = true; return b; };
+  const acts = (...b) => { const a = el('div', 'gr-acts gr-far'); a.append(...b); return a; };
+  let host = false;
+  const ways = el('div'), rows = [[false, tr`只用這台`, tr`書、進度、單詞本都放在這台。平板、手機也能看，看的時候這台要開著。`], [true, tr`連到主機`, tr`書放在一直開著的 NAS 或另一台電腦，大家用同一份。這台打開就是主機的書架，也可以用顯示卡幫忙跑模型。`]].map(([v, title, text]) => {
+    const b = el('button', 'gr-choice gr-raised'), name = el('span', 'gr-choice-name');
+    b.type = 'button';
+    name.append(el('span', 'gr-t-sec', title));
+    b.append(name, el('span', '', text));
+    b.addEventListener('click', () => { host = v; paint(); });
+    ways.append(b);
+    return [v, b];
+  });
+  const paint = () => { for (const [v, b] of rows) b.setAttribute('aria-pressed', String(v === host)); };
+  ways.setAttribute('role', 'group');
+  ways.setAttribute('aria-label', tr`這台電腦要怎麼用`);
+  paint();
+  const which = box(tr`這台電腦要怎麼用`, tr`之後在〔設定〕的「資料」可以改。`, ways, acts(btn(tr`下一步`, () => { if (host) at(1); else show(0); })));
+  const form = joinForm(() => at(2)), join = btn(tr`連上主機`, () => form.send(join));
+  const ask = box(tr`連到主機`, tr`在主機的書架按〔其他裝置〕，會看到網址和配對碼。`, form.node, acts(join, btn(tr`上一步`, () => at(0))));
+  const over = box(tr`連上主機了`, tr`下面的現在不弄也沒關係，之後在這台的〔設定〕都改得到。`), boxes = [which, ask, over];
+  /** 連上之後才做：裡面會問主機、列出這台的模型。 */
+  const fill = () => {
+    const part = el('div', 'gr-sec'), help = el('div', 'gr-sec'), wrong = el('div', 'gr-sm gr-is-bad'), model = el('div'), line = el('div', 'gr-row');
+    const used = joinPart(part, (d) => { if (!d.on) at(0); });
+    const on = toggle(true, async (v) => { wrong.textContent = ''; model.hidden = !v; try { await api('POST', `/api/hand/${v ? 'start' : 'stop'}`, {}); } catch (e) { wrong.textContent = e.message; } }, tr`用這台的模型幫忙`);
+    line.append(el('div', '', tr`用這台的模型幫忙`), on.node);
+    help.append(el('h3', 'gr-t-sec', tr`幫忙跑模型`), line, el('div', 'gr-sm', tr`主機多半沒有顯示卡，改寫和翻譯要靠家裡的電腦。這台開著的時候才會幫忙。`), wrong, model);
+    from.model(model);
+    if (last) from.event(last);
+    over.append(part, help, acts(btn(tr`打開主機的書架`, () => { location.href = '/host'; }, { wide: true })));
+    heard = used.event;
+  };
+  function at(n) {
+    if (n === 2 && !heard) fill();
+    step.hidden = true;
+    for (const p of pages) p.hidden = true;
+    boxes.forEach((b, i) => { b.hidden = i !== n; });
+    scrollTo(0, 0);
+    (n === 1 ? ask.querySelector('input') : boxes[n].querySelector('.gr-acts button')).focus({ preventScroll: true });
+  }
+  return { nodes: boxes, show: () => at(0), hide: () => boxes.forEach((b) => { b.hidden = true; }) };
 }
 
 let picked = () => [];
@@ -96,6 +145,7 @@ try {
       return [...title, source, levels(chosen.en, set)];
     }), ...(books.length ? [] : [el('p', 'gr-sm', tr`沒有選要讀哪一種語言的書，回到第 1 步可以選。`)]));
   };
+  use = nas ? null : useOf();
   pages = [
     page(0, tr`想讀哪些語言的書`, tr`打開的語言，之後會出現在書架的篩選這些地方。之後在〔設定〕的「語言」可以改，也可以加入清單裡沒有的語言。右上角是介面和翻譯用的語言。`, tongues.node),
     page(1, tr`書放在哪裡`, nas ? tr`自己的 EPUB 掛進容器的 /books，Calibre 書庫掛進 /calibre，下面就會自己找到，可以只掛一個。只讀取，不會改動你的檔案。` : tr`選擇你存放 EPUB 的資料夾，裡面的書會直接列出來。有用 Calibre 就選 Calibre 的書庫資料夾；沒有的話，選一般放 EPUB 的資料夾就好。只選一種也可以。只讀取，不會改動你的檔案。`,
@@ -105,8 +155,8 @@ try {
   ];
   const head = el('div', 'gr-row');
   head.append(el('h1', 'gr-t-page', 'graded-reader'), nativeSelect(packs, (e) => toast.say(e.message), true)); // 看不懂這個語言的人，第一眼就要找得到
-  app.append(head, step, ...pages);
-  show(0);
+  app.append(head, step, ...(use?.nodes ?? []), ...pages);
+  if (use) use.show(); else show(0);
 } catch (e) {
   console.error('[gr]', e);
   app.append(el('p', 'gr-is-bad', e.code ? e.message : tr`小程式沒有在執行，開啟後重新整理。`));
