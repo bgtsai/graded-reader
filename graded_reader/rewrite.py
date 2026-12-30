@@ -12,7 +12,8 @@ from . import checks, heading, prompts, quotes, segment, who
 from .db import dumps
 from .doubt import Doubt, ask as again
 from .llm import Cancelled, Down, Hung, ModelError, Numbered
-from .packs import aim, translated
+from .mix import Mix, messages as mix_messages
+from .packs import aim, mixed, translated
 from .text import mark, tr
 
 ONE_REQUEST_WORDS = 800   # 一次最多送這麼多字（8192 token 裝得下，超長的段落分幾次）
@@ -228,6 +229,8 @@ class Plan:
         def shown(stage, pages):
             for page in pages:  # 一頁一頁備齊，中文不會等到所有頁都改寫完才開始
                 for lv in self.show:
+                    if need := self.pair.needs(lv):  # 練單字換在翻譯上：翻譯先做
+                        add(stage, need, [page])
                     add(stage, lv, [page])
         shown("now", self.pages[:1])
         shown("next", self.pages[1:1 + first])
@@ -356,6 +359,7 @@ class Rewriter:
         self.idle_job = None      # 由外面接上：回傳 (messages, max_tokens, on_done) 或 None。外部 API 要錢，那時能做什麼由 server.py 的 _idle() 決定
         self.prep = None          # 由外面接上：背景處理（prep.py）
         self.names = None         # 由外面接上：人名表（names.py）
+        self.mix = Mix(dictionary, self.store)
         self._stop = False
         self.on_chinese = None    # 由外面接上：中文翻好一段時呼叫
         self.rate = {zh: self._past_rate(zh) for zh in (False, True)}  # 翻中文跟改寫的速度不同
@@ -726,7 +730,7 @@ class Rewriter:
 
     # ---- 內部 ----
     def _past_rate(self, chinese):
-        r = self.db.one("SELECT sum(seconds) s, sum(words) w FROM (SELECT seconds, words FROM batch WHERE status='ok' AND (level='ZH' OR level LIKE 'ZH@%' OR level LIKE 'T-%')=? ORDER BY id DESC LIMIT 20)", (chinese,))
+        r = self.db.one("SELECT sum(seconds) s, sum(words) w FROM (SELECT seconds, words FROM batch WHERE status='ok' AND level NOT LIKE '%~%' AND (level='ZH' OR level LIKE 'ZH@%' OR level LIKE 'T-%')=? ORDER BY id DESC LIMIT 20)", (chinese,))
         return r["s"] / r["w"] if r and r["w"] else DEFAULT_RATE
 
     def _own(self, person, pair, level):
@@ -788,6 +792,8 @@ class Rewriter:
         person = person or who.me()
         if self._done(key, level, pair, person):
             return False
+        if (need := pair.needs(level)) and not self._done(key, need, pair, person):
+            return False   # 要先有翻譯才能挑
         own = self._whose(key, level, pair, person)
         return self._fails.get((key, level, own), 0) < FAILS_MAX and not self._elsewhere(key, level, own, lane)
 
@@ -1054,7 +1060,9 @@ class Rewriter:
         system = self.prompts.system(level, plan.pair, whose=own)  # 一批從頭到尾用同一份，做到一半改了提示詞也不會記錯版本
         model, version, context = lane.engine.model, prompts.version_of(system), self._context(job)
         job.update(system=system, version=version, model=model, names={}, held={}, hold=False, doubt={}, again=not lane.engine.outside, result={})  # again＝可疑的句子要不要重送（外部 API 要錢，只記下來）；result＝已經存檔的句子，寫紀錄用
-        if self.names and translated(level):
+        if mixed(level):
+            job["again"] = False
+        elif self.names and translated(level):
             job.update(names=self.names.of(plan.book_id, [u[2] for u in job["units"]], plan.pair.to(level)), hold=job["retries"] > 0 and not lane.engine.outside)  # 外部 API 重送要錢，不為了人名重送
         with self._cv:
             lane.running = job
@@ -1093,8 +1101,9 @@ class Rewriter:
         with self._cv:
             if status == "ok" and not job.get("dropped"):
                 self._fill(job)
-                self.rate[translated(level)] = self.rate[translated(level)] * 0.7 + seconds / max(1, job["words"]) * 0.3
-                if hasattr(lane.engine, "paced") and plan.pair.book.code == "en" and not translated(level):   # 一頁幾秒照英文改寫算，別種語言的字數不能比
+                if not mixed(level):   # 練單字只寫幾個字，快很多，不能拿來估翻譯
+                    self.rate[translated(level)] = self.rate[translated(level)] * 0.7 + seconds / max(1, job["words"]) * 0.3
+                if hasattr(lane.engine, "paced") and plan.pair.book.code == "en" and not translated(level) and not mixed(level):   # 一頁幾秒照英文改寫算，別種語言的字數不能比
                     lane.engine.paced(model, job["words"], seconds)
             elif status == "failed":
                 # 模型當掉也算這一段的：連續兩次就先跳過，不讓一段有問題的文字把模型一直弄掛。
@@ -1105,12 +1114,13 @@ class Rewriter:
             while len(self._partial) > PARTIAL_MAX:
                 self._partial.pop(next(iter(self._partial)))
         source = [u[2] for u in job["units"]]
+        inspected = checks.inspect(level, source, out, self.dict, plan.pair) if status == "ok" and not mixed(level) else {}
         self.store.log(
             system,
             at=time.time(), book_id=plan.book_id, title=plan.title, chapter=plan.paras[job["first"]]["chapter"], level=level, stage=job["stage"],
             model=model, engine=lane.engine.version, prompt=version, params={"temperature": 0.3, "retries": job["retries"], "batch_words": self.settings.get("batch_words")},
             source=[[u[0], u[1], u[2]] for u in job["units"]], context=context, attempts=attempts, result=out,
-            checks=checks.inspect(level, source, out, self.dict, plan.pair) if status == "ok" else {}, words=job["words"], seconds=round(seconds, 2),
+            checks=inspected, words=job["words"], seconds=round(seconds, 2),
             tok_s=next((a["tok_s"] for a in attempts if a.get("tok_s")), None), status=status, reason=reason, person=own)
         if status == "failed":
             self.hub.send("failed", person=own or None, level=level, keys=list(dict.fromkeys(u[0] for u in units)), message=reason)
@@ -1127,6 +1137,8 @@ class Rewriter:
 
     def _request(self, lane, level, units, context, attempts, fresh):
         """送一次。寫完的句子邊收邊放進 partial；fresh＝重送，比原本完整才換掉。"""
+        if mixed(level):
+            return self._pick_words(lane, level, units, attempts)
         sents = [re.sub(r"\s*\[\d+\]", "", u[2]) for u in units]  # 原文的註腳號碼會跟句子編號混在一起
         job, pair, own = lane.running, lane.running["plan"].pair.to(level), lane.running["own"]   # 翻成別種語言時，pair.native 就是那種語言
         texts = {p["key"]: p["sents"] for p in job["plan"].paras}
@@ -1181,6 +1193,44 @@ class Rewriter:
                 record["doubt"] = json.loads(json.dumps(odd))      # 這一次之後的樣子：第一次有 why、was；重送完多了 now、left（還可疑的）、kept
             record.update(raw=parser.raw, extra=parser.extra, finish=call.finish, timings=call.timings, seconds=round(time.monotonic() - begin, 2),
                           tok_s=round(call.timings.get("predicted_per_second", 0), 1) or None)
+
+    def _pick_words(self, lane, level, units, attempts):
+        """練單字：請模型挑哪個詞換成哪個字。沒有回答的句子＝沒有可以換的，不用重送。"""
+        job = lane.running
+        plan, own, pair = job["plan"], job["own"], job["plan"].pair
+        need, keys = pair.needs(level), list(dict.fromkeys(u[0] for u in units))
+        made = {k: r["out"] for k, r in self.store.get(keys, need, own=own or who.FIRST).items()} if need else {}
+        originals = [u[2] for u in units]
+        sents = [(made.get(u[0]) or [])[u[1]:u[1] + 1] for u in units] if need else [[t] for t in originals]
+        sents = [x[0] if x and x[0] else "" for x in sents]     # 那一句沒有翻好：沒有東西可以換
+        hints, used = self.mix.hints(level, pair, originals, sents), self.mix.used(plan.book_id, level, lambda: [k for k, _ in self.prep.sizes(plan.book_id)] if self.prep else [])
+        said = {s for t in originals for s in self.names.of(plan.book_id, [t], pair).values() if s} if self.names and not pair.same else set()
+        parser, count = Numbered(len(units)), sum(segment.words(s, pair.book) for s in originals)
+        what = f"練單字 {level}　書 {plan.book_id} 第 {job['first'] + 1} 段起　{len(units)} 句"
+        call = self._begin(lane, what, mix_messages(job["system"], sents, hints, self.mix.seen(used, sents)), 200 + 2 * count, {"kind": level, "book_id": plan.book_id, "words": count, "person": plan.person})
+        record, begin = {"units": [[u[0], u[1]] for u in units]}, time.monotonic()
+        attempts.append(record)
+
+        def take(found):
+            with self._cv:
+                if job.get("dropped"):
+                    return
+                for n, text in sorted(found.items()):
+                    key, j, source = units[n - 1]
+                    one = self.mix.check(text, source, sents[n - 1], level, pair, hints[n - 1], said, used)
+                    for a, b in (x.split("=", 1) for x in one.split("|") if x):
+                        used.setdefault(a, b)
+                    self._partial.setdefault((key, level, own), {})[j] = one
+                    self._settle(job, key, level)
+            self._tell()
+        try:
+            for piece in call.stream():
+                take(parser.feed(piece))
+            take(parser.finish(call.finish not in (None, "length")))
+            take({n: "" for n, u in enumerate(units, 1) if u[1] not in self._partial.get((u[0], level, own), {}) and (u[0], u[1]) not in job["result"]})
+        finally:
+            self._end_call(lane)
+            record.update(raw=parser.raw, finish=call.finish, timings=call.timings, seconds=round(time.monotonic() - begin, 2), tok_s=round(call.timings.get("predicted_per_second", 0), 1) or None)
 
     def _agree(self, job, level, units, got, clash):
         """別的模型剛好先回報了同一個名字、寫法不一樣：這一批照先到的改。段落可能已經存檔、也推給頁面了。"""
@@ -1265,7 +1315,7 @@ class Rewriter:
         sents = next(p["sents"] for p in plan.paras if p["key"] == key)
         if len(part) < len(sents) and not gaps:
             return
-        out = [quotes.fix(level, s, part.get(j), plan.pair.book, plan.pair.to(level).native) for j, s in enumerate(sents)]
+        out = [part.get(j) or "" for j in range(len(sents))] if mixed(level) else [quotes.fix(level, s, part.get(j), plan.pair.book, plan.pair.to(level).native) for j, s in enumerate(sents)]
         self.store.save(key, level, job["model"], version, out, own)
         if level == plan.pair.tag and self.on_chinese:
             self.on_chinese(sents, out, job["model"], version, plan.pair, own)

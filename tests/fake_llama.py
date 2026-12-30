@@ -71,11 +71,14 @@ class H(http.server.BaseHTTPRequestHandler):
         mark = "".join(re.findall(r"MARK\d+", system))  # 測試改提示詞時放記號，看得出是哪一份做的
         chinese = "Translate these sentences:" in user
         sents = re.findall(r"^\[(\d+)\] (.*)$", re.split("(?:Rewrite|Translate) these sentences:\n", user)[-1], re.M) if chinese or "Rewrite these" in user else []
+        picking = "Find words to replace in these sentences:" in user   # 練單字：ctl 的 mix＝{句子裡的詞: 換成的字}
+        if picking:
+            sents = re.findall(r"^\[(\d+)\] (.*)$", user.split("Find words to replace in these sentences:\n")[-1], re.M)
         given = dict(re.findall(r"^(.+?) = (.+)$", user.split("Names in these sentences", 1)[1].split("\n\n")[0], re.M)) if "Names in these sentences" in user else {}
         asked = "add one more line that starts with [0]" in user
         first = not warm[0]
         warm[0] = True
-        log(request=[s for _, s in sents], check=user.partition("Check before you answer:\n")[2], mark=mark, level="ZH" if chinese else level[1] if level[0] or sents else None, names=given, asked=asked, context=re.split("\n\n(?:Rewrite|Translate|Names in) these", user)[0] if user.startswith("Context") else "",
+        log(request=[s for _, s in sents], check=user.partition("Check before you answer:\n")[2], mark=mark, picking=picking and user, level="ZH" if chinese else level[1] if level[0] or sents else None, names=given, asked=asked, context=re.split("\n\n(?:Rewrite|Translate|Names in) these", user)[0] if user.startswith("Context") else "",
             user=user if not sents else "", size=len(json.dumps(body["messages"])), body={k: v for k, v in body.items() if k != "messages"}, warm=first)
         if not first and any(x in s for x in c.get("fail_on", []) for _, s in sents):
             return self.send(500, {"error": {"message": "bad input"}})
@@ -126,6 +129,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 k = next((x for x in c.get("drop", {}) if x in s), None)
                 if k and dropped.get((k, chinese or level[1]), 0) < c["drop"][k]:
                     dropped[(k, chinese or level[1])] = dropped.get((k, chinese or level[1]), 0) + 1
+                    continue
+                if picking:
+                    out(f"[{num}] " + ("; ".join(f"{a} = {b}" for a, b in c.get("mix", {}).items() if a in s) or "-") + "\n")
                     continue
                 if s in c.get("again", {}) and "Check before you answer" in user:  # 被當成漏了、重送的那一次
                     out(f"[{num}] {c['again'][s]}\n")

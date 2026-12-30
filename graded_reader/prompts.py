@@ -4,7 +4,8 @@ import hashlib
 import time
 
 from . import who
-from .packs import PAIR, TEXT_MAX, aim, translated
+from .mix import system as mix_system
+from .packs import PAIR, TEXT_MAX, aim, mixed, translated
 from .segment import normal
 from .text import tr
 
@@ -40,6 +41,8 @@ def kinds(pair):
 
 def default(kind, pair):
     """語言包寫的那一段。"""
+    if mixed(kind):
+        return mix_system(kind, pair)
     if kind in pair.book.prompts:
         return pair.book.prompts[kind]
     if kind == STORY:
@@ -50,6 +53,8 @@ def default(kind, pair):
 
 
 def locked(kind, pair):
+    if mixed(kind):
+        return ""
     if kind in pair.book.prompts:
         return REWRITE_LINES
     if translated(kind):
@@ -114,7 +119,7 @@ class Prompts:
         return self._entry(kind, pair, 0).get("at") or 0
 
     def check(self, kind, pair, text):
-        if kind not in kinds(pair) and not (translated(kind) and not aim(kind)[1] and pair.can(kind)) or not isinstance(text, str):
+        if kind not in kinds(pair) and not (translated(kind) and not mixed(kind) and not aim(kind)[1] and pair.can(kind)) or not isinstance(text, str):
             raise BadPrompt(tr("提示詞的種類或內容不對"))
         text = "\n".join(line.rstrip() for line in text.splitlines()).strip()
         if not text:

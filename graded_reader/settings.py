@@ -66,6 +66,8 @@ SPEC = {
     "story_size": _enum("medium", ["short", "medium", "long"]),  # 短文多長（story.SIZES）
     "story_ahead": _bool(True),             # 這台電腦的模型閒著時先把今天的短文寫好
     "story_paid": {"default": {}, "type": "json"},  # 外部 API 也先寫好：{哪一組: 什麼時候打開的}，走 /api/story/ahead
+    "mix_ratio": _int(4, 1, 20),            # 練單字：每一百個字換幾個
+    "mix_line": _bool(True),                # 練單字：換進去的字加底線
     "hover_sentence": _bool(True),          # 滑鼠移到的句子標起來
     "auto_add": _bool(True),                # 點單字自動加入單詞本
     # 程式
@@ -100,7 +102,7 @@ SPEC = {
 
 # 每個人各自的；其他的（母語、勾選的語言、模型、書庫、要備幾頁、提示詞…）全家同一份，由管理者決定
 PERSONAL = {k for k in SPEC if k.startswith(("compare_", "key_", "review_", "story_", "shelf_", "library_")) and k != "library_path"} | {
-    "script", "levels", "versions", "mode", "single", "sides", "mark_seconds", "redo_on_back", "hover_sentence", "auto_add", "tips_seen", "reader", "prep", "prompts_mine"}
+    "script", "levels", "versions", "mode", "single", "sides", "mark_seconds", "redo_on_back", "mix_ratio", "mix_line", "hover_sentence", "auto_add", "tips_seen", "reader", "prep", "prompts_mine"}
 
 
 def sides_of(values, code):

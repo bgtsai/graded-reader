@@ -21,6 +21,7 @@ ISO3 = re.compile(r"[a-z]{3}")
 CODE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}")
 LEVEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9+.-]{0,11}")
 TAG = re.compile(r"(ZH|T-[A-Za-z0-9-]{2,20})(?:@([A-Za-z0-9][A-Za-z0-9+.-]{0,11}))?")   # 翻譯存成什麼代碼；@ 後面是指定的難度，沒有＝自動
+MIX = re.compile(r"(ZH|T-[A-Za-z0-9-]{2,20})?~([a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2})@([A-Za-z0-9][A-Za-z0-9+.-]{0,11})")   # 練單字：換在哪一份上（空的＝書自己）～要學的語言＠哪一級
 LETTERS = ("ascii", "any", "char")   # 只算 A～Z／任何文字、照空格分／沒有空格，算字元
 SCRIPTS = ("han", "latin", "kana", "hangul", "cyrillic", "greek", "thai", "arabic", "hebrew", "devanagari")
 POSTS = ("zh-hant",)                 # 程式內建的處理，包裡只能寫名字
@@ -243,6 +244,21 @@ class Pair:
         self.levels, self.work = book.levels, [*book.levels, *([] if self.same else [native.tag])]
         self._natives, self._books, self._to = natives or {native.code: native}, books or {book.code: book}, {}
 
+    @property
+    def books(self):
+        return self._books
+
+    def practice(self):
+        """練單字的〔要學的語言〕：估得出哪個字在哪一級的才行，不含母語。書自己的語言放最前面。"""
+        home = self.native.code.split("-")[0]
+        ok = [b for b in self._books.values() if b.code.split("-")[0] != home and (b.dictionary == "en" or b.ranks and b.common_txt is not None)]
+        return sorted(ok, key=lambda b: b.code != self.book.code)
+
+    def needs(self, kind):
+        """做這一份之前要先有哪一份：練單字換在翻譯上，所以翻譯要先好。"""
+        m = mixed(kind)
+        return m[0] if m else ""
+
     def slot(self, kind):
         """這一種提示詞改過的存在哪一格：改寫只跟書的語言有關，其他的跟兩邊都有關。翻譯各級共用一格（指定難度的那一段是程式接的）。"""
         if kind in self.levels:
@@ -263,6 +279,8 @@ class Pair:
         """做不做得到這一份：那種語言有翻譯的提示詞、不是書自己的語言，指定難度的還要有那一級。"""
         if not isinstance(kind, str):
             return False
+        if m := mixed(kind):
+            return m[0] == ("" if self.same else self.tag) and any(b.code == m[1] and m[2] in b.levels for b in self.practice())
         tag, level = aim(kind)
         if not tag:
             return kind in self.levels
@@ -276,6 +294,8 @@ class Pair:
 
     def family(self, kind):
         """跟這一種共用一格提示詞的每一份：翻成同一種語言的自動與各級。改寫的就是自己。"""
+        if mixed(kind):
+            return self.near(kind)
         tag = aim(kind)[0]
         return [tag, *(f"{tag}@{x}" for x in self.steps(tag))] if tag else [kind]
 
@@ -289,19 +309,29 @@ class Pair:
 
     def near(self, kind):
         """同一種語言由簡單到難的每一份，換難度時先備著的。難度自動的沒有。"""
+        if m := mixed(kind):
+            return [f"{m[0]}~{m[1]}@{x}" for x in self._books[m[1]].levels]
         tag, level = aim(kind)
         return self.levels if not tag else [f"{tag}@{x}" for x in self.steps(tag)] if level else [kind]
 
 
 def aim(kind):
-    """一份的代碼 → (翻譯的代碼, 指定的難度)。改寫是 ("", "")，難度自動的第二個是空的。"""
+    """一份的代碼 → (翻譯的代碼, 指定的難度)。改寫是 ("", "")，難度自動的第二個是空的。練單字看它換在哪一份上。"""
+    if x := mixed(kind):
+        return x[0], ""
     m = TAG.fullmatch(kind)
     return (m[1], m[2] or "") if m else ("", "")
 
 
+def mixed(kind):
+    """練單字的代碼 → (換在哪一份上，書自己是空的, 要學的語言, 哪一級)；不是練單字是 None。"""
+    m = MIX.fullmatch(kind)
+    return (m[1] or "", m[2], m[3]) if m else None
+
+
 def translated(level):
     """存檔的種類是翻譯，不是改寫的某一級。"""
-    return bool(TAG.fullmatch(level))
+    return bool(aim(level)[0])
 
 
 class Packs:
@@ -424,7 +454,7 @@ class Packs:
             return None
         pair = self.pair(code)
         return {"code": pair.book.code, "own": pair.book.own, "levels": pair.levels, "level": self.level(pair.book), "tag": pair.tag, "same": pair.same,
-                "into": [{"tag": t, "code": (n := pair.to(t).native).code, "own": n.own, "levels": pair.steps(t)} for t in self.tags(pair)], "usual": self.settings.get("versions").get(pair.book.code) or ["", ""], "say": pair.book.say,
+                "into": [{"tag": t, "code": (n := pair.to(t).native).code, "own": n.own, "levels": pair.steps(t)} for t in self.tags(pair)], "mix": [{"code": b.code, "own": b.own, "levels": b.levels} for b in pair.practice() if b.code in self.chosen or b.code == code], "usual": self.settings.get("versions").get(pair.book.code) or ["", ""], "say": pair.book.say,
                 "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char", "graded": pair.book.graded, "elide": pair.book.elide}
 
 

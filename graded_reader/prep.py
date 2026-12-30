@@ -10,7 +10,7 @@ import traceback
 
 from . import paras, prompts, segment, who
 from .books import NotFound
-from .packs import aim, translated
+from .packs import aim, mixed, translated
 from .rewrite import Plan
 from .settings import sides_of
 from .text import tr
@@ -218,7 +218,7 @@ class Prep:
     def plain(book):
         """原文已經是想看的難度、或更簡單：不用改寫。使用者要的話，自己選那一級就照做。頁面那邊是 web/plain.js。"""
         levels = book["pair"].levels
-        return not translated(book["two"][0]) and book["grade"] in levels and levels.index(book["grade"]) <= levels.index(book["level"])
+        return not translated(book["two"][0]) and not mixed(book["two"][0]) and book["grade"] in levels and levels.index(book["grade"]) <= levels.index(book["level"])
 
     def _wanted(self, books):
         """照順序，要做的書。還沒用內文核對過語言的先等一下，不然會照錯的語言做。"""
@@ -377,14 +377,15 @@ class Prep:
         sides = sides_of(s, book["pair"].book.code)
         no_simple = self.plain(book) or book["view"] == "original" or book["view"] != "rewrite" and s["mode"] in ("compare", "zh") and "simple" not in sides
         first, second = book["two"]
-        if translated(first):   # 第 1 份也是翻譯：跟原文多難沒有關係，看得到就做
+        if translated(first) or mixed(first):   # 第 1 份也是翻譯：跟原文多難沒有關係，看得到就做
             no_simple = book["view"] == "original" or s["mode"] in ("compare", "zh") and "simple" not in sides
-        return list(dict.fromkeys(([] if no_simple else [first]) + ([second] if second and ("zh" in sides or s["mode"] == "zh") else [])))
+        kinds = ([] if no_simple else [first]) + ([second] if second and ("zh" in sides or s["mode"] == "zh") else [])
+        return list(dict.fromkeys(x for k in kinds for x in (book["pair"].needs(k), k) if x))
 
     def every(self, book):
         """這本書書架上要數的每一份：自己母語的那幾種，加上現在看的兩份、同一種語言的其他難度、親手選過的。"""
         pair = book["pair"]
-        more = [k for one in book["two"] if translated(one) for k in pair.family(one)]
+        more = [k for one in book["two"] for k in ([one] if mixed(one) else pair.family(one) if translated(one) else [])]
         return list(dict.fromkeys([*pair.work, *more, *(k for k in book["choice"].get("kinds", []) if pair.can(k))]))
 
     def counted(self, book_id):

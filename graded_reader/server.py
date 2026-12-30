@@ -38,7 +38,7 @@ from .journal import Journal
 
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, OWN, Lan, near
 from .notice import Notice
-from .packs import Packs, system_native, translated
+from .packs import Packs, mixed, system_native, translated
 from .paths import DB, dict_path, resource_dir
 from .place import SETTINGS, Place, PlaceError
 from .names import BadName, Names
@@ -633,26 +633,26 @@ def book_prep(app, req, book_id):
     return app.prep.tell()
 
 
-@route("DELETE", r"/api/books/(\d+)/made/([A-Za-z0-9+.@-]+)")
+@route("DELETE", r"/api/books/(\d+)/made/([A-Za-z0-9+.@~-]+)")
 def made_drop(app, req, book_id, kind):
     app.prep.drop(int(book_id), kind)
     return app.prep.tell()
 
 
-@route("POST", r"/api/books/(\d+)/made/([A-Za-z0-9+.@-]+)/restore")
+@route("POST", r"/api/books/(\d+)/made/([A-Za-z0-9+.@~-]+)/restore")
 def made_restore(app, req, book_id, kind):
     app.prep.drop(int(book_id), kind, back=True)
     return app.prep.tell()
 
 
-@route("DELETE", r"/api/books/(\d+)/own/([A-Za-z0-9+.@-]+)")
+@route("DELETE", r"/api/books/(\d+)/own/([A-Za-z0-9+.@~-]+)")
 def own_drop(app, req, book_id, kind):
     """只有自己看得到的那一份（自己重做、用自己的提示詞做的）。"""
     app.prep.own(int(book_id), kind, "drop")
     return app.prep.tell()
 
 
-@route("POST", r"/api/books/(\d+)/own/([A-Za-z0-9+.@-]+)/(restore|share|unshare)")
+@route("POST", r"/api/books/(\d+)/own/([A-Za-z0-9+.@~-]+)/(restore|share|unshare)")
 def own_do(app, req, book_id, kind, do):
     app.prep.own(int(book_id), kind, do)
     return app.prep.tell()
@@ -855,6 +855,18 @@ def words_state(app, req):
     else:
         app.review.know(ids, do == "known")
     return {"count": len(ids)}
+
+
+@route("GET", r"/api/mix/words")
+def mix_words(app, req):
+    """練單字先換哪些：first＝該複習的、收了還沒開始學的；known＝已經會了的。"""
+    states, out, lang = app.review.states(), {"first": [], "known": []}, req.query.get("lang", "")
+    for r in app.db.all("SELECT w.id, w.key FROM word w JOIN my_word m ON m.id=w.id"):
+        s = {"due": "first", None: "first"}.get(s := states.get(r["id"], {}).get("state"), s)
+        head, _, tail = r["key"].rpartition("|")[2].rpartition(":")
+        if s in out and (head or "en") == lang:
+            out[s].append(tail)
+    return out
 
 
 @route("GET", r"/api/review")
@@ -1433,10 +1445,10 @@ def newbook_info(app, req, book_id):
     return {"kinds": out}
 
 
-@route("GET", r"/api/books/(\d+)/newbook/([A-Za-z0-9+.@-]+)\.epub")
+@route("GET", r"/api/books/(\d+)/newbook/([A-Za-z0-9+.@~-]+)\.epub")
 def newbook_file(app, req, book_id, kind):
     pair = app.books.pair(int(book_id))
-    if not pair.can(kind) and (kind != newbook.BOTH or pair.same):
+    if mixed(kind) or not pair.can(kind) and (kind != newbook.BOTH or pair.same):
         raise HttpError(400, tr("沒有這一種。"))
     book, level = app.books.public(int(book_id)), pair.tag if kind == newbook.BOTH else kind
     fd, path = tempfile.mkstemp(suffix=".part", dir=app.folder)
