@@ -12,7 +12,8 @@ import time
 ROOT, HERE = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1]), pathlib.Path(__file__).parent
 sys.path[:0] = [str(ROOT), str(HERE)]
 from graded_reader import db as dbm, segment  # noqa: E402
-from graded_reader.packs import EN, PAIR  # noqa: E402
+from graded_reader.packs import EN, PAIR, Pair  # noqa: E402
+from graded_reader.prompts import default  # noqa: E402
 from test_flow import BAD, ENGINES, Case, check, fx  # noqa: E402
 
 
@@ -130,6 +131,10 @@ def two(c):
     ok("整句翻譯分開存", app.words.translate("The river was grey.", "", app.rewriter, pair, eo)["zh"] and app.db.one("SELECT count(*) n FROM answer WHERE kind='zh' AND lang='eo'")["n"] >= 1)
 
     # 提示詞各改各的
+    fr = Pair(app.packs.books["fr"], PAIR.native, app.packs.natives, app.packs.books)
+    app.prompts.save("B1", PAIR, "Only for English", False)
+    ok("英文的 B1 改了，法文的 B1 不動", app.prompts.text("B1", PAIR) == "Only for English" != app.prompts.text("B1", fr))
+    app.prompts.save("B1", PAIR, default("B1", PAIR), False)
     app.prompts.save("ZH", pair, "Only for Testish", False)
     ok("改一種語言的提示詞，別種不動", app.prompts.text("ZH", pair) == "Only for Testish" and app.prompts.version("ZH", PAIR) == "d6b4457b73")
     app.prompts.save("ZH", pair, app.prompts.public(pair)["ZH"]["default"], False)
@@ -204,7 +209,8 @@ def shelf(c, en, eo):
     c.rest(300)
     pg.reload()
     c.until("document.querySelectorAll('.gr-ready').length === 2")
-    app.books.set_state(eo, {"lang": "en"})
+    app.books.set_state(eo, {"lang": "en", "level": "L3"})
+    ok("記著的級數新的語言沒有：當成沒單獨改過", [b["level"] for b in app.books.shelf() if b["id"] == eo] == [None], [b["level"] for b in app.books.shelf()])
     app.prep.changed()
     pg.locator(f'[data-book="{eo}"] .gr-trio-set').click()
     c.rest(600)
@@ -241,13 +247,12 @@ MUTANTS = [
     ("graded_reader/segment.py", "import hashlib\n", "import hashlib  # 對照\n", None),
     ("graded_reader/segment.py", 'return "" if book.code == "en" else f"{book.code}\\n"', 'return ""', "身分不同"),
     ("graded_reader/words.py", 'key = name.lower() if book.code == "en" else f"{book.code}:{name.lower()}"', "key = name.lower()", "單詞本分開記"),
-    ("graded_reader/packs.py", '            return f"{self.book.code}/{kind}"\n', "            return kind\n", "別種不動"),
-    ("graded_reader/books.py", "return level if code and level in self.packs.books[code].levels else None", "return level", "測試中斷"),
+    ("graded_reader/packs.py", '            return f"{self.book.code}/{kind}"\n', "            return kind\n", "法文的 B1 不動"),
+    ("graded_reader/books.py", "return level if code and level in self.packs.books[code].levels else None", "return level", "當成沒單獨改過"),
     ("graded_reader/settings.py", "            if r:\n", "            if False:\n", "以前的難度"),
     ("graded_reader/prompts.py", 'if any("/" not in k for k in old):', "if False:", "以前改過的提示詞"),
     ("graded_reader/packs.py", "                    wrong[f.parent.name] = str(e)", "                    raise", "中斷"),
     ("graded_reader/words.py", 'if not self.dict or pair.book.dictionary != "en":', "if not self.dict:", "不拿英文詞典"),
-    ("web/ready.js", "(kinds[k] ? kinds[k][1] - kinds[k][0] : 0)", "(kinds[k][1] - kinds[k][0])", "照樣打得開"),
     ("web/read.js", "if (two && !two[1]) untranslated(values);", "", "測試中斷"),
     ("web/reader/chapters.js", "{ keys: rest, level, book_id: this.bookId }", "{ keys: rest, level }", "測試中斷"),
 ]

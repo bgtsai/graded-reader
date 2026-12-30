@@ -160,6 +160,7 @@ def steps(c):
     c.shot("2_both")
 
 
+MUTANTS_IN = "graded_reader/newbook.py"
 MUTANTS = [
     ("MOST = 0.8", "MOST = 0.80", None),
     ("if nth is not None and len(old) == len(now):", "if nth is not None and len(now) > nth:", "數量對不上"),
@@ -168,7 +169,7 @@ MUTANTS = [
     ("size * MOST", "size * 9", "包住大部分字"),
     ("return n - 1 if n and pos <= spans[n][0] else n", "return n", None),
     ("if len(out) != len(spans) or not any(out):", "if not any(out):", "句數對不上"),
-    ("if n and not (tight and out[n] and last):", "if n:", "句子中間不空格"),
+    ("if n and not (tight and (out[n] and last or not spaced)):", "if n:", "句子中間不空格"),
     ("extra=kind != BOTH", "extra=True", "不重複 id"),
     ("raw = _utf8(raw)\n    try:", "try:", "別的編碼"),
     ("elif cut(e.at, e.at + 2)", "elif True or cut(e.at, e.at + 2)", "清單接在同一格"),
@@ -183,7 +184,7 @@ def mutate():
         with tempfile.TemporaryDirectory() as t:
             home = pathlib.Path(t) / "r"
             shutil.copytree(ROOT, home, ignore=shutil.ignore_patterns(".git", "__pycache__", "*.gguf", "out", "vendor"))
-            p = home / "graded_reader/newbook.py"
+            p = home / MUTANTS_IN
             code = p.read_text(encoding="utf-8")
             assert code.count(old) == 1, old
             p.write_text(code.replace(old, new), encoding="utf-8")

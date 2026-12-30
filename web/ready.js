@@ -327,21 +327,20 @@ function saveAs(book, prep) {
   pick.addEventListener('change', () => { own = true; busy = 0; say(); });
   row.append(pick, go);
   node.append(el('h3', 'gr-t-sec', tr`另存成 EPUB`), row, note);
-  const made = (k) => (kinds[k] ? kinds[k][1] - kinds[k][0] : 0); // 在別的地方剛改了這本書的語言：回來的是另一種語言的級數
   function say() {
     const has = !!pick.value;
     setOff(go, !has, tr`還沒有做好的可以存`);
     pick.disabled = !has;
     if (!has) { note.textContent = tr`還沒有做好的。完成一種之後，可以存成新的一本 EPUB，放到別的閱讀器看。`; return; }
     if (Date.now() - busy < LOOK_MS) return;
-    const [left, all] = kinds[pick.value === 'BOTH' ? pack.tag : pick.value] ?? [0, 0];
+    const [left, all] = kinds[pick.value === 'BOTH' ? pack.tag : pick.value];
     note.textContent = tr`${left ? tr`全部 ${all.toLocaleString()} 段裡有 ${left.toLocaleString()} 段還沒做好，那幾段放原文。` : tr`${all.toLocaleString()} 段都做好了。`}圖片、目錄、排版照原本的書，${(translated(pick.value) || pick.value === 'BOTH') && !tail[pick.value] ? tr`書名後面會寫是哪種語言` : tr`書名後面加（${tail[pick.value] ?? pick.value}）`}。`;
   }
   async function look(now = false) {
     if (!now && Date.now() - last < LOOK_MS) return;
     last = Date.now();
     try { ({ kinds } = await api('GET', `/api/books/${book.id}/newbook`)); } catch (e) { note.textContent = e.message; return; }
-    const list = Object.keys(kinds).filter((k) => made(k) && !mixed(k)).flatMap((k) => (translated(k) ? [[k, nameOf(pack, k)], ...(k === pack.tag ? [['BOTH', tr`原文＋${native}`]] : [])] : [[k, tr`改寫 ${k}`]])), was = own || pick.value ? pick.value : prep().detail[book.id]?.level ?? pack.level;
+    const list = Object.keys(kinds).filter((k) => kinds[k][1] > kinds[k][0] && !mixed(k)).flatMap((k) => (translated(k) ? [[k, nameOf(pack, k)], ...(k === pack.tag ? [['BOTH', tr`原文＋${native}`]] : [])] : [[k, tr`改寫 ${k}`]])), was = own || pick.value ? pick.value : prep().detail[book.id]?.level ?? pack.level;
     if ([...pick.options].map((o) => o.value).join() !== (list.map(([v]) => v).join() || '')) {
       pick.replaceChildren(...(list.length ? list.map(([v, t]) => new Option(t, v)) : [new Option(tr`還沒有`, '')]));
       pick.value = list.some(([v]) => v === was) ? was : list[0]?.[0] ?? '';

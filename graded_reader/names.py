@@ -258,8 +258,9 @@ class Names:
                 if name in table:
                     clash[name] = said, table[name]
                     continue
+                seen = self.count(book_id, name)   # 也要在 tx() 外面，理由同 set()
                 with self.db.tx():
-                    self._add(book_id, name)
+                    self._add(book_id, name, seen)
                     self.db.run("INSERT OR IGNORE INTO name_said VALUES(?,?,?,?,0,?)", (book_id, name, pair.tag, said, now))
                 self._tables.pop((book_id, pair.tag), None)
                 table = self._table(book_id, pair.tag)
@@ -333,20 +334,21 @@ class Names:
         pair = self.books.pair(book_id)
         if pair.same:
             raise BadName(tr("這本書就是你的語言，不用翻譯。"))
-        with self._lock:
-            old = self.db.one("SELECT said, mine FROM name_said WHERE book_id=? AND name=? AND tag=?", (book_id, name, pair.tag))
-            if not said:
+        if not said:
+            with self._lock:
                 self.db.run("DELETE FROM name_said WHERE book_id=? AND name=? AND tag=?", (book_id, name, pair.tag))
                 self._tables.clear()
-                return {"n": 0, "change": None}
+            return {"n": 0, "change": None}
+        texts = self.prep.texts(book_id)   # 要在 tx() 外面拿：拿的時候要用 prep 的鎖，prep 那邊握著鎖來讀資料庫，兩邊就互相等、整個程式不動
 
-            def change():
-                self._write(book_id, name, pair.tag, said, True)
-                places = self._replace(book_id, name, pair, old["said"] if old else "", said)
-                self.db.run("DELETE FROM name_change WHERE book_id=? AND name=? AND tag=?", (book_id, name, pair.tag))
-                return places, self.db.run("INSERT INTO name_change(book_id,name,tag,said,mine,at,places,person) VALUES(?,?,?,?,?,?,?,me())",
-                                           (book_id, name, pair.tag, old["said"] if old else "", old["mine"] if old else 0, time.time(), dumps(places)))
-            places, number = self._quiet(book_id, name, pair, change)
+        def change():
+            old = self.db.one("SELECT said, mine FROM name_said WHERE book_id=? AND name=? AND tag=?", (book_id, name, pair.tag))
+            self._write(book_id, name, pair.tag, said, True)
+            places = self._replace(book_id, name, pair, old["said"] if old else "", said, texts)
+            self.db.run("DELETE FROM name_change WHERE book_id=? AND name=? AND tag=?", (book_id, name, pair.tag))
+            return places, self.db.run("INSERT INTO name_change(book_id,name,tag,said,mine,at,places,person) VALUES(?,?,?,?,?,?,?,me())",
+                                       (book_id, name, pair.tag, old["said"] if old else "", old["mine"] if old else 0, time.time(), dumps(places)))
+        places, number = self._quiet(book_id, name, pair, change)
         self._tell(book_id, pair, places)
         return {"n": sum(len(p[-1]) for p in places), "change": number}
 
@@ -366,8 +368,7 @@ class Names:
             for p in places:
                 self._put(p, [(j, after, before) for j, before, after in p[-1]])
             self.db.run("DELETE FROM name_change WHERE id=?", (number,))
-        with self._lock:
-            self._quiet(book_id, c["name"], pair, back)
+        self._quiet(book_id, c["name"], pair, back)
         self._tell(book_id, pair, places)
         return {"n": sum(len(p[-1]) for p in places), "change": None}
 
@@ -378,22 +379,23 @@ class Names:
         """正在翻的那一批停下來重做，換的途中不會有舊的寫法存進來。"""
         keys = {k for k, t in self.prep.texts(book_id) if found(name, t)}
 
-        def both():
-            with self.db.tx():
-                out = change()
-            self._tables.clear()
-            return out
+        def both():   # 先拿排程的鎖（hush）才拿自己的：排程握著鎖也會來問譯名，反過來拿就互相等
+            with self._lock:
+                with self.db.tx():
+                    out = change()
+                self._tables.clear()
+                return out
         return self.rewriter.hush(keys, pair.tag, both)
 
     # 一處＝[表, 這一列的主鍵…, [[第幾句, 原本的, 換成的]…]]
-    def _replace(self, book_id, name, pair, old, said):
+    def _replace(self, book_id, name, pair, old, said, texts):
         places, forms = [], [f for f in dict.fromkeys([old, name]) if f and f != said]
 
         def new(text):
             for f in forms:
                 text = swap(text, f, said)
             return text
-        paras = {k: segment.sentences(t, pair.book) for k, t in self.prep.texts(book_id) if found(name, t)}
+        paras = {k: segment.sentences(t, pair.book) for k, t in texts if found(name, t)}
         for table, names in KEYS.items():
             for k, sents in paras.items():
                 for r in self.db.all(f"SELECT * FROM {table} WHERE key=? AND (level=? OR level GLOB ?)", (k, pair.tag, f"{pair.tag}@*")):
