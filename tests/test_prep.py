@@ -427,7 +427,7 @@ MUTANTS = [
     ("../ui/gr-ui.js", "const [lead, text] = near[i].children, x = i ?", "const [lead, text] = near[i].children, x = !i ?", "細線接到"),
     ("../ui/gr-ui.js", "others = names.filter((_, i) => i !== at)", "others = names", "打開時停在"),
 ("../ui/gr-ui.js", "names.splice(n, 0, ...names.splice(at, 1)); at = n;", "at = n;", "排好了馬上照新的順序"),
-    ("prep.py", 'self.books.set_state(b["id"], {"prep_first": None})', "pass", "就忘掉"),
+    ("prep.py", 'self.books.set_state(b["id"], {"prep_first": None})', "None", "就忘掉"),
     ("paras.py", 'if not note:', "if True:", "各種寫法"),
 ]
 
