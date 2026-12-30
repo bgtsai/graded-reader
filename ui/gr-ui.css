@@ -48,7 +48,7 @@
  --gr-over:rgba(0,0,0,.07);--gr-mark:rgba(26,115,232,.18);--gr-word:rgba(255,170,0,.38);--gr-gap:#a86200;--gr-mix:color-mix(in srgb,#0069b5 55%,transparent);--gr-blend:multiply}
 .gr-paper.gr-paper-dark,.gr.gr-dark{
  --gr-ring-track:rgba(255,255,255,.12);--gr-ring-busy:#3d9bff;--gr-ring-glint:#c4e3ff;--gr-ring-ok:#4cd07d;
- --gr-over:rgba(255,255,255,.12);--gr-mark:rgba(90,176,255,.30);--gr-word:rgba(255,191,71,.40);--gr-gap:#ffbf47;--gr-mix:color-mix(in srgb,#4db8ff 55%,transparent);--gr-blend:screen}
+ --gr-over:rgba(255,255,255,.12);--gr-mark:rgba(90,176,255,.30);--gr-word:rgba(90,176,255,.30);--gr-gap:#ffbf47;--gr-mix:color-mix(in srgb,#4db8ff 55%,transparent);--gr-blend:screen}
 /* ---------- token：結束 ---------- */
 
 /* 連續圓角：所有元件自動套用，頁面不用寫。同樣的半徑，連續圓角看起來比較小，所以放大；全圓的（圓點、開關）維持圓。
@@ -477,7 +477,6 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr .gr-fact .gr-input{width:100%;color:var(--gr-fg)}
 /* 名稱後面的註記（原文就是這一級）：像螢光筆畫過文字，跟著字走、換行也自然。不是按鈕，不要做成一塊、不要外框圓角 */
 .gr-own{padding:1px 2px;background:var(--gr-word);font-size:var(--gr-fs-sm);-webkit-box-decoration-break:clone;box-decoration-break:clone}
-.gr-dark .gr-own{background:var(--gr-mark)} /* 深色用藍的：半透明的黃疊在黑底上會變褐色、髒髒的 */
 /* 一種語言一條：上面一行名稱（右邊是說明），下面每一級一格。選中的那一格用浮起來的底圈住，連上面的三角形、下面的數字一起 */
 .gr-lang{display:flex;justify-content:space-between;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .gr-row+.gr-lang{margin-top:var(--gr-s2)}

@@ -140,8 +140,14 @@ def cards(c):
     ok("Esc 收起來", js(OPEN) == 0)
     pg.mouse.move(3, 3)
     # 畫面底下放不下：往上挪，箭頭還是指著封面
-    pg.set_viewport_size({"width": 1100, "height": 420})
+    pg.set_viewport_size({"width": 1100, "height": 860})
     cover(order[0]).hover()
+    until(f"{OPEN} === 1", 2)
+    r = js("(() => { const r = document.querySelector('.gr-peek:not([hidden])').getBoundingClientRect(); return [r.top, r.height]; })()")
+    pg.mouse.move(3, 3)
+    pg.set_viewport_size({"width": 1100, "height": round(r[0] + r[1] - 40)})   # 高度照這張卡片算，一定放不下 40；寫死的話卡片矮一點就剛好放得下，等於沒測
+    at = cover(order[0]).bounding_box()
+    pg.mouse.move(at["x"] + 40, at["y"] + 30)   # 不用 hover()：它會先把封面捲到看得見的地方
     until(f"{OPEN} === 1", 2)
     low = js("(() => { const e = document.querySelector('.gr-peek:not([hidden])'), r = e.getBoundingClientRect(), t = e.firstElementChild.getBoundingClientRect(), b = e.parentElement.querySelector('.gr-cover').getBoundingClientRect(), y = (t.top + t.bottom) / 2; return [r.bottom <= innerHeight, r.top >= document.querySelector('.s-head').getBoundingClientRect().bottom, y > b.top && y < Math.min(b.bottom, innerHeight), r.bottom, r.top, y]; })()")
     ok("畫面矮：卡片整張看得到，箭頭指著封面", all(low[:3]), low)
@@ -234,7 +240,7 @@ def run(pw, name, tmp, mutant=None):
 
 
 SHELF, UI, CSS, READY = "web/shelf.js", "ui/gr-ui.js", "ui/gr-ui.css", "web/ready.js"
-MUTANTS = [
+MUTANTS = [   # 最後一格＝只能用哪一種瀏覽器看（手機那幾頁 Firefox 做不出來）
     (SHELF, "const MOST_ROWS = 10;", "const MOST_ROWS = 10 ;", None),
     (UI, "const PEEK_MS = 300,", "const PEEK_MS = 0,", "還沒停到"),
     (UI, "const PEEK_MS = 300,", "const PEEK_MS = 3000,", "停到 0.3 秒"),
@@ -245,11 +251,11 @@ MUTANTS = [
     (UI, "Math.min(h.top, innerHeight - PEEK_EDGE - tall)", "h.top", "畫面矮"),
     (UI, "if (keyed) me.open();", "", "用鍵盤移到封面"),
     (UI, "if (e.key === 'Escape' && !document.querySelector('dialog[open]')) peeking?.close();", "", "Esc 收起來"),
-    (UI, "if (beside(e)) peeking.close();", "", "點外面收起來"),
+    (UI, "if (beside(e)) peeking.close();", "", "點外面收起來", "chromium"),
     (CSS, ".gr-lamp{display:inline-block;", ".gr-lamp{display:block;", "書名的第一個字"),
     (CSS, ".gr .gr-read{display:none;", ".gr .gr-read{", "電腦上沒有"),
-    (CSS, " .gr .gr-read[data-more]{display:grid;cursor:pointer}", "", "每本都有"),
-    (UI, "bar.style.width = `${percent}%`;", "", "封面底邊的色帶"),
+    (CSS, " .gr .gr-read[data-more]{display:grid;cursor:pointer}", "", "每本都有", "chromium"),
+    (UI, "bar.style.width = `${percent}%`;", "", "封面底邊的色帶", "chromium"),
     (CSS, ".gr-peek::before{content:\"\";", ".gr-peek::before{", "滑鼠移到卡片上還在"),
     (SHELF, "lamp.hidden = !light;", "", "燈號"),
     (SHELF, "lamp.toggleAttribute('data-busy', light === 'busy');", "", "正在處理的藍"),
@@ -279,7 +285,7 @@ if __name__ == "__main__":
             missed, only = 0, os.environ.get("ONLY", "")
             for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|"))]:
                 BAD.clear()
-                once(ENGINES[0], m)
+                once(m[4] if len(m) > 4 else ENGINES[0], m)
                 hit = any(m[3] in b for b in BAD) if m[3] else not BAD
                 missed += not hit
                 print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)
