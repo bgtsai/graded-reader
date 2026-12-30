@@ -203,6 +203,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      packages: write   # NAS 的映像檔
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -223,6 +224,21 @@ jobs:
         with:
           name: graded-reader-windows
           path: built
+      - uses: actions/download-artifact@v8
+        if: steps.due.outputs.due == 'publish'
+        with:
+          name: graded-reader-nas
+          path: nas
+      # 推的就是測過的那一個。先推映像檔再公開 Release：推不上去就整個不發，不會只發了一半
+      - name: NAS 的映像檔推到 ghcr.io
+        if: steps.due.outputs.due == 'publish'
+        run: |
+          image=ghcr.io/bgtsai/graded-reader
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          gunzip -c nas/graded-reader-image.tar.gz | docker load
+          version=$(python -c 'from graded_reader import __version__ as v; print(v)')
+          docker tag "$image:latest" "$image:$version"
+          docker push -q "$image:$version" && docker push -q "$image:latest"
       - name: 簽、上傳、核對、公開
         if: steps.due.outputs.due == 'publish'
         env:

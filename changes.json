@@ -1,4 +1,32 @@
 {
+ "1.2.0": {
+  "zh-Hant": [
+   "全家一起用：〔其他裝置〕可以加人，每個人有自己的書架、閱讀位置、單詞本、複習與設定；做好的改寫和翻譯大家共用，不用重做。",
+   "可以跑在 NAS 這類一直開著的主機上（Docker）。PC 可以連到主機、把原本的資料搬過去；有顯示卡的電腦開著時，自動幫主機跑模型。",
+   "左頁、右頁各自選要看哪一種語言、哪一級，翻譯也能指定難度，例如中文 B1。",
+   "練單字：母語的書或翻譯裡，把一部分的詞換成某一級的英文字，比例可以調；點一下看原本的詞，也能收進單詞本。",
+   "中文書也能改寫、分級、翻成別種語言；法文、日文補上介面與翻譯。",
+   "排版：每種語言各自設定，可以存好幾套，單頁與對照各選一套。",
+   "設定檔：一格一格勾要匯出、匯入哪些，匯入前寫出會改變什麼，30 天內可以復原；金鑰要另外設密碼才會帶走。",
+   "模型寫出一頁大約要等幾秒，選模型時就看得到；顯示卡放不下、很吃緊會先講。",
+   "做好的句子會檢查有沒有漏詞、錯行，可疑的重做一次。",
+   "目錄、搜尋、書籤、對話框換成跟其他畫面一樣的樣子，按鈕與欄位都對齊；深色模式標字的黃色改成藍色。",
+   "修正：翻譯遇到新的人名、或改譯名時，偶爾整個程式不動。"
+  ],
+  "en": [
+   "For the whole family: add people under “Devices”. Everyone has their own shelf, reading position, word list, reviews and settings, and finished rewrites and translations are shared, so nothing is done twice.",
+   "Runs on a host that is always on, such as a NAS (Docker). A PC can use the host and move its data there, and a PC with a graphics card helps the host run the model while it is on.",
+   "Choose the language and level of the left and right page separately. Translations can have a level too, such as Chinese at B1.",
+   "Word practice: in books or translations in your own language, some words are swapped for English words of one level. You choose how many. Click one to see the original word or add it to the word list.",
+   "Chinese books can be rewritten, graded and translated as well. French and Japanese now also have menus and translation.",
+   "Layout is set for each language. You can keep several sets and choose one for Single and one for Facing.",
+   "Settings files: tick exactly what to export or import, see what will change first, and undo it within 30 days. API keys are only included if you set a password.",
+   "When choosing a model you can see about how many seconds a page takes, and you are told beforehand if it will not fit on the graphics card or will be tight.",
+   "Finished sentences are checked for missing words and shifted lines, and doubtful ones are done once more.",
+   "Contents, search, bookmarks and dialogs now match the rest of the program, with buttons and fields lined up. Marked words are blue instead of yellow in dark mode.",
+   "Fixed: the whole program could occasionally freeze when a translation met a new name or when you changed how a name is translated."
+  ]
+ },
  "1.1.0": {
   "zh-Hant": [
    "複習短文：把今天要複習的單字寫成一篇短文，邊讀邊複習，漏掉的字留到下一篇；長度、類型可以選。",

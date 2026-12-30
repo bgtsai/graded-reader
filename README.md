@@ -2,9 +2,9 @@
 
 # graded-reader
 
-Rewrites English novels at a level you can read (CEFR A2, B1, B2 or C1), side by side with the original or a translation, with click-to-look-up words. French and Japanese books also work (still being tried out).
+Rewrites English novels at a level you can read (CEFR A2, B1, B2 or C1), side by side with the original or a translation, with click-to-look-up words. Chinese, French and Japanese books also work (still being tried out).
 
-Windows 10 or later. **[Download the latest version](https://github.com/bgtsai/graded-reader/releases/latest)**
+Windows 10 or later, or a NAS (Docker). **[Download the latest version](https://github.com/bgtsai/graded-reader/releases/latest)**
 
 ![Left: rewritten at B1. Right: the original](docs/images/en_compare.png)
 
@@ -30,10 +30,12 @@ You can use it without one. Rewriting and translation need a model, either on th
 | Calibre library, a folder of EPUBs, or drag an EPUB onto the shelf | ✓ | ✓ |
 | Dictionary for English words (pronunciation, Chinese definitions), read aloud | ✓ | ✓ |
 | Word list, reviews, importing your own word lists | ✓ | ✓ |
-| Estimated level of the original, for English books | ✓ | ✓ |
+| Estimated level of the original | ✓ | ✓ |
 | Fonts, layout, light and dark, reading on a phone or tablet | ✓ | ✓ |
+| For the whole family: everyone has their own shelf, progress and word list | ✓ | ✓ |
 | Rewrite the text at A2, B1, B2 or C1 | – | ✓ |
-| Translation; rewrite, original or translation side by side | – | ✓ |
+| Translation (at a level you choose); any two of original, rewrite and translation side by side | – | ✓ |
+| Word practice: in books or translations in your own language, some words are swapped for English words of one level | – | ✓ |
 | Name list: a name is translated the same way through the whole book, and you can change it | – | ✓ |
 | What a word means in this sentence, whole-sentence translation | – | ✓ |
 | Review stories: today’s words written into a short story | – | ✓ |
@@ -79,13 +81,27 @@ OpenAI-compatible APIs can be used. The example is *Harry Potter and the Philoso
 - The shelf, word list, rewrites and settings are in `data` inside the program’s folder, and models are in `models`. “Settings”, “Data” can move them.
 - **Backup**: quit the program and copy the `data` folder.
 - With the model on this computer, the text of your books never leaves it. With an external API, the paragraphs you are reading and the words and sentences you look up are sent to the provider.
-- API keys are encrypted by Windows and can only be read by your account on this computer.
+- API keys are encrypted by Windows and can only be read by your account on this computer. On a NAS they are encrypted with the key in `data/key`, which is part of a backup, so keep backups safe.
 
 ## Phones and tablets
 
 Press “Devices” on the shelf and scan the QR code with a phone or tablet on the same Wi-Fi. If Windows asks, choose “Allow” (private networks).
 
 Old iPads work too: before iOS 16.4, a version of the pages written for older browsers is used automatically. It was tested with an old WebKit equivalent to iOS 15.3.
+
+## For the whole family
+
+Add people under “Devices”. Everyone has their own shelf, reading position, word list, reviews and settings; book files and finished rewrites and translations are shared. An external API is only for the administrator unless they open it to others, which needs a monthly limit per person.
+
+## On a NAS
+
+The books live on a host that is always on, and everyone uses the same copy. Use [docker/compose.yaml](docker/compose.yaml):
+
+1. Change the folders on the left of each colon to folders on your NAS and start the container.
+2. Open `http://<address of the NAS>:43217` in a browser and enter the pairing code from the container’s log. The first person to pair is the administrator.
+3. Most NASes are too slow for the model. Open graded-reader on a PC with a graphics card and choose “Use a host” under “Settings”, “Data”; it helps while it is on.
+
+The shelf, word list and rewrites from a PC can be moved to a host that is still empty. Nothing is removed from either side.
 
 ## Languages
 
@@ -94,15 +110,16 @@ Each language is one pack. Included:
 | Language | Read books in it | Menus and translation |
 |---|:---:|:---:|
 | English | ✓ | ✓ |
-| Traditional Chinese | – | ✓ |
-| French | trial | – |
-| Japanese | trial | – |
+| Traditional Chinese | trial | ✓ |
+| French | trial | trial |
+| Japanese | trial | trial |
 
 The French and Japanese packs and the English menus were written by AI and have not been checked by native speakers. For other languages, install a pack someone else made or ask your AI to make one: [docs/語言包.md](docs/語言包.md).
 
 ## Known limits
 
-- French and Japanese rewriting has only been tried on a few sentences with one model.
+- French and Japanese rewriting has only been tried on a few sentences with one model. Rewriting Chinese books, translating into French and Japanese, and word practice have not been tried with a real model yet.
+- The NAS version has only been tested with Docker on Linux, not on an actual NAS.
 - The name list has only been tested with a simulated model, so it is not yet known how reliably a real model reports names.
 - The dictionary is English to Chinese only. Levels of the original are estimates; a language pack you install has to bring its own word list.
 - Books with DRM cannot be opened.
