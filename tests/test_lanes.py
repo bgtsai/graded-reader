@@ -155,7 +155,7 @@ def together(tmp):
     try:
         n, texts = book(app, tmp, "Alpha")
         system = app.prompts.system
-        app.prompts.system = lambda *a: time.sleep(0.03) or system(*a)  # 挑好到開始送之間拉長，看別條線會不會挑到同一段
+        app.prompts.system = lambda *a, **k: time.sleep(0.03) or system(*a, **k)  # 挑好到開始送之間拉長，看別條線會不會挑到同一段
         app.set_prep(True)
         done = until(lambda: app.prep.status()["state"] == "done", 30)
         check("整本做完", done and len(rows(app, "level='B1'")) == len(texts), (app.prep.status()["state"], len(rows(app))))
@@ -337,7 +337,7 @@ def swapping(tmp):
 
 MUTANTS = [
     (None, "", "", ""),
-    ("rewrite.py", "return lane is not None and any(x.holds(key, level) for x in self.lanes if x is not lane)", "return False", "沒有一句做兩次"),
+    ("rewrite.py", "return lane is not None and any(x.holds(key, level, own) for x in self.lanes if x is not lane)", "return False", "沒有一句做兩次"),
     ("rewrite.py", "                            lane.running = job  # 放開鎖之前就記好，別條線才不會挑到同一段\n", "                            pass\n", "沒有一句做兩次"),
     ("rewrite.py", "            if self._by.get(x, model) != model:\n", "            if False:\n", "接手的從頭寫"),
     ("rewrite.py", "return self._partial.get(x, {}) if mine else {}", "return self._partial.get(x, {})", "第一次就整段都送"),

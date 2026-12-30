@@ -55,26 +55,36 @@ class Outline:
             if len(self.texts) > a:
                 self.sections.append((a, len(self.texts)))
         self.total = sum(self.words)
-        self.known, self._shares = False, {}
-        self.gone = {}  # 刪掉、還能復原的：{難度: 幾個字}
+        self.known, self._shares, self._mine = set(), {}, {}   # known：哪些人的看過存檔了
+        self.gone = {}  # 刪掉、還能復原的：{(人, 難度): 幾個字}
 
     def forget(self):
         self._shares.clear()
+        self._mine.clear()
 
-    def share(self, kind, rewriter):
-        """這一種做好幾個字、全部幾個字。"""
-        have = rewriter.count(kind, self.pair)
-        got = self._shares.get(kind)
+    def share(self, kind, rewriter, person):
+        """這一種對這個人來說做好幾個字、全部幾個字。"""
+        have = rewriter.count(kind, self.pair, person)
+        got = self._shares.get((person, kind))
         if not got or got[0] != have:  # 沒有新做好的就不用重算
             least = 1 if kind == self.pair.tag else segment.MIN_WORDS
             worth = [(k, n) for k, n in zip(self.keys, self.words) if n >= least]
-            got = self._shares[kind] = (have, sum(n for k, n in worth if rewriter.has(k, kind, self.pair)), sum(n for _, n in worth))
+            got = self._shares[person, kind] = (have, sum(n for k, n in worth if rewriter.has(k, kind, self.pair, person)), sum(n for _, n in worth))
         return got[1:]
 
-    def look_bin(self, store, kinds):
+    def mine(self, kind, rewriter, person):
+        """自己那一份有幾段：[只有自己看得到的, 刪掉還能復原的, 換成大家共用還能換回來的]。"""
+        sign = rewriter.count(kind, self.pair, person)[1], rewriter.owned
+        got = self._mine.get((person, kind))
+        if not got or got[0] != sign:
+            every = set(self.keys)
+            got = self._mine[person, kind] = sign, [len(every & x) for x in rewriter.store.owned(kind, person)]
+        return got[1]
+
+    def look_bin(self, store, kinds, person):
         for kind in kinds:
-            gone = store.dropped(self.keys, kind)
-            self.gone[kind] = sum(n for k, n in zip(self.keys, self.words) if k in gone)
+            gone = store.dropped(self.keys, kind, person)
+            self.gone[person, kind] = sum(n for k, n in zip(self.keys, self.words) if k in gone)
 
     def ranges(self, at):
         """從第 at 段開始的順序：[(起, 迄)]。"""
@@ -142,6 +152,12 @@ class Prep:
             o = self._out.get(book_id)
         o = o or Outline(self.books.file(book_id), self.books.pair(book_id))
         return list(zip(o.keys, o.words))
+
+    def reading(self):
+        """現在這個人書架上的書有哪些段落。"""
+        me = who.me()
+        with self._lock:
+            return {k for b in self._list if b["person"] == me and b["id"] in self._out for k in self._out[b["id"]].keys}
 
     def texts(self, book_id):
         """這本書每一段的 (身分, 內文)。"""
@@ -236,15 +252,46 @@ class Prep:
             self._choose(book_id, "pick" if rest else "off", rest)
             with self._lock:
                 self._list = self._books()
-        if not back and self.db.one("SELECT 1 FROM person_book WHERE book_id=? AND person<>me() AND on_shelf=1", (book_id,)):
-            return self._again()   # 做好的全家共用，別人也在看這本：只是自己不再做
-        self.rewriter.drop(keys, kind, b["pair"], back)
+        # 做好的全家共用：別人也在看這本就留著，只收起自己的那一份
+        others = not back and self.db.one("SELECT 1 FROM person_book WHERE book_id=? AND person<>me() AND on_shelf=1 AND person IN (SELECT id FROM person WHERE gone_at IS NULL)", (book_id,))
+        self.rewriter.drop(keys, kind, b["pair"], back, shared=not others)
+        self._binned(kind)
+        if others:
+            self._remade(book_id, kind, keys)
+
+    def own(self, book_id, kind, do):
+        """只有自己看得到的那一份：drop 刪掉、restore 復原、share 換成大家共用、unshare 換回來。"""
+        b, texts = next((b for b in self._own() if b["id"] == book_id), None), dict(self.texts(book_id))
+        if not b or kind not in b["pair"].work:
+            raise BadChoice(tr("沒有這一種。"))
+        if do in ("share", "unshare"):
+            if who.me() != who.FIRST:
+                raise BadChoice(tr("只有主人可以換成大家共用。"))
+            keys = self.rewriter.share(texts, kind, b["pair"], back=do == "unshare")
+            if kind == b["pair"].tag and self.rewriter.on_chinese:  # 整句卡片、單詞本用同一份
+                for k, r in self.rewriter.store.get(keys, kind, own=0).items():
+                    self.rewriter.on_chinese(segment.sentences(texts[k], b["pair"].book), r["out"], r["model"], r["prompt"], b["pair"])
+        else:
+            keys = self.rewriter.store.owned(kind, who.me())[do == "restore"] & texts.keys()
+            if do == "drop" and kind in self.kinds(b) and keys - self.rewriter.store.made(kind):
+                return self.drop(book_id, kind)   # 沒有大家共用的可以看：跟〔刪掉〕一樣，這一種也不再準備，不然馬上又重做
+            self.rewriter.drop(keys, kind, b["pair"], back=do == "restore", shared=False)
+        self._binned(kind)
+        self._remade(book_id, kind, keys, everyone="share" in do)
+
+    def _binned(self, kind):
         with self._lock:
             outlines = list(self._out.values())
         for o in outlines:  # 別本可能有一樣的段落
-            o.look_bin(self.rewriter.store, [kind])
+            for person in o.known:
+                o.look_bin(self.rewriter.store, [kind], person)
             o.forget()
         self._again()
+
+    def _remade(self, book_id, kind, keys, everyone=False):
+        """開著的書換成現在該看的那一份。"""
+        if keys:
+            self.hub.send("remade", person=None if everyone else who.me(), book_id=book_id, level=kind, keys=list(dict.fromkeys(keys)))
 
     def _again(self):
         with self._lock:
@@ -358,10 +405,11 @@ class Prep:
                     continue
                 with self._lock:
                     self._out[b["id"]] = old
-            if old and not old.known:
-                self.rewriter.know(old.keys, old.pair.work, old.pair)  # 之後新做好的 rewrite.py 自己會記
-                old.look_bin(self.rewriter.store, old.pair.work)
-                old.known = True
+            if old and b["person"] not in old.known:
+                if not old.known:
+                    self.rewriter.know(old.keys, old.pair.work, old.pair)  # 之後新做好的 rewrite.py 自己會記
+                old.look_bin(self.rewriter.store, old.pair.work, b["person"])
+                old.known.add(b["person"])
             if b["first"] and not b["hold"] and old and self._count(b, old)[0] >= self._count(b, old)[1]:
                 self._as(b["person"], lambda b=b: self.books.set_state(b["id"], {"prep_first": None}))
             self.rewriter.wake()
@@ -418,7 +466,7 @@ class Prep:
             for kind in kinds:
                 if self._taken((b["id"], kind, sec), lane):
                     continue
-                i = next((i for i in range(a, z) if self._todo(o, i, kind, lane)), None)
+                i = next((i for i in range(a, z) if self._todo(o, i, kind, lane, b["person"])), None)
                 if i is not None:
                     first[kind] = i
             if not first:
@@ -440,8 +488,8 @@ class Prep:
             return plan
         return None
 
-    def _todo(self, o, i, kind, lane=None):
-        return o.words[i] >= (1 if kind == o.pair.tag else segment.MIN_WORDS) and self.rewriter.lacks(o.keys[i], kind, o.pair, lane)
+    def _todo(self, o, i, kind, lane, person):
+        return o.words[i] >= (1 if kind == o.pair.tag else segment.MIN_WORDS) and self.rewriter.lacks(o.keys[i], kind, o.pair, lane, person)
 
     def jumping(self, plan):
         """使用者要別本先做。"""
@@ -460,7 +508,7 @@ class Prep:
         have = total = 0
         eta = 0.0
         for kind in self.kinds(b):
-            done, whole = o.share(kind, self.rewriter)
+            done, whole = o.share(kind, self.rewriter, b["person"])
             have, total = have + done, total + whole
             eta += (whole - done) * self.rewriter.rate[translated(kind)]
         return have, total, eta
@@ -484,7 +532,8 @@ class Prep:
         with self._lock:
             known = [(b, self._out.get(b["id"])) for b in self._list if b["person"] == me]
         # 書架上每一本各種做了多少：{書號: {mode, kinds 要做的, share {難度: [做好的字數, 全部字數]}}}
-        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "own": b["own"], "grade": b["grade"], "plain": self.plain(b), "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter) for k in o.pair.work}, "gone": {k: n for k, n in o.gone.items() if n}} for b, o in known if o and o.known and o.total}
+        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "own": b["own"], "grade": b["grade"], "plain": self.plain(b), "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter, me) for k in o.pair.work}, "gone": {k: n for (p, k), n in o.gone.items() if n and p == me},
+                                "mine": {k: n for k in o.pair.work if any(n := o.mine(k, self.rewriter, me))}} for b, o in known if o and me in o.known and o.total}
         more = {"detail": detail, "rate": {"simple": round(self.rewriter.rate[False], 4), "zh": round(self.rewriter.rate[True], 4)}}
         if not self.on:
             return {"state": "off", "books": {}, **more}

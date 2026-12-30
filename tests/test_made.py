@@ -266,7 +266,7 @@ MUTANTS = [
     ("web/ready.js", "const gone = !have && !!it.gone?.[r.kind];", "const gone = (it.gone?.[r.kind] ?? 0) > have;", "開關關著也刪得掉"),
     ("prep.py", "if not back and kind in self.kinds(b):", "if False:", "不會馬上又重做"),
     # r["dropped"] 防的是「刪掉的那一刻剛好有一句正在收」，時間太短造不出來，沒有反證
-    ("rewrite.py", "INSERT OR IGNORE INTO rewrite", "INSERT OR REPLACE INTO rewrite", "留新的"),
+    ("rewrite.py", "INSERT OR IGNORE INTO rewrite SELECT key,level,model,prompt,out,at FROM rewrite_bin WHERE person IS NULL", "INSERT OR REPLACE INTO rewrite SELECT key,level,model,prompt,out,at FROM rewrite_bin WHERE person IS NULL", "留新的"),
     ("prep.py", 'book["view"] == "original" or', "", "自動時不改寫"),
     ("prep.py", "        elif not self.kinds(b):", "        elif False:", "真的會準備"),
     ("rewrite.py", 'db.run("DELETE FROM rewrite_bin WHERE gone_at<?"', 'db.run("SELECT ?"', "放滿 30 天"),

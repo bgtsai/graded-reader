@@ -470,6 +470,9 @@ export class Flow {
         this.onMade?.();
         this.renew(e);
         this.restSoon(false);
+      } else if (e.type === 'remade') {
+        this.remade(e).catch((x) => this.trouble(x));
+        return;
       } else if (e.type === 'renamed') {
         if (e.level === this.pack.tag) this.reword(e.keys).catch((x) => this.trouble(x));
         return;
@@ -500,6 +503,22 @@ export class Flow {
     if (this.ch !== ch || !ch?.paras) return;
     ch.paras.forEach((p, i) => { if (mine.has(p.key) && this.zh.has(ch.els[i])) this.zhStale.add(ch.els[i]); });
     if (this.swap()) this.refresh();
+  }
+
+  /** 該看哪一份變了（換成大家共用、刪掉或復原自己的那一份）：跟重做好一樣，點一下或翻頁才換。 */
+  async remade({ keys, level }) {
+    const asked = this.chapters.asked.get(level), mine = keys.filter((k) => asked?.has(k));
+    if (!mine.length) return;
+    const { paras } = await api('POST', '/api/rewrite/get', { keys: mine, level, book_id: this.bookId });
+    for (const key of mine) {
+      const out = paras[key]?.out;
+      if (!out) { this.chapters.drop(key, level); continue; }
+      this.chapters.put(key, level, out);
+      this.renew({ key, level, out });
+    }
+    this.onMade?.();
+    this.restSoon(false);
+    this.update();
   }
 
   /** 斷線又連上：中間改寫好的沒收到，小程式也可能重開過、不知道我們在哪。 */

@@ -71,8 +71,8 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   }
 
   // ---- 提示詞 ----
-  if (here) {
-    const say = part('model', tr`提示詞`), line = el('div', 'gr-row'), edit = btn(tr`編輯`, () => openPrompts());
+  {
+    const say = part('model', tr`提示詞`), line = el('div', 'gr-row'), edit = btn(tr`編輯`, () => openPrompts('en', here));
     edit.setAttribute('aria-label', tr`編輯提示詞`);
     line.append(el('div', 'gr-sm', tr`寫給模型的說明：每一級要多簡單、中文怎麼翻、單字怎麼解釋。存之前可以先拿一段試。`), edit);
     say.append(line);

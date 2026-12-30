@@ -6,6 +6,7 @@ import zipfile
 from .text import mark, tr
 
 MINE = "(book_id IS NULL OR book_id NOT IN (SELECT book_id FROM person_book WHERE person<>me()) OR book_id IN (SELECT book_id FROM person_book WHERE person=me()))"   # 紀錄裡有書名與內文：只有別人有的書不匯出
+OURS = f"{MINE} AND person IN (0, me())"   # 別人自己重做、用他自己的提示詞做的也不匯出
 NOTE = mark("""batches.jsonl　一行一批：原文（段落, 第幾句, 文字）、每次送出後模型的原始輸出、檢查結果、秒數、模型、提示詞版本
 feedback.jsonl 使用者按過的重新改寫、換難度、回報
 prompts.json　 提示詞版本 → 全文
@@ -26,7 +27,7 @@ def rows(db, sql, last=0, size=200):
 
 
 def batches(db):
-    for r in rows(db, f"SELECT * FROM batch WHERE id>? AND {MINE} ORDER BY id LIMIT ?"):
+    for r in rows(db, f"SELECT * FROM batch WHERE id>? AND {OURS} ORDER BY id LIMIT ?"):
         for k in ("params", "source", "attempts", "result", "checks"):
             r[k] = json.loads(r[k])
         yield r
@@ -82,7 +83,7 @@ def write(db, path):
         with z.open("feedback.jsonl", "w") as f:
             for r in rows(db, "SELECT * FROM feedback WHERE id>? AND person=me() ORDER BY id LIMIT ?"):
                 f.write(line(r))
-        for name, sql in (("prompts.json", "SELECT version, text FROM prompt"), ("models.json", "SELECT id, sha256 FROM model")):
+        for name, sql in (("prompts.json", "SELECT version, text FROM prompt WHERE version NOT IN (SELECT prompt FROM batch WHERE person NOT IN (0, me())) OR version IN (SELECT prompt FROM batch WHERE person IN (0, me()))"), ("models.json", "SELECT id, sha256 FROM model")):
             z.writestr(name, json.dumps(dict(tuple(r.values()) for r in db.all(sql)), ensure_ascii=False, indent=1))
         z.writestr("summary.json", json.dumps(summary(db), ensure_ascii=False, indent=1))
 

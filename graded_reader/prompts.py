@@ -1,7 +1,9 @@
 """提示詞。每一種（各級改寫、翻譯、查字、整句）分成兩段：前一段來自語言包、使用者可以改；後一段固定接在後面——
 程式靠它把模型的回答對回每一句，改了就讀不懂了。版本＝整段內容的雜湊，改了任何一個字會自己跟著變。"""
 import hashlib
+import time
 
+from . import who
 from .packs import PAIR, TEXT_MAX
 from .segment import normal
 from .text import tr
@@ -57,7 +59,8 @@ def locked(kind, pair):
 
 
 class Prompts:
-    """使用者改過的存在設定 prompts：{哪一格: {"text": 改過的內容, "only": 版本}}，哪一格＝Pair.slot()。
+    """使用者改過的存在設定 prompts（全家的，只有主人能改）與 prompts_mine（只有自己用的）：{哪一格: {"text": 改過的內容, "only": 版本, "at": 什麼時候說要重做的}}，哪一格＝Pair.slot()。
+    查的順序：自己的 → 全家的 → 語言包的。whose＝照誰的：0 全家的、編號是那個人的、沒寫是現在這個人。
     改過的只用在那一種語言的書：使用者看到、改到的是已經填好書的語言的整段，拿去做別種書會寫錯語言。
     only＝按了〔重做〕：只有這個版本做的才算做好，舊的照樣顯示到新的出來為止。沒有 only＝哪一版做的都算。"""
     def __init__(self, settings):
@@ -66,24 +69,46 @@ class Prompts:
         if any("/" not in k for k in old):  # 以前只有英文書和繁體中文
             settings.update({"prompts": {k if "/" in k else PAIR.slot(k): v for k, v in old.items()}})
 
-    def _mine(self, kind, pair):
-        v = self.settings.get("prompts").get(pair.slot(kind))
+    def _all(self, whose):
+        if not whose:
+            return self.settings.get("prompts")
+        with who.acting(whose):
+            return self.settings.get("prompts_mine")
+
+    def _entry(self, kind, pair, whose):
+        v = self._all(whose).get(pair.slot(kind))
         return v if isinstance(v, dict) else {}
 
-    def text(self, kind, pair):
-        t = self._mine(kind, pair).get("text")
-        return t if isinstance(t, str) and t else default(kind, pair)
+    def text(self, kind, pair, whose=None):
+        for x in dict.fromkeys((who.me() if whose is None else whose, 0)):
+            t = self._entry(kind, pair, x).get("text")
+            if isinstance(t, str) and t:
+                return t
+        return default(kind, pair)
 
-    def system(self, kind, pair, text=None):
-        return (self.text(kind, pair) if text is None else text) + locked(kind, pair)
+    def system(self, kind, pair, text=None, whose=None):
+        return (self.text(kind, pair, whose) if text is None else text) + locked(kind, pair)
 
-    def version(self, kind, pair, text=None):
-        return version_of(self.system(kind, pair, text))
+    def version(self, kind, pair, text=None, whose=None):
+        return version_of(self.system(kind, pair, text, whose))
 
-    def only(self, kind, pair):
+    def _only(self, kind, pair, whose):
         """要重做時，算數的版本。原本的提示詞換了新版時，以前按的〔重做〕就不算了，不然永遠做不完。"""
-        v = self._mine(kind, pair).get("only")
-        return v if v and v == self.version(kind, pair) else None
+        v = self._entry(kind, pair, whose).get("only")
+        return v if v and v == self.version(kind, pair, whose=whose) else None
+
+    def apart(self, kind, pair, person):
+        """這個人有沒有自己的規矩：(有自己的內容, 自己說要重做的版本)。都沒有就照全家的。"""
+        return bool(self._entry(kind, pair, person).get("text")), self._only(kind, pair, person)
+
+    def only(self, kind, pair, whose=None):
+        """這個人的（沒有自己的就照全家的）哪個版本才算做好；None＝都算。"""
+        person = who.me() if whose is None else whose
+        return self._only(kind, pair, person if person and any(self.apart(kind, pair, person)) else 0)
+
+    def since(self, kind, pair):
+        """全家的是什麼時候說要重做的。"""
+        return self._entry(kind, pair, 0).get("at") or 0
 
     def check(self, kind, pair, text):
         if kind not in kinds(pair) or not isinstance(text, str):
@@ -95,14 +120,31 @@ class Prompts:
             raise BadPrompt(tr("太長了，最多 {0} 個字，現在 {1} 個。", TEXT_MAX, len(text)))
         return text
 
-    def save(self, kind, pair, text, redo):
-        slot = pair.slot(kind)
-        mine = {k: v for k, v in self.settings.get("prompts").items() if k != slot}
-        new = ({} if text == default(kind, pair) else {"text": text}) | ({"only": self.version(kind, pair, text)} if redo else {})
-        self.settings.update({"prompts": {**mine, **({slot: new} if new else {})}})
+    def save(self, kind, pair, text, redo, whose=None):
+        """whose 沒寫：主人改的是全家的，其他人改的是自己的。改全家的時候，主人自己那一份讓開，不然他自己看不到。"""
+        if whose is None:
+            whose = 0 if who.me() == who.FIRST else who.me()
+        base = self.text(kind, pair, 0) if whose else default(kind, pair)
+        self._put(kind, pair, whose, ({} if text == base else {"text": text}) | ({"only": self.version(kind, pair, text), "at": time.time()} if redo else {}))
+        if not whose:
+            self._put(kind, pair, who.FIRST, {})
 
-    def public(self, pair):
-        return {k: {"text": self.text(k, pair), "default": default(k, pair), "locked": locked(k, pair).strip()} for k in kinds(pair)}
+    def _put(self, kind, pair, whose, new):
+        slot, old = pair.slot(kind), self._all(whose)
+        all_ = {**{k: v for k, v in old.items() if k != slot}, **({slot: new} if new else {})}
+        if all_ == old:
+            return
+        with who.acting(whose or who.FIRST):
+            self.settings.update({"prompts_mine" if whose else "prompts": all_})
+
+    def public(self, pair, whose=None):
+        """default＝按〔還原〕填回去的：改自己的是全家的那一份，改全家的是語言包的。mine＝現在用的是自己的。"""
+        me = who.me() if whose is None else whose
+        out = {}
+        for k in kinds(pair):
+            mine = bool(self._entry(k, pair, me).get("text"))
+            out[k] = {"text": self.text(k, pair, me), "default": self.text(k, pair, 0) if mine or me != who.FIRST else default(k, pair), "locked": locked(k, pair).strip(), "mine": mine}
+        return out
 
 
 def version_of(system):

@@ -251,6 +251,10 @@ MIGRATIONS = [
     ALTER TABLE rewrite_bin ADD COLUMN person INTEGER;   -- 空的＝使用者刪掉的；有寫＝換成這個人的那一份時換下來的
     CREATE INDEX usage_person ON usage(source_id, person, at);
     """,
+    # 20：改寫紀錄寫明是不是只給一個人看的（0＝大家共用的），別人匯出紀錄時不放
+    """
+    ALTER TABLE batch ADD COLUMN person INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 SHARED = ("lang",)   # book_state 裡全家共用的：書是哪種語言（有人改了就一起變）
@@ -320,7 +324,9 @@ class Database:
 
     @property
     def version(self):
-        return self._con.execute("PRAGMA user_version").fetchone()[0]
+        # 這條連線一定要握著鎖才能碰，唯讀的也是：查詢中會回頭叫 me()，兩條執行緒同時用會互相等，整個程式都不動
+        with self._lock:
+            return self._con.execute("PRAGMA user_version").fetchone()[0]
 
     def _migrate(self):
         now, target = self.version, len(self.migrations)

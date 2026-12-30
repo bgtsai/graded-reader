@@ -258,6 +258,38 @@ def doors(tmp):
         app.close()
 
 
+CROWD = """
+import pathlib, sys, threading, time
+sys.path.insert(0, sys.argv[1])
+from graded_reader import db
+d, end, n = db.Database(pathlib.Path(sys.argv[2])), time.time() + 3, [0, 0]
+for i in range(60):
+    d.run("INSERT INTO book(source,source_key,title,info,added_at) VALUES('f',?,'t','{}',0)", (str(i),))
+def look():
+    while time.time() < end:
+        d.all("SELECT count(*) FROM my_book a, my_book b WHERE a.id<b.id AND me()=1")   # 一次查詢裡叫很多次 me()，才撞得到
+        n[0] += 1
+def ask():
+    while time.time() < end:
+        d.version
+        n[1] += 1
+all_ = [threading.Thread(target=f, daemon=True) for f in (look, ask)]
+[t.start() for t in all_]
+[t.join() for t in all_]
+print("done", *n)
+"""
+
+
+def crowded(tmp):
+    """好幾條執行緒同時用資料庫：查詢中會回頭叫 me()，沒握著鎖就去碰連線的話兩邊互相等，整個程式都不動（介面自檢因此卡住過三次）。
+    卡住時連這支測試自己也救不了自己，所以另外開一個行程。"""
+    try:
+        said = subprocess.run([sys.executable, "-c", CROWD, str(ROOT), str(tmp / "crowd.db")], capture_output=True, text=True, encoding="utf-8", timeout=30).stdout
+    except subprocess.TimeoutExpired:
+        said = "卡住了"
+    check("好幾個人同時用資料庫不會卡住", said.startswith("done"), said)
+
+
 def pages(c):
     """〔其他裝置〕裡的「家裡的人」：真的按。"""
     app, ok, pg, js = c.app, c.ok, c.pg, c.js
@@ -335,6 +367,7 @@ def drain(q):
 
 
 MUTANTS = [
+    ("db.py", "        with self._lock:\n            return self._con.execute(\"PRAGMA user_version\")", "        if True:\n            return self._con.execute(\"PRAGMA user_version\")", "好幾個人同時用資料庫不會卡住"),
     ("db.py", "", "", ""),  # 對照：什麼都沒改壞，要全部通過
     ("db.py", "CREATE TEMP VIEW my_word AS SELECT * FROM word WHERE person=me();", "CREATE TEMP VIEW my_word AS SELECT * FROM word;", "新的人從空的開始"),
     ("db.py", "CREATE TEMP VIEW my_list AS SELECT * FROM wordlist WHERE person=me();", "CREATE TEMP VIEW my_list AS SELECT * FROM wordlist;", "他的單詞本、單字表看不到別人的"),
@@ -352,7 +385,7 @@ MUTANTS = [
     ("prep.py", "self._turn.get(x[0][\"person\"], 0)", "0", "好幾個人都有書要做：輪流"),
     ("prep.py", '(x[0]["person"] != first, ', "(0, ", "排到最前面的馬上輪到"),
     ("prep.py", "self._wanted(self._list) if b[\"person\"] == me], set(self._now.values())", "self._wanted(self._list)], set(self._now.values())", "排隊只看得到自己的"),
-    ("prep.py", "if not back and self.db.one(", "if False and self.db.one(", "別人也在看這本：刪掉只是自己不再做"),
+    ("prep.py", "others = not back and self.db.one(", "others = False and self.db.one(", "別人也在看這本：刪掉只是自己不再做"),
     ("story.py", "self._each.get(who.me(), {})", "next(iter(self._each.values()), {})", "別人在寫短文，不會說成是我的在寫"),
     ("lan.py", 'self._owner[device] = r["person"] if r else who.FIRST', "self._owner[device] = who.FIRST", "裝置照配對的人看到各自的書架"),
     ("lan.py", "ours = SHARED if who.me() == who.FIRST else SHARED & PERSONAL", "ours = SHARED", "全家的設定不能改"),
@@ -361,7 +394,7 @@ MUTANTS = [
     ("server.py", 'app.hub.send("place", person=who.me(), ', 'app.hub.send("place", ', "讀到哪裡只告訴自己的頁面"),
     ("rewrite.py", 'if doing and doing["person"] not in (None, person):', "if False:", "別人在讀什麼不講"),
     ("server.py", " if app.books.mine(int(book_id)) else None", "", "別人的書：頁面照開，但看不到書名與封面"),
-    ("export.py", " AND {MINE}", "", "匯出紀錄只有自己的書"),
+    ("export.py", " AND {OURS}", "", "匯出紀錄只有自己的書"),
     ("who.py", "WHERE gone_at IS NULL ORDER BY id", "ORDER BY id", "移除的人的書不再處理"),
 ]
 
@@ -399,6 +432,7 @@ if __name__ == "__main__":
             try:
                 data(pathlib.Path(t).resolve())
                 doors(pathlib.Path(t).resolve())
+                crowded(pathlib.Path(t).resolve())
                 if "--no-pages" not in sys.argv:
                     browsers()
             except BaseException:

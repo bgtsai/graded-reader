@@ -175,7 +175,7 @@ def lists(tmp):
     from graded_reader.words import KEEP_S, Words
     db = Database(tmp / "l.db")
     packs = Packs(type("P", (), {"get": lambda s, k: None})(), tmp / "none")
-    said = type("S", (), {"system": lambda *a: "sys", "only": lambda *a: "", "version": lambda *a: "v"})()
+    said = type("S", (), {"system": lambda *a, **k: "sys", "only": lambda *a: "", "apart": lambda *a: (False, None), "version": lambda *a: "v"})()
     words = Words(db, Dictionary(fx.ROOT / "build/out/dict.db"), type("H", (), {"send": lambda *a, **k: None})(), said, packs)
     words.pair_of = lambda book: PAIR
     s = Settings(review_day=4, review_more={})

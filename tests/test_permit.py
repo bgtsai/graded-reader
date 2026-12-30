@@ -414,6 +414,7 @@ def pages(c):
     ok("書架上寫不能使用，不是沒有啟動", said == "不能使用", said)
     pg.route("**/api/events*", lambda r: r.abort())
     c.open(n)
+    c.until("__gr.flow.told", 10)   # 翻頁的回應也帶著模型狀態，晚到會蓋掉下面放的
     js("() => { __gr.flow.engine = { state: 'stopped', message: '主機的模型現在只給它的主人用。', closed: true, run: false }; __gr.flow.update(); }")
     ok("閱讀頁不給〔重試〕，寫出原因", js(RETRY) is True and "只給它的主人用" in js("document.body.innerText + [...document.querySelectorAll('*')].map((e) => e.children.length ? '' : e.textContent).join()"))
     js("() => { __gr.flow.engine = { state: 'stopped', message: '模型沒有啟動', run: true }; __gr.flow.update(); }")

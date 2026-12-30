@@ -89,6 +89,7 @@ SPEC = {
     "helping": {"default": {}, "type": "json"},  # 這台電腦的模型借給哪台主機：{on, url, sealed 加密過的通行碼, share 給那邊全家用}，只從 hand.py 改
     "port": _int(0, 0, 65535),              # 0＝用預設值
     "prompts": {"default": {}, "type": "json"},  # 使用者改過的提示詞，只從 prompts.py 改
+    "prompts_mine": {"default": {}, "type": "json"},  # 只有自己用的那幾種，樣子跟上面一樣；沒有的照全家的
     # 閱讀器（mod）自己的整包設定，內容由閱讀器管
     "reader": {"default": {}, "type": "json"},
 }
@@ -96,7 +97,7 @@ SPEC = {
 
 # 每個人各自的；其他的（母語、勾選的語言、模型、書庫、要備幾頁、提示詞…）全家同一份，由管理者決定
 PERSONAL = {k for k in SPEC if k.startswith(("compare_", "key_", "review_", "story_", "shelf_", "library_")) and k != "library_path"} | {
-    "script", "levels", "mode", "single", "sides", "mark_seconds", "redo_on_back", "hover_sentence", "auto_add", "tips_seen", "reader", "prep"}
+    "script", "levels", "mode", "single", "sides", "mark_seconds", "redo_on_back", "hover_sentence", "auto_add", "tips_seen", "reader", "prep", "prompts_mine"}
 
 
 def sides_of(values, code):

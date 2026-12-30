@@ -170,6 +170,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     paint();
   }));
   node.append(list, foot, paused, said);
+  const only = ownPart(book.id, KINDS, now, () => engine().run !== false, onPrep, () => { paint(); save?.look(true); });
   if (!pack.same) { const who = namesRow(book.id, book.title); node.append(who.node); who.look(); }
   if (langs.length > 1) { // 只裝了一種語言時沒有東西可以選
     const row = el('div', 'gr-row'), say = el('label', '', tr`書的語言`), choice = langSelect(langs, pack.code);
@@ -178,6 +179,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     row.append(say, choice);
     node.append(row);
   }
+  node.append(only.node);
   const save = here ? saveAs(book, prep) : null; // 存成檔案只在自己的電腦上
   if (save) node.append(save.node);
 
@@ -221,11 +223,53 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     follow.hidden = !it.own;
     total.textContent = !want.size ? '' : !left ? tr`選的都已完成` : tr`選的還要${write(sum) || tr`一些時間`}`;
     go.hidden = !draft || !left;
+    only.paint();
     paused.hidden = (prep().state !== 'off' && !it.hold) || !want.size || !left || draft;
   }
   paint();
   d.open();
   return { event() { paint(); save?.look(); } };
+}
+
+/** 只有自己看得到的那一份：自己按〔重新改寫〕、用自己的提示詞做的。沒有的時候整段不出現。owner()＝是不是主人，只有主人能換成大家共用。 */
+function ownPart(id, kinds, now, owner, onPrep, done) {
+  const node = el('div', 'gr-sec'), list = el('ul', 'gr-list gr-open'), wrong = el('div', 'gr-sm gr-is-bad'), about = el('div', 'gr-sm');
+  wrong.setAttribute('role', 'status');
+  const rows = kinds.map((kind) => {
+    const li = el('li'), item = el('div', 'gr-item'), text = el('div'), note = el('div', 'gr-sm');
+    const key = (name, method, tail, say) => {
+      const b = btn(name, async () => {
+        wrong.textContent = '';
+        try { onPrep(await api(method, `/api/books/${id}/own/${kind}${tail}`)); } catch (e) { wrong.textContent = e.message; }
+        done();
+        if (b.hidden) [...item.querySelectorAll('button')].find((x) => !x.hidden)?.focus({ preventScroll: true }); // 按的那顆藏起來了，換成同一列的另一顆
+      });
+      b.setAttribute('aria-label', say);
+      return b;
+    };
+    const share = key(tr`給大家用`, 'POST', '/share', tr`你自己那一份${long(kind)}給大家用`), drop = key(tr`刪掉`, 'DELETE', '', tr`刪掉你自己那一份${long(kind)}`);
+    const back = key(tr`復原`, 'POST', '/restore', tr`復原你自己那一份${long(kind)}`), undo = key(tr`換回來`, 'POST', '/unshare', tr`${long(kind)}換回原本的`);
+    text.append(el('div', '', long(kind)), note);
+    item.append(text, share, drop, back, undo);
+    li.append(item);
+    list.append(li);
+    return { kind, li, note, share, drop, back, undo };
+  });
+  node.append(el('h3', 'gr-t-sec', tr`只有你看得到的`), about, list, wrong);
+  return { node, paint() {
+    const mine = now()?.mine ?? {};
+    node.hidden = !Object.keys(mine).length;
+    about.textContent = owner() ? tr`你自己按〔重新改寫〕、或用自己的提示詞做的，別人看的是大家共用的那一份。給大家用之後，原本那一份還留 30 天。` : tr`你自己按〔重新改寫〕、或用自己的提示詞做的，別人看的是大家共用的那一份。`;
+    for (const r of rows) {
+      const [live, gone, given] = mine[r.kind] ?? [0, 0, 0], n = (x) => x.toLocaleString();
+      r.li.hidden = !live && !gone && !given;
+      r.share.hidden = !live || !owner();
+      r.drop.hidden = !live;
+      r.undo.hidden = !!live || !given;
+      r.back.hidden = !!live || !!given || !gone;
+      r.note.textContent = live ? tr`${n(live)} 段` : given ? tr`${n(given)} 段給大家用了，30 天內可以換回來` : tr`${n(gone)} 段刪掉了，30 天內可以復原`;
+    }
+  } };
 }
 
 const LOOK_MS = 5000; // 對話框開著時，多久重數一次還有幾段沒做好

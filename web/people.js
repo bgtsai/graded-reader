@@ -21,7 +21,7 @@ export function peoplePart(onChange) {
   const add = async () => { if (await send('POST', '', { name: name.value })) name.value = ''; };
   name.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) add(); });
   row.append(name, btn(tr`加入`, add));
-  node.append(el('h3', 'gr-t-sec', tr`家裡的人`), el('div', 'gr-sm', tr`每個人有自己的書架、進度、單詞本和設定，彼此看不到。做好的改寫與翻譯大家共用，同一本不用做兩次。`), list, row, wrong);
+  node.append(el('h3', 'gr-t-sec', tr`家裡的人`), el('div', 'gr-sm', tr`每個人有自己的書架、進度、單詞本和設定，彼此看不到。做好的改寫與翻譯大家共用，同一本不用做兩次；自己按〔重新改寫〕、用自己改過的提示詞做的，只有自己看得到。`), list, row, wrong);
 
   function edit(p) {
     const item = el('div', 'gr-item'), i = el('input', 'gr-input');

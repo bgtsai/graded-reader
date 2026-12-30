@@ -15,9 +15,15 @@ KEEP_S = 30 * 86400  # 移除的字在回收桶放這麼久，之後才真的刪
 ANSWER = {prompts.SENSE: "sense", prompts.SENTENCE: "zh"}  # 提示詞的種類 → answer 表的 kind
 
 
-def answer_kind(name, native):
-    """繁體中文是最早的，照舊；其他母語後面加代碼，換母語再換回來，以前問過的還在。"""
-    return name if native.code == "zh-Hant" else f"{name}-{native.code}"
+def answer_kind(name, native, own=0):
+    """繁體中文是最早的，照舊；其他母語後面加代碼，換母語再換回來，以前問過的還在。own＝只給這個人看的（用他自己的提示詞問的、自己重做的）。"""
+    kind = name if native.code == "zh-Hant" else f"{name}-{native.code}"
+    return f"{kind}@{own}" if own else kind
+
+
+def mine_sql(kind, person="me()"):
+    """自己的、大家的都算（給 SQL 的 IN）。kind 是上面組出來的，不是使用者打的。"""
+    return f"('{kind}','{kind}@'||{person})"
 WORD_MAX = 80
 TEXT_MAX = 2000
 IDLE_FAILS = 2
@@ -57,39 +63,52 @@ class Words:
 
     # ---- 模型的回答 ----
     def answer(self, name, key):
-        r = self.db.one("SELECT out FROM answer WHERE kind=? AND key=?", (answer_kind(name, self.packs.native), key))
+        """自己的優先。"""
+        kind = answer_kind(name, self.packs.native)
+        r = self.db.one(f"SELECT out FROM answer WHERE kind IN {mine_sql(kind)} AND key=? ORDER BY kind=?", (key, kind))
         return json.loads(r["out"]) if r else None
 
-    def _counts(self, kind, version, pair):
-        """這個回答還算數嗎：改了提示詞、按了〔重做〕的，下次查到就重問。對照頁翻的中文不是這裡問的，照樣算。"""
-        only = self.prompts.only(kind, pair)
-        return not only or version == only or (kind == prompts.SENTENCE and not pair.same and version == self.prompts.version(pair.tag, pair))
+    def _own(self, kind, pair):
+        """現在這個人問到的存在哪裡：有自己的提示詞（或自己說要重做）就只給自己。"""
+        return who.me() if any(self.prompts.apart(kind, pair, who.me())) else 0
 
-    def old(self, kind, version, pair):
+    def _counts(self, kind, version, pair, mine):
+        """這個回答還算數嗎：改了提示詞、按了〔重做〕的，下次查到就重問。對照頁翻的中文不是這裡問的，照樣算。mine＝存在自己那一份的。"""
+        only = self.prompts.only(kind, pair)
+        return not only or mine and not self._own(kind, pair) or version == only or (kind == prompts.SENTENCE and not pair.same and version == self.prompts.version(pair.tag, pair))
+
+    def old(self, kind, version, pair, mine=False):
         """不是用這個版本的提示詞問的有幾個。各種語言的書混在一起存，只數得出「這個版本以外」裡出自這種書的。"""
         other = self.prompts.version(pair.tag, pair) if kind == prompts.SENTENCE and not pair.same else version
-        name = ANSWER[kind]
-        return self.db.one("SELECT count(*) n FROM answer WHERE kind=? AND prompt NOT IN (?,?) AND lang=?", (answer_kind(name, pair.native), version, other, pair.book.code))["n"]
+        name = answer_kind(ANSWER[kind], pair.native)
+        if not mine:
+            return self.db.one("SELECT count(*) n FROM answer WHERE kind=? AND prompt NOT IN (?,?) AND lang=?", (name, version, other, pair.book.code))["n"]
+        # 只算自己的單詞本裡用得到的：別人查過多少不關他的事
+        return self.db.one(f"SELECT count(DISTINCT c.{ANSWER[kind]}_key) n FROM click c JOIN my_word w ON w.id=c.word_id AND w.lang=? JOIN answer a ON a.key=c.{ANSWER[kind]}_key AND a.kind IN {mine_sql(name)}"
+                           " WHERE NOT EXISTS(SELECT 1 FROM answer b WHERE b.key=a.key AND b.kind IN " + mine_sql(name) + " AND b.prompt IN (?,?))", (pair.book.code, version, other))["n"]
 
     def _ready(self, kind, key, pair):
-        r = self.db.one("SELECT out, prompt FROM answer WHERE kind=? AND key=?", (answer_kind(ANSWER[kind], pair.native), key))
-        return json.loads(r["out"]) if r and self._counts(kind, r["prompt"], pair) else None
+        name = answer_kind(ANSWER[kind], pair.native)
+        for r in self.db.all(f"SELECT kind, out, prompt FROM answer WHERE kind IN {mine_sql(name)} AND key=? ORDER BY kind=?", (key, name)):
+            if self._counts(kind, r["prompt"], pair, r["kind"] != name):
+                return json.loads(r["out"])
+        return None
 
-    def _save(self, kind, key, out, model, version, pair):
-        self._write(kind, key, out, model, version, time.time(), pair)
-        self.hub.send("answer", what=kind, key=key)
+    def _save(self, kind, key, out, model, version, pair, own=0):
+        self._write(kind, key, out, model, version, time.time(), pair, own)
+        self.hub.send("answer", person=own or None, what=kind, key=key)
 
-    def _write(self, kind, key, out, model, version, at, pair):
+    def _write(self, kind, key, out, model, version, at, pair, own=0):
         self.db.run("INSERT INTO answer(kind,key,out,model,prompt,at,lang) VALUES(?,?,?,?,?,?,?) ON CONFLICT(kind,key) DO UPDATE SET out=excluded.out, model=excluded.model, prompt=excluded.prompt, at=excluded.at",
-                    (answer_kind(kind, pair.native), key, dumps(out), model, version, at, pair.book.code))
+                    (answer_kind(kind, pair.native, own), key, dumps(out), model, version, at, pair.book.code))
 
-    def keep(self, sentences, out, model, version, pair):
-        """對照的中文翻好一段：整句卡片與單詞本用同一份，不另外再問。"""
+    def keep(self, sentences, out, model, version, pair, own=0):
+        """對照的中文翻好一段：整句卡片與單詞本用同一份，不另外再問。own＝只給這個人看的。"""
         now = time.time()
         with self.db.tx():
             for s, zh in zip(sentences, out):
                 if zh:
-                    self._write("zh", zh_key(s, pair.book), {"zh": zh}, model, version, now, pair)
+                    self._write("zh", zh_key(s, pair.book), {"zh": zh}, model, version, now, pair, own)
 
     def _clean(self, raw, pair):
         text = " ".join(raw.split())
@@ -111,7 +130,7 @@ class Words:
             out["simple"] = said if real and len(said) < len(simpler) / 2 else ""
         if not out["zh"]:
             return {"zh": "", "simple": ""}
-        self._save("sense", key, out, raw.model, prompts.version_of(system), pair)
+        self._save("sense", key, out, raw.model, prompts.version_of(system), pair, self._own(prompts.SENSE, pair))
         return out
 
     def translate(self, text, before, rewriter, pair, book_id=None):
@@ -124,41 +143,41 @@ class Words:
         got = self._clean(raw, pair)
         out = {"zh": self.names.fix(text, got, names)[0] if names else got}
         if out["zh"]:
-            self._save("zh", key, out, raw.model, prompts.version_of(system), pair)
+            self._save("zh", key, out, raw.model, prompts.version_of(system), pair, self._own(prompts.SENTENCE, pair))
         return out
 
     def idle_job(self, model, people=(who.FIRST,)):
         """模型閒著時補一句：先補句子的中文，再補詞典裡沒有的字。沒有要補的回傳 None。people＝這個模型替哪些人補。"""
         theirs = f"w.person IN ({','.join(str(int(p)) for p in people)})"
         kinds = {n: answer_kind(n, self.packs.native) for n in ("zh", "sense")}
-        for r in self.db.all("SELECT c.sentence, c.zh_key, c.book_id, w.lang FROM click c JOIN word w ON w.id=c.word_id LEFT JOIN answer a ON a.kind=? AND a.key=c.zh_key"
-                             f" WHERE {theirs} AND a.key IS NULL AND c.sentence<>'' AND w.removed_at IS NULL ORDER BY c.id DESC", (kinds["zh"],)):
+        for r in self.db.all("SELECT c.sentence, c.zh_key, c.book_id, w.lang, w.person FROM click c JOIN word w ON w.id=c.word_id"
+                             f" WHERE {theirs} AND NOT EXISTS(SELECT 1 FROM answer a WHERE a.key=c.zh_key AND a.kind IN {mine_sql(kinds['zh'], 'w.person')}) AND c.sentence<>'' AND w.removed_at IS NULL ORDER BY c.id DESC"):
             pair = self._pair(r["lang"])
             if pair and not pair.same and self._fails.get(r["zh_key"], 0) < IDLE_FAILS:
                 names = self.names.of(r["book_id"], [r["sentence"]], pair) if self.names else {}
-                return self._job("zh", r["zh_key"], prompts.translate(self.prompts.system(prompts.SENTENCE, pair), r["sentence"], names=self.names.note(names, pair) if names else ""), 600, model,
-                                 lambda zh, s=r["sentence"]: {"zh": self.names.fix(s, zh, names)[0] if names else zh}, pair)
-        for r in self.db.all("SELECT c.surface, c.shown, c.sense_key, w.lang FROM click c JOIN word w ON w.id=c.word_id LEFT JOIN answer a ON a.kind=? AND a.key=c.sense_key"
-                             f" WHERE {theirs} AND a.key IS NULL AND w.zh='' AND c.shown<>'' AND w.removed_at IS NULL ORDER BY c.id DESC", (kinds["sense"],)):
+                return self._job("zh", r["zh_key"], prompts.translate(self.prompts.system(prompts.SENTENCE, pair, whose=r["person"]), r["sentence"], names=self.names.note(names, pair) if names else ""), 600, model,
+                                 lambda zh, s=r["sentence"]: {"zh": self.names.fix(s, zh, names)[0] if names else zh}, pair, r["person"])
+        for r in self.db.all("SELECT c.surface, c.shown, c.sense_key, w.lang, w.person FROM click c JOIN word w ON w.id=c.word_id"
+                             f" WHERE {theirs} AND NOT EXISTS(SELECT 1 FROM answer a WHERE a.key=c.sense_key AND a.kind IN {mine_sql(kinds['sense'], 'w.person')}) AND w.zh='' AND c.shown<>'' AND w.removed_at IS NULL ORDER BY c.id DESC"):
             pair = self._pair(r["lang"])
             if pair and self._fails.get(r["sense_key"], 0) < IDLE_FAILS:
-                return self._job("sense", r["sense_key"], prompts.sense(self.prompts.system(prompts.SENSE, pair), r["surface"], r["shown"]), 80, model, lambda zh: {"zh": zh, "simple": None}, pair)
+                return self._job("sense", r["sense_key"], prompts.sense(self.prompts.system(prompts.SENSE, pair, whose=r["person"]), r["surface"], r["shown"]), 80, model, lambda zh: {"zh": zh, "simple": None}, pair, r["person"])
         bare = self._bare(kinds["sense"], theirs)
         if bare:
-            word, key, pair = bare
-            return self._job("sense", key, prompts.sense(self.prompts.system(prompts.SENSE, pair), word, ALONE), 80, model, lambda zh: {"zh": zh, "simple": None}, pair)
+            word, key, pair, person = bare
+            return self._job("sense", key, prompts.sense(self.prompts.system(prompts.SENSE, pair, whose=person), word, ALONE), 80, model, lambda zh: {"zh": zh, "simple": None}, pair, person)
         return None
 
     def _bare(self, name, theirs):
         """單字表裡沒有意思的下一個字：詞典沒有、使用者沒附、讀書時沒查過。沒有是 None。"""
-        rows = self.db.all("SELECT DISTINCT w.id, w.word, w.lang FROM wordlist l JOIN wordlist_word lw ON lw.list_id=l.id JOIN word w ON w.id=lw.word_id WHERE " + theirs + " AND l.gone_at IS NULL AND w.removed_at IS NULL AND w.zh=''"
+        rows = self.db.all("SELECT DISTINCT w.id, w.word, w.lang, w.person FROM wordlist l JOIN wordlist_word lw ON lw.list_id=l.id JOIN word w ON w.id=lw.word_id WHERE " + theirs + " AND l.gone_at IS NULL AND w.removed_at IS NULL AND w.zh=''"
                            " AND NOT EXISTS(SELECT 1 FROM wordlist_word o WHERE o.word_id=w.id AND o.zh<>'') AND NOT EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id) ORDER BY l.id, lw.n")
-        have = {r["key"] for r in self.db.all("SELECT key FROM answer WHERE kind=?", (name,))} if rows else ()
+        have = {(r["kind"], r["key"]) for r in self.db.all("SELECT kind, key FROM answer WHERE kind=? OR kind GLOB ?", (name, f"{name}@*"))} if rows else ()
         for r in rows:
             pair = self._pair(r["lang"])
             key = pair and sense_key(r["word"], ALONE, pair.book)
-            if pair and key not in have and self._fails.get(key, 0) < IDLE_FAILS:
-                return r["word"], key, pair
+            if pair and not {(name, key), (f"{name}@{r['person']}", key)} & have and self._fails.get(key, 0) < IDLE_FAILS:
+                return r["word"], key, pair, r["person"]
         return None
 
     def meaning(self, word, lang):
@@ -176,12 +195,16 @@ class Words:
         """那種語言的包拿掉了就先不補，不能拿別種語言的提示詞問。"""
         return self.packs.pair(lang) if lang in self.packs.books else None
 
-    def _job(self, kind, key, messages, size, model, wrap, pair):
+    def _job(self, kind, key, messages, size, model, wrap, pair, person):
+        """person＝替誰補的：他有自己的提示詞，補的就只給他。"""
+        with who.acting(person):
+            own = self._own(prompts.SENTENCE if kind == "zh" else prompts.SENSE, pair)
+
         def done(raw):
             """raw 是 None＝模型出錯；被插隊中斷的不會來這裡。"""
             text = self._clean(raw or "", pair)
             if text:
-                self._save(kind, key, wrap(text), model, prompts.version_of(messages[0]["content"]), pair)
+                self._save(kind, key, wrap(text), model, prompts.version_of(messages[0]["content"]), pair, own)
             else:
                 self._fails[key] = self._fails.get(key, 0) + 1
         return messages, size, done
@@ -276,20 +299,21 @@ class Words:
         # 照時間順序：出處寫第一次遇到它的那本
         for r in self.db.all("SELECT word_id, book_id, title FROM click WHERE word_id IN (SELECT id FROM my_word) GROUP BY word_id, book_id, title ORDER BY min(id)"):
             books.setdefault(r["word_id"], []).append({"id": r["book_id"], "title": r["title"]})
+        senses = answer_kind("sense", self.packs.native)   # 同一句自己的、大家的都有時，後面那一筆（自己的）蓋過去
         sense = {r["word_id"]: json.loads(r["out"])["zh"] for r in self.db.all(
-            "SELECT c.word_id, a.out FROM click c JOIN my_word w ON w.id=c.word_id AND w.zh='' JOIN answer a ON a.kind=? AND a.key=c.sense_key ORDER BY c.id DESC", (answer_kind("sense", self.packs.native),))}
+            f"SELECT c.word_id, a.out FROM click c JOIN my_word w ON w.id=c.word_id AND w.zh='' JOIN answer a ON a.kind IN {mine_sql(senses)} AND a.key=c.sense_key ORDER BY c.id DESC, a.kind<>?", (senses,))}
         states = self.review.states() if self.review else {}
         return [{**r, **states.get(r["id"], {"state": "new", "due": None, "left": STEPS}), "easy": self._easy(r["word"], r["lang"]), "zh": r["own"] or r["zh"] or sense.get(r["id"]) or self.meaning(r["word"], r["lang"]), "from_model": not (r["own"] or r["zh"]), "books": books.get(r["id"], [])} for r in rows]
 
     def detail(self, word_id):
         """每次點的句子，新的在前；同一句點好幾次只列一次。"""
         out = {}
-        for r in self.db.all("SELECT c.*, z.out AS zh, s.out AS sense, b.on_shelf FROM click c JOIN my_word w ON w.id=c.word_id LEFT JOIN answer z ON z.kind=? AND z.key=c.zh_key"
-                             " LEFT JOIN answer s ON s.kind=? AND s.key=c.sense_key LEFT JOIN my_book b ON b.id=c.book_id WHERE c.word_id=? ORDER BY c.id DESC", (*(answer_kind(n, self.packs.native) for n in ("zh", "sense")), word_id)):
+        for r in self.db.all("SELECT c.*, b.on_shelf FROM click c JOIN my_word w ON w.id=c.word_id LEFT JOIN my_book b ON b.id=c.book_id WHERE c.word_id=? ORDER BY c.id DESC", (word_id,)):
             same = (r["book_id"], r["zh_key"], r["shown"])
             if same in out:
                 out[same]["times"] += 1
                 continue
+            said = {n: (self.answer(n, r[f"{n}_key"]) or {"zh": ""})["zh"] for n in ("zh", "sense")}
             out[same] = {k: r[k] for k in ("at", "book_id", "title", "chapter", "cfi", "surface", "sentence", "shown", "level")} | {
-                "times": 1, "on_shelf": bool(r["on_shelf"]), "zh": json.loads(r["zh"])["zh"] if r["zh"] else "", "sense": json.loads(r["sense"])["zh"] if r["sense"] else ""}
+                "times": 1, "on_shelf": bool(r["on_shelf"]), **said}
         return list(out.values())

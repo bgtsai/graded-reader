@@ -236,10 +236,10 @@ MUTANTS = [  # (檔案, 原本, 改壞, 應該抓到的那一項開頭)
     ("graded_reader/names.py", "            self._asked |= words", "            pass", "遇到新名字才請它回報"),
     ("graded_reader/names.py", "len(said) > SAID_MAX or name in gone:", "len(said) > SAID_MAX:", "拿掉的、還沒有譯名的也一樣"),
     ("graded_reader/rewrite.py", 'if miss and job["hold"] and not fresh:', "if False:", "漏掉的重送那幾句"),
-    ("graded_reader/rewrite.py", 'self._partial.setdefault((key, level), {}).setdefault(j, text)', "pass", "重送時整句漏了"),
+    ("graded_reader/rewrite.py", 'self._partial.setdefault((key, level, own), {}).setdefault(j, text)', "pass", "重送時整句漏了"),
     ("graded_reader/rewrite.py", "or u[0] in short and u[:2] in held]", "or u[0] in short]", "漏掉的重送那幾句"),
     ("graded_reader/llm.py", "if self._ask and n == self.count:", "if False:", "忘了寫 [0]"),
-    ("web/reader/flow.js", "if (this.swap()) this.refresh();\n  }\n\n  /** 斷線", "}\n\n  /** 斷線", "眼前這一頁馬上換"),
+    ("web/reader/flow.js", "if (this.swap()) this.refresh();\n  }\n\n  /** 該看哪一份", "}\n\n  /** 該看哪一份", "眼前這一頁馬上換"),
     ("web/names.js", "ok.hidden = !now; drop.hidden = now;", "", "沒改時是垃圾桶"),
 ]
 

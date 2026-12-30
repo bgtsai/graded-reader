@@ -288,6 +288,18 @@ def pages(c, book):
         elif ids and c.app.people.here(ids[0]):
             c.app.people.remove(ids[0])
 
+    def mine(many=True):
+        """自己重做過幾段、有一種換成大家共用了；many=False 收回來。"""
+        db, r = c.app.db, c.app.rewriter
+        db.run("DELETE FROM rewrite_own")
+        for lv, n, given in (("B1", 1234, "NULL"), ("B2", 3, "1e12"), ("ZH", 40, "NULL")) if many else ():
+            for k, _ in c.app.prep.sizes(book)[:n]:
+                db.run(f"INSERT OR IGNORE INTO rewrite_own(person,key,level,model,prompt,out,at,shared_at) VALUES(1,?,?,'m','p','[\"x\"]',1,{given})", (k, lv))
+        with r._cv:
+            for lv in ("B1", "B2", "ZH"):
+                r._forget(lv)
+        c.app.prep.recount()
+
     def story(written=True):
         """複習短文：寫好的一篇，或還沒寫。"""
         app = c.app
@@ -448,11 +460,14 @@ def pages(c, book):
         "人名": lambda: (names(), c.pg.locator("[data-name]").first.wait_for(), c.rest(200)),
         "人名 改到一半": lambda: (names(), c.pg.locator("[data-name] input").first.fill("X"), c.js("() => { const d = [...document.querySelectorAll('dialog')].at(-1); d.scrollTo(0, 9999); }"), c.rest(200)),
         "要處理什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
-        "要處理什麼 另存": lambda: (go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
+        "要處理什麼 只有你看得到的": lambda: (home(), mine(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("[...document.querySelectorAll('.r-set h3')].at(-2).scrollIntoView()"), c.rest(200)),  # 下一頁才收回來，量的時候要還在
+        "要處理什麼 另存": lambda: (mine(False), home(False), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
         "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
         "新增外部 API": lambda: (sets("model"), click(tr("新增"), True)),
         "編輯外部 API": lambda: (sets("model"), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),
+        "提示詞 給誰用": lambda: (home(), sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-text").fill("Rewrite it."), click(tr("儲存"), True), c.rest(300), home(False)),
+        "提示詞 只有你用": lambda: (home(), c.app.prompts.save("B1", c.app.packs.pair("en"), "Mine.", False, 1), sets("model"), click(tr("編輯提示詞")), c.rest(300), c.app.prompts.save("B1", c.app.packs.pair("en"), c.app.prompts.text("B1", c.app.packs.pair("en"), 0), False, 1), home(False)),
         "提示詞 試過": lambda: (sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-text").fill("Rewrite it for CEFR level B1.\n用短句。"), click(tr("試改"), True), c.pg.locator(".gr-versus").wait_for(), c.rest(600), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)")),
         "提示詞 用外部 API": lambda: (source(1), sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("SENSE"), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)"), source(0)),
         "設定 家裡的人": lambda: (home(), source(0), sets("model")),
@@ -541,7 +556,8 @@ def look(c, name, dark, size, spoil=""):
 
 
 class Watch:
-    """瀏覽器偶爾會整個不動（在 GitHub Actions 上發生過，量畫面的那一行沒有時限，會等到整關被砍掉）。
+    """瀏覽器偶爾會整個不動（量畫面的那一行沒有時限，會等到整關被砍掉）。
+    GitHub Actions 上卡住的那三次不是瀏覽器：小程式用資料庫沒握著鎖，整個行程都停住，連這裡也不會動，只有 faulthandler 印得出來（test_people.py 的 crowded）。
     一頁太久沒好就印出瀏覽器每個行程的樣子、把它關掉，換一個新的重看這一頁；同一頁兩次都這樣才算沒過。"""
     LONG_S = 90   # 平常一頁 1～4 秒
 

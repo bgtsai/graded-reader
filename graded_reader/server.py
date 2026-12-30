@@ -595,6 +595,19 @@ def made_restore(app, req, book_id, kind):
     return app.prep.tell()
 
 
+@route("DELETE", r"/api/books/(\d+)/own/([A-Za-z0-9+.-]+)")
+def own_drop(app, req, book_id, kind):
+    """只有自己看得到的那一份（自己重做、用自己的提示詞做的）。"""
+    app.prep.own(int(book_id), kind, "drop")
+    return app.prep.tell()
+
+
+@route("POST", r"/api/books/(\d+)/own/([A-Za-z0-9+.-]+)/(restore|share|unshare)")
+def own_do(app, req, book_id, kind, do):
+    app.prep.own(int(book_id), kind, do)
+    return app.prep.tell()
+
+
 @route("GET", r"/api/books/(\d+)/names")
 def names_list(app, req, book_id):
     return app.names.list(int(book_id))
@@ -1039,7 +1052,7 @@ def asked_pair(app, code):
 def sample(app, pair):
     """試改用哪一段：最近改寫過的那一段；還沒讀過就用現成的兩句。查字用最近查的那一個。"""
     text = " ".join(TRY)
-    for r in app.db.all("SELECT source, book_id FROM batch WHERE status='ok' ORDER BY id DESC LIMIT 20"):
+    for r in app.db.all(f"SELECT source, book_id FROM batch WHERE status='ok' AND {export.MINE} ORDER BY id DESC LIMIT 20"):
         if app.books.pair(r["book_id"]).book is not pair.book:
             continue
         parts = {}
@@ -1049,7 +1062,7 @@ def sample(app, pair):
         if fit:
             text = fit[0]
             break
-    c = app.db.one("SELECT c.surface, c.shown FROM click c JOIN word w ON w.id=c.word_id WHERE c.shown<>'' AND w.lang=? ORDER BY c.id DESC LIMIT 1", (pair.book.code,)) or {"surface": "river", "shown": TRY[1]}
+    c = app.db.one("SELECT c.surface, c.shown FROM click c JOIN my_word w ON w.id=c.word_id WHERE c.shown<>'' AND w.lang=? ORDER BY c.id DESC LIMIT 1", (pair.book.code,)) or {"surface": "river", "shown": TRY[1]}
     return {"text": text, "word": c["surface"], "sentence": c["shown"]}
 
 
@@ -1130,19 +1143,28 @@ def packs_restore(app, req, code):
     return {}
 
 
+def older(app, kind, version, mine):
+    """有幾段不是用這個版本的提示詞做的。mine＝改的只給自己：連自己那一份一起看，只算自己書架上的書。"""
+    keys = app.rewriter.store.older(kind, version, who.me() if mine else 0)
+    return keys & app.prep.reading() if mine else keys
+
+
 @route("GET", r"/api/prompts")
 def prompts_look(app, req, code=None):
     pair = asked_pair(app, code or req.query.get("lang"))
-    all_ = app.prompts.public(pair)
+    all_, owner = app.prompts.public(pair), who.me() == who.FIRST
     for k in pair.work:  # 還有幾段是以前的提示詞做的；已經說要重做的不算。更新程式換了原本的提示詞時，靠這個才按得到〔重做舊的〕
-        all_[k]["old"] = 0 if app.prompts.only(k, pair) else len(app.rewriter.store.older(k, app.prompts.version(k, pair)))
-    return {"prompts": all_, "sample": sample(app, pair), "words": TRY_WORDS, "pack": app.packs.public(pair.book.code), "langs": [c for c in app.packs.chosen if c in app.packs.books]}
+        all_[k]["old"] = 0 if app.prompts.only(k, pair) else len(older(app, k, app.prompts.version(k, pair), not owner or all_[k]["mine"]))
+    return {"owner": owner, "many": len(who.everyone(app.db)) > 1, "prompts": all_, "sample": sample(app, pair), "words": TRY_WORDS, "pack": app.packs.public(pair.book.code), "langs": [c for c in app.packs.chosen if c in app.packs.books]}
 
 
 @route("POST", r"/api/prompts")
 def prompts_save(app, req):
-    """redo 沒給、而以前做好的有不同版本：先不存，回傳有多少，讓使用者決定要不要重做。"""
-    d = req.json_object()
+    """redo 沒給、而以前做好的有不同版本：先不存，回傳有多少，讓使用者決定要不要重做。for＝all 全家都用（只有主人能改）、me 只有自己用；沒寫的話主人是 all，其他人是 me。"""
+    d, owner = req.json_object(), who.me() == who.FIRST
+    mine = d.get("for", "all" if owner else "me") != "all"
+    if not mine and not owner:
+        raise HttpError(403, tr("大家用的提示詞只有主人能改，你可以改自己用的。"))
     kind = d.get("kind")
     pair = asked_pair(app, d.get("lang"))
     text, redo = app.prompts.check(kind, pair, d.get("text")), d.get("redo")
@@ -1151,15 +1173,17 @@ def prompts_save(app, req):
     if redo is None:
         version = app.prompts.version(kind, pair, text)
         if kind in pair.work:
-            keys = app.rewriter.store.older(kind, version)
+            keys = older(app, kind, version, mine)
             words, seconds = app.prep.seconds(keys, kind)
             old = {"old": len(keys), "words": words, "seconds": seconds}
         else:
-            old = {"old": 0 if kind == STORY else app.words.old(kind, version, pair)}     # 寫好的短文不重做
+            old = {"old": 0 if kind == STORY else app.words.old(kind, version, pair, mine)}     # 寫好的短文不重做
         if old["old"]:
             return {"ask": old}
-    app.prompts.save(kind, pair, text, bool(redo))
+    app.prompts.save(kind, pair, text, bool(redo), who.me() if mine else 0)
     if kind in pair.work:
+        if redo and not mine:  # 主人以前自己重做的也讓開，不然他自己看不到新的；30 天內可以復原
+            app.rewriter.drop(app.rewriter.store.made(kind, None, who.me()), kind, pair, shared=False)
         app.rewriter.edited(kind, pair)
     return prompts_look(app, req, pair.book.code)
 
@@ -1274,10 +1298,11 @@ def rewrite_plan(app, req):
 @route("POST", r"/api/rewrite/redo")
 def rewrite_redo(app, req):
     d = req.json_object()
-    keys, level, _ = keys_level(app, d)
+    keys, level, pair = keys_level(app, d)
+    kind = "retry" if d.get("kind") == "retry" else "redo"
     for k in keys:
-        add_feedback(app, {**d, "kind": "retry" if d.get("kind") == "retry" else "redo", "key": k})
-    app.rewriter.redo(keys, level)
+        add_feedback(app, {**d, "kind": kind, "key": k})
+    app.rewriter.redo(keys, level, pair, kind)
     return {"progress": app.rewriter.progress()}
 
 
@@ -1331,7 +1356,8 @@ def newbook_info(app, req, book_id):
     pair = app.books.pair(int(book_id))
     for kind in pair.work:
         keys = {k for k, n in rows if kind == pair.tag or n >= segment.MIN_WORDS}
-        out[kind] = [len(keys) - len(app.rewriter.store.have(list(keys), kind, pair) & keys), len(keys)]
+        app.rewriter.know(list(keys), [kind], pair)
+        out[kind] = [len(keys) - sum(app.rewriter.has(k, kind, pair) for k in keys), len(keys)]
     return {"kinds": out}
 
 

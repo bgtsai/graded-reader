@@ -252,8 +252,9 @@ def names(tmp):
     texts = [f"{s} The river was cold."]
     p = lanes.srv.Rewriter.__init__.__globals__["Plan"](plan(texts, book_id=n), host.books.pair)
     key = p.paras[0]["key"]
-    job = {"plan": p, "model": "A", "version": "v", "result": {(key, 0): "然後馬羅回家了。", (key, 1): "河很冷。"}}
+    job = {"plan": p, "own": 0, "level": "ZH", "model": "A", "version": "v", "result": {(key, 0): "然後馬羅回家了。", (key, 1): "河很冷。"}}
     units, told, q = [(key, 0, p.paras[0]["sents"][0]), (key, 1, p.paras[0]["sents"][1])], [], host.hub.join("x")
+    host.rewriter._have.setdefault((pair.id, "ZH"), set()).add(key)   # 已經存檔的
     host.rewriter._agree(job, "ZH", units, {1: "然後馬羅回家了。", 2: "河很冷。"}, second)
     while not q.empty():
         told.append(q.get())

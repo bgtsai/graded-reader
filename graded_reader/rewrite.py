@@ -38,58 +38,126 @@ class BadPlan(ValueError):
 
 
 class Store:
+    """做好的。rewrite＝大家共用的，rewrite_own＝只給一個人看的（own＝那個人的編號，0＝共用）。
+    自己那一份：gone_at＝刪掉了，shared_at＝換成大家共用了（rewrite 裡那一份就是它）；兩個都空的才拿來看。"""
     def __init__(self, db, said):
         self.db, self.prompts = db, said
-        db.run("DELETE FROM rewrite_bin WHERE gone_at<?", (time.time() - KEEP_S,))
+        old = time.time() - KEEP_S
+        db.run("DELETE FROM rewrite_bin WHERE gone_at<?", (old,))
+        db.run("DELETE FROM rewrite_own WHERE gone_at<?", (old,))
+
+    def _counts(self, level, pair):
+        """共用的哪些算做好了：(SQL 條件, 參數)。使用者改了提示詞、按了〔重做〕的，只算新的提示詞做的；主人之後換上去的那一份也算。"""
+        only = self.prompts.only(level, pair, 0)
+        if not only:
+            return "1", ()
+        return ("(prompt=? OR EXISTS(SELECT 1 FROM rewrite_own o WHERE o.person=? AND o.key=rewrite.key AND o.level=rewrite.level AND o.model=rewrite.model AND o.prompt=rewrite.prompt AND o.shared_at>?))",
+                (only, who.FIRST, self.prompts.since(level, pair)))
 
     def have(self, keys, level, pair):
-        """哪些段落算做好了。使用者改了提示詞、按了〔重做〕的，只算新的提示詞做的。"""
-        only = self.prompts.only(level, pair)
-        rows = self._in("SELECT DISTINCT key, prompt FROM rewrite WHERE level=? AND key IN ({})", keys, level)
-        return {r["key"] for r in rows if not only or r["prompt"] == only}
+        """哪些段落共用的算做好了。"""
+        fits, args = self._counts(level, pair)
+        return {r["key"] for r in self._in(f"SELECT DISTINCT key FROM rewrite WHERE {fits} AND level=? AND key IN ({{}})", keys, level, args)}
 
     def all(self, level, pair):
-        only = self.prompts.only(level, pair)
-        return {r["key"] for r in self.db.all("SELECT DISTINCT key FROM rewrite WHERE level=?" + (" AND prompt=?" if only else ""), (level, only) if only else (level,))}
+        fits, args = self._counts(level, pair)
+        return {r["key"] for r in self.db.all(f"SELECT DISTINCT key FROM rewrite WHERE {fits} AND level=?", (*args, level))}
 
-    def older(self, level, prompt):
-        """有這一級、但不是用這個版本的提示詞做的段落。"""
-        return {r["key"] for r in self.db.all("SELECT key FROM rewrite WHERE level=? GROUP BY key HAVING sum(prompt=?)=0", (level, prompt))}
+    def made(self, level, only=None, own=0):
+        """有這一級的段落；only＝只算這個版本的提示詞做的。"""
+        table, more, args = ("rewrite_own", " AND person=? AND gone_at IS NULL AND shared_at IS NULL", (own,)) if own else ("rewrite", "", ())
+        return {r["key"] for r in self.db.all(f"SELECT DISTINCT key FROM {table} WHERE level=?{more}{' AND prompt=?' if only else ''}", (level, *args, *([only] if only else [])))}
 
-    def get(self, keys, level, model="", prompt=""):
-        """有目前模型與提示詞的就用它，沒有就用最新的一份；不因為換了模型就變回沒改寫。"""
-        best = {}
-        for r in self._in("SELECT * FROM rewrite WHERE level=? AND key IN ({}) ORDER BY at", keys, level):
-            rank = (r["model"] == model and r["prompt"] == prompt, r["at"])
+    def older(self, level, prompt, own=0):
+        """有這一級、但不是用這個版本的提示詞做的段落。own＝連這個人自己的一起看。"""
+        every, new = self.made(level), self.made(level, prompt)
+        if own:
+            every, new = every | self.made(level, None, own), new | self.made(level, prompt, own)
+        return every - new
+
+    def get(self, keys, level, model="", prompt="", own=None):
+        """自己的優先，再來是共用的。同一邊有好幾份時：有目前模型與提示詞的就用它，沒有就用最新的一份；不因為換了模型就變回沒改寫。own 沒寫＝現在這個人。"""
+        own, best = who.me() if own is None else own, {}
+        found = [(0, r) for r in self._in("SELECT * FROM rewrite WHERE level=? AND key IN ({}) ORDER BY at", keys, level)]
+        if own:
+            found += [(1, r) for r in self._in("SELECT * FROM rewrite_own WHERE person=? AND gone_at IS NULL AND shared_at IS NULL AND level=? AND key IN ({}) ORDER BY at", keys, level, (own,))]
+        for mine, r in found:
+            rank = (mine, r["model"] == model and r["prompt"] == prompt, r["at"])
             if r["key"] not in best or rank >= best[r["key"]][0]:
                 best[r["key"]] = (rank, r)
-        return {k: {"out": json.loads(r["out"]), "model": r["model"], "prompt": r["prompt"], "current": rank[0]} for k, (rank, r) in best.items()}
+        return {k: {"out": json.loads(r["out"]), "model": r["model"], "prompt": r["prompt"], "current": rank[1], "mine": bool(rank[0])} for k, (rank, r) in best.items()}
 
     # ---- 使用者刪掉的：放 30 天，可以復原 ----
-    def drop(self, keys, level):
+    def drop(self, keys, level, own=0):
+        now = time.time()
+        if own:
+            return self._in("UPDATE rewrite_own SET gone_at=? WHERE person=? AND gone_at IS NULL AND shared_at IS NULL AND level=? AND key IN ({})", keys, level, (now, own))
         with self.db.tx():
-            self._in("INSERT OR REPLACE INTO rewrite_bin(key,level,model,prompt,out,at,gone_at) SELECT key,level,model,prompt,out,at,{now} FROM rewrite WHERE level=? AND key IN ({{}})".format(now=time.time()), keys, level)
+            self._in("INSERT OR REPLACE INTO rewrite_bin(key,level,model,prompt,out,at,gone_at) SELECT key,level,model,prompt,out,at,? FROM rewrite WHERE level=? AND key IN ({})", keys, level, (now,))
             self._in("DELETE FROM rewrite WHERE level=? AND key IN ({})", keys, level)
 
-    def undrop(self, keys, level):
+    def undrop(self, keys, level, own=0):
         """刪掉之後又做好的留新的。"""
+        if own:
+            return self._in("UPDATE rewrite_own SET gone_at=NULL WHERE person=? AND gone_at IS NOT NULL AND level=? AND key IN ({})", keys, level, (own,))
         with self.db.tx():
-            self._in("INSERT OR IGNORE INTO rewrite SELECT key,level,model,prompt,out,at FROM rewrite_bin WHERE level=? AND key IN ({})", keys, level)
-            self._in("DELETE FROM rewrite_bin WHERE level=? AND key IN ({})", keys, level)
+            self._in("INSERT OR IGNORE INTO rewrite SELECT key,level,model,prompt,out,at FROM rewrite_bin WHERE person IS NULL AND level=? AND key IN ({})", keys, level)
+            self._in("DELETE FROM rewrite_bin WHERE person IS NULL AND level=? AND key IN ({})", keys, level)
 
-    def dropped(self, keys, level):
-        return {r["key"] for r in self._in("SELECT DISTINCT key FROM rewrite_bin WHERE level=? AND key IN ({})", keys, level)}
+    def dropped(self, keys, level, own=0):
+        """使用者刪掉、還能復原的；換成別人那一份時換下來的不算。"""
+        gone = {r["key"] for r in self._in("SELECT DISTINCT key FROM rewrite_bin WHERE person IS NULL AND level=? AND key IN ({})", keys, level)}
+        return gone | {r["key"] for r in self._in("SELECT DISTINCT key FROM rewrite_own WHERE person=? AND gone_at IS NOT NULL AND level=? AND key IN ({})", keys, level, (own,))} if own else gone
 
-    def _in(self, sql, keys, level):
+    # ---- 自己的那一份換成大家共用 ----
+    def share(self, keys, level, own, model, prompt):
+        """回傳換了哪幾段。共用的原本那份放進回收桶，寫著是換誰的，30 天內換得回來。"""
+        now, mine = time.time(), {k: r for k, r in self.get(keys, level, model, prompt, own).items() if r["mine"]}
+        with self.db.tx():
+            self._in("INSERT OR REPLACE INTO rewrite_bin(key,level,model,prompt,out,at,gone_at,person) SELECT key,level,model,prompt,out,at,?,? FROM rewrite WHERE level=? AND key IN ({})", mine, level, (now, own))
+            self._in("DELETE FROM rewrite WHERE level=? AND key IN ({})", mine, level)
+            for k, r in mine.items():
+                self.db.run("INSERT INTO rewrite SELECT key,level,model,prompt,out,at FROM rewrite_own WHERE person=? AND key=? AND level=? AND model=? AND prompt=?", (own, k, level, r["model"], r["prompt"]))
+            self._in("UPDATE rewrite_own SET shared_at=? WHERE person=? AND gone_at IS NULL AND shared_at IS NULL AND level=? AND key IN ({})", mine, level, (now, own))
+        return set(mine)
+
+    def unshare(self, keys, level, own):
+        """換回來：大家看原本的，自己看自己的。"""
+        old = time.time() - KEEP_S
+        mine = {r["key"] for r in self._in("SELECT DISTINCT key FROM rewrite_own WHERE person=? AND shared_at>? AND level=? AND key IN ({})", keys, level, (own, old))}
+        with self.db.tx():
+            self._in("DELETE FROM rewrite WHERE EXISTS(SELECT 1 FROM rewrite_own o WHERE o.person=? AND o.key=rewrite.key AND o.level=rewrite.level AND o.model=rewrite.model AND o.prompt=rewrite.prompt AND o.shared_at>?) AND level=? AND key IN ({})", mine, level, (own, old))
+            self._in("INSERT OR IGNORE INTO rewrite SELECT key,level,model,prompt,out,at FROM rewrite_bin WHERE person=? AND level=? AND key IN ({})", mine, level, (own,))
+            self._in("DELETE FROM rewrite_bin WHERE person=? AND level=? AND key IN ({})", mine, level, (own,))
+            self._in("UPDATE rewrite_own SET shared_at=NULL WHERE person=? AND shared_at>? AND level=? AND key IN ({})", mine, level, (own, old))
+        return mine
+
+    def owned(self, level, own):
+        """自己那一份的段落：(只有自己看得到的, 刪掉還能復原的, 換成大家共用還能換回來的)。"""
+        live, gone, given = set(), set(), set()
+        for r in self.db.all("SELECT key, gone_at, shared_at FROM rewrite_own WHERE person=? AND level=?", (own, level)):
+            if r["gone_at"]:
+                gone.add(r["key"])
+            elif not r["shared_at"]:
+                live.add(r["key"])
+            elif r["shared_at"] > time.time() - KEEP_S:
+                given.add(r["key"])
+        return live, gone - live, given - live
+
+    def _in(self, sql, keys, level, first=()):
+        """段落很多時分批問；first＝排在 level 前面的參數。"""
         keys = list(dict.fromkeys(keys))
         out = []
         for i in range(0, len(keys), 500):
             part = keys[i:i + 500]
-            out += self.db.all(sql.format(",".join("?" * len(part))), (level, *part))
+            out += self.db.all(sql.format(",".join("?" * len(part))), (*first, level, *part))
         return out
 
-    def save(self, key, level, model, prompt, out):
-        self.db.run("INSERT INTO rewrite(key,level,model,prompt,out,at) VALUES(?,?,?,?,?,?)"
+    def save(self, key, level, model, prompt, out, own=0):
+        if own:
+            return self.db.run("INSERT INTO rewrite_own(person,key,level,model,prompt,out,at) VALUES(?,?,?,?,?,?,?)"
+                               " ON CONFLICT(person,key,level,model,prompt) DO UPDATE SET out=excluded.out, at=excluded.at, gone_at=NULL, shared_at=NULL", (own, key, level, model, prompt, dumps(out), time.time()))
+        return self.db.run("INSERT INTO rewrite(key,level,model,prompt,out,at) VALUES(?,?,?,?,?,?)"
                     " ON CONFLICT(key,level,model,prompt) DO UPDATE SET out=excluded.out, at=excluded.at", (key, level, model, prompt, dumps(out), time.time()))
 
     def log(self, system, **row):
@@ -180,6 +248,20 @@ class Ask:
         self.dropped = False
 
 
+class Own:
+    """一個人對某一級的看法：哪些段落對他來說算做好了。只有他自己的規矩跟大家不同時才有東西。"""
+    def __init__(self, store, level, person, text, only):
+        self.text, self.only = text, only          # 有自己的提示詞、自己說要重做的版本
+        self.keys = store.made(level, only, person)
+        self.old = store.made(level, None, person) - self.keys                              # 自己有，但要重做的
+        self.plus = store.made(level, only) - self.old if text or only else None            # 共用的哪些算數；None＝照大家的
+
+    def shared(self, key, version):
+        """共用的多做好一段。"""
+        if self.plus is not None and key not in self.old and self.only in (None, version):
+            self.plus.add(key)
+
+
 class Lane:
     """一個模型一條線：自己的執行緒、自己手上的一批。要做什麼、做好的存在哪裡是大家共用的。
     第 0 條是使用者選的模型來源，永遠都在；之後的由 join() 加進來。"""
@@ -204,8 +286,8 @@ class Lane:
         """馬上就能接新的事：沒事做，或手上的剛被中斷。"""
         return self.engine.ready and not self.gone and (not self.taken or self.call is not None and self.call.cancelled)
 
-    def holds(self, key, level):
-        return self.running is not None and (key, level) in self.running["busy"]
+    def holds(self, key, level, own):
+        return self.running is not None and (key, level, own) in self.running["busy"]
 
     def cheap(self):
         """要請一條線讓開時先挑哪一條：數字小的先。"""
@@ -253,9 +335,12 @@ class Rewriter:
         self.may = lambda engine, person: True   # 由外面接上：這個人能不能用這個模型（server.py 的 may_use）
         self._cv = threading.Condition(threading.RLock())
         self._seats, self._served = {}, 0   # 裝置 → 正在看的地方
-        self._have = {}           # (語言, 難度) → 已經有存檔的段落
-        self._partial = {}        # (段落, 難度) → {第幾句: 文字}
-        self._by = {}             # (段落, 難度) → 寫到一半的是哪個模型寫的：換一個模型接手就從頭寫，一段裡不混兩個模型
+        self._have = {}           # (語言, 難度) → 已經有存檔的段落（共用的）
+        self._owns = {}           # (人, 語言, 難度) → 那個人自己的（Own），用到才讀
+        self.owned = 0            # 有人自己那一份整個變過幾次：數過的要不要重數（prep.py）
+        # 下面四個的一段＝(段落, 難度, 哪一份)：0 是共用的，其他是只給那個人看的
+        self._partial = {}        # 一段 → {第幾句: 文字}
+        self._by = {}             # 一段 → 寫到一半的是哪個模型寫的：換一個模型接手就從頭寫，一段裡不混兩個模型
         self._forced = set()      # 使用者按了〔重新改寫〕，有存檔也要做
         self._fails = {}
         self._asks = []
@@ -335,21 +420,28 @@ class Rewriter:
             keys = [p["key"] for p in plan.paras]
             for lv in plan.pair.work:
                 self._have.setdefault((plan.pair.id, lv), set()).update(self.store.have(keys, lv, plan.pair))
+                self._own(plan.person, plan.pair, lv)
             self._cv.notify_all()
             out = self.progress(plan)
         if self.prep and plan.book_id is not None and plan.pages[0]:
             self.prep.place(plan.book_id, plan.paras[plan.pages[0][0]]["key"])
         return out
 
-    def redo(self, keys, level):
-        """重新改寫／重試。舊的照樣留著顯示，新的好了才蓋掉。"""
+    def redo(self, keys, level, pair=None, kind="redo"):
+        """重新改寫／重試。舊的照樣留著顯示，新的好了才蓋掉。
+        好幾個人用時，重新改寫只換自己看到的；重試是補沒做成的，照原本那一份做。"""
+        me, pair = who.me(), pair or self.pair_of(None)
         with self._cv:
+            o = self._own(me, pair, level)
+            apart = o.text or kind != "retry" and len(who.everyone(self.db)) > 1
             for k in keys:
-                self._forced.add((k, level))
-                self._partial.pop((k, level), None)
-                self._fails.pop((k, level), None)
-            for lane in self._doing_any(keys, level):
-                self._interrupt("重新改寫", lane)
+                own = me if apart or k in o.keys or k in o.old else 0
+                x = k, level, own
+                self._forced.add(x)
+                self._partial.pop(x, None)
+                self._fails.pop(x, None)
+                for lane in self._handling([k], level, own):
+                    self._interrupt("重新改寫", lane)
             self._cv.notify_all()
 
     def use(self, engine):
@@ -409,33 +501,48 @@ class Rewriter:
                 for k in [k for k in x if k[1] == lv]:
                     del x[k]
             self._have[pair.id, lv] = self.store.all(lv, pair)
+            self._forget(lv)
         if done:
             self._edited = {k: v for k, v in self._edited.items() if k not in done}
             if self.prep:
                 self.prep.recount()
 
-    def drop(self, keys, level, pair, back=False):
-        """使用者刪掉（back＝復原）這些段落的這一種。寫到一半的也丟掉；全程拿著鎖，正在做的那批不會又存回來。"""
-        gone = set(keys)
+    def drop(self, keys, level, pair, back=False, shared=True):
+        """使用者刪掉（back＝復原）這些段落的這一種：自己的那一份，shared＝連共用的。寫到一半的也丟掉；全程拿著鎖，正在做的那批不會又存回來。"""
+        me = who.me()
+
+        def change():
+            for own in (0, me) if shared else (me,):
+                (self.store.undrop if back else self.store.drop)(keys, level, own)
+        self._change(set(keys), level, pair, change, () if back else (0, me) if shared else (me,), "刪掉了")
+
+    def share(self, keys, level, pair, back=False):
+        """自己的那一份換成大家共用（back＝換回來）。回傳換了哪幾段。"""
+        me = who.me()
+        return self._change(set(keys), level, pair, lambda: self.store.unshare(keys, level, me) if back else self.store.share(keys, level, me, self.source.model, self.prompts.version(level, pair)),
+                            (0, me), "換成大家共用")
+
+    def _change(self, gone, level, pair, change, owns, why):
+        """拿著鎖改存檔：owns 那幾份正在做的停下來、寫到一半的丟掉，哪些算做好了重新看過。"""
         with self._cv:
-            if back:
-                self.store.undrop(keys, level)
-            else:
-                self.store.drop(keys, level)
-                for lane in self._doing_any(gone, level):
+            for own in owns:
+                for lane in self._handling(gone, level, own):
                     lane.running["dropped"] = True  # 還在路上的字不要再收
-                    self._interrupt("刪掉了", lane)
+                    self._interrupt(why, lane)
+            out = change()
             for x in (self._partial, self._fails):
                 for k in [k for k in x if k[1] == level and k[0] in gone]:
                     del x[k]
-            self._forced -= {(k, level) for k in gone}
-            self._have[pair.id, level] = self._have.get((pair.id, level), set()) - gone | self.store.have(keys, level, pair)
+            self._forced -= {(k, level, own) for k in gone for own in owns}
+            self._have[pair.id, level] = self._have.get((pair.id, level), set()) - gone | self.store.have(gone, level, pair)
+            self._forget(level)
             self._cv.notify_all()
+            return out
 
     def hush(self, keys, level, change):
         """這些段落的這一種先停手（寫到一半的丟掉、正在做的停下來重做），拿著鎖做 change()。改譯名用。"""
         with self._cv:
-            for lane in self._doing_any(keys, level):
+            for lane in self._handling(keys, level):
                 lane.running["dropped"] = True
                 self._interrupt("改了譯名", lane)
             for k in [k for k in self._partial if k[1] == level and k[0] in keys]:
@@ -478,13 +585,13 @@ class Rewriter:
         """正在做的連寫短文也要讓：背景處理，或閒著時自己找的事。"""
         return lane.running["stage"] == "book" if lane.running else lane.idling == "idle"
 
-    def _doing_any(self, keys, level):
-        """手上正在做這些段落的線。"""
-        return [lane for lane in self.lanes if any(lane.holds(k, level) for k in keys)]
+    def _handling(self, keys, level, own=None):
+        """手上正在做這些段落的線。own 沒寫＝哪一份都算。"""
+        return [lane for lane in self.lanes if lane.running and (own is None or lane.running["own"] == own) and any(lane.holds(k, level, lane.running["own"]) for k in keys)]
 
-    def _elsewhere(self, key, level, lane):
+    def _elsewhere(self, key, level, own, lane):
         """正在別條線手上。"""
-        return lane is not None and any(x.holds(key, level) for x in self.lanes if x is not lane)
+        return lane is not None and any(x.holds(key, level, own) for x in self.lanes if x is not lane)
 
     def _make_room(self, why, may, person):
         """這個人有事要馬上做：有空著、他能用的線就讓它來，沒有才請一條停下來。"""
@@ -572,20 +679,21 @@ class Rewriter:
                         continue
                     n = len(p["sents"])
                     total += n
-                    if self._done(p["key"], lv, plan.pair):
+                    if self._done(p["key"], lv, plan.pair, plan.person):
                         done += n
                         continue
-                    have = self._partial.get((p["key"], lv), {})
+                    have = self._partial.get((p["key"], lv, self._whose(p["key"], lv, plan.pair, plan.person)), {})
                     done += len(have)
                     left[lv] += sum(segment.words(s, plan.pair.book) for j, s in enumerate(p["sents"]) if j not in have)
             ahead = 0
             for page in plan.pages[1:]:
-                if not all(self._done(plan.paras[i]["key"], lv, plan.pair) or not plan.worth(i, lv) for i in page for lv in plan.show):
+                if not all(self._done(plan.paras[i]["key"], lv, plan.pair, plan.person) or not plan.worth(i, lv) for i in page for lv in plan.show):
                     break
                 ahead += 1
 
             def failed(lv):
-                return [plan.paras[i]["key"] for i in plan.pages[0] if self._fails.get((plan.paras[i]["key"], lv), 0) >= FAILS_MAX]
+                keys = [plan.paras[i]["key"] for i in plan.pages[0]]
+                return [k for k in keys if self._fails.get((k, lv, self._whose(k, lv, plan.pair, plan.person)), 0) >= FAILS_MAX]
             # 剩幾秒說的是正在等的那一樣：改寫先好就能先讀
             eta = next((words * self.rate[translated(lv)] for lv, words in left.items() if words), 0)
             return {"level": plan.level, "show": plan.show, "sentences": total, "done": done, "ahead": ahead, "eta_s": round(eta),
@@ -602,8 +710,39 @@ class Rewriter:
         r = self.db.one("SELECT sum(seconds) s, sum(words) w FROM (SELECT seconds, words FROM batch WHERE status='ok' AND (level='ZH' OR level LIKE 'T-%')=? ORDER BY id DESC LIMIT 20)", (chinese,))
         return r["s"] / r["w"] if r and r["w"] else DEFAULT_RATE
 
-    def _done(self, key, level, pair):
-        return key in self._have.get((pair.id, level), ()) and (key, level) not in self._forced
+    def _own(self, person, pair, level):
+        """這個人對這一級的看法，用到才讀。"""
+        k = person, pair.id, level
+        o = self._owns.get(k)
+        if o is None:
+            with self._cv:  # 讀跟記要一起：中間剛好存了新的一段會漏掉
+                o = self._owns.get(k) or self._owns.setdefault(k, Own(self.store, level, person, *self.prompts.apart(level, pair, person)))
+        return o
+
+    def _forget(self, level):
+        """有人自己那一份、或提示詞變了：用到再重讀。"""
+        self.owned += 1
+        for k in [k for k in self._owns if k[2] == level]:
+            del self._owns[k]
+
+    def _whose(self, key, level, pair, person):
+        """這個人的這一段要做的話，做的是哪一份：0＝共用的，不然就是只給他自己看的。"""
+        o = self._own(person, pair, level)
+        if o.text or key in o.old or (key, level, person) in self._forced:
+            return person
+        return person if o.only and key in self._have.get((pair.id, level), ()) else 0   # 自己說要重做以前的；還沒有人做過的就做成共用的
+
+    def _done(self, key, level, pair, person):
+        """這個人的這一段算不算做好了。自己的優先；沒有自己的才看共用的。"""
+        o = self._own(person, pair, level)
+        if (key, level, person) in self._forced:
+            return False
+        if key in o.keys:
+            return True
+        return self._fits(o, key, level, pair) and (o.plus is not None or (key, level, 0) not in self._forced)
+
+    def _fits(self, o, key, level, pair):
+        return key in (self._have.get((pair.id, level), ()) if o.plus is None else o.plus)
 
     # ---- 給背景處理用 ----
     @staticmethod
@@ -617,14 +756,21 @@ class Rewriter:
             with self._cv:
                 self._have.setdefault((pair.id, lv), set()).update(have)
 
-    def has(self, key, level, pair):
-        return key in self._have.get((pair.id, level), ())
+    def has(self, key, level, pair, person=None):
+        o = self._own(person or who.me(), pair, level)
+        return key in o.keys or self._fits(o, key, level, pair)
 
-    def count(self, level, pair):
-        return len(self._have.get((pair.id, level), ()))
+    def count(self, level, pair, person=None):
+        """做好的變了沒有：數字跟上次一樣就是沒變。"""
+        o = self._own(person or who.me(), pair, level)
+        return len(self._have.get((pair.id, level), ())), len(o.keys), len(o.plus or ())
 
-    def lacks(self, key, level, pair, lane=None):
-        return not self._done(key, level, pair) and self._fails.get((key, level), 0) < FAILS_MAX and not self._elsewhere(key, level, lane)
+    def lacks(self, key, level, pair, lane=None, person=None):
+        person = person or who.me()
+        if self._done(key, level, pair, person):
+            return False
+        own = self._whose(key, level, pair, person)
+        return self._fails.get((key, level, own), 0) < FAILS_MAX and not self._elsewhere(key, level, own, lane)
 
     def _live(self):
         """還開著的頁面。"""
@@ -717,9 +863,9 @@ class Rewriter:
         s = self.settings.all()
         return {**s, "near_levels": 0} if (lane or self.lanes[0]).engine.outside and not s["api_near"] else s
 
-    def _half(self, key, level, lane):
+    def _half(self, key, level, own, lane):
         """寫到一半的句子。別的模型寫的不算。"""
-        x = key, level
+        x = key, level, own
         mine = lane is None or self._by.get(x, lane.engine.model) == lane.engine.model
         return self._partial.get(x, {}) if mine else {}
 
@@ -730,17 +876,20 @@ class Rewriter:
             if not self._wanted(plan, level, i, lane):
                 continue
             units, words, last, used = [], 0, i - 1, set()
+            own = self._whose(plan.paras[i]["key"], level, plan.pair, plan.person)
             for _, lv, j in order[at:]:
                 # 一批要連續、同一級：中間隔著不改寫的段落沒關係
                 if lv != level or j <= last or any(plan.worth(x, lv) for x in range(last + 1, j)) or not self._wanted(plan, lv, j, lane):
                     break
                 p = plan.paras[j]
-                if units and (self._fails.get((p["key"], level)) or self._fails.get((plan.paras[i]["key"], level))):
+                if self._whose(p["key"], level, plan.pair, plan.person) != own:
+                    break  # 一批只做同一份：提示詞可能不一樣，做好的也存在不同地方
+                if units and (self._fails.get((p["key"], level, own)) or self._fails.get((plan.paras[i]["key"], level, own))):
                     break  # 失敗過的單獨送，才知道是哪一段的問題，也不拖累別段
                 if p["key"] in used:  # 內文一模一樣的段落只做一次
                     last = j
                     continue
-                have = {**self._half(p["key"], level, lane), **self._label(p)}
+                have = {**self._half(p["key"], level, own, lane), **self._label(p)}
                 rest = [(p["key"], n, t) for n, t in enumerate(p["sents"]) if n not in have]
                 size = sum(segment.words(t, plan.pair.book) for _, _, t in rest)
                 if units and words + size > s["batch_words"]:
@@ -755,7 +904,7 @@ class Rewriter:
                 last = j
                 if words >= s["batch_words"]:
                     break
-            return {"stage": stage, "level": level, "units": units, "words": words, "plan": plan, "first": i, "retries": s["retries"], "busy": {(u[0], level) for u in units}}
+            return {"stage": stage, "level": level, "own": own, "units": units, "words": words, "plan": plan, "first": i, "retries": s["retries"], "busy": {(u[0], level, own) for u in units}}
         return None
 
     @staticmethod
@@ -766,7 +915,7 @@ class Rewriter:
 
     def _wanted(self, plan, level, i, lane=None):
         k = plan.paras[i]["key"]
-        return self.lacks(k, level, plan.pair, lane)
+        return self.lacks(k, level, plan.pair, lane, plan.person)
 
     def check_running(self, lane):
         """有新狀態時由監看執行緒呼叫：該讓路就中斷。別條線空著時不用讓，那一條會去做。"""
@@ -793,8 +942,12 @@ class Rewriter:
             plans, rules, busy = [x.plan for x in self._live() if self.serves(lane, x.plan.person)], self._rules(lane), r["busy"]
             if not plans:
                 return self._interrupt("頁面關掉了", lane)
-            wanted = {(plan.paras[i]["key"], lv) for plan in plans for _, lv, i in plan.order(rules)}
-            now = {(plan.paras[i]["key"], lv) for plan in plans for lv in plan.show for i in plan.pages[0] if plan.worth(i, lv) and self._wanted(plan, lv, i, lane)}
+
+            def one(plan, i, lv):
+                key = plan.paras[i]["key"]
+                return key, lv, self._whose(key, lv, plan.pair, plan.person)
+            wanted = {one(plan, i, lv) for plan in plans for _, lv, i in plan.order(rules)}
+            now = {one(plan, i, lv) for plan in plans for lv in plan.show for i in plan.pages[0] if plan.worth(i, lv) and self._wanted(plan, lv, i, lane)}
             if now and not now & busy and not spare():
                 self._interrupt("目前頁要先做", lane)
             elif not busy & wanted:
@@ -878,8 +1031,8 @@ class Rewriter:
                 self._partial.setdefault(x, {}).update(label)
 
     def _do_batch(self, lane, job):
-        level, plan = job["level"], job["plan"]
-        system = self.prompts.system(level, plan.pair)  # 一批從頭到尾用同一份，做到一半改了提示詞也不會記錯版本
+        level, plan, own = job["level"], job["plan"], job["own"]
+        system = self.prompts.system(level, plan.pair, whose=own)  # 一批從頭到尾用同一份，做到一半改了提示詞也不會記錯版本
         model, version, context = lane.engine.model, prompts.version_of(system), self._context(job)
         job.update(system=system, version=version, model=model, names={}, held={}, hold=False, result={})  # result＝已經存檔的句子，寫紀錄用
         if self.names and level == plan.pair.tag:
@@ -898,14 +1051,14 @@ class Rewriter:
             for turn in range(job["retries"] + 1):
                 self._request(lane, level, units, context if turn == 0 else self._context({**job, "units": units}), attempts, fresh=turn > 0)
                 # 已經存檔的段落不在 partial 裡，要先排除
-                short = [k for k in dict.fromkeys(u[0] for u in units) if not self._done(k, level, plan.pair)
-                         and any(u[0] == k and u[1] not in self._partial.get((k, level), {}) for u in units)]
+                short = [k for k in dict.fromkeys(u[0] for u in units) if (k, 0) not in job["result"]
+                         and any(u[0] == k and u[1] not in self._partial.get((k, level, own), {}) for u in units)]
                 if not short:
                     break
                 # 漏句：只重送有漏的段落，整段一起送模型才知道前後
                 # 只是譯名沒照寫的，重送那一句就好
                 held = job["held"]
-                gaps = {u[0] for u in units if u[0] in short and u[1] not in self._partial.get((u[0], level), {}) and u[:2] not in held}
+                gaps = {u[0] for u in units if u[0] in short and u[1] not in self._partial.get((u[0], level, own), {}) and u[:2] not in held}
                 units = [u for u in job["units"] if u[0] in gaps or u[0] in short and u[:2] in held]
         except Cancelled:
             status, reason = "interrupted", lane.why
@@ -926,8 +1079,8 @@ class Rewriter:
                 # 模型當掉也算這一段的：連續兩次就先跳過，不讓一段有問題的文字把模型一直弄掛。
                 # 如果其實是顯示卡的問題，後面的段落也會當，由 engine 的次數上限停下來
                 for k in dict.fromkeys(u[0] for u in units):
-                    self._fails[(k, level)] = self._fails.get((k, level), 0) + 1
-            out = [job["result"].get((u[0], u[1])) or self._partial.get((u[0], level), {}).get(u[1]) for u in job["units"]]
+                    self._fails[k, level, own] = self._fails.get((k, level, own), 0) + 1
+            out = [job["result"].get((u[0], u[1])) or self._partial.get((u[0], level, own), {}).get(u[1]) for u in job["units"]]
             while len(self._partial) > PARTIAL_MAX:
                 self._partial.pop(next(iter(self._partial)))
         source = [u[2] for u in job["units"]]
@@ -937,9 +1090,9 @@ class Rewriter:
             model=model, engine=lane.engine.version, prompt=version, params={"temperature": 0.3, "retries": job["retries"], "batch_words": self.settings.get("batch_words")},
             source=[[u[0], u[1], u[2]] for u in job["units"]], context=context, attempts=attempts, result=out,
             checks=checks.inspect(level, source, out, self.dict, plan.pair) if status == "ok" else {}, words=job["words"], seconds=round(seconds, 2),
-            tok_s=next((a["tok_s"] for a in attempts if a.get("tok_s")), None), status=status, reason=reason)
+            tok_s=next((a["tok_s"] for a in attempts if a.get("tok_s")), None), status=status, reason=reason, person=own)
         if status == "failed":
-            self.hub.send("failed", level=level, keys=list(dict.fromkeys(u[0] for u in units)), message=reason)
+            self.hub.send("failed", person=own or None, level=level, keys=list(dict.fromkeys(u[0] for u in units)), message=reason)
             time.sleep(0.5)
         with self._cv:
             lane.running = None
@@ -954,7 +1107,7 @@ class Rewriter:
     def _request(self, lane, level, units, context, attempts, fresh):
         """送一次。寫完的句子邊收邊放進 partial；fresh＝重送，比原本完整才換掉。"""
         sents = [re.sub(r"\s*\[\d+\]", "", u[2]) for u in units]  # 原文的註腳號碼會跟句子編號混在一起
-        job, pair = lane.running, lane.running["plan"].pair
+        job, pair, own = lane.running, lane.running["plan"].pair, lane.running["own"]
         texts = {p["key"]: p["sents"] for p in job["plan"].paras}
         labels = {n: no for n, u in enumerate(units, 1) if u[1] == 0 and (no := heading.label(texts[u[0]]))}  # 號碼跟名稱同一句的：只送名稱
         sents = [s[len(labels[n]):].strip() if n in labels else s for n, s in enumerate(sents, 1)]
@@ -984,7 +1137,7 @@ class Rewriter:
                     return
                 for n, text in found.items():
                     key, j, _ = units[n - 1]
-                    self._partial.setdefault((key, level), {})[j] = text
+                    self._partial.setdefault((key, level, own), {})[j] = text
                     self._settle(job, key, level)
             self._tell()
         try:
@@ -1016,7 +1169,7 @@ class Rewriter:
             if job.get("dropped"):
                 return
             for (key, j), text in change.items():
-                part = self._partial.get((key, level))
+                part = self._partial.get((key, level, job["own"]))
                 if part and j in part:
                     part[j] = text
             for key in dict.fromkeys(k for k, _ in change):
@@ -1024,11 +1177,19 @@ class Rewriter:
                 if (key, len(sents) - 1) not in job["result"]:
                     continue
                 out = [quotes.fix(level, s, change[key, j], plan.pair.book, plan.pair.native) if (key, j) in change else job["result"][key, j] for j, s in enumerate(sents)]
-                self.store.save(key, level, job["model"], job["version"], out)
+                self.store.save(key, level, job["model"], job["version"], out, job["own"])
                 if self.on_chinese:
-                    self.on_chinese(sents, out, job["model"], job["version"], plan.pair)
+                    self.on_chinese(sents, out, job["model"], job["version"], plan.pair, job["own"])
                 job["result"].update({(key, j): t for j, t in enumerate(out)})
-                self.hub.send("para", level=level, key=key, out=out)
+                self._show(job, key, out)
+
+    def _show(self, job, key, out):
+        """做好一段就推給頁面：只給自己看的只推給自己；共用的不推給「這一段有自己的」和「在等自己那一份」的人，不然會蓋掉。"""
+        level, own = job["level"], job["own"]
+        for person in [own] if own else self.hub.people():
+            o = self._own(person, job["plan"].pair, level)
+            if own or key not in o.keys and key not in o.old and self._done(key, level, job["plan"].pair, person):
+                self.hub.send("para", person=person, level=level, key=key, out=out)
 
     def _named(self, job, unit, text, fresh):
         """譯文裡的人名照表上寫。連原文的寫法都找不到的先扣著，重送那一句一次；還是沒有就用原本的。"""
@@ -1046,7 +1207,7 @@ class Rewriter:
             for key in dict.fromkeys(u[0] for u in units):
                 mine = {u[1]: got[n] for n, u in enumerate(units, 1) if u[0] == key and n in got}
                 asked = {u[1] for u in units if u[0] == key}
-                old = self._partial.setdefault((key, level), {})
+                old = self._partial.setdefault((key, level, job["own"]), {})
                 if len(mine) > len(asked & old.keys()):
                     for j in asked:
                         old.pop(j, None)
@@ -1055,35 +1216,43 @@ class Rewriter:
 
     def _settle(self, job, key, level, gaps=False):
         """整段都有了就存檔。gaps＝重送過還是漏，缺的記成 null，畫面顯示原文。"""
-        part = self._partial.get((key, level), {})
-        plan, version = job["plan"], job["version"]
+        plan, version, own = job["plan"], job["version"], job["own"]
+        x = key, level, own
+        part = self._partial.get(x, {})
         sents = next(p["sents"] for p in plan.paras if p["key"] == key)
         if len(part) < len(sents) and not gaps:
             return
         out = [quotes.fix(level, s, part.get(j), plan.pair.book, plan.pair.native) for j, s in enumerate(sents)]
-        self.store.save(key, level, job["model"], version, out)
+        self.store.save(key, level, job["model"], version, out, own)
         if level == plan.pair.tag and self.on_chinese:
-            self.on_chinese(sents, out, job["model"], version, plan.pair)
+            self.on_chinese(sents, out, job["model"], version, plan.pair, own)
         for j, t in enumerate(out):
             job["result"][(key, j)] = t
-        self._have.setdefault((plan.pair.id, level), set()).add(key)
-        self._forced.discard((key, level))
-        self._partial.pop((key, level), None)
-        self._by.pop((key, level), None)
-        self._fails.pop((key, level), None)
-        self.hub.send("para", level=level, key=key, out=out)
+        if own:
+            o = self._own(own, plan.pair, level)
+            o.keys.add(key)
+            o.old.discard(key)
+        else:
+            self._have.setdefault((plan.pair.id, level), set()).add(key)
+            for (_, pair, lv), o in self._owns.items():
+                if (pair, lv) == (plan.pair.id, level):
+                    o.shared(key, version)
+        self._forced.discard(x)
+        for d in (self._partial, self._by, self._fails):
+            d.pop(x, None)
+        self._show(job, key, out)
 
     def _fill(self, job):
         """正常做完，還有漏的補成 null。超長段落只送了一部分時，沒送的不算漏。"""
-        level = job["level"]
+        level, own = job["level"], job["own"]
         for (key, j), text in job["held"].items():
-            if not self._done(key, level, job["plan"].pair):
-                self._partial.setdefault((key, level), {}).setdefault(j, text)
+            if (key, 0) not in job["result"]:
+                self._partial.setdefault((key, level, own), {}).setdefault(j, text)
         for key in dict.fromkeys(u[0] for u in job["units"]):
-            if self._done(key, level, job["plan"].pair):
+            if (key, 0) in job["result"]:
                 continue
             sents = next(p["sents"] for p in job["plan"].paras if p["key"] == key)
-            part = self._partial.setdefault((key, level), {})
+            part = self._partial.setdefault((key, level, own), {})
             asked = {u[1] for u in job["units"] if u[0] == key}
             if asked | part.keys() >= set(range(len(sents))):
                 self._settle(job, key, level, gaps=True)

@@ -255,12 +255,12 @@ def pages(pw, name, tmp):
 MUTANTS = [
     ("", "", "", "什麼都沒改壞"),
     ("../packs/en/pack.json", "never drop it.\\n", "never drop it. \\n", "原本的提示詞一個字都沒變"),
-    ("prompts.py", "if v and v == self.version(kind, pair) else None", "or None", "對不上版本就不算"),
+    ("prompts.py", "if v and v == self.version(kind, pair, whose=whose) else None", "or None", "對不上版本就不算"),
     ("prompts.py", "if len(text) > TEXT_MAX:", "if False:", "太長：不存"),
-    ("rewrite.py", "return {r[\"key\"] for r in rows if not only or r[\"prompt\"] == only}", "return {r[\"key\"] for r in rows}", "翻到別的舊段落也重做"),
+    ("rewrite.py", "        if not only:\n            return \"1\", ()", "        if True:\n            return \"1\", ()", "翻到別的舊段落也重做"),
     ("rewrite.py", "            self._have[pair.id, lv] = self.store.all(lv, pair)\n", "", "重做：讀到的這幾頁重新做"),
     ("rewrite.py", "                for k in [k for k in x if k[1] == lv]:\n                    del x[k]\n", "                pass\n", "這一段從頭用新的"),
-    ("words.py", "return json.loads(r[\"out\"]) if r and self._counts(kind, r[\"prompt\"], pair) else None", "return json.loads(r[\"out\"]) if r else None", "查字重做"),
+    ("words.py", "if self._counts(kind, r[\"prompt\"], pair, r[\"kind\"] != name):", "if True:", "查字重做"),
     ("words.py", " or (kind == prompts.SENTENCE and not pair.same and version == self.prompts.version(pair.tag, pair))", "", "對照頁翻的照用"),
     ("server.py", "        if old[\"old\"]:\n            return {\"ask\": old}\n", "", "有舊的就先問"),
 ]

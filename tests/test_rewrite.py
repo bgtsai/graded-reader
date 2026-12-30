@@ -344,7 +344,7 @@ def run(tmp):
     check("重新改寫蓋掉舊的", len(requests()) == n0 + 1 and app.db.one("SELECT at FROM rewrite WHERE key=?", (key,))["at"] > at and app.rewriter.progress()["done"] == 5)
     control()
     app.db.run("INSERT INTO rewrite VALUES(?,?,?,?,?,?)", ("oldkey", "B1", "old.gguf:1", "oldprompt", '["old one"]', 1))
-    check("舊模型做的照樣用", c("POST", "/api/rewrite/get", {"keys": ["oldkey"], "level": "B1"})[1]["paras"] == {"oldkey": {"out": ["old one"], "model": "old.gguf:1", "prompt": "oldprompt", "current": False}})
+    check("舊模型做的照樣用", c("POST", "/api/rewrite/get", {"keys": ["oldkey"], "level": "B1"})[1]["paras"] == {"oldkey": {"out": ["old one"], "model": "old.gguf:1", "prompt": "oldprompt", "current": False, "mine": False}})
 
     # ---- 中文對照 ----
     n0 = len(requests())
@@ -377,7 +377,7 @@ def run(tmp):
     out = c("POST", "/api/rewrite/get", {"keys": [app.rewriter.plan.paras[0]["key"]], "level": "ZH"})[1]["paras"][app.rewriter.plan.paras[0]["key"]]["out"]
     check("中文漏句重送一次，還漏就空著", [bool(x) for x in out] == [True, True, False, True, True], out)
     control()
-    app.rewriter._fails[(app.rewriter.plan.paras[0]["key"], "ZH")] = 2
+    app.rewriter._fails[(app.rewriter.plan.paras[0]["key"], "ZH", 0)] = 2
     check("中文失敗分開列", app.rewriter.progress()["failed_zh"] and not app.rewriter.progress()["failed"], app.rewriter.progress())
     app.rewriter.forgive()
     check("show 不對擋掉", [plan(["x"], show=x).get("error") is not None for x in ([], ["xx"], "zh")] == [True] * 3)
@@ -533,7 +533,7 @@ MUTANTS = [
     ("rewrite.py", 'elif status == "failed":', "elif False:", "失敗的跳過、後面照做"),
     ("rewrite.py", "if x.plan and self.hub.gone_for(x.plan.client) <= GONE_S", "if x.plan", "頁面關掉後停止預先改寫"),
     ("rewrite.py", "(0 if now else self.settings", "(0 if True else self.settings", "快速翻頁不送"),
-    ("rewrite.py", " and (key, level) not in self._forced", "", "重新改寫蓋掉舊的"),
+    ("rewrite.py", " and (o.plus is not None or (key, level, 0) not in self._forced)", "", "重新改寫蓋掉舊的"),
     ("llm.py", "while not self.call.cancelled:", "while True:", "模型還沒開口也能中斷"),
     ("llm.py", "max(self._from, len(self.raw) - 5)", "len(self.raw)", "讀編號，一次 1 字"),
     ("engine.py", "if len(self._crashes) > CRASHES_MAX or hint:", "if len(self._crashes) > CRASHES_MAX:", "記憶體不夠直接說，不重試"),

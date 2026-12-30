@@ -122,6 +122,9 @@ def scan(texts, book):
     return dict(sorted(out.items(), key=lambda x: (-x[1], x[0]))[:LIST_MAX])
 
 
+KEYS = {t: ("key", "level", "model", "prompt") for t in ("rewrite", "rewrite_bin")} | {"rewrite_own": ("key", "level", "model", "prompt", "person")}   # 改譯名要一起換的存檔
+
+
 class Names:
     def __init__(self, db, books, dictionary, hub):
         self.db, self.books, self.dict, self.hub = db, books, dictionary, hub
@@ -391,11 +394,11 @@ class Names:
                 text = swap(text, f, said)
             return text
         paras = {k: segment.sentences(t, pair.book) for k, t in self.prep.texts(book_id) if found(name, t)}
-        for table in ("rewrite", "rewrite_bin"):
+        for table, names in KEYS.items():
             for k, sents in paras.items():
-                for r in self.db.all(f"SELECT key, level, model, prompt, out FROM {table} WHERE key=? AND level=?", (k, pair.tag)):
+                for r in self.db.all(f"SELECT * FROM {table} WHERE key=? AND level=?", (k, pair.tag)):
                     out = json.loads(r["out"])
-                    places.append([table, r["key"], r["level"], r["model"], r["prompt"], [[j, t, new(t)] for j, (s, t) in enumerate(zip(sents, out)) if t and found(name, s) and new(t) != t]])
+                    places.append([table, *(r[n] for n in names), [[j, t, new(t)] for j, (s, t) in enumerate(zip(sents, out)) if t and found(name, s) and new(t) != t]])
         kinds, keys = {n: answer_kind(n, pair.native) for n in ("zh", "sense")}, set()
         for s in {s for sents in paras.values() for s in sents if found(name, s)}:
             keys.add((kinds["zh"], zh_key(s, pair.book)))
@@ -405,10 +408,10 @@ class Names:
             if found(name, r["shown"]):
                 keys.add((kinds["sense"], r["sense_key"]))
         for kind, key in sorted(keys):
-            r = self.db.one("SELECT out FROM answer WHERE kind=? AND key=?", (kind, key))
-            text = json.loads(r["out"])["zh"] if r else ""
-            if text and new(text) != text:
-                places.append(["answer", kind, key, [[0, text, new(text)]]])
+            for r in self.db.all("SELECT kind, out FROM answer WHERE key=? AND (kind=? OR kind GLOB ?)", (key, kind, f"{kind}@*")):   # 大家的，和各人自己的
+                text = json.loads(r["out"])["zh"]
+                if text and new(text) != text:
+                    places.append(["answer", r["kind"], key, [[0, text, new(text)]]])
         places = [p for p in places if p[-1]]
         for p in places:
             self._put(p, p[-1])
@@ -417,7 +420,7 @@ class Names:
     def _put(self, place, changes):
         """changes＝[(第幾句, 應該是這樣, 換成)]；已經不是那樣的（重新翻過）不動。"""
         table, *key, _ = place
-        where = "kind=? AND key=?" if table == "answer" else "key=? AND level=? AND model=? AND prompt=?"
+        where = "kind=? AND key=?" if table == "answer" else " AND ".join(f"{n}=?" for n in KEYS[table])
         r = self.db.one(f"SELECT out FROM {table} WHERE {where}", key)
         if not r:
             return
@@ -431,7 +434,7 @@ class Names:
 
     def _tell(self, book_id, pair, places):
         """開著的書、單詞本跟著換。"""
-        keys = list(dict.fromkeys(p[1] for p in places if p[0] == "rewrite"))
+        keys = list(dict.fromkeys(p[1] for p in places if p[0] in ("rewrite", "rewrite_own")))
         if keys:
             self.hub.send("renamed", book_id=book_id, level=pair.tag, keys=keys)
         if any(p[0] == "answer" for p in places):

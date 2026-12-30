@@ -339,7 +339,7 @@ class Stories:
             for s in p:
                 s["zh"] = next(at)
         self.db.run("UPDATE story SET paras=?, translated=1 WHERE person=me() AND id=?", (dumps(story["paras"]), story["id"]))
-        self.words.keep(sents, out, model, prompts.version_of(system), pair)
+        self.words.keep(sents, out, model, prompts.version_of(system), pair, who.me() if any(self.prompts.apart(pair.tag, pair, who.me())) else 0)
 
     def write(self, source, lang, genre=""):
         """使用者按了：在背景寫，寫好、翻好各推一次。已經在寫就不重複。"""
