@@ -164,9 +164,10 @@ def backend(tmp):
     st = c("GET", "/api/story")[1]["story"]
     check("每一句都有中文，簡體換掉了", st["translated"] and all(x["zh"].startswith("這是第") for p in st["paras"] for x in p), st["paras"][0])
     from graded_reader.story import said
-    n = len([r for r in map(json.loads, (tmp / "ctl.json.log").read_text(encoding="utf-8").splitlines()) if "user" in r])
-    s, d = c("POST", "/api/ask/sentence", {"text": said(st["paras"][0][1])})
-    check("點整句：直接拿翻好的，不再問", d["zh"] == st["paras"][0][1]["zh"] and len([r for r in map(json.loads, (tmp / "ctl.json.log").read_text(encoding="utf-8").splitlines()) if "user" in r]) == n, d)
+    # 只看問這一句的：這時模型閒著，可能正好開始寫下一篇，那幾次請求跟這句沒有關係
+    one = said(st["paras"][0][1])
+    s, d = c("POST", "/api/ask/sentence", {"text": one})
+    check("點整句：直接拿翻好的，不再問", d["zh"] == st["paras"][0][1]["zh"] and not [r for r in map(json.loads, (tmp / "ctl.json.log").read_text(encoding="utf-8").splitlines()) if r.get("user", "").endswith(f"Sentence: {one}")], d)
 
     # 閒著先寫下一篇
     check("打開來讀了：閒著先寫下一篇", until(lambda: db.one("SELECT count(*) n FROM story WHERE translated=1")["n"] == 2), db.all("SELECT id, title, translated FROM story"))
