@@ -78,6 +78,7 @@ export class Bar {
       b.setAttribute('aria-haspopup', 'menu');
       b.setAttribute('aria-expanded', 'false');
       b.dataset.side = which;
+      b.classList.add('gr-btn-fit');
       return { node: b, name };
     };
     this.page = { one: one('one', ''), left: one('left', tr`左邊`), right: one('right', tr`右邊`) };

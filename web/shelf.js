@@ -9,7 +9,7 @@ import { prepAll } from './prep.js';
 import { opensPlain } from './plain.js';
 import { langSelect, openLine, openReady, readyBox, readyOf } from './ready.js';
 import { sidesOf, untranslated } from './sides.js';
-import { aim, keepOf, langName, put as putPage, seen, translated, twoOf, twoPick } from './two.js';
+import { keepOf, kinOf, langName, put as putPage, rewritten, seen, translated, twoOf, twoPick } from './two.js';
 import { followScheme } from './theme.js';
 
 const MOST_ROWS = 10;       // 一頁最多選到幾列
@@ -257,13 +257,13 @@ function openBook(b) {
 /** 用哪個難度打開，只影響這一本。這本沒有單獨改過就照通用設定；原文已經夠簡單的是原文（plain.js），使用者選過的照他的。 */
 function entryOf(b) {
   const level = b.level ?? b.pack.level;
-  if (b.view !== 'original' && translated(twoOf(b.pack, level, b.versions)[0])) return ''; // 這本看的是兩種翻譯
+  if (b.view !== 'original' && !rewritten(twoOf(b.pack, level, b.versions)[0])) return ''; // 這本看的是兩種翻譯，或練單字
   return b.view === 'original' || opensPlain({ pack: b.pack, grade: gradeOf(b), level, view: b.view, choice: prep.detail?.[b.id] }) ? 'original' : level;
 }
 function enter(b, v) {
-  const was = { level: b.level, view: b.view, versions: b.versions }, two = twoOf(b.pack, b.level ?? b.pack.level, b.versions), now = v === 'original' ? { view: 'original' } : translated(v) ? {} : { level: v, view: 'rewrite' };
+  const was = { level: b.level, view: b.view, versions: b.versions }, two = twoOf(b.pack, b.level ?? b.pack.level, b.versions), now = v === 'original' ? { view: 'original' } : rewritten(v) ? { level: v, view: 'rewrite' } : {};
   if (v !== 'original') { // 同一種語言的換一級；沒有在看的語言，改寫放第 1 份、翻譯放第 2 份
-    const at = two.findIndex((x) => x && aim(x)[0] === aim(v)[0]);
+    const at = two.findIndex((x) => x && kinOf(x) === kinOf(v));
     two[at >= 0 ? at : translated(v) ? 1 : 0] = v;
     const keep = keepOf(b.pack, two);
     now.versions = keep.some(Boolean) ? keep : null;
@@ -336,14 +336,14 @@ async function openUsual() {
       const codes = seen(now);
       picks.forEach((x, i) => x.set(codes[i], p.level));
       level.value = p.level;
-      alone.hidden = codes.some((c) => c !== 'original' && !translated(c));
+      alone.hidden = codes.some((c) => rewritten(c) && c !== 'original');
     };
     const change = (next) => {
       now = next;
       const { two } = now, d = { sides: { [p.code]: now.sides } };
-      p.usual = [translated(two[0]) ? two[0] : '', two[1] === (p.same ? '' : p.tag) ? '' : two[1]];
+      p.usual = [!rewritten(two[0]) ? two[0] : '', two[1] === (p.same ? '' : p.tag) ? '' : two[1]];
       d.versions = { [p.code]: p.usual };
-      if (!translated(two[0])) { [p.level] = two; d.levels = { [p.code]: p.level }; }
+      if (rewritten(two[0])) { [p.level] = two; d.levels = { [p.code]: p.level }; }
       save(d);
       draw();
     };

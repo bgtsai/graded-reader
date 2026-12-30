@@ -1867,5 +1867,9 @@
  "練單字": "Word practice",
  "{0}在書上方中間那顆選「練單字」。": "{0} Choose “Word practice” from the button at the top centre of the book.",
  "練單字 {0}": "Words {0}",
- "重新挑字": "Choose again"
+ "重新挑字": "Choose again",
+ "原文大約是 {0}，你要的難度是 {1}，不用改寫。要改寫就把下面那一級打開。": "The original is about {0} and you want {1}, so it isn’t rewritten. To rewrite it anyway, turn that level on below.",
+ "跟著你讀的樣子：這本用原文讀，不用改寫。": "Follows how you read: you read this book in the original, so nothing is rewritten.",
+ "跟著你讀的樣子：畫面上看得到哪一種就做哪一種。換了語言或難度就改做新的。": "Follows how you read: whatever is on the page is prepared. Changing the language or level makes the new one instead.",
+ "跟著你讀的樣子：這本的難度是 {0}。換了難度就改做新的。": "Follows how you read: this book is at level {0}. Changing the level makes the new one instead."
 }

@@ -1268,7 +1268,7 @@ def prompts_try(app, req):
     if kind == SENSE and (not word or len(word) > WORD_MAX):
         raise HttpError(400, tr("還沒填要查的字，或太長了。"))
     sents, begin = segment.sentences(passage, pair.book) if pair.can(kind) else [passage], time.monotonic()
-    ask = (prompts.sense(system, word, passage) if kind == SENSE else prompts.translate(system, passage) if kind == SENTENCE
+    ask = (prompts.sense(system, word, passage, same=pair.same) if kind == SENSE else prompts.translate(system, passage, hints=pair.book.hints) if kind == SENTENCE
            else prompts.messages(kind, sents, pair, system=system))
     raw = app.rewriter.ask(ask, 300 + 4 * count, TRY_S, slot="try")
     if pair.can(kind):
@@ -1277,7 +1277,7 @@ def prompts_try(app, req):
         out = [lines.get(n) for n in range(1, len(sents) + 1)]
     else:
         out = [" ".join(raw.split()) or None]
-    if kind not in pair.levels and app.dict and pair.to(kind).native.post == "zh-hant":
+    if app.dict and (pair.book.code == "zh-Hant" if kind in pair.levels else pair.to(kind).native.post == "zh-hant"):
         out = [t and app.dict.traditional(t) for t in out]
     return {"source": sents, "out": out, "raw": "" if any(out) else raw[:300], "seconds": round(time.monotonic() - begin, 1)}
 

@@ -94,7 +94,7 @@ COMMON = ("code", "name", "self", "tested", "by")   # 兩部分都用得到的�
 class Book:
     """書的語言。"""
     def __init__(self, d):
-        _known(d, (*COMMON, "say", "levels", "level", "rewrite", "split", "words", "names", "quotes", "detect", "grade", "dictionary"))
+        _known(d, (*COMMON, "say", "levels", "level", "rewrite", "hints", "split", "words", "names", "quotes", "detect", "grade", "dictionary"))
         self.code, self.name, self.own = _code(d), _text(d, "name", 40), _text(d, "self", 40)
         self.say = d.get("say") or self.code
         _need(isinstance(self.say, str) and CODE.fullmatch(self.say), "say", tr("要是語言代碼，例如 en-US"))
@@ -115,6 +115,9 @@ class Book:
         _need(self.level in self.levels, "level", tr("要是上面其中一級"))
         rewrite = _text(d, "rewrite", must=("{LEVEL}", "{RULES}"))
         self.prompts = {lv: rewrite.replace("{LEVEL}", lv).replace("{RULES}", self.rules[lv]) for lv in self.levels}
+
+        # 從這種語言翻成別種時要注意的（省略主詞、沒有時態、人名怎麼寫）。放在使用者訊息裡，提示詞的版本不會變
+        self.hints = _text(d, "hints", 1200) if "hints" in d else ""
 
         s = _part(d, "split", ("end", "space", "gap", "open", "close", "abbr", "soft", "alone", "glue", "said"))
         for key in ("end", "open", "close"):

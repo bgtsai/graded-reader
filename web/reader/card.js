@@ -6,7 +6,7 @@ import { madeText } from './marks.js';
 import { spansOf } from './position.js';
 import { namesDo, swapped } from '../names.js';
 import { speaker, voice } from '../say.js';
-import { mixed, translated } from '../two.js';
+import { mixed, rewritten, translated } from '../two.js';
 import { api } from './store.js';
 import { countWords, readable } from './tongue.js';
 import { caretAt, findWord, looseSentence, said, wordAt } from './words.js';
@@ -167,6 +167,7 @@ export class Card {
     if (!where?.text || !readable(where.text)) return;
     const source = this.sourceOf(where.hit);
     if (source) { this.original(where.hit, source); return; }
+    if (this.flow.pack.same) return; // 書就是母語寫的：整句沒有東西要翻
     const mine = this.show(where.range, where, tr`整句`);
     this.both(where, where.range);
     this.zh = el('div', 'gr-ctx');
@@ -189,14 +190,14 @@ export class Card {
     }
     if (flow.inCompare(node)) return this.whereInCompare(node, hit, cfi());
     const p = flow.ch.els[hit.i], span = spansOf(p)?.[hit.n], { text, before } = flow.original(hit), r = flow.rangeOf(hit);
-    const made = span && !span.classList.contains('gr-gap'), code = made ? flow.codeOf(flow.kinds[0], p) : '', level = translated(code) ? '' : code;
+    const made = span && !span.classList.contains('gr-gap'), code = made ? flow.codeOf(flow.kinds[0], p) : '', level = rewritten(code) ? code : '';
     return { text, before, hit, level, code, zh: translated(code), key: flow.ch.paras[hit.i].key, shown: level ? madeText(span) : text, cfi: cfi(r), range: r };
   }
 
   whereInCompare(node, hit, cfi) {
     const { flow } = this, one = flow.cmp.find2(hit).find((x) => x.side === hit.side), { text, before } = flow.original(hit), r = node.ownerDocument.createRange();
     r.selectNodeContents(one?.el ?? node);
-    const made = !!one?.made, code = made && hit.side !== 'original' ? flow.codeOf(hit.side, flow.ch.els[hit.i]) : '', level = translated(code) ? '' : code;
+    const made = !!one?.made, code = made && hit.side !== 'original' ? flow.codeOf(hit.side, flow.ch.els[hit.i]) : '', level = rewritten(code) ? code : '';
     return { text, before, hit, level, code, zh: translated(code), key: flow.ch.paras[hit.i].key, shown: level ? madeText(one.el) : text, cfi, range: r };
   }
 

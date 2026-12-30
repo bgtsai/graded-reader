@@ -121,7 +121,7 @@ class Words:
         if old and (not simpler or old["simple"] is not None):
             return old
         system = self.prompts.system(prompts.SENSE, pair)
-        raw = rewriter.ask(prompts.sense(system, word, sentence, simpler), 80, slot="card", book_id=book_id)
+        raw = rewriter.ask(prompts.sense(system, word, sentence, simpler, pair.same), 80, slot="card", book_id=book_id)
         first, _, rest = raw.strip().partition("\n")
         out = {"zh": self._clean(first, pair), "simple": None}
         if simpler:
@@ -139,7 +139,7 @@ class Words:
         if old:
             return old
         names = self.names.of(book_id, [text], pair) if self.names else {}
-        raw = rewriter.ask(prompts.translate(system, text, before, self.names.note(names, pair) if names else ""), 600, slot="card", book_id=book_id)
+        raw = rewriter.ask(prompts.translate(system, text, before, self.names.note(names, pair) if names else "", pair.book.hints), 600, slot="card", book_id=book_id)
         got = self._clean(raw, pair)
         out = {"zh": self.names.fix(text, got, names)[0] if names else got}
         if out["zh"]:
@@ -155,17 +155,17 @@ class Words:
             pair = self._pair(r["lang"])
             if pair and not pair.same and self._fails.get(r["zh_key"], 0) < IDLE_FAILS:
                 names = self.names.of(r["book_id"], [r["sentence"]], pair) if self.names else {}
-                return self._job("zh", r["zh_key"], prompts.translate(self.prompts.system(prompts.SENTENCE, pair, whose=r["person"]), r["sentence"], names=self.names.note(names, pair) if names else ""), 600, model,
+                return self._job("zh", r["zh_key"], prompts.translate(self.prompts.system(prompts.SENTENCE, pair, whose=r["person"]), r["sentence"], names=self.names.note(names, pair) if names else "", hints=pair.book.hints), 600, model,
                                  lambda zh, s=r["sentence"]: {"zh": self.names.fix(s, zh, names)[0] if names else zh}, pair, r["person"])
         for r in self.db.all("SELECT c.surface, c.shown, c.sense_key, w.lang, w.person FROM click c JOIN word w ON w.id=c.word_id"
                              f" WHERE {theirs} AND NOT EXISTS(SELECT 1 FROM answer a WHERE a.key=c.sense_key AND a.kind IN {mine_sql(kinds['sense'], 'w.person')}) AND w.zh='' AND c.shown<>'' AND w.removed_at IS NULL ORDER BY c.id DESC"):
             pair = self._pair(r["lang"])
             if pair and self._fails.get(r["sense_key"], 0) < IDLE_FAILS:
-                return self._job("sense", r["sense_key"], prompts.sense(self.prompts.system(prompts.SENSE, pair, whose=r["person"]), r["surface"], r["shown"]), 80, model, lambda zh: {"zh": zh, "simple": None}, pair, r["person"])
+                return self._job("sense", r["sense_key"], prompts.sense(self.prompts.system(prompts.SENSE, pair, whose=r["person"]), r["surface"], r["shown"], same=pair.same), 80, model, lambda zh: {"zh": zh, "simple": None}, pair, r["person"])
         bare = self._bare(kinds["sense"], theirs)
         if bare:
             word, key, pair, person = bare
-            return self._job("sense", key, prompts.sense(self.prompts.system(prompts.SENSE, pair, whose=person), word, ALONE), 80, model, lambda zh: {"zh": zh, "simple": None}, pair, person)
+            return self._job("sense", key, prompts.sense(self.prompts.system(prompts.SENSE, pair, whose=person), word, ALONE, same=pair.same), 80, model, lambda zh: {"zh": zh, "simple": None}, pair, person)
         return None
 
     def _bare(self, name, theirs):

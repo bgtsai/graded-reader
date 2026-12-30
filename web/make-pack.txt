@@ -14,7 +14,7 @@ Read these first:
 Requirements:
 1. Output valid JSON only, UTF-8, with exactly the fields described in the rules. Unknown fields are rejected.
 2. Outermost level: "format": 2, the language code, its English name, its own name, the country code for the flag, and the three-letter codes that book libraries use for it.
-3. "book": use the level names learners of this language really use, from easy to hard. Write the rewriting rules in English, but always tell the model to write in the language of the book. Keep {LEVEL} and {RULES} in "rewrite".
+3. "book": use the level names learners of this language really use, from easy to hard. Write the rewriting rules in English, but always tell the model to write in the language of the book. Keep {LEVEL} and {RULES} in "rewrite". If translators often go wrong with this language (missing subjects, no tenses, names in another script), say what to watch for in "hints", in English.
 4. "book": only if names of people and places start with a capital letter and ordinary nouns do not, add "names": {"skip": [...]} with capitalized words that are not names (months, weekdays, nationalities, titles).
 5. "book": list the abbreviations of this language that end with a period but do not end a sentence.
 6. common.txt: 5,000 to 100,000 words, lower case, UTF-8, taken from a real frequency list whose license allows sharing (for example the "large" lists of wordfreq). Never make the order up yourself. For languages without spaces list words, not characters: the program uses the list to find the words. In "book" write "grade" (see "分級資料" in the rules) and try it on a few books you know.

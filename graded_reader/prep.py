@@ -385,7 +385,7 @@ class Prep:
     def every(self, book):
         """這本書書架上要數的每一份：自己母語的那幾種，加上現在看的兩份、同一種語言的其他難度、親手選過的。"""
         pair = book["pair"]
-        more = [k for one in book["two"] for k in ([one] if mixed(one) else pair.family(one) if translated(one) else [])]
+        more = [k for one in book["two"] for k in (pair.family(one) if mixed(one) or translated(one) else [])]
         return list(dict.fromkeys([*pair.work, *more, *(k for k in book["choice"].get("kinds", []) if pair.can(k))]))
 
     def counted(self, book_id):

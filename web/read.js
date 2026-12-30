@@ -12,7 +12,7 @@ import { MIN_WIDTH } from './reader/compare.js';
 import { useScript } from './hanzi.js';
 import { opensPlain } from './plain.js';
 import { sidesOf, untranslated } from './sides.js';
-import { translated, twoOf } from './two.js';
+import { rewritten as isRewrite, twoOf } from './two.js';
 import { dressReader } from './reader/dress.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
@@ -55,7 +55,7 @@ async function main() {
     const { values } = settings, level = book.pack?.levels.includes(book.state.level) ? book.state.level : book.pack?.level;
     const two = book.pack ? twoOf(book.pack, level, book.state.versions) : null;
     if (two && !two[1]) untranslated(values);
-    const rewritten = !translated(two?.[0]) && (values.mode === 'rewrite' || (values.mode === 'compare' && [values.compare_left, values.compare_right].includes('simple')));
+    const rewritten = isRewrite(two?.[0]) && (values.mode === 'rewrite' || (values.mode === 'compare' && [values.compare_left, values.compare_right].includes('simple')));
     const plain = rewritten && opensPlain({ pack: book.pack, grade: book.grade, level, view: book.state.view, choice: book.state.prep });
     enter(values, plain ? 'original' : book.state.view);
     let hint = plain ? tr`原文大約是 ${book.grade.level}，不用改寫，直接看原文` : '';

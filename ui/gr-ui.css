@@ -88,6 +88,7 @@
 .gr .gr-raised:active{box-shadow:var(--gr-raise-sh-press)}
 
 .gr .gr-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--gr-s1);flex:0 0 auto;width:var(--gr-col);height:var(--gr-h);padding:0;border-radius:var(--gr-r);white-space:nowrap;cursor:pointer}
+.gr .gr-btn-fit{width:auto;min-width:var(--gr-col);padding:0 var(--gr-s3)} /* 字會變、長短不一（工具列現在看哪一種：「English B1」）：至少一格，放不下就變寬 */
 .gr .gr-btn2{width:calc(var(--gr-col)*2 + var(--gr-s2))}
 .gr .gr-btn[aria-disabled="true"]{opacity:.45;cursor:default;box-shadow:inset 0 0 0 1px var(--gr-line);background:none}
 .gr .gr-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--gr-h);height:var(--gr-h);padding:0;border-radius:var(--gr-r);cursor:pointer}

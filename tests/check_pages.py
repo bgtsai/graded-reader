@@ -497,6 +497,33 @@ def pages(c, book):
             c.rest(300)
         finally:
             c.app.settings.update(was)
+    def drill(what):
+        """練單字：這本左邊換成翻成某一級的（工具列的字最長）、右邊練單字；shelf 看書架、sets 看要處理什麼、level 打開難度那顆。"""
+        c.app.settings.update({"languages": ["en", "fr", "ja", "zh-Hant"], "prep": False})
+        pair = c.app.books.pair(book)
+        lang, to = pair.practice()[0], next(n for n in ("fr", "ja") if n not in (pair.book.code, pair.native.code))
+        kind = f"{'' if pair.same else pair.tag}~{lang.code}@{lang.levels[1]}"
+        wide = c.pg.viewport_size["width"] >= 900
+        was = {k: c.app.settings.get(k) for k in ("mode", "sides", "single")}
+        c.app.settings.update({"mode": "compare" if wide else "zh", "single": "zh", "sides": {pair.book.code: ["simple", "zh"]}})
+        c.app.books.set_state(book, {"versions": [f"T-{to}@B1", kind], "view": None})
+        try:
+            if what in ("shelf", "sets"):
+                go("/")
+                c.until("[...document.querySelectorAll('.gr-ready .gr-lang')].some((e) => e.checkVisibility() && e.nextElementSibling)")
+                if what == "sets":
+                    c.pg.locator(f'[data-book="{book}"] .gr-trio-set').first.click()
+                    c.rest(300)
+                return
+            c.open(book)
+            c.pg.mouse.move(400, 3)
+            c.rest(400)
+            if what == "level":
+                c.pg.locator(".read-center .gr-pill:visible").first.click()
+                c.rest(300)
+        finally:
+            c.app.settings.update(was)
+            c.app.books.set_state(book, {"versions": None})
     return {
         "書架": lambda: go("/"),
         "書架 好幾頁": lambda: (many(), go("/"), c.pg.locator(".s-foot .gr-btn").last.wait_for(), c.rest(300), c.js("document.querySelectorAll('.s-part')[1].scrollIntoView()"), c.rest(100), c.app.settings.update({"folder_path": "", "library_rows": 3})),
@@ -580,6 +607,10 @@ def pages(c, book):
         "閱讀 匯出書籤": lambda: marked("export"),
         "閱讀 搜尋": lambda: search("the"),
         "閱讀 搜尋 找不到": lambda: search("zzyzx"),
+        "練單字 書架": lambda: drill("shelf"),
+        "練單字 要處理什麼": lambda: drill("sets"),
+        "練單字 閱讀": lambda: drill(""),
+        "練單字 難度那顆": lambda: drill("level"),
         "選單 單頁看哪一種": lambda: tongues("rewrite") if c.pg.viewport_size["width"] >= 700 else reading(),
         "選單 左右放什麼": lambda: tongues("compare") if c.pg.viewport_size["width"] >= 900 else reading(),
         **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},

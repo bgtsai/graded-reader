@@ -365,13 +365,13 @@ export class Flow {
     if (this.mode === 'original') return S('idle', tr`看原文`);
     if (!this.ch?.paras) return this.error ? S('bad', this.error) : S('idle', tr`正在讀這一章`);
     const page = this.pages[0], { kinds } = this, want = page.filter((i) => kinds.some((k) => this.wanted(i, k))), left = kinds.filter((k) => this.pending(k).length);
-    const zhOnly = kinds.every((k) => this.foreign(k)), done1 = kinds.every((k) => mixed(this.levelOf(k))) ? tr`已經換好` : zhOnly ? tr`已經翻好` : tr`已改寫`;
+    const drill = (k) => mixed(this.levelOf(k)), zhOnly = kinds.every((k) => this.foreign(k) || drill(k)), done1 = kinds.every(drill) ? tr`已經換好` : zhOnly ? tr`已經翻好` : tr`已改寫`;
     if (!want.length) return S('idle', zhOnly ? tr`這一頁不用翻譯` : tr`這一頁不用改寫`);
     const gaps = want.reduce((n, i) => n + (this.gapsOf(i)), 0);
     if (!left.length) return gaps ? S('warn', done1, { gaps }) : S('ok', done1, { gaps });
     // 哪一種先好就先換哪一種，不用等另一種
     const go = left.filter((k) => this.waiting(k));
-    if (go.length) return S('ok', tr`${go.map((k) => (this.foreign(k) ? nameOf(this.pack, this.levelOf(k)) : tr`改寫`)).join(tr`和`)}好了，點一下書頁就換`, { ring: 1, green: true, gaps });
+    if (go.length) return S('ok', tr`${go.map((k) => (this.foreign(k) || drill(k) ? nameOf(this.pack, this.levelOf(k)) : tr`改寫`)).join(tr`和`)}好了，點一下書頁就換`, { ring: 1, green: true, gaps });
     const lines = left.includes('simple') ? this.pending() : [], shown = lines.map((i) => this.shown.get(this.ch.els[i])).find(Boolean);
     const original = (this.readsOriginal && lines.some((i) => !this.shown.has(this.ch.els[i]))) || (this.mode === 'zh' && this.pending('zh').some((i) => !this.zh.has(this.ch.els[i])));
     if (this.error) return S('bad', this.error, { gaps, original });
@@ -414,7 +414,7 @@ export class Flow {
     if (s.green && !this.green) this.greenAt = performance.now();
     this.green = !!s.green;
     const why = s.engine || s.kind === 'bad' ? s.text.replace(/，約.*$/, '') : '', ready = (k) => this.cmp.on && this.ch?.paras && this.waiting(k);
-    const says = (k) => (this.foreign(k) ? (ready(k) ? tr`${tongueOf(this.pack, this.levelOf(k))}好了，點一下就換` : why || tr`翻譯中`) : ready(k) ? tr`改寫好了，點一下就換` : why || tr`改寫中`);
+    const drill = (k) => mixed(this.levelOf(k)), says = (k) => (drill(k) ? (ready(k) ? tr`${nameOf(this.pack, this.levelOf(k))}好了，點一下就換` : why || tr`${nameOf(this.pack, this.levelOf(k))}，正在挑字${''}`) : this.foreign(k) ? (ready(k) ? tr`${tongueOf(this.pack, this.levelOf(k))}好了，點一下就換` : why || tr`翻譯中`) : ready(k) ? tr`改寫好了，點一下就換` : why || tr`改寫中`);
     this.cmp.status({ simple: says('simple'), zh: says('zh') });
     this.onState({ ...s, pack: this.pack, level: this.level, two: this.two, main: this.main, codes: this.codes, mode: this.mode, kinds: this.kinds, left: this.settings.compare_left, right: this.settings.compare_right, narrow: this.narrow, blocked: this.blocked, engineState: this.engine, ahead: this.told && this.mode !== 'original' ? this.progress?.ahead ?? null : null });
   }

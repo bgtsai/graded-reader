@@ -56,12 +56,12 @@ def numbers(source, out, han):
     return lost
 
 
-def strange(source, out, script):
-    """混進別的文字：不是這種語言用的，原文裡也沒有。"""
+def strange(source, out, script, own=()):
+    """混進別的文字：不是這種語言用的，原文裡也沒有。own＝翻譯時書自己的文字：原文裡一定有，留在譯文裡就是沒翻。"""
     fine = MIX.get(script, (script,))
     out = "".join(c for c in out if c not in MARKS)
     for name, look in OTHER.items():
-        if name not in fine and name != "latin" and (m := look.findall(out)) and not look.search(source):
+        if name not in fine and name != "latin" and (m := look.findall(out)) and (name in own or not look.search(source)):
             return ["".join(m)[:12]]
     if script in ("han", "kana", "hangul", "thai"):
         have = source.lower()
@@ -115,7 +115,7 @@ class Doubt:
         han, words, found = script in ("han", "kana"), segment.words(source, pair.book), []
         if lost := numbers(source, out, han):
             found.append(("number", lost))
-        if odd := strange(source, out, script):
+        if odd := strange(source, out, script, MIX.get(pair.book.look, (pair.book.look,)) if turn else ()):
             found.append(("script", odd))
         if words >= LEAST_WORDS:
             if length(out, script) < SHORT * words:

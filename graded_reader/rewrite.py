@@ -1159,7 +1159,7 @@ class Rewriter:
         got = {}
 
         def take(found):
-            if translated(level) and pair.native.post == "zh-hant" and self.dict:
+            if self.dict and (pair.native.post == "zh-hant" if translated(level) else pair.book.code == "zh-Hant"):   # 改寫中文書也會混進簡體字
                 found = {n: self.dict.traditional(t) for n, t in found.items()}
             found = {n: heading.put(labels[n], t) if n in labels else t for n, t in found.items()}
             if job["names"]:

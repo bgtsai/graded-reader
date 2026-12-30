@@ -1867,5 +1867,9 @@
  "練單字": "Vocabulaire",
  "{0}在書上方中間那顆選「練單字」。": "{0} Choisissez « Vocabulaire » avec le bouton en haut au centre du livre.",
  "練單字 {0}": "Mots {0}",
- "重新挑字": "Choisir encore"
+ "重新挑字": "Choisir encore",
+ "原文大約是 {0}，你要的難度是 {1}，不用改寫。要改寫就把下面那一級打開。": "Le texte original est à peu près au niveau {0} et vous voulez {1} : il n’est pas réécrit. Pour le réécrire quand même, activez ce niveau ci-dessous.",
+ "跟著你讀的樣子：這本用原文讀，不用改寫。": "Suit votre lecture : vous lisez ce livre dans le texte original, rien n’est réécrit.",
+ "跟著你讀的樣子：畫面上看得到哪一種就做哪一種。換了語言或難度就改做新的。": "Suit votre lecture : ce qui est affiché est préparé. Si vous changez de langue ou de niveau, c’est le nouveau choix qui est préparé.",
+ "跟著你讀的樣子：這本的難度是 {0}。換了難度就改做新的。": "Suit votre lecture : ce livre est au niveau {0}. Si vous changez de niveau, c’est le nouveau qui est préparé."
 }

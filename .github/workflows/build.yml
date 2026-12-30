@@ -122,7 +122,7 @@ jobs:
           $env:FAKE_LLAMA = "$pwd\fake\llama-server"
           $bad = @()
           foreach ($t in "packs", "backend", "place", "rewrite", "desktop", "safety", "upgrade", "doubt") { "== $t"; python -u "tests/test_$t.py"; if ($LASTEXITCODE) { $bad += $t } }
-          foreach ($t in "prompts", "sources", "flow", "panel", "share", "shelf", "peek", "teller", "words", "compare", "counter", "hold", "heading", "zh", "mix", "prep", "newbook", "marks", "grade", "made", "usual", "review", "story", "lan", "langs", "content", "tongues", "getpack", "menu", "script", "names", "people", "permit", "own", "versions") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
+          foreach ($t in "prompts", "sources", "flow", "panel", "share", "shelf", "peek", "teller", "words", "compare", "counter", "hold", "heading", "zh", "mix", "zh_book", "prep", "newbook", "marks", "grade", "made", "usual", "review", "story", "lan", "langs", "content", "tongues", "getpack", "menu", "script", "names", "people", "permit", "own", "versions") { "== $t"; python -u "tests/test_$t.py" firefox | Select-String -NotMatch "^ok "; if ($LASTEXITCODE) { $bad += $t } }
           if ($bad) { "沒過：$bad"; exit 1 }
           exit 0
 

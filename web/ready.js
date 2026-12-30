@@ -5,13 +5,13 @@ import { cost, money, tokens } from './cost.js';
 import { namesRow } from './names.js';
 import { span } from './prep.js';
 import { api } from './reader/store.js';
-import { aim, langName, nameOf, tongueOf, translated } from './two.js';
+import { aim, kinOf, langName, mixed, nameOf, rewritten, tongueOf, translated } from './two.js';
 
 /** 這本書可以準備哪幾種：各級改寫＋翻譯。pack＝這本書的語言（packs.py 的 public）。 */
 /** d＝小程式回報的這一本：多了別種語言、指定難度的翻譯。 */
 export const kindsOf = (pack, d) => (d ? Object.keys(d.share) : [...pack.levels, ...(pack.same ? [] : [pack.tag])]);
 export { langName };
-const long = (k, pack) => (translated(k) ? tr`${nameOf(pack, k)}翻譯` : tr`改寫 ${k}`);
+const long = (k, pack) => (mixed(k) ? `${tr`練單字 ${langName(mixed(k).lang)}`} ${mixed(k).level}` : translated(k) ? tr`${nameOf(pack, k)}翻譯` : tr`改寫 ${k}`);
 /** 做了百分之幾；沒有全部做完就不寫 100。 */
 const percent = ([have, all]) => (have >= all ? 100 : have ? Math.max(1, Math.min(99, Math.floor((100 * have) / all))) : 0);
 
@@ -58,10 +58,16 @@ export function readyBox(title, pack, on, away = new Set()) {
     back.addEventListener('click', () => on.level(x.tag));
     return { x, auto, back, name, steps, ...lane('zh', name, [auto, back], rungs(steps, tr`${name}翻譯的難度`, x.levels.length ? (i) => on.level(`${x.tag}@${steps[i]}`) : null)) };
   });
+  // 練單字也是一種一條，看的時候才有；換進去的是別種語言的字，級數照那種語言的
+  const drills = (pack.mix ?? []).map((m) => {
+    const kin = `${pack.same ? '' : pack.tag}~${m.code}`, name = tr`練單字 ${langName(m.code, m.own)}`;
+    return { kin, name, steps: m.levels, ...lane('zh', name, [], rungs(m.levels, tr`${name}的難度`, (i) => on.level(`${kin}@${m.levels[i]}`))) };
+  });
   return { node, more, show(r, entry, grade, two = []) {
     act = r.act;
-    const tags = two.map((k) => aim(k)[0]).filter(Boolean), seen = tags.length ? tags : [pack.tag];
+    const tags = two.map((k) => aim(k)[0]).filter(Boolean), seen = tags.length || pack.same ? tags : [pack.tag]; // 母語寫的書沒有翻譯，選了才有
     for (const t of theirs) t.line.hidden = t.node.hidden = !seen.includes(t.x.tag);
+    for (const d of drills) d.line.hidden = d.node.hidden = !two.some((k) => kinOf(k) === d.kin);
     for (const x of [node, more]) x.hidden = ![...x.children].some((e) => !e.hidden); // 一塊裡的東西都收起來了，不留空的框
     reword(state.text, r.text);
     const queued = r.at >= 0 && r.last > 0;
@@ -79,7 +85,7 @@ export function readyBox(title, pack, on, away = new Set()) {
       ...rows.map((x, i) => (i === own ? { state: 'ok', n: original, say: tr`看原文，原文大約就是 ${x.kind}`, on: entry === 'original' || entry === x.kind }
         : { state: colour(x), n: number(x), say: tr`看 ${x.kind}：${x.percent ? tr`做好 ${x.percent}%` : tr`還沒做`}`, on: entry === x.kind }))]);
     for (const { x, auto, back, name, steps, node: bar, set } of theirs.filter((t) => !t.node.hidden)) {
-      const now = two.find((k) => aim(k)[0] === x.tag) ?? x.tag, free = now === x.tag, of = (kind) => r.rows.find((w) => w.kind === kind) ?? { kind, percent: 0, want: false };
+      const now = two.find((k) => kinOf(k) === x.tag) ?? x.tag, free = now === x.tag, of = (kind) => r.rows.find((w) => w.kind === kind) ?? { kind, percent: 0, want: false };
       auto.hidden = !free;
       back.hidden = free;
       // 難度自動的：畫在估計的那一級。不知道原文多難、或那種語言分的級數不一樣多，就估不出落在哪一級：只留一格，不寫級數
@@ -92,6 +98,12 @@ export function readyBox(title, pack, on, away = new Set()) {
         const one = of(`${x.tag}@${l}`);
         return { state: colour(one), n: number(one), on: now === one.kind, say: tr`看${name} ${l}：${one.percent ? tr`做好 ${one.percent}%` : tr`還沒做`}` };
       }), free && !whole && grade ? grade.at : null);
+    }
+    for (const d of drills.filter((x) => !x.node.hidden)) {
+      d.set(d.steps.map((l) => {
+        const kind = `${d.kin}@${l}`, one = r.rows.find((w) => w.kind === kind) ?? { kind, percent: 0, want: false };
+        return { state: colour(one), n: number(one), on: two.includes(kind), say: tr`看${d.name} ${l}：${one.percent ? tr`做好 ${one.percent}%` : tr`還沒做`}` };
+      }), null);
     }
     return lamp;
   } };
@@ -214,7 +226,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     let left = 0;
     for (const r of rows) {
       const [have, all] = it.share[r.kind] ?? [0, 0], words = all - have, on = want.has(r.kind);
-      r.li.hidden = !!aim(r.kind)[0] && r.kind !== pack.tag && !on && !have && !it.gone?.[r.kind] && !it.two.includes(r.kind); // 別種語言、指定難度的翻譯：用得到的才列
+      r.li.hidden = !rewritten(r.kind) && r.kind !== pack.tag && !on && !have && !it.gone?.[r.kind] && !it.two.includes(r.kind); // 別種語言、指定難度的翻譯：用得到的才列
       const p = percent([have, all]), n = need(r.kind, words);
       r.own.hidden = it.grade !== r.kind;
       r.sw.set(on);
@@ -226,7 +238,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       setOff(r.drop, !have, tr`還沒有做好的可以刪`);
       if (have) r.drop.title = tr`刪掉做好的${long(r.kind, pack)}`;
       r.note.textContent = p === 100 ? tr`已完成` : gone ? tr`已刪掉，30 天內可以復原` : tr`做好 ${p}%，還要${write(n) || tr`做 ${words.toLocaleString()} 字`}`;
-      if (!on && !have && !gone && it.grade && KINDS.indexOf(it.grade) <= KINDS.indexOf(r.kind) && !translated(r.kind)) { // 要強行改寫就從這裡
+      if (!on && !have && !gone && it.grade && KINDS.indexOf(it.grade) <= KINDS.indexOf(r.kind) && rewritten(r.kind)) { // 要強行改寫就從這裡
         const cost = write(n) || tr`要做 ${words.toLocaleString()} 字`;
         r.note.textContent = it.grade === r.kind ? tr`原文大約就是 ${r.kind}，通常不用改寫。還是要改寫就打開，${cost}` : tr`原文比 ${r.kind} 簡單，通常不用改寫。還是要改寫就打開，${cost}`;
       }
@@ -236,8 +248,14 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       sum.tokens += n.tokens ?? 0;
       sum.cost = n.cost == null || sum.cost === null ? null : sum.cost + n.cost;
     }
-    what.textContent = mode === 'auto' && it.plain ? tr`原文大約是 ${it.grade}，你要的難度是 ${it.level}，不用改寫；看得到中文的時候做中文。要改寫就把下面那一級打開。` : mode === 'auto' && it.view === 'original' ? tr`跟著你讀的樣子：這本用原文讀，不用改寫；看得到中文的時候做中文。` : mode === 'auto' ? tr`跟著你讀的樣子：這本的難度是 ${it.level}，看得到中文的時候也做中文。換了難度就改做新的。` : mode === 'off' ? tr`只在你讀的時候做那幾頁。已經做好的都留著。` : outside ? tr`選好之後按〔開始處理〕才會送出去、開始花錢。` : tr`只做你打開的這幾種。已經做好的都留著。`;
-    sees.textContent = it.view === 'original' || (it.plain && !it.view) ? tr`打開時看原文` : tr`打開時看 ${it.level}`;
+    // 平常的樣子（改寫＋母語的翻譯）照舊寫；別的（母語寫的書、別種語言、練單字）沒有「中文」可以講
+    const level = it.level, plain = it.grade, home = it.two[1] === pack.tag;
+    const auto = it.plain ? (home ? tr`原文大約是 ${plain}，你要的難度是 ${level}，不用改寫；看得到中文的時候做中文。要改寫就把下面那一級打開。` : tr`原文大約是 ${plain}，你要的難度是 ${level}，不用改寫。要改寫就把下面那一級打開。`)
+      : it.view === 'original' ? (home ? tr`跟著你讀的樣子：這本用原文讀，不用改寫；看得到中文的時候做中文。` : tr`跟著你讀的樣子：這本用原文讀，不用改寫。`)
+        : !rewritten(it.two[0]) || (it.two[1] && !home) ? tr`跟著你讀的樣子：畫面上看得到哪一種就做哪一種。換了語言或難度就改做新的。`
+          : home ? tr`跟著你讀的樣子：這本的難度是 ${level}，看得到中文的時候也做中文。換了難度就改做新的。` : tr`跟著你讀的樣子：這本的難度是 ${level}。換了難度就改做新的。`;
+    what.textContent = mode === 'auto' ? auto : mode === 'off' ? tr`只在你讀的時候做那幾頁。已經做好的都留著。` : outside ? tr`選好之後按〔開始處理〕才會送出去、開始花錢。` : tr`只做你打開的這幾種。已經做好的都留著。`;
+    sees.textContent = it.view === 'original' || (it.plain && !it.view) ? tr`打開時看原文` : tr`打開時看 ${rewritten(it.two[0]) ? level : long(it.two[0], pack)}`;
     own.textContent = it.own ? tr`只有這本單獨改過` : tr`照通用設定`;
     follow.hidden = !it.own;
     total.textContent = !want.size ? '' : !left ? tr`選的都已完成` : tr`選的還要${write(sum) || tr`一些時間`}`;
@@ -323,7 +341,7 @@ function saveAs(book, prep) {
     if (!now && Date.now() - last < LOOK_MS) return;
     last = Date.now();
     try { ({ kinds } = await api('GET', `/api/books/${book.id}/newbook`)); } catch (e) { note.textContent = e.message; return; }
-    const list = Object.keys(kinds).filter(made).flatMap((k) => (translated(k) ? [[k, nameOf(pack, k)], ...(k === pack.tag ? [['BOTH', tr`原文＋${native}`]] : [])] : [[k, tr`改寫 ${k}`]])), was = own || pick.value ? pick.value : prep().detail[book.id]?.level ?? pack.level;
+    const list = Object.keys(kinds).filter((k) => made(k) && !mixed(k)).flatMap((k) => (translated(k) ? [[k, nameOf(pack, k)], ...(k === pack.tag ? [['BOTH', tr`原文＋${native}`]] : [])] : [[k, tr`改寫 ${k}`]])), was = own || pick.value ? pick.value : prep().detail[book.id]?.level ?? pack.level;
     if ([...pick.options].map((o) => o.value).join() !== (list.map(([v]) => v).join() || '')) {
       pick.replaceChildren(...(list.length ? list.map(([v, t]) => new Option(t, v)) : [new Option(tr`還沒有`, '')]));
       pick.value = list.some(([v]) => v === was) ? was : list[0]?.[0] ?? '';

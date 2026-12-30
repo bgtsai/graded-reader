@@ -184,7 +184,7 @@ MUTANTS = [
     ("graded_reader/prompts.py", '.replace("{BOOK}", pair.book.name) + pair.rules(kind)', '.replace("{BOOK}", pair.book.name)', "接上那一級的規則"),
     ("graded_reader/names.py", "(level=? OR level GLOB ?)", "(level=? OR 0 AND level GLOB ?)", "指定難度的也一起換"),
     ("graded_reader/books.py", 'if x and (x == "*" or pair.can(x))', "if x", "語言包沒有的當成沒選"),
-    ("graded_reader/prep.py", "else pair.family(one) if translated(one)", "else [one] if translated(one)", "數得到同一種語言的每一級"),
+    ("graded_reader/prep.py", "pair.family(one) if mixed(one) or translated(one)", "else [one] if translated(one)", "數得到同一種語言的每一級"),
     ("graded_reader/prep.py", "for k in order if k in kinds", "for k in kinds if k in order", "由簡到難"),
     ("web/two.js", "x === '*' ? level : x; };", "x; };", "測試中斷"),
     ("web/two.js", "usual === SLOTS.indexOf(sides[1 - i]) ? 1 - usual : usual", "usual", "左頁再選中文"),

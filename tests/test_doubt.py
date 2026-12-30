@@ -141,7 +141,7 @@ MUTANTS = [
     ("graded_reader/doubt.py", "NOUNS = 2 ", "NOUNS = 9 ", "漏了麵包"),
     ("graded_reader/doubt.py", 's.replace("二", "兩")', "s", "花了兩百鎊"),
     ("graded_reader/doubt.py", 'for c in out if c not in MARKS', "for c in out", "間隔號"),
-    ("graded_reader/doubt.py", 'and not look.search(source)', "", "原文就有的外文"),
+    ("graded_reader/doubt.py", 'and (name in own or not look.search(source))', "", "原文就有的外文"),
     ("graded_reader/doubt.py", "SHORT = 0.35", "SHORT = 0.01", "短得不正常"),
     ("graded_reader/rewrite.py", 'job["held"].setdefault(key, text)\n                    return None', "pass", "只重送可疑"),
     ("graded_reader/rewrite.py", 'return text if better else d["was"]', "return text", "沒有比較好的留原本"),

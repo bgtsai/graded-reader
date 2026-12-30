@@ -61,7 +61,10 @@ def locked(kind, pair):
         return TRANSLATE_LINES
     if kind == STORY:
         return STORY_LINES
-    return " " + pair.native.only["sense" if kind == SENSE else "sentence"].replace("{BOOK}", pair.book.name)
+    only = pair.native.only["sense" if kind == SENSE else "sentence"]
+    if pair.same:   # 書就是母語寫的：用同一種語言解釋，不能說「不准寫那種語言」
+        only = only.replace("no {BOOK}, ", "")
+    return " " + only.replace("{BOOK}", pair.book.name)
 
 
 class Prompts:
@@ -172,19 +175,23 @@ def messages(level, sentences, pair, context="", system=None, names="", ask=""):
     body = f"{verb.capitalize()} these sentences:\n" + "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences, 1)) + "\n\nIf one sentence becomes two or more, keep them all on one line after its own number." + ask
     if names:
         body = f"{names}\n\n{body}"
+    if translated(level) and pair.book.hints:
+        body = f"{pair.book.hints}\n\n{body}"
     if context:
         body = f"Context (for reference only, do not {verb}):\n{context}\n\n{body}"
     return [{"role": "system", "content": system or default(level, pair) + locked(level, pair)}, {"role": "user", "content": body}]
 
 
-def sense(system, word, sentence, simpler=""):
-    body = f"Sentence: {sentence}\n" + (f"Simpler version: {simpler}\n" if simpler else "") + f"Word: {word}"
+def sense(system, word, sentence, simpler="", same=False):
+    """same＝書就是母語寫的：意思要用更簡單的話說，不能把那個字再寫一次。"""
+    body = ("The word is in the same language as your answer: explain it in other, simpler words and never just repeat it.\n\n" if same else "")\
+        + f"Sentence: {sentence}\n" + (f"Simpler version: {simpler}\n" if simpler else "") + f"Word: {word}"
     return [{"role": "system", "content": system + (SIMPLER if simpler else "")}, {"role": "user", "content": body}]
 
 
-def translate(system, text, before="", names=""):
+def translate(system, text, before="", names="", hints=""):
     context = f"Context (for reference only, do not translate):\n{tail(before)}\n\n" if before.strip() else ""
-    return [{"role": "system", "content": system}, {"role": "user", "content": f"{context}{names + chr(10) * 2 if names else ''}Sentence: {text}"}]
+    return [{"role": "system", "content": system}, {"role": "user", "content": f"{context}{hints + chr(10) * 2 if hints else ''}{names + chr(10) * 2 if names else ''}Sentence: {text}"}]
 
 
 # 暖機要超過 512 token：llama.cpp 一次最多處理 512 token，超過的那條路要另外編譯顯示卡程式，
