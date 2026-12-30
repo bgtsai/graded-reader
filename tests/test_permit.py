@@ -458,7 +458,7 @@ MUTANTS = [
     ("server.py", 'return "" if engine.share or engine.person == person else', 'return "" if True else', "別人不能用了"),
     ("server.py", 'self.hub.send("engine", person=person, **self.engine_now(person))', 'self.hub.send("engine", person=person, **self.engine_now(1))', "關掉的那一刻，各自的頁面收到各自的"),
     ("server.py", "    if who.me() != who.FIRST:  # 停了全家", "    if False:  # 停了全家", "別人不能啟動、暫停主機的模型"),
-    ("server.py", "    if req.device and who.me() == who.FIRST and app.rewriter.costs() and d.get", "    if False and d.get", "主人的平板：要花錢的事還是只能在電腦上決定"),
+    ("server.py", "    if not req.admin and who.me() == who.FIRST and app.rewriter.costs() and d.get", "    if False and d.get", "主人的平板：要花錢的事還是只能在電腦上決定"),
     ("server.py", "helpers = [h.snapshot() for h in self.helpers.all() if self.may_use(h, person)]", "helpers = [h.snapshot() for h in self.helpers.all()]", "不給用的電腦，不讓別人的頁面看到"),
     ("rewrite.py", "job = self._pick(x.plan, lane) if self.serves(lane, x.plan.person) else None", "job = self._pick(x.plan, lane)", "別人眼前的頁不做"),
     ("rewrite.py", "mine = [a for a in self._asks if self.serves(lane, a.person)]", "mine = list(self._asks)", "空著的別人的電腦不會來接我的查字"),

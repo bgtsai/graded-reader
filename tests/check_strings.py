@@ -24,6 +24,10 @@ FILES = {
 }
 # (檔案, 句子裡有這個, 為什麼不翻)
 ALLOW = [
+    ("graded_reader/__main__.py", "跑在 NAS", "命令列的說明"),
+    ("graded_reader/nas.py", "還沒有管理者的裝置", "寫在容器紀錄裡，中英文一起印"),
+    ("graded_reader/nas.py", "要多加一台管理者的裝置", "同上"),
+    ("graded_reader/vault.py", "鑰匙不對", "只進紀錄"),
     ("web/boot.js", "壓縮的內容", "補舊 iPad 缺的功能用的，只進主控台"),
     ("web/boot.js", "只會解 deflate-raw", "同上"),
     ("web/reader/bridge.js", "換改寫", "給閱讀器看的代號"),

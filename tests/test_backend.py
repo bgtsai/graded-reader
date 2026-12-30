@@ -434,7 +434,7 @@ def run(tmp, schema):
 
 # (檔案, 原文, 改壞, 應該抓到的檢查)
 MUTANTS = [
-    ("server.py", "if host not in hosts:", "if False:", "改過的 Host 擋掉"),
+    ("server.py", "if not own:", "if False:", "改過的 Host 擋掉"),
     ("server.py", "if origin is not None and", "if False and", "別的 Origin 擋掉"),
     ("server.py", 'if site not in (None, "same-origin", "none") and not opening:', "if False:", "cross-site 不帶 Origin 也擋"),
     ("server.py", ' and not self.path.startswith("/api/")', "", "別的網頁連進 API 擋掉"),

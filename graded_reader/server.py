@@ -16,7 +16,7 @@ import time
 import traceback
 import urllib.parse
 
-from . import __released__, __version__, export, newbook, pick, prompts, segment, vault, who
+from . import __released__, __version__, export, nas, newbook, pick, prompts, segment, vault, who
 from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
 from .carry import Carry
@@ -32,7 +32,7 @@ from .grade import Grades
 from .hand import BadHost, Hand
 from .helpers import BadHelper, Helper, Helpers, WAIT_S, end_of
 from .journal import Journal
-from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
+from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, OWN, Lan, near
 from .notice import Notice
 from .packs import Packs, system_native
 from .paths import DB, dict_path, resource_dir
@@ -76,7 +76,9 @@ class HttpError(Exception):
 
 class App:
     """程式的全部狀態；伺服器只負責把網址對到這裡。"""
-    def __init__(self, folder, dictionary=None, program=None):
+    def __init__(self, folder, dictionary=None, program=None, nas=False):
+        """nas＝跑在沒有螢幕的主機上（nas.py）。"""
+        self.nas = nas
         self.folder, self._closed, self._told_error = folder, False, ""
         folder.mkdir(parents=True, exist_ok=True)
         self.journal = Journal(folder, f"graded-reader {__version__}（{__released__}）　{platform.platform()}")
@@ -107,14 +109,16 @@ class App:
         except Exception as e:  # noqa: BLE001 — 沒有詞典照樣能看書，原因留在狀態裡
             self.dict_error = tr("詞典打不開：{0}", e)
             print(self.dict_error, file=sys.stderr)
-        self.pick, self.can_pick = pick.pick, pick.available()
+        self.pick, self.can_pick = pick.pick, not nas and pick.available()
         self.hub = Hub()
         self.notice = Notice(self.hub, self.settings)
         self.download = Downloader(self.place.models, self._download_changed, self._downloaded)
         self.carry = Carry(self)
         self.update = Updater(self, program)
         self.rewriter = self.helpers = self.hand = None
-        self.local = self.engine = Engine(self.settings, self.journal, self._engine_changed)  # engine＝現在用的那一個來源
+        if nas:
+            vault.keep_in(folder / "key")
+        self.local = self.engine = Engine(self.settings, self.journal, self._engine_changed, none=tr("還沒有電腦來幫忙，也沒有設定外部 API。") if nas else "")  # engine＝現在用的那一個來源
         self.sources = Sources(self.db, self.journal, lambda person: self.permits_changed())
         self.engine = self.sources.remote(self.settings.get("source"), self._engine_changed) or self.local
         self.journal.note(f"顯示卡 {'、'.join(self.local.gpu.names()) or '讀不到'}　驅動 {self.local.gpu.driver or '?'}")
@@ -316,27 +320,32 @@ def route(method, pattern):
 
 @route("GET", r"/api/status")
 def status(app, req):
-    return {"here": req.device is None, "run": app.run, "version": __version__, "released": __released__, "can_pick": app.can_pick, "data_version": app.db.version, "dictionary": app.dict is not None, "dictionary_error": app.dict_error}
+    return {"here": req.admin, "nas": app.nas, "run": app.run, "version": __version__, "released": __released__, "can_pick": app.can_pick, "data_version": app.db.version, "dictionary": app.dict is not None, "dictionary_error": app.dict_error}
 
 
 @route("GET", r"/api/settings")
 def get_settings(app, req):
-    return {"values": app.lan.settings(req.device) if req.device else own_values(app.settings.all()), "spec": SPEC, "here": req.device is None, "last": app.books.last()}
+    return {"values": values_for(app, req), "spec": SPEC, "here": req.admin, "last": app.books.last()}
 
 
 @route("PUT", r"/api/settings")
 def put_settings(app, req):
-    if req.device:
+    if not req.admin:
         return {"values": device_settings(app, req.device, req.json_object())}
     # Windows 的「複製路徑」前後有引號
     d = {k: v.strip().strip('"').strip() if k.endswith("_path") and isinstance(v, str) else v for k, v in req.json_object().items()}
     fits(app, d)
-    d = merged(d, app.settings.all())
+    d = merged(d, values_for(app, req))
+    mine = {k: d.pop(k) for k in list(d) if req.device and k in OWN}
+    for k, v in mine.items():
+        check(k, v)
     if "native" in d or "languages" in d:
         d["languages"] = list(dict.fromkeys([*d.get("languages", app.packs.chosen), d.get("native", app.packs.native.code)]))
     if "helping" in d:
         raise BadSetting(tr("這個不能這樣改。"))
-    values = own_values(app.settings.update(d))
+    app.settings.update(d)
+    if mine:
+        app.lan.put(req.device, mine)
     use(app.packs.words)
     if "languages" in d:
         app.hub.send("packs")
@@ -346,7 +355,14 @@ def put_settings(app, req):
     if "share_model" in d:
         app.permits_changed()
     app.prep.changed()
-    return {"values": values}
+    return {"values": values_for(app, req)}
+
+
+def values_for(app, req):
+    """這個頁面看得到的設定。沒有螢幕的主機上，管理者的裝置也各記各的排版，其他跟坐在電腦前一樣。"""
+    if not req.admin:
+        return app.lan.settings(req.device)
+    return own_values(app.lan.settings(req.device, True) if req.device else app.settings.all())
 
 
 def own_values(values):
@@ -397,18 +413,20 @@ def reset_settings(app, req):
     keys = req.json_object().get("keys")
     if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys):
         raise HttpError(400, tr("keys 要是設定名稱的清單"))
-    if req.device:
+    if not req.admin:
         bad, mine, shared = app.lan.split(keys)
         if bad:
             raise HttpError(403, tr("這個設定要在電腦上改。"), "forbidden")
         app.lan.reset(req.device, mine)
         app.settings.reset(shared)
-        values = app.lan.settings(req.device)
     else:
-        values = own_values(app.settings.reset([k for k in keys if k != "helping"]))
+        mine = [k for k in keys if req.device and k in OWN]
+        if mine:
+            app.lan.reset(req.device, mine)
+        app.settings.reset([k for k in keys if k != "helping" and k not in mine])
     app.rewriter.wake()
     app.prep.changed()
-    return {"values": values}
+    return {"values": values_for(app, req)}
 
 
 @route("POST", r"/api/pick/(library|folder|model|llama|download|data)")
@@ -470,7 +488,8 @@ def carry_do(app, req, what):
 
 @route("GET", r"/api/calibre/libraries")
 def libraries(app, req):
-    return {"found": find_libraries(), "current": app.settings.get("library_path")}
+    calibre, plain = nas.folders() if app.nas else (find_libraries(), [])
+    return {"found": calibre, "folders": plain, "current": app.settings.get("library_path")}
 
 
 @route("GET", r"/api/calibre/books")
@@ -582,7 +601,7 @@ def book_prep(app, req, book_id):
     if isinstance(d.get("move"), int) and not isinstance(d["move"], bool):  # 改成排第幾，0＝現在就做
         app.prep.move(int(book_id), d["move"])
         return app.prep.tell()
-    if req.device and who.me() == who.FIRST and app.rewriter.costs() and d.get("mode") != "off":  # 別人花的有每月上限，也沒有電腦可以按
+    if not req.admin and who.me() == who.FIRST and app.rewriter.costs() and d.get("mode") != "off":  # 別人花的有每月上限，也沒有電腦可以按
         raise HttpError(403, tr("現在用外部 API，要花錢的事只能在電腦上決定。"), "forbidden")
     app.prep.choose(int(book_id), d.get("mode"), d.get("kinds", []))
     return app.prep.tell()
@@ -936,7 +955,7 @@ def story_ahead(app, req):
     on = req.json_object().get("on")
     if type(on) is not bool:
         raise HttpError(400, tr("on 不對"))
-    if on and req.device and who.me() == who.FIRST and app.rewriter.costs():
+    if on and not req.admin and who.me() == who.FIRST and app.rewriter.costs():
         raise HttpError(403, tr("現在用外部 API，要花錢的事只能在電腦上決定。"), "forbidden")
     app.story.set_ahead(on)
     return app.story.options()
@@ -985,7 +1004,7 @@ def engine_do(app, req, what):
 # ---- 模型來源。只有在電腦上能看、能改（lan.py 沒有列） ----
 @route("GET", r"/api/sources")
 def sources_list(app, req):
-    return {"sources": app.sources.public(), "now": app.settings.get("source"), "currencies": CURRENCIES, "can_keep": vault.can_keep}
+    return {"sources": app.sources.public(), "now": app.settings.get("source"), "currencies": CURRENCIES, "can_keep": vault.can_keep, "nas": app.nas}
 
 
 @route("POST", r"/api/sources(?:/(\d+))?")
@@ -1263,7 +1282,7 @@ def notice_seen(app, req, number):
 
 @route("GET", r"/")
 def home(app, req):
-    if app.settings.get("setup_done"):
+    if app.settings.get("setup_done") or not req.admin and app.nas:
         return req.page("index")
     # 由伺服器轉，不由頁面轉：頁面還在載入時自己換頁，WebKit 偶爾會停在原地
     req._head(302, TYPES[".html"], 0, [("Location", "/setup"), ("Cache-Control", "no-store")])
@@ -1402,12 +1421,12 @@ def export_records(app, req):
 # ---- 其他裝置 ----
 @route("GET", r"/api/lan")
 def lan_info(app, req):
-    return lan_now(app)
+    return lan_now(app, req)
 
 
-def lan_now(app):
+def lan_now(app, req):
     helping = {h.device: h.snapshot() for h in app.helpers.all()}
-    d = app.lan.info()
+    d = app.lan.info(req.base)
     return {**d, "people": app.people.list(), "devices": [{**x, "helper": helping.get(x["id"])} for x in d["devices"]]}
 
 
@@ -1417,7 +1436,7 @@ def lan_set(app, req):
     if not isinstance(on, bool):
         raise HttpError(400, tr("on 要是 true 或 false"))
     app.lan.set(on)
-    return lan_now(app)
+    return lan_now(app, req)
 
 
 @route("POST", r"/api/lan/invite")
@@ -1430,7 +1449,7 @@ def lan_invite(app, req):
     if not i:
         raise HttpError(409, tr("還沒有打開。"))
     import segno
-    urls = [f"{u}pair#{i['key']}" for u in app.lan.info()["urls"]]
+    urls = [f"{u}pair#{i['key']}" for u in app.lan.info(req.base)["urls"]]
     return {"code": i["code"], "until": i["until"], "qr": [segno.make(u, error="m", micro=False).svg_inline(scale=1, border=4, omitsize=True, dark="#000", light="#fff") for u in urls]}
 
 
@@ -1449,30 +1468,31 @@ def lan_remove(app, req, device):
 # ---- 家裡的人：只有在這台電腦上才能改 ----
 @route("POST", r"/api/people")
 def person_add(app, req):
-    return {"id": app.people.add(req.json_object().get("name")), **lan_now(app)}
+    return {"id": app.people.add(req.json_object().get("name")), **lan_now(app, req)}
 
 
 @route("PUT", r"/api/people/(\d+)")
 def person_rename(app, req, person):
     app.people.rename(int(person), req.json_object().get("name"))
-    return lan_now(app)
+    return lan_now(app, req)
 
 
 @route("DELETE", r"/api/people/(\d+)")
 def person_remove(app, req, person):
     app.people.remove(int(person))
-    return lan_now(app)
+    return lan_now(app, req)
 
 
 @route("POST", r"/api/people/(\d+)/restore")
 def person_restore(app, req, person):
     app.people.restore(int(person))
-    return lan_now(app)
+    return lan_now(app, req)
 
 
 @route("GET", r"/pair")
 def pair_page(app, req):
-    return req.page("pair")
+    page = in_native(app, (resource_dir() / "web" / "pair.html").read_text(encoding="utf-8"))
+    return req.html(page.replace("<body ", f'<body data-nas="{"first" if app.lan.alone() else "more"}" ', 1)) if app.nas else req.page("pair")
 
 
 @route("POST", r"/api/pair")
@@ -1599,6 +1619,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     timeout = 60  # 開著不說話的連線佔一條執行緒，到時間就關
     app = None
     lan = False       # True＝聽區域網路的那個伺服器
+    base = ""         # 沒有螢幕的主機：現在用的網址
     device = None     # 配對過的裝置的編號；None＝就在這台電腦上
     cookie = None     # 剛配對好，要給出去的 cookie
 
@@ -1641,11 +1662,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return ""
         return c.value if c else ""
 
+    @property
+    def admin(self):
+        """原本只有坐在電腦前能做的，現在能不能做。只用一台 PC 時就是在這台電腦上；沒有螢幕的主機上是管理者的裝置。"""
+        return not self.lan or self.app.nas and self.device is not None and self.app.lan.person_of(self.device) == who.FIRST
+
     def welcome(self):
         return not self.lan or self.app.lan.welcome(self.device, self.server)
 
     def veil(self, text):
-        return self.app.lan.veil(text) if self.lan else text
+        return text if self.admin else self.app.lan.veil(text)
 
     def _guard_lan(self, path):
         """其他裝置：先認裝置，再看這個網址給不給。回傳 False＝已經回應過了。"""
@@ -1661,8 +1687,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return False
             raise HttpError(401, tr("這台裝置還沒配對。"), "pair")
         method = "GET" if self.command == "HEAD" else self.command
-        if not any(m == method and p.fullmatch(path) for m, p in ALLOW):
-            raise HttpError(403, tr("這個要在電腦上做。"), "forbidden")
+        if self.admin:
+            if nas.OFF.fullmatch(path) or (method, path) == ("PUT", "/api/lan"):
+                raise HttpError(403, tr("這台主機上用不到這個。"), "forbidden")
+        elif not any(m == method and p.fullmatch(path) for m, p in ALLOW):
+            raise HttpError(403, tr("這個要管理者才能做。") if self.app.nas else tr("這個要在電腦上做。"), "forbidden")
         return True
 
     def _guard(self):
@@ -1672,15 +1701,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not near(self.client_address[0]):
                 self.close_connection = True
                 raise HttpError(403, tr("只收同一個網路的裝置"), "forbidden")
-            hosts = {f"{self.connection.getsockname()[0]}:{port}"}
+            hosts = {f"{self.connection.getsockname()[0]}:{port}"} if not self.app.nas else None
         else:
             hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
         host = self.headers.get("Host", "")
-        if host not in hosts:
+        own = nas.origin_of(host, near) if hosts is None else f"http://{host}" if host in hosts else None
+        if not own:
             raise HttpError(403, tr("網址不對"), "forbidden")
         origin = self.headers.get("Origin")
-        if origin is not None and origin != f"http://{host}":
+        if origin is not None and origin != own:
             raise HttpError(403, tr("不接受別的網站"), "forbidden")
+        self.base = f"{own}/" if self.app.nas else ""
         # 不帶 Origin 的跨站請求（<img>、<script>）。使用者自己打網址或點書籤是 none；
         # 從別的網頁點連結進來只放行開頁面，不放行 API
         site = self.headers.get("Sec-Fetch-Site")

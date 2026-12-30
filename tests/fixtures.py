@@ -30,6 +30,14 @@ ENGLISH = [" ".join(s["t"] for s in p["sentences"]) for p in _texts]
 FRENCH = "Il était une fois une petite fille de village, la plus jolie qu'on eût su voir : sa mère en était folle, et sa mère-grand plus folle encore. " * 8
 
 
+class Zip(zipfile.ZipFile):
+    """裡面每個檔案的時間固定。照現在的時間寫的話，同一本做兩次、剛好跨過 2 秒，就變成兩本不同的書（書架認的是檔案內容）。"""
+    def writestr(self, name, data, compress_type=None, compresslevel=None):
+        info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
+        info.compress_type, info.external_attr = self.compression, 0o600 << 16
+        super().writestr(info, data, compress_type, compresslevel)
+
+
 def png(size=(60, 90), color=(180, 40, 40)):
     from PIL import Image
     b = io.BytesIO()
@@ -43,7 +51,7 @@ def epub(path, title="Pride and Prejudice", author="Jane Austen", lang="en", cha
     if picture:
         chapters = ["1", "2", "3"]
     items, refs = [], []
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+    with Zip(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
         z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles>'
                    '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')
@@ -94,7 +102,7 @@ def rich_epub(path, repeat=6, unique=False, short=False, cap=False):
         page = page.replace("<h1>Chapter %d</h1>", "<!-- %d -->").replace(body_from, '<p class="ind"><span class="drop"><b>C</b></span>hapter CH. It', 1).replace("</style>", ".drop{float:left;font-size:4.5em;line-height:.35em;margin-right:.1em}</style>")
     elif cap:
         page = page.replace("<h1>Chapter %d</h1>", "<!-- %d -->").replace("</style>", ".ind:first-of-type{margin-top:9em}.ind:first-of-type::first-letter{float:left;font-family:serif;font-size:4.5em;line-height:.35em}</style>")
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+    with Zip(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
         z.writestr("META-INF/container.xml", '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles>'
                    '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>')

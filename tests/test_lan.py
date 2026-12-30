@@ -322,7 +322,7 @@ MUTANTS = [
     ("graded_reader/server.py", "if self.app.lan.server is not self.server:", "if False:", None),
     ("graded_reader/server.py", "if not any(m == method and p.fullmatch(path) for m, p in ALLOW):", "if False:", "都擋掉"),
     ("graded_reader/server.py", 'hosts = {f"{self.connection.getsockname()[0]}:{port}"}', 'hosts = {self.headers.get("Host", "")}', "改 DNS"),
-    ("graded_reader/server.py", "return self.app.lan.veil(text) if self.lan else text", "return text", "錯誤訊息裡的路徑"),
+    ("graded_reader/server.py", "return text if self.admin else self.app.lan.veil(text)", "return text", "錯誤訊息裡的路徑"),
     ("web/reader/together.js", "this.checking || this.other", "this.checking", "不會用舊位置蓋掉"),
     ("web/reader/together.js", "if (!document.hidden) this.check();", "", None),
     ("web/boot.js", "add(crypto, 'randomUUID'", "add({}, 'randomUUID'", "中斷"),

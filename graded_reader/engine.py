@@ -69,8 +69,9 @@ def model_id(path):
 
 
 class Engine:
-    def __init__(self, settings, journal, on_change=lambda: None, card=None):
+    def __init__(self, settings, journal, on_change=lambda: None, card=None, none=""):
         self.settings, self.journal, self.on_change = settings, journal, on_change
+        self.none = none or tr(MESSAGES["none"])   # 還沒有模型時說什麼
         self.gpu, self.who = card or gpu.Gpu(), gpu.who
         self._tail, self._pump = collections.deque(maxlen=TAIL), None  # llama-server 最近印的字
         self._lock = threading.RLock()
@@ -110,7 +111,7 @@ class Engine:
             self.since = time.monotonic()
             model, exe = self.settings.get("model_path"), self.settings.get("llama_path")
             if not model or not exe:
-                return self._set("none", tr(MESSAGES["none"]))
+                return self._set("none", self.none)
             exe = server_exe(exe)
             for label, p in ((tr("模型檔"), model), (" llama-server", exe)):
                 if not os.path.isfile(p):
@@ -122,7 +123,7 @@ class Engine:
 
     def say_none(self, message=""):
         """還沒有模型的時候，把正在下載的進度講給頁面聽。"""
-        message = message or tr(MESSAGES["none"])
+        message = message or self.none
         with self._lock:
             if self.state == "none" and self.message != message:
                 self._set("none", message)

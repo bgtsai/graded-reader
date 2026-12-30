@@ -1623,5 +1623,9 @@
  "再問一次": "Ask again",
  "金鑰可以用，這把金鑰有 {0} 個模型。": "The key works. It can use {0} {0|model|models}.",
  "〔試一次〕會真的送出兩句話，不到 500 個 token。金鑰可以用不代表帳戶裡有錢，存之前先試一次最保險。": "“Try it” really sends two sentences, less than 500 tokens. A working key does not mean there is credit in the account, so it is safest to try once before saving.",
- "金鑰不對，或還沒開通：{0}": "The key is wrong, or not activated yet: {0}"
+ "金鑰不對，或還沒開通：{0}": "The key is wrong, or not activated yet: {0}",
+ "請管理者打開書架的〔其他裝置〕，才能配對。管理者自己進不來的話，重新啟動容器，配對碼在容器的紀錄裡。": "Ask the administrator to open Devices on the shelf first. If you are the administrator and can’t get in, restart the container; the pairing code is in its log.",
+ "還沒有電腦來幫忙，也沒有設定外部 API。": "No computer is helping yet, and no external API is set up.",
+ "這台主機上用不到這個。": "This isn’t used on this host.",
+ "這個要管理者才能做。": "Only the administrator can do this."
 }

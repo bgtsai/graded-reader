@@ -2,14 +2,16 @@
 import argparse
 import os
 import pathlib
+import signal
 import sys
 import threading
 import time
 import traceback
 
-from . import __version__, desktop, place, update
+from . import __version__, desktop, nas, place, update
 from .paths import data_dir, program_dir, resource_dir, user_dir
 from .server import App, make_server, serve_in_background
+from .lan import PORT
 from .packs import early
 from .text import tr, use
 
@@ -33,11 +35,15 @@ def keep_log(folder):
 
 class Program:
     """開著的這一份。quit() 哪裡呼叫都可以：小圖示、自動結束、關機、Ctrl+C。"""
-    def __init__(self, folder, port=None, program=None, again=False):
-        self.app, self.again = App(folder, program=program), False
+    def __init__(self, folder, port=None, program=None, again=False, host=False):
+        self.app, self.again = App(folder, program=program, nas=host), False
         self.app.restart = self.restart
         try:
-            self.server = same_port(self.app, port) if again else make_server(self.app, port)
+            if host:
+                self.app.lan.host(port or PORT)
+                self.server = self.app.lan.server
+            else:
+                self.server = same_port(self.app, port) if again else make_server(self.app, port)
         except OSError:
             self.app.close()
             raise
@@ -45,6 +51,8 @@ class Program:
         self.app.update.leave, self.app.update.port = self.quit, self.port
         self.over = threading.Event()
         self.tray = None
+        if host:
+            return
         serve_in_background(self.server)
         if self.app.settings.get("lan"):
             self.app.lan.start()
@@ -123,7 +131,11 @@ def main(argv=None):
     a.add_argument("--data", type=pathlib.Path)
     a.add_argument("--quiet", action="store_true", help="不開瀏覽器")
     a.add_argument("--again", action="store_true", help="更新之後重開：等原本的埠，頁面自己會接回來，不另外開瀏覽器")
+    a.add_argument("--host", action="store_true", default=nas.wanted(), help="跑在 NAS 這類沒有螢幕的主機上（nas.py）")
     args = a.parse_args(argv)
+    if args.host:
+        args.quiet = True
+        signal.signal(signal.SIGTERM, signal.default_int_handler)   # docker stop 送的是這個；不接的話資料庫沒收好就被砍掉
     folder = args.data or data_dir()
     show = (lambda address: None) if args.quiet else desktop.show_page
     mine = desktop.Instance(folder)
@@ -138,7 +150,7 @@ def main(argv=None):
             use, held, told = place.settle(folder, user_dir())
         while True:
             again = program is not None or args.again
-            program = Program(use, port, where, again)
+            program = Program(use, port, where, again, args.host)
 
             def ready(now):
                 mine.announce(now)

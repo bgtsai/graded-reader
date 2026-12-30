@@ -145,6 +145,7 @@ jobs:
       - run: python tests/check_strings.py --mutants
       - run: python tests/check_ui.py
       - run: python -u tests/test_update.py chromium
+      - run: python -u tests/test_nas.py && python -u tests/test_nas.py --mutants
       - run: python tests/check_pages.py --mutants --shots pages
       - run: python tests/check_pages.py --lang en --shots pages/en
       - run: python tests/check_pages.py --lang long

@@ -5,13 +5,14 @@
 import hashlib
 import ipaddress
 import json
+import math
 import re
 import secrets
 import socket
 import threading
 import time
 
-from . import who
+from . import nas, who
 from .settings import PERSONAL, SPEC, old_script
 from .text import tr
 
@@ -94,6 +95,7 @@ class Lan:
         self._lock = threading.RLock()
         self.server, self.error = None, ""
         self._invites = {}        # 每個人一組配對碼：{是誰的: {key, code, until}}
+        self._door = None         # 沒有螢幕的主機（nas.py）：寫在紀錄裡、給管理者用的那一組
         self._wrong, self._locked = 0, 0.0
         self._seen, self._cache, self._owner = {}, {}, {}   # _owner：裝置 → 是誰的
         self.reading = 0          # 其他裝置現在開著幾頁
@@ -118,9 +120,27 @@ class Lan:
                 self.error = ""
                 threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
 
+    def host(self, port):
+        """沒有螢幕的主機：這個埠就是唯一的門，一直開著；開不起來就講出來，不換別的埠（對外的埠是 Docker 設定好的）。"""
+        with self._lock:
+            self.server = self.make(port)
+            threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
+            self.door()
+
+    def alone(self):
+        """管理者還沒有任何一台裝置。"""
+        return not self.db.one("SELECT 1 FROM device WHERE person=?", (who.FIRST,))
+
+    def door(self):
+        """給管理者的配對碼，寫在容器的紀錄。還沒有他的裝置時一直有效；有了就跟平常一樣 10 分鐘，每次啟動印一次，換了裝置、清掉瀏覽器才進得來。"""
+        with self._lock:
+            alone = self.alone()
+            self._door = {**self._new(), "until": math.inf if alone else time.time() + INVITE_S}
+            nas.announce(self._door["code"], alone, self.server.server_port)
+
     def stop(self):
         with self._lock:
-            server, self.server, self._invites = self.server, None, {}
+            server, self.server, self._invites, self._door = self.server, None, {}, None
         if server:
             server.shutdown()
             server.server_close()
@@ -131,10 +151,13 @@ class Lan:
         self.app.hub.send("lan")
 
     # ---- 配對 ----
-    def _fresh(self, person):
-        used = {i["code"] for i in self._invites.values()}
+    def _new(self):
+        used = {i["code"] for i in [*self._invites.values(), *([self._door] if self._door else [])]}
         code = next(c for c in iter(lambda: f"{secrets.randbelow(10**6):06}", "") if c not in used)
-        self._invites[person] = {"key": secrets.token_urlsafe(16), "code": code, "until": time.time() + INVITE_S}
+        return {"key": secrets.token_urlsafe(16), "code": code, "until": time.time() + INVITE_S}
+
+    def _fresh(self, person):
+        self._invites[person] = self._new()
         return self._invites[person]
 
     def invite(self, person=who.FIRST):
@@ -153,9 +176,9 @@ class Lan:
         """成功回傳 (cookie, 名字)；不成功回傳要給使用者看的原因。"""
         now = time.time()
         with self._lock:
-            live = {p: i for p, i in self._invites.items() if i["until"] > now}
+            live = [(p, i) for p, i in [*self._invites.items(), *([(who.FIRST, self._door)] if self._door else [])] if i["until"] > now]
             what, said = ("key", key) if key else ("code", code)
-            person = next((p for p, i in live.items() if secrets.compare_digest(said.encode(), i[what].encode())), None)
+            person, used = next(((p, i) for p, i in live if secrets.compare_digest(said.encode(), i[what].encode())), (None, None))
             if key:
                 if person is None:
                     return tr("這個 QR code 已經失效了，回電腦重新打開〔其他裝置〕再掃一次。")
@@ -163,18 +186,21 @@ class Lan:
                 if now < self._locked:
                     return tr("猜錯太多次，{0} 分鐘後再試，或改用掃 QR code。", int((self._locked - now) // 60) + 1)
                 if not live:
-                    return tr("電腦上的〔其他裝置〕要開著，才能配對。")
+                    return tr("請管理者打開書架的〔其他裝置〕，才能配對。管理者自己進不來的話，重新啟動容器，配對碼在容器的紀錄裡。") if self.app.nas else tr("電腦上的〔其他裝置〕要開著，才能配對。")
                 if person is None:
                     self._wrong += 1
                     if self._wrong >= WRONG_MAX:
                         self._wrong, self._locked = 0, now + LOCK_S
-                        for p in live:
-                            self._fresh(p)
+                        for p, i in live:
+                            self.door() if i is self._door else self._fresh(p)
                     return tr("配對碼不對，看電腦上現在顯示的那一組。")
             self._wrong = 0
             token, name = secrets.token_urlsafe(32), device_name(agent, touch)
             self.db.run("INSERT INTO device(hash,name,added_at,seen_at,person) VALUES(?,?,?,?,?)", (_hash(token), name, now, now, person))
-            self._fresh(person)  # 一組只能用一次
+            if used is self._door:
+                self._door = None
+            else:
+                self._fresh(person)  # 一組只能用一次
         self.app.hub.send("lan")
         return token, name
 
@@ -216,6 +242,8 @@ class Lan:
             self.db.run("DELETE FROM device WHERE id=?", (device,))
             self._cache = {h: i for h, i in self._cache.items() if i != device}
             self._owner.pop(device, None)
+            if self.app.nas and self.server and self.alone():
+                self.door()   # 管理者的最後一台也移除了：不印的話就再也進不來
         self.app.hub.send("lan")
 
     def welcome(self, device, server):
@@ -223,19 +251,21 @@ class Lan:
         with self._lock:
             return self.server is server and self.db.one("SELECT 1 FROM device WHERE id=? AND person IN (SELECT id FROM person WHERE gone_at IS NULL)", (device,)) is not None
 
-    def info(self):
+    def info(self, base=""):
+        """base＝沒有螢幕的主機：現在這個頁面用的網址。容器只看得到自己裡面的位址，不能拿來給別人連。"""
         port = self.server.server_port if self.server else 0
-        return {"on": self.on, "error": self.error, "urls": [f"http://{a}:{port}/" for a in addresses()] if self.on else [],
+        return {"on": self.on, "error": self.error, "urls": ([base] if base else [f"http://{a}:{port}/" for a in addresses()]) if self.on else [],
                 "devices": self.db.all("SELECT id, name, added_at, seen_at, person FROM device WHERE person IN (SELECT id FROM person WHERE gone_at IS NULL) ORDER BY seen_at DESC")}
 
     # ---- 各自的設定 ----
-    def settings(self, device):
+    def settings(self, device, whole=False):
+        """whole＝沒有螢幕的主機上管理者的裝置：電腦上看得到的都要看得到。"""
         mine = {r["key"]: json.loads(r["value"]) for r in self.db.all("SELECT key, value FROM device_setting WHERE device_id=?", (device,))}
         script = None if "script" in mine else old_script(mine.get("reader") or {})
         if script:
             mine["script"] = script
             self.put(device, {"script": script})
-        out = {k: v for k, v in self.app.settings.all().items() if k not in HIDDEN}
+        out = {k: v for k, v in self.app.settings.all().items() if whole or k not in HIDDEN}
         if {"compare_left", "compare_right"} & mine.keys():
             out["sides"] = {}  # 這台以前自己選過左右：照這台的，不要被電腦上每種語言的蓋過去
         return {**out, **{k: SPEC[k]["default"] for k in OWN_FRESH}, **{k: v for k, v in mine.items() if k in OWN}}
