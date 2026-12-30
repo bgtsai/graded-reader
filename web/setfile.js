@@ -144,7 +144,7 @@ function take(from, done, wrong) {
   d.node.append(el('div', 'gr-sm', tr`每一格都可以單獨勾選；勾大類，底下的一起。`), list.node, acts);
   d.open();
 }
-const secret = (id, name, kind) => { const f = el('div', 'gr-field'), l = el('label', '', name), i = el('input', 'gr-input'); i.type = 'password'; i.id = l.htmlFor = id; i.autocomplete = kind; f.append(l, i); return [f, i]; };
+const secret = (id, name, kind) => { const f = el('div', 'gr-field'), l = el('label', '', name), i = el('input', 'gr-input gr-w3'); i.type = 'password'; i.id = l.htmlFor = id; i.autocomplete = kind; f.append(l, i); return [f, i]; };
 /** 金鑰要不要一起備份，由使用者決定。 */
 function askKey({ keys, min }, save, without) {
   const d = dialog(tr`要備份金鑰嗎？`), care = el('div', 'gr-care'), acts = el('div', 'gr-acts'), [field, input] = secret('set-pass', tr`密碼`, 'new-password'), said = el('div', 'gr-sm gr-is-bad');

@@ -73,6 +73,7 @@ export function dataPlace(sec, models, canPick, run, carrying) {
   addEventListener('focus', returned);
   const show = async () => {
     try { now = await api('GET', '/api/place'); } catch (e) { say(e.message, true); return; }
+    if (!now) return; // 正在離開這一頁，回應被切斷
     input.value = now.data;
     tell(used, tr`用了 ${gb(now.used)}，磁碟剩 ${gb(now.free)}`);
     back.hidden = now.default;
