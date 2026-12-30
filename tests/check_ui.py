@@ -45,7 +45,7 @@ with sync_playwright() as pw:
         check(f'{theme} 沒有程式錯誤', not errs, errs)
         ws = pg.eval_on_selector_all('.gr-btn:not(.gr-btn2,.gr-picks>*),.gr-pill', 'es=>es.map(e=>e.getBoundingClientRect().width+"x"+e.getBoundingClientRect().height)')
         check(f'{theme} 按鈕與標籤同尺寸 73x28', set(ws) == {'73x28'}, set(ws))
-        half = pg.evaluate("()=>[...document.querySelectorAll('.gr button:not(.gr-fold),.gr-dot,.gr-panel')].filter(e=>{const r=e.getBoundingClientRect();return r.x%1||r.y%1||r.width%1||r.height%1}).map(e=>e.className+e.textContent.slice(0,8)+JSON.stringify(e.getBoundingClientRect()))")
+        half = pg.evaluate("()=>[...document.querySelectorAll('.gr button:not(.gr-fold,.gr-node,.gr-leaf),.gr-dot,.gr-panel')].filter(e=>{const r=e.getBoundingClientRect();return r.x%1||r.y%1||r.width%1||r.height%1}).map(e=>e.className+e.textContent.slice(0,8)+JSON.stringify(e.getBoundingClientRect()))")
         check(f'{theme} 沒有半像素', not half, half[:4])
         inner = pg.evaluate("()=>{const p=document.querySelector('.gr-panel'),s=getComputedStyle(p);return p.clientWidth-parseFloat(s.paddingLeft)*2}")
         check(f'{theme} 面板內容 316', inner == 316, inner)

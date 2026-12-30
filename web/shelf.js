@@ -5,6 +5,7 @@ import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
 import { openProgram } from './program.js';
+import { saidBefore } from './setfile.js';
 import { prepAll } from './prep.js';
 import { opensPlain } from './plain.js';
 import { langSelect, openLine, openReady, readyBox, readyOf } from './ready.js';
@@ -630,3 +631,5 @@ live((e) => {
   if (e.type === 'host') own.hidden = !e.on;
   program?.event?.(e);
 }, (text) => toast.say(text));
+const before = saidBefore(); // 匯入設定之後重新載入的
+if (before) toast.say(before);

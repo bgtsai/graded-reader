@@ -181,7 +181,7 @@ class Engine:
                     return None if run != self._run else self._set("error", str(e))
             except (OSError, ModelError, RuntimeError) as e:
                 why = str(e)
-            if self._pump:
+            if self._pump and self._pump.is_alive():   # 關掉的那一刻可能還沒開始跑
                 self._pump.join(2)  # 最後幾行才看得出原因
             with self._lock:
                 if run != self._run:

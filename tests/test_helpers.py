@@ -436,9 +436,9 @@ MUTANTS = [
     ("rewrite.py", "                if clash:\n", "                if False:\n", "names", None),
     ("rewrite.py", 'job["result"].update({(key, j): t for j, t in enumerate(out)})', "return", "names", "頁面收到"),
     ("names.py", "clash[name] = said, table[name]", "pass", "names", "後來的知道"),
-    ("server.py", 'if "helping" in d or "follow_host" in d:', "if False:", "settings", "不能直接改"),
+    ("server.py", 'if d.keys() & {"helping", "follow_host", "brought", "books_waiting"}:', "if False:", "settings", "不能直接改"),
     ("server.py", 'if k != "sealed"}', "}", "pairing", "通行碼不給"),
-    ("lan.py", '| {"port", "helping", "follow_host"}', '| {"port"}', "pairing", "通行碼不給"),
+    ("lan.py", '| {"port", "helping", "follow_host", "brought"}', '| {"port", "brought"}', "pairing", "通行碼不給"),
 ]
 
 

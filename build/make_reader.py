@@ -90,13 +90,14 @@ APP = [
     ("設定面板：分隔線", "CWFM_SEC_SEP_AFTER = ['group_theme', 'group_layout', 'group_keybindings'];", "CWFM_SEC_SEP_AFTER = window.__gr.panel.LINES;"),
     ("設定面板：分類的名稱 1", "heading.textContent = t(key);", "heading.textContent = window.__gr.panel.nameOf(key) ?? t(key);"),
     ("設定面板：分類的名稱 2", "item.appendChild(document.createTextNode(t(key)));", "item.appendChild(document.createTextNode(window.__gr.panel.nameOf(key) ?? t(key)));"),
+    # 匯入設定時新增的設定檔可能只有幾格（web/reader/share.js）：沒寫的照內建的，不然會留著上一本書的
+    ("設定檔沒寫的照內建的", "return cwfmFindThemeByRef(settings, ref)?.values || cwfmBuiltinProfileValues('text');", "return { ...cwfmBuiltinProfileValues('text'), ...cwfmFindThemeByRef(settings, ref)?.values };"),
     ("設定面板：重新分類", "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版",
      "        window.__gr.panel.arrange({ panel, nav: secNav, wrap: fieldsWrap, sections, settings, select: selectSection,\n"
      "            begin: (key) => { beginGroup(key); return panelTarget; }, reread: () => panelRefreshers.forEach((fn) => fn()),\n"
      "            apply: () => { saveSettings(settings); applySettings(settings); }, fresh: () => cwfmBuiltinProfileValues('text').grType,\n"
-     # 匯出、匯入（web/reader/share.js）：現在用的設定檔。寫的時候走閱讀器切換設定檔的同一條路，內建的會自動另存一份
-     "            profile: { values: () => { window.__gr.type.sync(settings); return cwfmThemeSnapshot(settings); }, name: () => cwfmRefName(settings, cwfmBookTrack.ref), builtin: () => CWFM_BUILTIN_REFS.includes(cwfmBookTrack.ref),\n"
-     "                put: (some) => { window.__gr.type.sync(settings); cwfmApplyValuesFull(settings, { ...cwfmThemeSnapshot(settings), ...some }, false); saveSettings(settings); applySettings(settings); window.__cwfm.refreshSettingsPanel?.(); } },\n"
+     # 現在用的設定檔有哪些值：測試拿來對每一項都分到了沒（tests/test_share.py）
+     "            profile: { values: () => { window.__gr.type.sync(settings); return cwfmThemeSnapshot(settings); } },\n"
      "            ruler: { show: cwfmSliderMagnify, jump: cwfmSliderJumpTo, peek: cwfmPanelPeek } });\n"
      "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版"),
     ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || window.__gr.held() || document.querySelector('.read-pop:not([hidden])')) return;"),

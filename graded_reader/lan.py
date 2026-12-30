@@ -37,6 +37,7 @@ ALLOW = [(m, re.compile(p)) for m, p in [
     ("POST", r"/api/help/(hello|state|said|bye)"), ("GET", r"/api/help/next"),
     ("GET", r"/api/prompts"), ("POST", r"/api/prompts|/api/prompts/try"), ("DELETE", r"/api/books/\d+/own/[A-Za-z0-9+.@~-]+"), ("POST", r"/api/books/\d+/own/[A-Za-z0-9+.@~-]+/(restore|share|unshare)"),
     ("POST", r"/api/pass|/api/bring/(start|finish|stop)"), ("GET", r"/api/bring"), ("PUT", r"/api/bring/file"),   # 搬資料只收第 1 個人的裝置，在 server.py 擋
+    ("GET", r"/api/setfile"), ("POST", r"/api/setfile/(take|look|put|undo)"),   # 外部 API 那一類只給管理者，在 setfile.py 擋
     ("POST", r"/api/engine/(start|pause)|/api/notice/\d+/seen"),
 ]]
 OPEN = re.compile(r"/pair|/text\.js|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f]{24}\.png")  # 還沒配對也能拿：配對頁、畫面上的字、本來就公開的程式檔，以及網址猜不到的主畫面圖示
@@ -46,7 +47,7 @@ OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "side
 OWN_FRESH = {"reader", "review_type", "tips_seen"}  # 第一次用時不沿用電腦的：電腦大螢幕的排版放到平板、手機上不合適
 SHARED = {"levels", "versions", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "mark_seconds",
           "redo_on_back", "mix_ratio", "mix_line", "review_day", "story_genres", "story_size", "auto_add"}
-HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port", "helping", "follow_host"}
+HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port", "helping", "follow_host", "brought"}
 
 
 def addresses():

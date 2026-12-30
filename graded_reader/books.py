@@ -37,6 +37,7 @@ class Books:
             left.unlink(missing_ok=True)
         self._lock = threading.RLock()  # 同一本書不同時抄兩次
         self.seen = lambda turned: None   # 由外面接上：有一本核對過語言了，turned＝語言因此變了
+        self.arrived = lambda book_id: None   # 由外面接上：有一本書剛加進書架
         self._stop, self._again = threading.Event(), threading.Event()
         self._thread = threading.Thread(target=self._look_all, daemon=True)
 
@@ -362,6 +363,7 @@ class Books:
             self.check(book_id)   # 沿用原本那份檔的
             if turned:
                 self.seen(True)
+            self.arrived(book_id)
             return self.public(book_id)
         finally:
             if part:

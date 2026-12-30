@@ -1006,7 +1006,7 @@ PAGE_MUTANTS = [
     ("web/letters.js", "const own = { ...this.own[this.at], [key]: value };", "const own = { ...this.look(this.at), [key]: value };", "只記改過的"),
     ("web/letters.js", "if (value === this.reading[this.at][key]) delete own[key];", "", "調回一樣的"),
     ("web/letters.js", "() => { this.own = {}; this.fill();", "() => { delete this.own[this.at]; this.fill();", "兩種文字都回去"),
-    ("web/letters.js", "createObjectStore('fonts', { keyPath: 'id' })", "createObjectStore('fonts')", "資料庫跟閱讀器的一樣"),
+    ("web/reader/fonts.js", "createObjectStore('fonts', { keyPath: 'id' })", "createObjectStore('fonts')", "資料庫跟閱讀器的一樣"),
     ("web/letters.js", "this.faces.textContent = css;", "{}", "字型真的拿到了"),
     ("web/review.js", "got && letters.use(got.values, got.last)", "got", "切回來就跟著"),
     ("web/story.js", "zh = worded(el('p', 'v-turned',", "zh = ((x) => x)(el('p', 'v-turned',", "翻譯照中日韓那一組"),

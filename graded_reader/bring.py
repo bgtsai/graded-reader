@@ -28,7 +28,7 @@ NAME = re.compile(r"books/\d{1,18}\.epub|covers/(?:b\d{1,18}(?:\.icon)?\.(?:jpg|
 MOST = 50000
 CHUNK = 1 << 20
 # 跟那台電腦綁在一起的設定不帶過來：路徑、埠、顯示卡量出來的、桌面程式才有的。金鑰解不開，所以模型來源也不帶
-STAY = HIDDEN | {"lan", "vram", "pace", "load_s", "source", "share_model", "setup_done", "idle_quit_min", "notify_ready", "prep_awake"}
+STAY = HIDDEN | {"lan", "vram", "pace", "load_s", "source", "share_model", "setup_done", "brought", "idle_quit_min", "notify_ready", "prep_awake"}
 
 
 class BadBring(ValueError):

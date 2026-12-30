@@ -17,7 +17,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Pa
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
-from graded_reader import server as srv  # noqa: E402
+from graded_reader import server as srv, setfile  # noqa: E402
 from graded_reader import db as dbm  # noqa: E402
 from graded_reader import text  # noqa: E402
 from graded_reader.text import tr  # noqa: E402
@@ -40,6 +40,8 @@ WIDE = """() => { const out = [], han = __HAN__, top = [...document.querySelecto
 
 # 每個東西的左緣或右緣，至少要跟別列的東西或內容的邊界在同一條線上。沒有對齊的一定要在這裡寫出理由，沒有理由就是沒做好。
 FREE = {
+    ".gr-tree-cat>.gr-node": "分支圖的大類接在〔全部設定〕那條線的右邊；檔案裡只有一類時，沒有別的大類可以對齊",
+    ".gr-tree-leaves>.gr-leaf": "底下平均分成幾欄，同一欄的左右緣一樣；只有一類、只有一列多時，中間那一欄沒有別列可以比",
     ".gr-toast *": "短訊息浮在畫面下方正中央，寬度跟著字變",
     ".cwfm-toolbar-top *,.cwfm-toolbar *,.read-bar *": "閱讀器上下兩條工具列：上面中間那一組對齊書頁，下面整條就是刻度尺、從視窗最左到最右，都不是對齊別的按鈕",
     ".v-acts *,.v-grade *,.v-more *": "複習的答案按鈕置中，跟著卡片",
@@ -290,6 +292,23 @@ def pages(c, book):
         if key:
             c.tab(key)
             c.rest(300)
+
+    def key_once():
+        """有一組外部 API 的金鑰可以備份。"""
+        if not any(r["model"] == "m-share" for r in c.app.sources.rows()):
+            c.app.sources.save({"url": "https://api.example.com/v1", "model": "m-share", "name": "Example", "cap": 5, "key": "sk-share"})
+
+    def own_set(name):
+        """〔設定〕資料那一類的「設定檔」。"""
+        c.pg.locator(".s-set .gr-sec", has=c.pg.locator("#set-bring")).get_by_role("button", name=tr(name), exact=True).click()
+
+    def whole_set():
+        """會換掉、補入、不變都有，還有金鑰。"""
+        path = c.tmp / "graded-reader-20261230.json"
+        old = json.loads(SETS.read_text(encoding="utf-8"))["items"]
+        items = {k: old[k] for k in ("turn", "color") if k in old} | {"levels": {"levels": {"en": "C1"}}, "daily": {"review_day": 77}, "words": {"auto_add": True}, "secrets": setfile.lock("12345678", [])}
+        path.write_text(json.dumps({"app": "graded-reader", "kind": "settings", "format": 1, "at": "2026-12-30T10:00:00Z", "profile": "iPad", "items": items}), encoding="utf-8")
+        return path
 
     def newer(state):
         """有新版時的樣子：可以更新（found）、沒換成而且要自己下載（error）。"""
@@ -615,8 +634,11 @@ def pages(c, book):
         "選單 左右放什麼": lambda: tongues("compare") if c.pg.viewport_size["width"] >= 900 else reading(),
         **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},
         "閱讀的設定 匯出": lambda: (reading("gr_profile"), c.pg.locator(".read-set").get_by_role("button", name=tr("匯出"), exact=True).click(), c.rest(200)),
-        "閱讀的設定 匯入": lambda: (reading("gr_profile"), c.pg.locator("#read-bring").set_input_files(str(SETS)), c.rest(300)),
-        "閱讀的設定 匯入過": lambda: (c.app.settings.update({"compare_dim": 30}), reading("gr_profile"), c.pg.locator("#read-bring").set_input_files(str(SETS)), c.rest(300), c.pg.locator(".gr-dialog .gr-acts .gr-btn").first.click(), c.rest(500), c.js("document.querySelector('#read-bring').parentElement.scrollIntoView({ block: 'end' })"), c.rest(200)),
+        "閱讀的設定 匯入": lambda: (reading("gr_profile"), c.pg.locator("#set-bring").set_input_files(str(SETS)), c.rest(300)),
+        "閱讀的設定 匯入過": lambda: (c.app.settings.update({"brought": {"at": time.time(), "name": "graded-reader-20261230.json"}}), reading("gr_profile"), c.rest(300), c.app.settings.reset(["brought"])),
+        "設定 匯出設定": lambda: (key_once(), sets("data"), own_set("匯出"), c.rest(300)),
+        "設定 備份金鑰": lambda: (key_once(), sets("data"), own_set("匯出"), c.rest(300), c.pg.locator(".gr-dialog[open]").last.get_by_role("button", name=tr("匯出"), exact=True).click(), c.rest(200)),
+        "設定 匯入設定": lambda: (key_once(), sets("data"), c.pg.locator("#set-bring").set_input_files(str(whole_set())), c.rest(400), c.pg.locator(".gr-leaf[data-key=levels]").click(), c.pg.locator(".gr-leaf[data-key=daily]").hover()),
     }
 
 

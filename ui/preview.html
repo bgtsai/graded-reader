@@ -3,7 +3,7 @@
 <style>body{margin:0}#app{min-height:100vh;padding:24px;background:var(--gr-page)}.g{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;margin:12px 0 24px}
 .paper{padding:16px;font:20px/1.8 Georgia,serif;width:700px}.l{background:#fbf7ec;color:#222}.d{background:#1b1b1b;color:#ddd}</style>
 <body><div id="app" class="gr"></div><script type="module">
-import {el,btn,setOff,pill,seg,several,ticks,toggle,ring,stepper,icon,level,ruler,fold,hint,rungs} from './gr-ui.js';
+import {el,btn,setOff,pill,seg,several,ticks,tree,toggle,ring,stepper,icon,level,ruler,fold,hint,rungs} from './gr-ui.js';
 const q=new URLSearchParams(location.search),dark=q.has('dark'),app=document.getElementById('app');
 app.classList.toggle('gr-dark',dark);document.documentElement.classList.add('gr-paper');document.documentElement.classList.toggle('gr-paper-dark',dark);
 const sec=(t,...n)=>{app.append(el('h2','gr-t-sec',t));const g=el('div','g');g.append(...n);app.append(g)};
@@ -17,6 +17,8 @@ const a=el('div','gr-acts');a.append(btn('重新改寫'),btn('重試'));panel.ap
 const st=el('div','gr-sec gr-row');st.append(el('span','','模型準備好時通知'),toggle(true,()=>{},'通知').node);panel.append(st);
 const sv=el('div','gr-sec');sv.append(several([['a','懸疑偵探'],['b','奇幻'],['c','科幻'],['d','日常幽默']],['b','d'],()=>{},'類型').node);panel.append(sv);
 const tk=el('div','gr-sec');tk.append(ticks([{name:'文字',items:[{key:'a',name:'單頁・西文',notes:['大小 120 → 150','行距 1.4 → 1.8']},{key:'b',name:'單頁・中日韓',notes:['字型 不指定 → 霞鶩文楷']}]},{name:'顏色',items:[{key:'c',name:'顏色',off:'跟現在一樣'}]}],['a'],()=>{},'要匯入哪幾樣').node);panel.append(tk);
+const say=['大小 120 → 150'],tw=[{name:'閱讀的樣子',items:[{key:'a',name:'文字',state:'c',say},{key:'b',name:'字型',state:'a',say},{key:'c',name:'顏色',state:'s',say:[],off:'跟這台一樣'}]},{name:'書架',items:[{key:'d',name:'排序',state:'c',say}]}],tr2=tree('全部設定',tw,()=>{},'要匯入哪幾樣',{words:{c:['換掉','會換掉'],a:['補入','會補入'],s:['不變','不變'],x:['忽略','你選了忽略']}}),tb=el('div','gr-sec');
+tb.append(tr2.key,tr2.node,tree('全部設定',[{name:'書架',items:[{key:'d',name:'排序'},{key:'e',name:'書卡',off:'這台沒改過'}]}],()=>{},'要匯出哪幾樣').node);panel.append(tb);
 const card=el('div','gr-panel gr-card');const h=el('div','gr-row');h.append(el('span','gr-head','reluctant'),btn('移除'));
 const c=el('div','gr-ctx','查詢中');c.dataset.wait='';const u=el('ul','gr-def');u.append(el('li','','adj. 不情願的，勉強的'));const w=el('div','gr-sec');w.append(u);
 card.append(h,el('span','gr-ipa','[rɪˈlʌktənt]'),c,w,el('div','gr-sm','簡單說法：not willing'));

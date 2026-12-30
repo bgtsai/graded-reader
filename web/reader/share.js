@@ -1,199 +1,219 @@
-// 閱讀設定的匯出與匯入：一張清單，勾要帶走的、要寫進來的。匯入前先列出每一樣會從什麼變成什麼，按了才寫；寫完可以〔復原〕。
-// 匯入的檔案可能是別人給的、手改過的：每一個值都照 fields() 核對，不對的那一個跳過，不會寫進設定。
-// 閱讀器（mod）新增設定時要加進 fields() 或 LEFT，tests/test_share.py 會對。
-import { btn, dialog, el, setOff, ticks } from '/ui/gr-ui.js';
+// 設定檔裡「閱讀的樣子」那幾格：直接看閱讀器存的那一包（設定 reader），所以書架上沒有載入閱讀器也能匯出匯入。畫面在 web/setfile.js。
+// 對象是「現在用的設定檔」：在書裡是這本書用的，在書架是新書用的。內建的沒有存值，匯入時另外新增一份。
+// 檔案可能是別人給的、手改過的：每一個值都照 cells() 核對，不對的那一個跳過。閱讀器新增設定時要加進 cells() 或 LEFT，tests/test_share.py 會對。
 import { tr } from '/ui/text.js';
-import { LANG, MODE, nameOf, titleOf } from './panel.js';
-import { BUILTIN, GROUPS } from './type.js';
+import { firstLook } from '../letters.js';
+import { langName } from '../two.js';
+import { KEYS, NUMBERS, keyName } from './labels.js';
+import { MODE, titleOf } from './panel.js';
+import { DENSE_SCRIPT, FIRST_SETS, KEYS as TEXT_KEYS, Type } from './type.js';
 
-const FORMAT = 1, KIND = 'reading-settings', FILE_MAX = 1e6;
 /** 設定檔裡有、但不匯出的：這裡用不到的雲端進度；themeName 固定是自訂。 */
 export const LEFT = ['themeName', 'autoSyncEnabled', 'cloudFirst'];
 const COLORS = { auto: tr`跟著系統`, light: tr`亮色`, dark: tr`暗色`, sepia: tr`復古黃`, old_gold: tr`墨金` };
+const FONTS = ['ttf', 'otf', 'woff', 'woff2'], MANY = 100;
 
+const copy = (x) => JSON.parse(JSON.stringify(x));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const say = (n) => String(Math.round(n * 1000) / 1000);
 const num = (min, max, whole = false) => ({ ok: (v) => typeof v === 'number' && v >= min && v <= max && (!whole || Number.isInteger(v)), say });
 const flip = { ok: (v) => typeof v === 'boolean', say: (v) => (v ? tr`開` : tr`關`) };
 const one = (names) => ({ ok: (v) => Object.keys(names).includes(v), say: (v) => names[v] });
 const hex = { ok: (v) => /^#[0-9a-f]{6}$/i.test(v), say: (v) => v };
-const line = (v, max) => typeof v === 'string' && v.length <= max && !/[\u0000-\u001f]/.test(v); // eslint-disable-line no-control-regex
+export const line = (v, max) => typeof v === 'string' && v.length <= max && !/[\u0000-\u001f]/.test(v); // eslint-disable-line no-control-regex
 const font = { ok: (v) => line(v, 200), say: (v) => v || tr`不指定` };
+const named = (all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, Array.isArray(v) ? v : [titleOf(k), v]]));
+const TEXT = named({ fontFamily: [tr`字型`, font], fontSize: num(70, 300), letterSpacing: num(-0.05, 0.5), lineSpacing: num(1, 5), justify: flip, hyphenate: flip, disableLigatures: flip });
+/** 小程式存的，其他是閱讀器設定檔裡的。 */
+export const ours = (key) => /^(compare|key)_/.test(key);
 
-/** 每一格有哪些值：{ 格: { 設定: [名稱, 核對與說法] } }。spec＝小程式設定的範圍；names＝對照與快速鍵的名稱；keyName＝一個鍵怎麼寫。 */
-function fields(spec, names, keyName) {
+/** 文字、字型以外的每一格有哪些值：{ 格: { 設定: [名稱, 核對與說法] } }。spec＝小程式設定的範圍。 */
+export function cells(spec) {
   const combo = (s) => s.split('+').map((k) => keyName(k) || '+').join('+');
   const list = (v) => Array.isArray(v) && v.length <= 20 && v.every((k) => k && line(k, 40));
   const keys = { ok: list, say: (v) => v.map(combo).join(' / ') || tr`沒有` };
-  const put = (all) => Object.fromEntries(Object.entries(all).map(([k, v]) => [k, Array.isArray(v) ? v : [titleOf(k), v]]));
-  const text = put({ fontFamily: [tr`字型`, font], fontSize: num(70, 300), letterSpacing: num(-0.05, 0.5), lineSpacing: num(1, 5), justify: flip, hyphenate: flip, disableLigatures: flip });
   const size = one({ margin: tr`照留白`, content: tr`照文字區大小` });
-  const ours = (start, check) => Object.fromEntries(Object.entries(names).filter(([k]) => k.startsWith(start)).map(([k, name]) => [k, [name, check(k)]]));
   return {
-    ...Object.fromEntries(GROUPS.map((g) => [g, text])),
-    single: put({ horizontalSizeMode: size, leftRightPadding: num(0, 5000), targetContentWidthPx: num(50, 10000), verticalSizeMode: size, topBottomPadding: num(0, 5000), targetContentHeightPx: num(50, 10000), maxColumnCount: num(1, 6, true), columnGapPx: num(0, 200) }),
-    compare: ours('compare_', (k) => num(spec[k].min, spec[k].max, true)),
-    color: put({ activeColorTheme: [tr`配色`, { ok: (v) => v === null || Object.keys(COLORS).includes(v), say: (v) => COLORS[v] ?? tr`自訂` }], customTextColor: hex, customTextColorEnabled: [tr`套用文字顏色`, flip], customBackgroundColor: hex, customBackgroundColorEnabled: [tr`套用背景顏色`, flip] }),
-    turn: put({ flow: [tr`翻頁方式`, one({ paginated: tr`一頁一頁翻`, scrolled: tr`往下捲` })], pageDirection: [tr`翻頁方向`, one({ ltr: tr`左翻`, rtl: tr`右翻` })], preferBookDirection: flip, reverseTapZones: flip, preciseAnchorAlign: flip, tapZoneEnabled: flip, tapZoneWidthPx: num(1, 5000), tapZoneVisible: flip, pageFlipAnimEnabled: [titleOf('pageFlipAnimColor'), flip], pageFlipAnimColor: [tr`箭頭顏色`, { ok: (v) => v === 'AUTO' || hex.ok(v), say: (v) => (v === 'AUTO' ? tr`自動` : v) }], pageFlipDebounceMs: num(0, 3000) }),
-    show: put({ autoHideToolbar: flip, cursorAutoHideEnabled: flip, cursorAutoHideDelaySeconds: num(1, 30), showBookmarkHighlights: flip }),
+    layout: {
+      ...named({ horizontalSizeMode: size, leftRightPadding: num(0, 5000), targetContentWidthPx: num(50, 10000), verticalSizeMode: size, topBottomPadding: num(0, 5000), targetContentHeightPx: num(50, 10000), maxColumnCount: num(1, 6, true), columnGapPx: num(0, 200) }),
+      ...Object.fromEntries(Object.entries(NUMBERS).filter(([k]) => k.startsWith('compare_')).map(([k, [name]]) => [k, [`${MODE.compare}・${name}`, num(spec[k].min, spec[k].max, true)]])),
+    },
+    color: named({ activeColorTheme: [tr`配色`, { ok: (v) => v === null || Object.keys(COLORS).includes(v), say: (v) => COLORS[v] ?? tr`自訂` }], customTextColor: hex, customTextColorEnabled: [tr`套用文字顏色`, flip], customBackgroundColor: hex, customBackgroundColorEnabled: [tr`套用背景顏色`, flip] }),
+    turn: named({ flow: [tr`翻頁方式`, one({ paginated: tr`一頁一頁翻`, scrolled: tr`往下捲` })], pageDirection: [tr`翻頁方向`, one({ ltr: tr`左翻`, rtl: tr`右翻` })], preferBookDirection: flip, reverseTapZones: flip, preciseAnchorAlign: flip, tapZoneEnabled: flip, tapZoneWidthPx: num(1, 5000), tapZoneVisible: flip, pageFlipAnimEnabled: [titleOf('pageFlipAnimColor'), flip], pageFlipAnimColor: [tr`箭頭顏色`, { ok: (v) => v === 'AUTO' || hex.ok(v), say: (v) => (v === 'AUTO' ? tr`自動` : v) }], pageFlipDebounceMs: num(0, 3000) }),
+    show: named({ autoHideToolbar: flip, cursorAutoHideEnabled: flip, cursorAutoHideDelaySeconds: num(1, 30), showBookmarkHighlights: flip }),
     keys: {
       pagingKeys: [tr`翻頁的按鍵`, { ok: (v) => !!v && list(v.prev) && list(v.next), parts: (v) => [[tr`往前翻頁`, keys.say(v.prev)], [tr`往後翻頁`, keys.say(v.next)]] }],
       bookmarkKeys: [tr`加入書籤`, keys],
-      ...ours('key_', () => ({ ok: (v) => !!v && line(v, 20), say: keyName })),
+      ...Object.fromEntries(Object.entries(KEYS).map(([k, name]) => [k, [name, { ok: (v) => !!v && line(v, 20), say: keyName }]])),
     },
   };
 }
-/** 清單怎麼分：[大項, [格, 名稱]…]。 */
-const TREE = () => [
-  [nameOf('gr_text'), ...GROUPS.map((g) => { const [view, lang] = g.split('_'); return [g, `${MODE[view]}・${LANG[lang]}`]; })],
-  [nameOf('gr_layout'), ['single', MODE.single], ['compare', MODE.compare]],
-  [nameOf('gr_color'), ['color', nameOf('gr_color')]],
-  [tr`操作`, ['turn', nameOf('gr_turn')], ['show', nameOf('gr_show')], ['keys', nameOf('gr_keys')]],
-];
-const ours = (key) => /^(compare|key)_/.test(key); // 小程式管的，其他是閱讀器設定檔裡的
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const CELLS = ['layout', 'color', 'turn', 'show', 'keys'];
+export const LEAVES = ['text', ...CELLS, 'fonts', 'profiles'];
 
-export class Share {
-  /** opts：{ spec, names, keyName, save(要改的)存進小程式, show() 照現在的重畫 }。 */
-  constructor(panel, flow, opts) {
-    Object.assign(this, { panel, flow, ...opts });
-    this.fields = fields(opts.spec, opts.names, opts.keyName);
-  }
+const setName = (id, set) => set?.name || { single: tr`平常`, compare: tr`對照` }[id] || tr`另一套`;
+/** 一份設定檔的文字：{ sets: { 語言: { 編號: { name, values } } }, use: { single_en: 編號 } }。以前存的沒有分套，讀的時候補上。 */
+function linked(values) {
+  const v = copy(values), t = new Type();
+  t.migrate({ savedThemes: [{ values: v }] });
+  t.load(v);
+  return v.grType;
+}
+const textOf = (values) => { const { sets, use } = linked(values); return copy({ sets, use }); };
+/** 沒調過的那台裝置第一次打開時的樣子。 */
+const plain = () => { const v = {}; new Type().fresh(Object.assign(v, firstLook())); return v; };
 
-  /** 現在每一格的值。 */
-  now() {
-    const reader = this.panel.profile.values(), out = {};
-    for (const [cell, all] of Object.entries(this.fields)) {
-      const from = GROUPS.includes(cell) ? reader.grType[cell] : { ...reader, ...this.flow.settings };
-      out[cell] = Object.fromEntries(Object.entries(all).map(([k]) => [k, from[k]]));
+/** 別人給的文字那一格，只留看得懂的。 */
+function readText(d, wrong) {
+  const sets = {}, use = {};
+  for (const [lang, all] of Object.entries(d?.sets ?? {}).slice(0, MANY)) {
+    if (!/^[a-z]{2,8}$/.test(lang) || !all || typeof all !== 'object') continue;
+    for (const [id, set] of Object.entries(all).slice(0, MANY)) {
+      if (!/^[a-z0-9]{1,12}$/.test(id) || !line(set?.name, 100)) continue;
+      const values = checked(TEXT, set.values, wrong);
+      if (Object.keys(values).length) (sets[lang] ??= {})[id] = { name: set.name, values };
     }
-    const { color } = out; // 自己存的配色只有這台認得，帶走的是顏色本身
-    if (!Object.keys(COLORS).includes(color.activeColorTheme)) color.activeColorTheme = null;
+  }
+  for (const [group, id] of Object.entries(d?.use ?? {})) { const [view, lang] = group.split('_'); if (MODE[view] && Object.hasOwn(sets[lang] ?? {}, id)) use[group] = id; }
+  return Object.keys(sets).length ? { sets, use } : null;
+}
+function checked(all, got, wrong) {
+  const good = {};
+  for (const [k, [name, check]] of Object.entries(all)) if (got && typeof got === 'object' && k in got) { if (check.ok(got[k])) good[k] = got[k]; else wrong.add(name); }
+  return good;
+}
+/** 這台的哪一套是檔案裡的那一套：取過名字的看名字，沒取名字的看編號。 */
+const twin = (mine = {}, id, { name }) => (name ? Object.keys(mine).find((k) => mine[k].name === name) : mine[id] && !mine[id].name ? id : undefined);
+
+export class Look {
+  /** reader＝閱讀器存的那一包；book＝現在這本書的編號（在書架是空的）；values、spec＝小程式的設定。 */
+  constructor(reader, book, values, spec) {
+    Object.assign(this, { reader: reader ?? {}, book: book && String(book), values, cells: cells(spec), spec });
+    const themes = this.themes = this.reader.savedThemes ?? [], find = (ref) => themes.find((t) => `theme:${t.id}` === ref);
+    const own = this.book && this.reader.bookSettings?.[this.book]?.profile;
+    this.own = !!own && (own.startsWith('builtin:') || !!find(own));
+    this.theme = find(this.own ? own : this.reader.newBookProfile?.text) ?? null;
+    this.fonts = this.reader.uploadedFonts ?? [];
+  }
+  get others() { return this.themes.filter((t) => t !== this.theme); }
+  /** 這一格現在的值；沒有可以帶的是 null。 */
+  now(leaf) {
+    if (leaf === 'text') return this.theme && textOf(this.theme.values);
+    if (leaf === 'profiles') return this.others.length ? this.others.map((t) => ({ name: t.name, text: textOf(t.values), ...Object.fromEntries(CELLS.map((c) => [c, this.#cell(c, t.values, false)])) })) : null;
+    if (leaf === 'fonts') return this.fonts.length ? this.fonts : null;
+    const got = this.#cell(leaf, this.theme?.values);
+    return Object.keys(got).length ? got : null;
+  }
+  #cell(leaf, from, app = true) {
+    const out = {};
+    for (const [k, [, check]] of Object.entries(this.cells[leaf])) {
+      const v = !ours(k) ? from?.[k] : app ? this.values[k] : undefined;
+      if (v !== undefined && check.ok(v)) out[k] = v;
+    }
+    // 自己存的配色只有這台認得，帶走的是顏色本身
+    if (leaf === 'color' && from?.activeColorTheme !== undefined && !('activeColorTheme' in out)) out.activeColorTheme = null;
     return out;
   }
-  pack(cells) {
-    const now = this.now(), items = {}, mine = (this.panel.settings.uploadedFonts ?? []).map((f) => f.name);
-    for (const cell of cells) items[cell] = Object.fromEntries(Object.entries(now[cell]).filter(([k, v]) => this.fields[cell][k][1].ok(v)));
-    const uploaded = [...new Set(cells.filter((c) => GROUPS.includes(c)).map((c) => now[c].fontFamily).filter((f) => mine.includes(f)))];
-    return { app: 'graded-reader', kind: KIND, format: FORMAT, profile: this.panel.profile.name(), uploaded, items };
-  }
-  /** 檔案的內容 → { profile, items 看得懂的, wrong 看不懂的那幾個的名稱, fonts 要另外上傳的字型 }。 */
-  read(text) {
-    let d;
-    try { d = JSON.parse(text); } catch { d = null; }
-    if (d?.app !== 'graded-reader' || d.kind !== KIND || !d.items || typeof d.items !== 'object') throw new Error(tr`這不是從這裡匯出的設定。`);
-    if (!(d.format <= FORMAT)) throw new Error(tr`這是比較新的版本匯出的，先更新這裡的程式。`);
-    const items = {}, wrong = new Set(), have = (this.panel.settings.uploadedFonts ?? []).map((f) => f.name);
-    for (const [cell, all] of Object.entries(this.fields)) {
-      const got = d.items[cell];
-      if (!got || typeof got !== 'object') continue;
-      const good = {};
-      for (const [k, [name, check]] of Object.entries(all)) if (k in got) { if (check.ok(got[k])) good[k] = got[k]; else wrong.add(name); }
-      if (Object.keys(good).length) items[cell] = good;
+
+  /** 檔案裡的這一格 → 看得懂的；都看不懂是 null。 */
+  read(leaf, d, wrong) {
+    if (leaf === 'text') return readText(d, wrong);
+    if (leaf === 'fonts') return (Array.isArray(d) ? d.slice(0, MANY) : []).filter((f) => f && f.name && font.ok(f.name) && line(f.fileName, 300) && FONTS.includes(f.format) && typeof f.data === 'string');
+    if (leaf === 'profiles') {
+      return (Array.isArray(d) ? d.slice(0, MANY) : []).filter((p) => p && p.name && line(p.name, 200)).map((p) => ({ name: p.name, text: readText(p.text, wrong), ...Object.fromEntries(CELLS.map((c) => [c, this.#mod(checked(this.cells[c], p[c], wrong))])) })).filter((p) => p.text);
     }
-    if (!Object.keys(items).length) throw new Error(tr`檔案裡沒有可以匯入的設定。`);
-    const fonts = (Array.isArray(d.uploaded) ? d.uploaded : []).filter((f) => f && font.ok(f) && !have.includes(f) && !BUILTIN.some((b) => b.name === f));
-    return { profile: line(d.profile, 200) ? d.profile : '', items, wrong: [...wrong], fonts };
+    const good = checked(this.cells[leaf], d, wrong);
+    return Object.keys(good).length ? good : null;
   }
+  #mod(got) { return Object.fromEntries(Object.entries(got).filter(([k]) => !ours(k))); }
+
+  /** 跟這台比：{ state: c 不同／a 這台沒有／s 一樣, say: [一行一件] }。 */
+  compare(leaf, got) {
+    if (leaf === 'fonts') { const lack = got.filter((f) => !this.fonts.some((x) => x.name === f.name)); return { state: lack.length ? 'a' : 's', say: lack.length ? [tr`這台沒有：${lack.map((f) => f.name).join(tr`、`)}`] : [] }; }
+    if (leaf === 'profiles') {
+      const out = got.map((p) => [p, this.others.find((t) => t.name === p.name)]).filter(([p, t]) => !t || this.#lines(p, t.values).length), lack = out.filter(([, t]) => !t), diff = out.filter(([, t]) => t);
+      const names = (some) => some.map(([p]) => p.name).join(tr`、`);
+      return { state: diff.length ? 'c' : lack.length ? 'a' : 's', say: [...(diff.length ? [tr`同名、內容不同：${names(diff)}`] : []), ...(lack.length ? [tr`這台沒有：${names(lack)}`] : [])] };
+    }
+    if (leaf === 'text') return this.theme ? this.#text(got, textOf(this.theme.values)) : { state: 'a', say: [this.fresh] };
+    const lines = this.#diff(leaf, got, { ...this.theme?.values, ...this.values });
+    const untouched = Object.entries(got).filter(([k, v]) => !same(v, this.#at(k))).every(([k]) => (ours(k) ? same(this.values[k], this.spec[k].default) : !this.theme));
+    return { state: !lines.length ? 's' : untouched ? 'a' : 'c', say: lines };
+  }
+  #at(k) { return ours(k) ? this.values[k] : this.theme?.values[k]; }
+  get fresh() { return tr`這台沒改過，用檔案裡的。`; }
+  #lines(p, values) { return [...this.#text(p.text, textOf(values)).say, ...CELLS.flatMap((c) => this.#diff(c, p[c], values))]; }
   /** 這一格會改什麼：一項一句「大小 120 → 150」。 */
-  changes(cell, got, now) {
-    const auto = cell === 'color' && got.activeColorTheme === 'auto' && now.activeColorTheme === 'auto'; // 顏色是跟著系統算的，不用比
-    return Object.entries(got).filter(([k, v]) => !same(v, now[k]) && !(auto && hex.ok(v))).flatMap(([k, v]) => {
-      const [name, { say, parts = (x) => [[name, x === undefined ? tr`沒有` : say(x)]] }] = this.fields[cell][k], was = parts(now[k]);
+  #diff(leaf, got, now) {
+    const auto = leaf === 'color' && got.activeColorTheme === 'auto' && now.activeColorTheme === 'auto'; // 顏色是跟著系統算的，不用比
+    const was = leaf === 'color' && now.activeColorTheme !== undefined && !Object.keys(COLORS).includes(now.activeColorTheme) ? { ...now, activeColorTheme: null } : now;
+    return Object.entries(got).filter(([k, v]) => !same(v, was[k]) && !(auto && hex.ok(v))).flatMap(([k, v]) => {
+      const [name, { say: tell, parts = (x) => [[name, tell(x)]] }] = this.cells[leaf][k], old = was[k] === undefined ? null : parts(was[k]);
       // 按鍵裡就有左右箭頭，中間不能再用箭頭
-      return parts(v).map(([part, next], i) => [part, was[i][1], next]).filter(([, a, b]) => a !== b).map(([part, a, b]) => (cell === 'keys' ? tr`${part} ${a} 改成 ${b}` : `${part} ${a} → ${b}`));
+      return parts(v).map(([part, next], i) => [part, old?.[i][1], next]).filter(([, a, b]) => a !== b)
+        .map(([part, a, b]) => (a === undefined ? `${part} ${b}` : leaf === 'keys' ? tr`${part} ${a} 改成 ${b}` : `${part} ${a} → ${b}`));
     });
   }
-  /** 寫進來。回傳復原用的：同樣那幾格原本的值。 */
-  put(items) {
-    const was = this.panel.profile.values(), reader = {}, app = {}, back = { reader: {}, app: {} };
-    for (const [cell, got] of Object.entries(items)) {
-      if (GROUPS.includes(cell)) { (reader.grType ??= { ...was.grType })[cell] = { ...was.grType[cell], ...got }; continue; }
-      for (const [k, v] of Object.entries(got)) if (ours(k)) { app[k] = v; back.app[k] = this.flow.settings[k]; } else { reader[k] = v; back.reader[k] = was[k]; }
+  #text({ sets, use }, mine) {
+    const lack = [], lines = [], to = {};
+    for (const [lang, all] of Object.entries(sets)) for (const [id, set] of Object.entries(all)) {
+      const at = twin(mine.sets[lang], id, set), title = `${langName(lang)}・${setName(id, set)}`;
+      to[`${lang}/${id}`] = at;
+      if (!at) { lack.push(title); continue; }
+      const now = mine.sets[lang][at].values;
+      lines.push(...Object.entries(set.values).filter(([k, v]) => !same(v, now[k])).map(([k, v]) => { const [name, { say: tell }] = TEXT[k]; return `${title} ${name} ${tell(now[k])} → ${tell(v)}`; }));
     }
-    const texts = Object.keys(items).filter((c) => GROUPS.includes(c));
-    this.#write(reader, app);
-    return () => {
-      if (texts.length) back.reader.grType = { ...this.panel.profile.values().grType, ...Object.fromEntries(texts.map((g) => [g, was.grType[g]])) };
-      this.#write(back.reader, back.app);
-    };
-  }
-  #write(reader, app) {
-    if (Object.keys(reader).length) this.panel.profile.put(reader);
-    if (Object.keys(app).length) this.save(app);
-    this.show();
+    for (const [group, id] of Object.entries(use)) {
+      const [view, lang] = group.split('_'), at = to[`${lang}/${id}`], now = mine.use[group];
+      if (now && at !== now) lines.push(tr`${MODE[view]}的 ${langName(lang)} 改用「${setName(id, sets[lang][id])}」`);
+    }
+    return { state: lines.length ? 'c' : lack.length ? 'a' : 's', say: [...lines, ...(lack.length ? [tr`這台沒有：${lack.join(tr`、`)}`] : [])] };
   }
 
-  // ---- 畫面 ----
-  /** 放進「設定檔」那一類。 */
-  section(box) {
-    const row = (name, b) => { const r = el('div', 'gr-row'); r.append(el('span', '', name), b); return r; };
-    const undo = this.undo = el('div', 'gr-row'), said = this.said = el('div', 'gr-sm'), file = el('input');
-    file.type = 'file';
-    file.accept = '.json,application/json';
-    file.id = 'read-bring';
-    file.hidden = true;
-    file.addEventListener('change', async () => {
-      const f = file.files[0];
-      file.value = '';
-      if (!f) return;
-      this.tell('');
-      try {
-        if (f.size > FILE_MAX) throw new Error(tr`這不是從這裡匯出的設定。`);
-        this.bring(this.read(await f.text()), f.name);
-      } catch (e) { this.tell(e.message, true); }
-    });
-    said.setAttribute('role', 'status');
-    said.hidden = undo.hidden = true;
-    box.append(el('div', 'gr-sm', tr`存成一個檔案，可以備份，或拿到另一台裝置匯入。要哪幾樣都能自己勾。`), row(tr`匯出設定`, btn(tr`匯出`, () => this.take())), row(tr`匯入設定`, btn(tr`匯入`, () => file.click())), file, said, undo);
+  /** 把選的幾格放進去：{ reader 新的一整包, back 復原要用的（setfile.py 的 reader_back）}。fonts＝已經存好的字型 [{ id, fileName, format, name }]。 */
+  put(items, name, fonts = []) {
+    const r = copy(this.reader), back = { themes: {}, gone: [], fonts: fonts.map((f) => f.id) }, themes = r.savedThemes ??= [];
+    // 復原只記真的變了的：本來就一樣的，匯入之後另外改過，復原時不能蓋掉
+    const change = (theme, all) => { const patch = Object.fromEntries(Object.entries(all).filter(([k, v]) => !same(v, theme.values[k]))); back.themes[theme.id] = Object.fromEntries(Object.keys(patch).map((k) => [k, theme.values[k] ?? null])); Object.assign(theme.values, patch); };
+    const add = (title, patch) => {
+      const id = `cwfm-theme-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, taken = new Set(themes.map((t) => t.name));
+      let free = title;
+      for (let n = 2; taken.has(free); n += 1) free = `${title} ${n}`;
+      themes.push({ id, name: free, values: { ...plain(), ...patch }, fontWasUpload: false });
+      back.gone.push(id);
+      return `theme:${id}`;
+    };
+    const patch = Object.assign({}, ...CELLS.filter((c) => items[c]).map((c) => this.#mod(items[c])));
+    if (items.text) patch.grType = this.#merge(items.text, this.theme?.values ?? plain());
+    if (Object.keys(patch).length) {
+      const theme = this.theme && themes.find((t) => t.id === this.theme.id);
+      if (theme) change(theme, patch);
+      else {
+        const ref = add(name || tr`匯入的設定`, patch);
+        if (this.own) { back.book = [this.book, r.bookSettings[this.book].profile]; r.bookSettings[this.book].profile = ref; } else { back.new = this.reader.newBookProfile ?? null; r.newBookProfile = { ...r.newBookProfile, text: ref }; }
+      }
+    }
+    for (const p of items.profiles ?? []) {
+      const at = this.others.find((t) => t.name === p.name), all = Object.assign({}, ...CELLS.map((c) => p[c]), { grType: this.#merge(p.text, at?.values ?? plain()) });
+      if (at) change(themes.find((t) => t.id === at.id), all); else add(p.name, all);
+    }
+    if (fonts.length) r.uploadedFonts = [...(r.uploadedFonts ?? []), ...fonts];
+    return { reader: r, back };
   }
-  tell(text, bad = false) {
-    this.said.textContent = text;
-    this.said.hidden = !text;
-    this.said.classList.toggle('gr-is-bad', bad);
-    this.undo.hidden = true;
-  }
-  take() {
-    const d = dialog(tr`匯出設定`), all = Object.keys(this.fields), acts = el('div', 'gr-acts');
-    let chosen = all;
-    const list = ticks(TREE().map(([name, ...cells]) => ({ name, items: cells.map(([key, text]) => ({ key, name: text })) })), all, (v) => { chosen = v; setOff(go, !v.length, tr`先勾要匯出的`); }, tr`要匯出哪幾樣`);
-    const go = btn(tr`匯出`, () => {
-      const a = el('a'), day = new Date(), two = (n) => String(n).padStart(2, '0'), name = this.panel.profile.name().replace(/[\\/:*?"<>|.\u0000-\u001f]+/g, '_').slice(0, 60); // eslint-disable-line no-control-regex
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(this.pack(chosen), null, 1)], { type: 'application/json' }));
-      a.download = `graded-reader_${name}_${day.getFullYear()}${two(day.getMonth() + 1)}${two(day.getDate())}.json`;
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      d.close();
-      this.tell(tr`已匯出 ${chosen.length} 項。`);
-    });
-    acts.append(go, btn(tr`取消`, () => d.close()));
-    d.node.append(el('div', 'gr-sm', tr`現在用的設定檔「${this.panel.profile.name()}」。上傳的字型只記名稱，字型檔要另外帶。`), list.node, acts);
-    d.open();
-  }
-  bring({ items, wrong, fonts, profile }, file) {
-    const d = dialog(tr`匯入設定`), now = this.now(), acts = el('div', 'gr-acts'), { name, builtin } = this.panel.profile;
-    const what = Object.fromEntries(Object.entries(items).map(([cell, got]) => [cell, this.changes(cell, got, now[cell])]));
-    let chosen = Object.keys(what).filter((c) => what[c].length);
-    const none = chosen.length ? tr`先勾要匯入的` : tr`全部都跟現在一樣`;
-    const groups = TREE().map(([title, ...cells]) => ({ name: title, items: cells.filter(([key]) => what[key]).map(([key, text]) => ({ key, name: text, notes: what[key], off: what[key].length ? '' : tr`跟現在一樣` })) }));
-    const go = btn(tr`匯入`, () => {
-      const back = this.put(Object.fromEntries(chosen.map((c) => [c, items[c]])));
-      d.close();
-      this.tell(tr`已匯入 ${chosen.length} 項。`);
-      this.undo.replaceChildren(el('span', 'gr-sm', tr`換回匯入之前的`), btn(tr`復原`, () => { back(); this.tell(tr`已換回匯入之前的。`); }));
-      this.undo.hidden = false;
-    });
-    const list = ticks(groups.filter((g) => g.items.length), chosen, (v) => { chosen = v; setOff(go, !v.length, none); }, tr`要匯入哪幾樣`);
-    setOff(go, !chosen.length, none);
-    acts.append(go, btn(tr`取消`, () => d.close()));
-    const from = el('div', 'gr-sm', profile ? tr`${file}，匯出時叫「${profile}」。` : file);
-    from.dataset.user = '';
-    const into = builtin() ? tr`現在用的是內建的「${name()}」，會另外存成一份再改，內建的不變。` : tr`勾起來的會蓋掉現在的設定檔「${name()}」，用這個設定檔的書都會變；沒勾的不動。`;
-    d.node.append(from, el('div', 'gr-sm', into), list.node);
-    if (wrong.length) d.node.append(el('div', 'gr-sm gr-is-warn', tr`看不懂、不會匯入的：${wrong.join(tr`、`)}`));
-    if (fonts.length) d.node.append(el('div', 'gr-sm gr-is-warn', tr`這台沒有這些字型，要自己上傳同名的：${fonts.join(tr`、`)}`));
-    d.node.append(acts);
-    d.open();
+  #merge({ sets, use }, values) {
+    const now = linked(values);
+    for (const [lang, all] of Object.entries(sets)) {
+      const mine = now.sets[lang] ??= {}, to = {};
+      for (const [id, set] of Object.entries(all)) {
+        let at = twin(mine, id, set);
+        if (!at) { at = id; for (let n = 1; mine[at]; n += 1) at = `s${n}`; }
+        const usual = mine[at]?.values ?? now[`single_${DENSE_SCRIPT.test(lang) ? 'zh' : 'en'}`]; // 有的值看不懂、沒收的，照平常的
+        mine[at] = { name: set.name, values: { ...Object.fromEntries(TEXT_KEYS.map((k) => [k, usual[k]])), ...set.values } };
+        to[id] = at;
+      }
+      for (const view of FIRST_SETS) { const group = `${view}_${lang}`; now.use[group] = to[use[group]] ?? (mine[now.use[group]] ? now.use[group] : Object.keys(mine)[0]); }
+    }
+    for (const [group, id] of Object.entries(now.use)) { const [, lang] = group.split('_'); now[group] = now.sets[lang][id].values; }
+    return now;
   }
 }

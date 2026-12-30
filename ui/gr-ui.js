@@ -344,6 +344,62 @@ export function ticks(groups, chosen, onChange, label) {
   for (const paint of heads) paint();
   return { node: box };
 }
+const DO = { c: 'M4 8h14l-4-4M20 16H6l4 4', a: 'M12 5v14M5 12h14', s: 'M6 9h12M6 15h12', x: 'M6 6l12 12M18 6 6 18' };
+const doing = (k) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${DO[k]}"/></svg>`;
+/** 分支圖：全部 → 大類 → 一格一格，每一層都能勾，勾上面的一次管底下全部。groups＝[{ name, items: [{ key, name, off 不能勾的原因, state, say }] }]。
+    有 state（c 不同、a 這台沒有、s 一樣）的是匯入：每一格寫出會怎樣，按一下改成忽略；words＝{ c, a, s, x } 每一種 [格子裡的字, 圖例的說明]，回傳的 key 是圖例。onAt(那一格)＝指著、按了哪一格。 */
+export function tree(title, groups, onChange, label, { words = null, onAt = () => {} } = {}) {
+  const box = el('div', `gr-tree${words ? ' gr-tree-in' : ''}`), cats = el('div', 'gr-tree-cats'), free = groups.flatMap((g) => g.items).filter((x) => !x.off), on = new Set(free.map((x) => x.key)), paints = [];
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', label);
+  const node = (name, cls, press, off) => {
+    const b = el('button', cls);
+    b.type = 'button';
+    b.setAttribute('role', 'checkbox');
+    b.append(el('i'), el('span', '', name));
+    if (off) setOff(b, true, off);
+    b.addEventListener('click', () => { if (b.getAttribute('aria-disabled') === 'true') return; press(); for (const paint of paints) paint(); onChange([...on]); });
+    return b;
+  };
+  const many = (name, items, cls) => {
+    const some = items.filter((x) => !x.off), all = () => some.length > 0 && some.every((x) => on.has(x.key));
+    const b = node(name, cls, () => { const v = !all(); for (const x of some) if (v) on.add(x.key); else on.delete(x.key); }, some.length ? '' : items[0].off);
+    paints.push(() => { b.setAttribute('aria-checked', all() ? 'true' : some.some((x) => on.has(x.key)) ? 'mixed' : 'false'); });
+    return b;
+  };
+  for (const { name, items } of groups) {
+    const cat = el('div', 'gr-tree-cat'), leaves = el('div', 'gr-tree-leaves');
+    for (const x of items) {
+      const b = node(x.name, 'gr-leaf', () => { if (on.has(x.key)) on.delete(x.key); else on.add(x.key); }, x.off), told = words && el('em');
+      b.dataset.key = x.key;
+      if (told) b.append(told);
+      for (const kind of ['pointerenter', 'focus', 'click']) b.addEventListener(kind, () => onAt(x));
+      paints.push(() => {
+        const mine = on.has(x.key), now = words && (mine || x.off ? x.state : 'x');
+        b.setAttribute('aria-checked', String(mine));
+        if (words && b.dataset.state !== now) { b.dataset.state = now; told.innerHTML = doing(now); told.append(words[now][0]); }
+      });
+      leaves.append(b);
+    }
+    cat.append(many(name, items, 'gr-node'), leaves);
+    paints.push(() => { cat.dataset.off = String(!items.some((x) => on.has(x.key))); });
+    cats.append(cat);
+  }
+  const root = el('div', 'gr-tree-root');
+  root.append(many(title, free.length ? free : groups[0].items, 'gr-node'));
+  box.append(root, cats);
+  const key = el('div', 'gr-key');
+  for (const [k, [, text]] of Object.entries(words ?? {})) {
+    const s = el('span'), n = el('span');
+    s.dataset.state = k;
+    s.innerHTML = doing(k);
+    s.append(text, n);
+    paints.push(() => reword(n, String(box.querySelectorAll(`.gr-leaf[data-state=${k}]`).length)));
+    key.append(s);
+  }
+  for (const paint of paints) paint();
+  return { node: box, key };
+}
 export function toggle(value, onChange, label) {
   const b = el('button', 'gr-sw');
   b.type = 'button';

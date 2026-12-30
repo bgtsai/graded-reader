@@ -13,6 +13,7 @@ import { languages } from './packs.js';
 import { openPrompts } from './prompts.js';
 import { Sources } from './sources.js';
 import { setShelfScheme, shelfScheme } from './theme.js';
+import { setfileRows } from './setfile.js';
 import { showTips } from './tips.js';
 
 /** at＝直接打開哪一類（網址 /#set=model）。onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
@@ -108,6 +109,9 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
 
   // ---- 資料放在哪裡 ----
   if (here && !nas) live.place = dataPlace(part('data', tr`資料放在哪裡`, tr`換位置時先複製、核對過才改用新的，原本的不會刪。`), models, status.can_pick, status.run, (d) => live.carry.paint(d));
+
+  // ---- 設定檔 ----
+  setfileRows(part('data', tr`設定檔`));
 
   // ---- 小程式 ----
   const run = part('general', tr`小程式`), said = el('div', 'gr-sm gr-is-bad');

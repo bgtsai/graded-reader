@@ -120,6 +120,22 @@ class Sources:
         self.forget()
         return number
 
+    # 匯入設定檔（setfile.py）：欄位已經用 check() 核對過
+    def add(self, d):
+        """新的一組，還沒有金鑰。"""
+        v = {**d, "sealed": "", "added_at": time.time()}
+        return self.db.run(f"INSERT INTO source({','.join(v)}) VALUES({','.join('?' * len(v))})", tuple(v.values()))
+
+    def change(self, number, d):
+        self.db.run(f"UPDATE source SET {','.join(f'{k}=?' for k in d)} WHERE id=?", (*d.values(), number))
+        if "sealed" in d:
+            self._keys.pop(number, None)
+        self.forget()
+
+    def give(self, number, key):
+        self.change(number, {"sealed": vault.seal(key)})
+        self._keys[number] = key
+
     def remove(self, number):
         """金鑰真的刪掉；其他留著，用量才知道是哪一組。"""
         self._keys.pop(number, None)

@@ -17,7 +17,7 @@ import traceback
 import urllib.parse
 
 from . import nas as nas_
-from . import __released__, __version__, export, nas, newbook, pick, prompts, segment, vault, who
+from . import __released__, __version__, export, nas, newbook, pick, prompts, segment, setfile, vault, who
 from .books import Books, NotFound
 from .bring import BadBring, Bring, done, swap_in
 from .calibre import LibraryError, find_libraries
@@ -152,6 +152,7 @@ class App:
         self.grades = Grades(self.db, self.books, self.dict, self.hub)
         self.books.grade, self.grades.told = self.grades.of, self.prep.changed
         self.books.seen = self._seen
+        self.books.arrived = lambda book_id: setfile.arrived(self, book_id)
         self.prep.changed()
         self.grades.start()
         self.books.start()
@@ -357,7 +358,7 @@ def put_settings(app, req):
         check(k, v)
     if "native" in d or "languages" in d:
         d["languages"] = list(dict.fromkeys([*d.get("languages", app.packs.chosen), d.get("native", app.packs.native.code)]))
-    if "helping" in d or "follow_host" in d:
+    if d.keys() & {"helping", "follow_host", "brought", "books_waiting"}:
         raise BadSetting(tr("這個不能這樣改。"))
     app.settings.update(d)
     if mine:
@@ -383,7 +384,7 @@ def values_for(app, req):
 
 def own_values(values):
     """給自己電腦上的頁面看的：連主機用的通行碼不給。"""
-    return {**values, "helping": {k: v for k, v in values["helping"].items() if k != "sealed"}}
+    return {**{k: v for k, v in values.items() if k != "brought"}, "helping": {k: v for k, v in values["helping"].items() if k != "sealed"}}
 
 
 def merged(d, now):
@@ -447,7 +448,7 @@ def reset_settings(app, req):
         mine = [k for k in keys if req.device and k in OWN]
         if mine:
             app.lan.reset(req.device, mine)
-        app.settings.reset([k for k in keys if k not in ("helping", "follow_host") and k not in mine])
+        app.settings.reset([k for k in keys if k not in ("helping", "follow_host", "brought", "books_waiting") and k not in mine])
     app.rewriter.wake()
     app.prep.changed()
     return {"values": values_for(app, req)}
@@ -1038,6 +1039,29 @@ def engine_do(app, req, what):
     return app.engine_now()
 
 
+# ---- 設定檔：匯出、匯入、復原 ----
+def _setfile(do):
+    try:
+        return do()
+    except setfile.BadFile as e:
+        raise HttpError(400, str(e), "bad_file") from e
+
+
+@route("GET", r"/api/setfile")
+def setfile_have(app, req):
+    return setfile.have(app, req)
+
+
+@route("POST", r"/api/setfile/(take|look|put|undo)")
+def setfile_do(app, req, what):
+    d = req.json_object()
+    if what == "take":
+        return {"items": _setfile(lambda: setfile.take(app, req, d.get("leaves"), d.get("password")))}
+    if what == "look":
+        return setfile.look(app, req, d.get("items"), d.get("settings"))
+    return _setfile(lambda: setfile.undo(app, req) if what == "undo" else setfile.put(app, req, d)) or {}
+
+
 # ---- 模型來源。只有在電腦上能看、能改（lan.py 沒有列） ----
 @route("GET", r"/api/sources")
 def sources_list(app, req):
@@ -1145,9 +1169,7 @@ def packs_changed(app):
     app.books.layer()
     app.books.changed()
     use(app.packs.words)
-    for pair in {app.packs.pair(c) for c in app.packs.books}:
-        for level in [*pair.work, *(k for t in app.packs.tags(pair) for k in pair.family(t))]:
-            app.rewriter.edited(level, pair)
+    setfile.prompts_changed(app)
     app.rewriter.wake()
     app.prep.changed()
     app.hub.send("packs")

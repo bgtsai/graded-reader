@@ -95,6 +95,8 @@ SPEC = {
     "port": _int(0, 0, 65535),              # 0＝用預設值
     "prompts": {"default": {}, "type": "json"},  # 使用者改過的提示詞，只從 prompts.py 改
     "prompts_mine": {"default": {}, "type": "json"},  # 只有自己用的那幾種，樣子跟上面一樣；沒有的照全家的
+    "brought": {"default": {}, "type": "json"},  # 上一次匯入設定之前的樣子，30 天內可以換回來；只從 setfile.py 改，不給頁面
+    "books_waiting": {"default": {}, "type": "json"},  # 匯入的設定裡，這台還沒有的書：{檔案的 SHA-256: …}，加入書架時套用
     # 閱讀器（mod）自己的整包設定，內容由閱讀器管
     "reader": {"default": {}, "type": "json"},
 }
@@ -102,7 +104,7 @@ SPEC = {
 
 # 每個人各自的；其他的（母語、勾選的語言、模型、書庫、要備幾頁、提示詞…）全家同一份，由管理者決定
 PERSONAL = {k for k in SPEC if k.startswith(("compare_", "key_", "review_", "story_", "shelf_", "library_")) and k != "library_path"} | {
-    "script", "levels", "versions", "mode", "single", "sides", "mark_seconds", "redo_on_back", "mix_ratio", "mix_line", "hover_sentence", "auto_add", "tips_seen", "reader", "prep", "prompts_mine"}
+    "script", "levels", "versions", "mode", "single", "sides", "mark_seconds", "redo_on_back", "mix_ratio", "mix_line", "hover_sentence", "auto_add", "tips_seen", "reader", "prep", "prompts_mine", "brought", "books_waiting"}
 
 
 def sides_of(values, code):

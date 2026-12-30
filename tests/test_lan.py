@@ -25,7 +25,7 @@ def rules():
           == ["iPad（Safari）", "Mac（Safari）", "Android（Chrome）", "裝置"])
     from graded_reader.server import ROUTES
     # 新增網址時沒有想到其他裝置的話，要在這裡停下來想一次
-    local = {f"{m} {p.pattern}" for m, p, _ in ROUTES if not any(a == m and b.fullmatch(p.pattern.replace(r"(\d+)", "1").replace(r"\d+", "1").replace(r"([\w-]{1,80})", "x").replace(r"\.", ".").replace("(start|pause)", "start").replace("(start|finish|stop)", "start").replace("(done|undo|skip|keep|zh)", "done").replace("(restore|share|unshare)", "share").replace("([A-Za-z0-9+.@~-]+)", "B1")) for a, b in lan.ALLOW)}
+    local = {f"{m} {p.pattern}" for m, p, _ in ROUTES if not any(a == m and b.fullmatch(p.pattern.replace(r"(\d+)", "1").replace(r"\d+", "1").replace(r"([\w-]{1,80})", "x").replace(r"\.", ".").replace("(start|pause)", "start").replace("(start|finish|stop)", "start").replace("(take|look|put|undo)", "put").replace("(done|undo|skip|keep|zh)", "done").replace("(restore|share|unshare)", "share").replace("([A-Za-z0-9+.@~-]+)", "B1")) for a, b in lan.ALLOW)}
     expect = {"DELETE /api/shelf/removed", r"GET /api/books/(\d+)/newbook", r"GET /api/books/(\d+)/newbook/([A-Za-z0-9+.@-]+)\.epub", "GET /api/place", "POST /api/place/(look|move|use|stop)", "POST /api/carry/(look|move|stop)", "GET /api/calibre/libraries", "POST /api/pick/(library|folder|model|llama|download|data)", "GET /setup", "GET /api/export/records\\.zip", "GET /api/lan", "PUT /api/lan", "POST /api/lan/invite",
               "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "GET /text\\.js", "POST /api/pair", "GET /api/journal", "GET /icon/(\\d+)-([0-9a-f]{24})\\.png",
               "GET /api/sources", "POST /api/sources(?:/(\\d+))?", "DELETE /api/sources/(\\d+)", "POST /api/sources/(\\d+)/use", "POST /api/sources/models", "POST /api/sources/try",
@@ -211,7 +211,7 @@ def steps(c):
     ok("平板上沒有〔其他裝置〕", tab.get_by_role("button", name="其他裝置").count() == 0)
     tab.get_by_role("button", name="設定", exact=True).click()
     tab.wait_for_selector("dialog")
-    ok("平板的〔設定〕沒有電腦的路徑", "背景處理" in tab.locator("dialog").inner_text() and not any(x in tab.locator("dialog").inner_text() for x in ("模型檔", "Calibre", "匯出", "gguf")), tab.locator("dialog").inner_text())
+    ok("平板的〔設定〕沒有電腦的路徑", "背景處理" in tab.locator("dialog").inner_text() and not any(x in tab.locator("dialog").inner_text() for x in ("模型檔", "Calibre", "改寫紀錄", "gguf")), tab.locator("dialog").inner_text())
     if SHOTS:
         tab.screenshot(path=str(SHOTS / f"{c.name}_4_settings.png"))
     tab.keyboard.press("Escape")

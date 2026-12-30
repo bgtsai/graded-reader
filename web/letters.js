@@ -3,6 +3,7 @@
 // 樣子在 gr-ui.css 的 gr-text，這裡只給它數值。
 import { btn, el, seg, setOff, stepper } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
+import { fontOf as uploaded } from './reader/fonts.js';
 import { MIN_WIDTH } from './reader/compare.js';
 import { BUILTIN, DENSE_SCRIPT, KEYS, Type } from './reader/type.js';
 
@@ -41,18 +42,6 @@ export function readingLook({ reader = {}, mode }, last, type = new Type()) {
   const view = mode === 'compare' && innerWidth >= MIN_WIDTH ? 'compare' : 'single';
   return Object.fromEntries(['en', 'zh'].map((g) => [g, { ...fresh.grType[`${view}_${g}`], ...got.grType?.[`${view}_${g}`] }]));
 }
-
-/** 上傳的字型存在這個瀏覽器裡（閱讀器的 cwfm-fonts）。還沒有那個資料庫時要建成跟它一樣的，不然閱讀器之後會打不開。 */
-const uploaded = (id) => new Promise((done) => {
-  const open = indexedDB.open('cwfm-fonts', 1);
-  open.onupgradeneeded = () => open.result.createObjectStore('fonts', { keyPath: 'id' });
-  open.onerror = () => done(null);
-  open.onsuccess = () => {
-    const ask = open.result.transaction('fonts', 'readonly').objectStore('fonts').get(id);
-    ask.onsuccess = () => { open.result.close(); done(ask.result ?? null); };
-    ask.onerror = () => { open.result.close(); done(null); };
-  };
-});
 
 export class Letters {
   /** page：數值放在哪個元素上；save(改過的)：存起來。 */

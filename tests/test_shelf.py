@@ -368,7 +368,7 @@ def shelf(c):
     if c.name != "webkit":  # 無頭 WebKit 不觸發下載事件
         c.tab("data")
         with pg.expect_download() as d:
-            name("匯出").click()
+            pg.locator(".gr-sec", has_text="改寫紀錄").get_by_role("button", name="匯出", exact=True).click()
         ok("匯出紀錄", d.value.suggested_filename.endswith(".zip"), d.value.suggested_filename)
     picked = []
     c.app.pick, c.app.can_pick = (lambda kind, start: picked.append((kind, start)) or str(other)), True

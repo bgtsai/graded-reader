@@ -9,7 +9,8 @@ import { prepRows } from '../prep.js';
 import { seen, twoPick } from '../two.js';
 import { api } from './store.js';
 import { showTips } from '../tips.js';
-import { Share } from './share.js';
+import { KEYS, NUMBERS, keyName } from './labels.js';
+import { setfileRows } from '../setfile.js';
 import { sets } from './sets.js';
 import { type } from './type.js';
 import { MIX } from './mix.js';
@@ -17,13 +18,6 @@ import { MIX } from './mix.js';
 const STATS_MS = 3000;
 const WIDE_WAIT_MS = 400, WIDE_STEP = 5; // 改完設定等書重排好再量；點擊區寬度每一格是 5
 const PAUSE_MS = 280; // 拖滑桿時停多久才重排，跟閱讀器的一樣
-const NUMBERS = { // 設定名稱 → [說明, 每按一下加多少, 畫面上的 1 等於多少, 滑桿一格多少]
-  pages_first: [tr`先備好幾頁`, 1], pages_stock: [tr`最多備幾頁`, 1], near_levels: [tr`上下各備幾級`, 1], near_pages: [tr`相鄰難度多備幾頁`, 1],
-  dwell_ms: [tr`停留幾秒才開始`, 500, 1000], batch_words: [tr`一批約幾個字`, 50], retries: [tr`漏句重送幾次`, 1], mark_seconds: [tr`句子標記留幾秒`, 1], mix_ratio: [MIX.name, 1, 1, 1],
-  compare_ratio: [tr`左邊佔幾 %`, 5, 1, 1], compare_gap: [tr`中間空隙`, 8, 1, 4], compare_margin: [tr`左右邊距`, 8, 1, 4], compare_edge: [tr`上下邊距`, 8, 1, 4], compare_dim: [tr`原文調淡幾 %`, 10, 1, 5],
-};
-const KEYS = { key_easier: tr`更簡單`, key_harder: tr`更難`, key_compare: tr`開關對照`, key_swap: tr`換成改寫` };
-const keyName = (k) => ({ ' ': tr`空白鍵`, ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' })[k] ?? k;
 
 /** panel＝設定面板（panel.js），各分類的位置在 panel.boxes。 */
 export function setupGroup(panel, flow, spec) {
@@ -250,8 +244,7 @@ export function setupGroup(panel, flow, spec) {
   panel.wrap.addEventListener('gr:pick', names);
 
   // ---- 匯出、匯入 ----
-  const labels = { ...Object.fromEntries(Object.entries(NUMBERS).filter(([k]) => k.startsWith('compare_')).map(([k, [name]]) => [k, name])), ...KEYS };
-  new Share(panel, flow, { spec, names: labels, keyName, save, show }).section(part(boxes.profile, tr`匯出、匯入`));
+  setfileRows(part(boxes.profile, tr`匯出、匯入`), flow.bookId);
 
   // ---- 關於 ----
   const more = el('div');

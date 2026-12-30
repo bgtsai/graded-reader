@@ -18,6 +18,7 @@ import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
 import { Together } from './reader/together.js';
 import { type } from './reader/type.js';
+import { saidBefore } from './setfile.js';
 import { showTips } from './tips.js';
 
 const id = Number(location.pathname.split('/')[2]);
@@ -73,6 +74,8 @@ async function main() {
       both.view = mod.view;
       flow.onEvent = (e) => both.event(e);
       flow.say = (text) => bar.say(text);
+      const before = saidBefore(); // 匯入設定之後重新載入的
+      if (before) flow.say(before);
       const paint = () => { const c = mod.view.renderer.getContents()[0]; if (c) bar.paint(c.doc); };
       mod.view.addEventListener('load', () => setTimeout(paint));
       document.addEventListener('cwfm:gm-set', () => setTimeout(paint)); // 使用者改了配色

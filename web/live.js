@@ -18,6 +18,8 @@ export function live(onEvent, say, url = '/api/events', onCut = () => {}) {
       if (version && e.version !== version) { location.reload(); return; }
       version = e.version;
     }
+    // 這個人在別的頁面匯入或復原了設定：什麼都可能變。正在匯入的那一頁自己會重新載入
+    if (e.type === 'imported') { if (!document.documentElement.dataset.bringing) location.reload(); return; }
     dispatchEvent(new CustomEvent('gr:live', { detail: e }));
     if (e.type !== 'notice') { onEvent(e); return; }
     // 只有使用者正在看的這一頁顯示；都沒有人看，小程式就跳 Windows 通知

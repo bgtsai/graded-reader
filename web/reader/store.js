@@ -14,8 +14,13 @@ export async function api(method, url, body, opts = {}) {
   return data;
 }
 
+const savers = [];
+/** 還在存的都存完（最多等 3 秒）。要整包讀出來改的（匯入設定）先等這個。 */
+export async function settled() { for (let i = 0; i < 60 && savers.some((busy) => busy()); i += 1) await new Promise((r) => setTimeout(r, 50)); }
+
 export function saver(method, url) {
   let waiting = null, busy = false;
+  savers.push(() => busy || !!waiting);
   async function pump() {
     if (busy || !waiting) return;
     busy = true;
