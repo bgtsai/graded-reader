@@ -16,6 +16,7 @@ import zipfile
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1])
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT), str(HERE)]
+import fixtures as fx  # noqa: E402
 from test_backend import Client  # noqa: E402
 
 BAD = []

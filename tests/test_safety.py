@@ -15,7 +15,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or HERE.parent)
 sys.path.insert(0, str(ROOT))
-import fixtures  # noqa: E402,F401 — 作業系統是英文時（Actions 的 Windows），測試照樣從繁體中文開始
+import fixtures as fx  # noqa: E402 — 作業系統是英文時（Actions 的 Windows），測試照樣從繁體中文開始
 WINDOWS = os.name == "nt"
 LLAMA = os.environ.get("FAKE_LLAMA") or str(HERE / "fake_llama.py")
 BAD = []
