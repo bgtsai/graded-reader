@@ -178,7 +178,7 @@
 [data-wide] .gr .gr-seg>button::after{inset:-4px -2px}
 [data-wide] .gr-acts,[data-wide] .gr-row.gr-start{flex-wrap:wrap}
 [data-wide] .gr-row:has(>.gr-seg){flex-wrap:wrap}[data-wide] .gr-row>.gr-seg{max-width:100%} /* 名稱加選項放不下：選項換到下一列，不把名稱擠掉 */
-[data-wide] .gr-level{width:132px}
+[data-wide] .gr-level{width:148px} /* 法文「Encore 5 fois」 */
 [data-wide] .gr{--gr-name:52px}
 @media (min-width:481px){[data-wide] .gr{--gr-book:calc(var(--gr-col)*2 + var(--gr-s2)*4)}[data-wide] .gr{--gr-cover-h:256px}} /* 名稱那一欄變寬，書也跟著寬一點 */
 
@@ -662,7 +662,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr .cwfm-card-body blockquote{border-left-color:var(--gr-line);background:var(--gr-track)}
 .gr .cwfm-card-badge{corner-shape:round}.gr .cwfm-card-actions>.gr-btn{font:inherit}
 .gr .cwfm-card-actions{flex-wrap:nowrap;gap:var(--gr-s2);margin:0;padding:var(--gr-s3) var(--gr-s4) var(--gr-s4);border-top-color:var(--gr-line)}
-[data-wide] .gr .gr-seg.cwfm-search-scope{gap:var(--gr-s1)}[data-wide] .gr .cwfm-search-scope>button{font-size:var(--gr-fs-sm)}[data-wide] .gr .cwfm-search-found{grid-template-columns:repeat(2,minmax(0,1fr))}[data-wide] .gr .cwfm-search-count{grid-column:1/-1}
+[data-wide] .gr .gr-seg.cwfm-search-scope{gap:0}[data-wide] .gr .cwfm-search-scope>button{font-size:var(--gr-fs-sm)}[data-wide] .gr .cwfm-search-found{grid-template-columns:repeat(2,minmax(0,1fr))}[data-wide] .gr .cwfm-search-count{grid-column:1/-1}
 [data-wide] .gr .cwfm-search-scope .cwfm-chip-count{display:none} /* 字長的母語一格放不下，共幾筆在下面一行 */
 [data-wide] .gr .cwfm-card-actions{flex-wrap:wrap}
 .cwfm-toast.gr{padding:var(--gr-s3) var(--gr-s4);border:0;border-radius:var(--gr-r-panel);color:var(--gr-fg);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);font-size:var(--gr-fs);line-height:var(--gr-lh)}

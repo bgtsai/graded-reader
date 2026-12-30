@@ -196,8 +196,10 @@ def pretend_pack(folder, how=longer):
     out, used = {}, set()
     for k in ms.keys(ms.scan()):
         out[k] = how(k)
-        while how is longer and out[k] in used:  # 測試照名稱找按鈕，兩句剛好一樣就按錯
-            out[k] += "n"
+        for c in "naeosdkrtlubvcgpfh" if how is longer and out[k] in used else "":   # 測試照名稱找按鈕，兩句剛好一樣就按錯。換最後一個字母，不要一直加長：那不是真的會有的長度
+            if (new := out[k][:-1] + c if out[k][-1].isalpha() else out[k] + c) not in used:
+                out[k] = new
+                break
         used.add(out[k])
     (folder / "ui.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
 
