@@ -190,6 +190,7 @@ def idle(tmp):
         mei = app.people.add("小美")
         a.state = "off"
         app.rewriter.may = lambda engine, person: person == mei
+        time.sleep(0.3)      # 背景那一圈可能剛照舊的問完「能替誰做」：慢的電腦會用舊的名單
         with who.acting(1):
             app.words.add({"word": "river", "sentence": "The river was quiet.", "title": "Alpha"})
         with who.acting(mei):

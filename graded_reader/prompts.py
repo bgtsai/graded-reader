@@ -160,7 +160,8 @@ def tail(text, count=CONTEXT_WORDS):
 def messages(level, sentences, pair, context="", system=None, names="", ask=""):
     """system 沒給＝原本的提示詞。names＝用得到的人名怎麼寫、ask＝請它多寫一行回報（names.py）；放在這裡，提示詞的版本才不會變。"""
     verb = "translate" if level == pair.tag else "rewrite"
-    body = f"{verb.capitalize()} these sentences:\n" + "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences, 1)) + ask
+    # 長句拆成幾句時跑到下一個號碼，後面整串都錯行。寫在這裡，提示詞的版本才不會變
+    body = f"{verb.capitalize()} these sentences:\n" + "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences, 1)) + "\n\nIf one sentence becomes two or more, keep them all on one line after its own number." + ask
     if names:
         body = f"{names}\n\n{body}"
     if context:

@@ -278,11 +278,13 @@ class Words:
                 self.db.run("DELETE FROM word WHERE id=? AND person=me() AND removed_at IS NOT NULL", (i,))
 
     def _easy(self, word, lang):
-        if lang != "en":  # 只有英文有詞頻
+        book = self.packs.books.get(lang)
+        if not book or not book.known:
             return False
-        if word not in self._ranks:
-            self._ranks[word] = self.dict.rank(word) if self.dict else None
-        return self._ranks[word] is not None and self._ranks[word] <= self.packs.books[lang].known
+        if (lang, word) not in self._ranks:
+            rank = book.freq or (self.dict.rank if self.dict and book.dictionary else None)
+            self._ranks[lang, word] = rank(word) if rank else None
+        return self._ranks[lang, word] is not None and self._ranks[lang, word] <= book.known
 
     def _purge(self, now):
         self.db.run("DELETE FROM word WHERE removed_at<?", (now - KEEP_S,))

@@ -104,7 +104,7 @@ The French and Japanese packs and the English menus were written by AI and have 
 
 - French and Japanese rewriting has only been tried on a few sentences with one model.
 - The name list has only been tested with a simulated model, so it is not yet known how reliably a real model reports names.
-- The dictionary is English to Chinese only. Levels of the original are estimates, and only for English books.
+- The dictionary is English to Chinese only. Levels of the original are estimates; a language pack you install has to bring its own word list.
 - Books with DRM cannot be opened.
 - Menus are not mirrored for right-to-left languages.
 

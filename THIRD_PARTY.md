@@ -9,6 +9,7 @@
 | [CMUdict](https://github.com/cmusphinx/cmudict) | 補 ECDICT 沒有的音標 | BSD 2-Clause 樣式 | `licenses/CMUdict.txt` |
 | [CEFR-J Wordlist 1.5](https://github.com/openlanguageprofiles/olp-en-cefrj) | 英文分級單字 A1～B2（`levels/en/`，原檔）。投野由紀夫，東京外國語大學 | 註明出處就可以用，包括商業用途 | `licenses/CEFR-J.txt` |
 | [Octanove Vocabulary Profile 1.0](https://github.com/openlanguageprofiles/olp-en-cefrj) | 英文分級單字 C1、C2（`levels/en/`，原檔）。Octanove Labs | CC BY-SA 4.0 | `licenses/Octanove-Vocabulary-Profile.txt` |
+| [wordfreq 3.1.1](https://github.com/rspeer/wordfreq) | 法文、日文、中文的常用程度（`packs/*/common.txt`：取常用的 8 萬個詞、只留排名；中文用 OpenCC 轉成繁體）。Robyn Speer；含 SUBTLEX 詞頻表（Marc Brysbaert 等人，資料可自由取得）、OpenSubtitles、維基百科等來源 | CC BY-SA 4.0，這三個檔也照這個授權 | `licenses/wordfreq.txt` |
 | [OpenCC](https://github.com/BYVoid/OpenCC) | 簡繁對照的資料（詞典建置時、閱讀器裡） | Apache-2.0 | `licenses/OpenCC.txt` |
 | [opencc-js](https://github.com/nk2028/opencc-js) | 閱讀器的簡繁轉換 | MIT | `licenses/opencc-js.txt` |
 | [calibre-web-foliate-mod](https://github.com/bgtsai/calibre-web-foliate-mod) | 閱讀器的介面（同一個作者） | MIT | `licenses/calibre-web-foliate-mod.txt` |

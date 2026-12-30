@@ -75,7 +75,7 @@ class H(http.server.BaseHTTPRequestHandler):
         asked = "add one more line that starts with [0]" in user
         first = not warm[0]
         warm[0] = True
-        log(request=[s for _, s in sents], mark=mark, level="ZH" if chinese else level[1] if level[0] or sents else None, names=given, asked=asked, context=re.split("\n\n(?:Rewrite|Translate|Names in) these", user)[0] if user.startswith("Context") else "",
+        log(request=[s for _, s in sents], check=user.partition("Check before you answer:\n")[2], mark=mark, level="ZH" if chinese else level[1] if level[0] or sents else None, names=given, asked=asked, context=re.split("\n\n(?:Rewrite|Translate|Names in) these", user)[0] if user.startswith("Context") else "",
             user=user if not sents else "", size=len(json.dumps(body["messages"])), body={k: v for k, v in body.items() if k != "messages"}, warm=first)
         if not first and any(x in s for x in c.get("fail_on", []) for _, s in sents):
             return self.send(500, {"error": {"message": "bad input"}})
@@ -126,6 +126,9 @@ class H(http.server.BaseHTTPRequestHandler):
                 k = next((x for x in c.get("drop", {}) if x in s), None)
                 if k and dropped.get((k, chinese or level[1]), 0) < c["drop"][k]:
                     dropped[(k, chinese or level[1])] = dropped.get((k, chinese or level[1]), 0) + 1
+                    continue
+                if s in c.get("again", {}) and "Check before you answer" in user:  # 被當成漏了、重送的那一次
+                    out(f"[{num}] {c['again'][s]}\n")
                     continue
                 if s in c.get("script", {}):  # README 的截圖：事先寫好的 [改寫, 中文]
                     out(f"[{num}] {c['script'][s][chinese]}\n")

@@ -79,7 +79,7 @@ def run(tmp, schema):
     check("標 en-US 算英文", PACKS.language(info(lang="en-US")) == "en")
     check("標 fr、內文是法文：不算英文", PACKS.language(info(lang="fr", chapters=[fx.FRENCH])) == "fr")
     check("標 fr、內文是英文：以內文為準", PACKS.language(info(lang="fr")) == "en")
-    check("中文書不算英文", info(lang="", chapters=["從前有一個人住在山上。" * 60])["guess"] == "")
+    check("沒標語言的中文書算中文", info(lang="", chapters=["從前有一個人住在山上。" * 60])["guess"] == "zh-Hant")
     check("圖片書", info(picture=True)["kind"] == "picture")
     check("DRM", info(drm="http://www.w3.org/2001/04/xmlenc#aes128-cbc")["kind"] == "drm")
     check("字型混淆不算 DRM", info(drm="http://www.idpf.org/2008/embedding")["kind"] == "text")

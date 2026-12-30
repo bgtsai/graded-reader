@@ -28,7 +28,13 @@ def pack(kind="book", code="de", old=False, **more):
     return json.dumps({"format": 1, "kind": kind, **d} if old else fx.whole(**{kind: d}))
 
 
-def zipped(files):
+COMMON = "\n".join(f"wort{n}" for n in range(6000))      # 分級資料：有 book 的包一定要附
+
+
+def zipped(files, bare=False):
+    """有 book 的包自己補上分級資料；bare＝不補。"""
+    if not bare:
+        files = {**{k.replace("pack.json", "common.txt"): COMMON for k, v in files.items() if k.endswith("pack.json") and isinstance(v, str) and '"rewrite"' in v}, **files}
     b = io.BytesIO()
     with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
         for name, data in files.items():
@@ -67,6 +73,12 @@ def backend(tmp):
         refused("解開會很大的", lambda: getpack.found(zipped({"pack.json": b" " * (packs.FILE_MAX + 1)})), "太大")
         refused("太多個", lambda: getpack.found(zipped({f"p{n}/pack.json": pack() for n in range(getpack.PACKS_MAX + 1)})), "一次最多")
 
+        # 分級資料
+        why = lambda files: g.look(getpack.found(zipped(files, bare=True)), "x")["packs"][0].get("wrong", "")
+        check("沒有分級資料的不給裝，講得出缺什麼", "common.txt" in why({"pack.json": pack()}) and "common.txt" in why({"pack.json": pack(grade={}), "common.txt": COMMON}) + "common.txt", why({"pack.json": pack()}))
+        check("分級資料太少、寫壞的也不給裝", "common.txt" in why({"pack.json": pack(), "common.txt": "ein\nzwei"}) and "UTF-8" in why({"pack.json": pack(), "common.txt": "ä".encode("latin-1") * 9}))
+        check("只有母語的包不用附", not why({"pack.json": pack("native", "ko")}))
+
         # 先看，不裝
         seen = g.look(getpack.found(repo), "https://github.com/a/b")
         check("看得到是什麼", [(bool(p["levels"]), p["native"], p["code"], p["built"], p["have"]) for p in seen["packs"]] == [(True, False, "de", False, False), (False, True, "ko", False, False)] and seen["packs"][1]["words"] == 1, seen)
@@ -84,7 +96,7 @@ def backend(tmp):
         bad = zipped({"../../evil/pack.json": pack(code="nl"), "x/run.exe": "MZ", "x/pack.json": pack(code="pl"), "x/../../out.txt": "x"})
         g.install(g.look(getpack.found(bad), "z.zip")["ticket"])
         left = sorted(str(p.relative_to(tmp)).replace("\\", "/") for p in tmp.rglob("*") if p.is_file() and "packs" in p.parts)
-        check("只寫 pack.json、ui.json，只寫在自己的資料夾", all(x.startswith("data/packs/") and x.rsplit("/", 1)[1] in ("pack.json", "ui.json", "from.json") for x in left) and not (tmp.parent / "evil").exists(), left)
+        check("只寫認得的檔，只寫在自己的資料夾", all(x.startswith("data/packs/") and x.rsplit("/", 1)[1] in ("pack.json", "ui.json", "common.txt", "from.json") for x in left) and not (tmp.parent / "evil").exists(), left)
 
         # 寫錯的
         d = g.look(getpack.found(zipped({"a/pack.json": '{"format": 1', "b/pack.json": pack(code="sv"), "c/pack.json": pack(code="sv")})), "z")
@@ -181,9 +193,9 @@ def pages(c):
 MUTANTS = [
     ("graded_reader/getpack.py", "import io\n", "import io  # 對照\n", None),
     ("graded_reader/getpack.py", "if u.scheme != \"https\" or u.hostname not in HOSTS:", "if False:", "轉到別的網站"),
-    ("graded_reader/getpack.py", "if name not in NAMES or path", "if path", "只寫 pack.json"),
+    ("graded_reader/getpack.py", 'NAMES = {"pack.json"', 'NAMES = {"run.exe": 99, "pack.json"', "只寫認得的檔"),
     ("graded_reader/getpack.py", "inside == path or inside.startswith(path + \"/\")", "inside.startswith(path)", "只對到一半"),
-    ("graded_reader/getpack.py", "            if i.file_size > packs.FILE_MAX:", "            if False:", "解開會很大"),
+    ("graded_reader/getpack.py", "            if i.file_size > NAMES[name]:", "            if False:", "解開會很大"),
     ("graded_reader/getpack.py", "self._look.pop(ticket, (None, \"\"))", "self._look.get(ticket, (None, \"\"))", "同一張票"),
     ("graded_reader/getpack.py", "        if to.exists():\n", "        if False:\n", "已經裝著"),
     ("graded_reader/getpack.py", "        os.utime(old)\n", "        os.utime(old, (0, 0))\n", "已經裝著就不蓋掉"),

@@ -31,7 +31,7 @@ class Books:
         self.db, self.settings, self.packs = db, settings, packs
         self.calibre = cal.Calibre()
         self.folder = Folder(db, lambda: [self.files])
-        self.grade = lambda key: None  # 由外面接上：原文大概是哪一級（grade.py）
+        self.grade = lambda key, code=None: None  # 由外面接上：原文大概是哪一級（grade.py）
         self.use(folder)
         for left in self.files.glob("*.part"):  # 上次抄到一半就關掉的
             left.unlink(missing_ok=True)
@@ -128,9 +128,9 @@ class Books:
         return [{**self._public(r), "level": self.level_of(r), "view": json.loads(r["view"]) if r["view"] else None, "grade": self.grade_of(r)} for r in rows]
 
     def grade_of(self, r):
-        """原文大概是哪一級。只有英文書有；剛改成別的語言的，以前算的不算數。"""
+        """原文大概是哪一級。語言包沒有分級資料的沒有；剛改成別的語言的，以前算的不算數。"""
         code = self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
-        return self.grade(f"b{r['id']}") if code == "en" else None
+        return self.grade(f"b{r['id']}", code) if code else None
 
     def layer(self):
         """難度分兩層：通用設定，和只有這本書的（book_state 的 level，有寫就是這本單獨改過）。
@@ -223,9 +223,7 @@ class Books:
         return out
 
     def library_files(self):
-        """兩種書庫裡的每一本，給 grade.py：(身分, 檔案版本, 在哪裡, 是不是英文, 畫面上是哪一本)。讀不到的那一邊略過。"""
-        def english(b):  # 分級要有詞頻，現在只有英文有
-            return True if "eng" in b["langs"] else False if b["langs"] else None
+        """兩種書庫裡的每一本，給 grade.py：(身分, 檔案版本, 在哪裡, 哪一個語言包, 畫面上是哪一本)。讀不到的那一邊略過。"""
         library, folder = self.library, self.settings.get("folder_path")
         for read, key, path in ((lambda: self.calibre.books(library), self._key, lambda b: self.calibre.file_of(library, b)),
                                 (lambda: self.folder.books(folder) if folder else {}, lambda b: f"f{b['id']}", lambda b: b["path"])):
@@ -234,7 +232,7 @@ class Books:
             except cal.LibraryError:
                 continue
             for b in sorted(books.values(), key=lambda b: -b["added"]):
-                yield key(b), str(b["modified"]), (lambda b=b, path=path: path(b)), english(b), {"row": b["id"]}
+                yield key(b), str(b["modified"]), (lambda b=b, path=path: path(b)), self.packs.of_tags(b["langs"]), {"row": b["id"]}
 
     def all_books(self):
         books, wrong = [], []

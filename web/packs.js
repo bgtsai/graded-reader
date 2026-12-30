@@ -37,7 +37,7 @@ export function langRows(got, { books = false, onChange, onWrong, onRemove }) {
       item.append(pick);
     }
     const use = toggle(l.chosen, (v) => keep({ languages: v ? [...chosen(), l.code] : chosen().filter((c) => c !== l.code) }), tr`使用${name}`);
-    if (l.code === got.native && !books) setOff(use.node, true, tr`這是你現在的語言，要先換別的才能取消`);
+    if (l.code === got.native) setOff(use.node, true, tr`這是你現在的語言，要先換別的才能取消`);
     item.append(use.node);
     li.append(item);
     return li;

@@ -1,7 +1,7 @@
 // 原文本來就夠簡單的書：不用改寫。小程式那邊的背景處理用同一個判斷（prep.py 的 plain）。
-/** 原文的級數跟想看的一樣、或更簡單。grade＝小程式估的（只有英文書有）；pack＝這本書的語言。 */
+/** 原文的級數跟想看的一樣、或更簡單。grade＝小程式估的（語言包沒有分級資料的沒有）；pack＝這本書的語言。 */
 export function enough(pack, grade, level) {
-  const at = pack?.code === 'en' && grade ? pack.levels.indexOf(grade.level) : -1;
+  const at = pack && grade ? pack.levels.indexOf(grade.level) : -1;
   return at >= 0 && at <= pack.levels.indexOf(level);
 }
 /** 自己選了要準備這一級＝就是要改寫。choice：{ mode, kinds }。 */

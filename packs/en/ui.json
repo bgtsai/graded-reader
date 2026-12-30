@@ -917,7 +917,7 @@
  "書裡少了 {0}": "The book is missing {0}",
  "書裡的 {0} 讀不出來": "{0} in the book can’t be read",
  "書裡沒有內文。": "The book has no text.",
- "batches.jsonl　一行一批：原文（段落, 第幾句, 文字）、每次送出後模型的原始輸出、檢查結果、秒數、模型、提示詞版本\nfeedback.jsonl 使用者按過的重新改寫、換難度、回報\nprompts.json　 提示詞版本 → 全文\nmodels.json　　模型 → 檔案的 SHA-256\nsummary.json　 各難度（ZH＝中文對照）、各模型、各提示詞的批數、漏句率、超字率、平均秒數、回報數\n裡面有書的內文，請不要放到公開的地方。\n": "batches.jsonl    one batch a line: the original (paragraph, sentence number, text), the model’s raw output each time, check results, seconds, model, prompt version\nfeedback.jsonl   rewrites asked for again, level changes and reports\nprompts.json     prompt version → full text\nmodels.json      model → SHA-256 of the file\nsummary.json     for each level (ZH = translation), model and prompt: batches, skipped lines, too-long lines, average seconds, reports\nIt contains text from your books. Please don’t publish it.\n",
+ "batches.jsonl　一行一批：原文（段落, 第幾句, 文字）、每次送出後模型的原始輸出、檢查結果、秒數、模型、提示詞版本\nfeedback.jsonl 使用者按過的重新改寫、換難度、回報\nprompts.json　 提示詞版本 → 全文\nmodels.json　　模型 → 檔案的 SHA-256\nsummary.json　 各難度（ZH＝中文對照）、各模型、各提示詞的批數、漏句率、超字率、平均秒數、回報數；doubted＝看起來漏了的句子、again_share＝為了它們重送多花的時間\n裡面有書的內文，請不要放到公開的地方。\n": "batches.jsonl    one batch a line: the original (paragraph, sentence number, text), the model’s raw output each time, check results, seconds, model, prompt version\nfeedback.jsonl   rewrites asked for again, level changes and reports\nprompts.json     prompt version → full text\nmodels.json      model → SHA-256 of the file\nsummary.json     for each level (ZH = translation), model and prompt: batches, skipped lines, too-long lines, average seconds, reports; doubted = sentences that look incomplete, again_share = extra time spent on asking for them again\nIt contains text from your books. Please don’t publish it.\n",
  "說明.txt": "README.txt",
  "{0} 開的 {1}": "{1} started by {0}",
  "裝置": "Device",
@@ -1704,5 +1704,7 @@
  "外部 API 的金鑰要在主機上重新填。": " Enter your external API keys again on the host.",
  "傳到一半斷線了": "the connection was lost partway",
  "資料已經傳過去，但主機還沒有換上。到主機的書架看看，書都在就是好了。": "The data was sent, but the host has not switched to it yet. Look at the host’s shelf; if the books are there, it worked.",
- "書在主機那邊，這台也沒有在幫忙，所以沒有載入模型。": "The books are on the host and this PC is not helping, so the model was not loaded."
+ "書在主機那邊，這台也沒有在幫忙，所以沒有載入模型。": "The books are on the host and this PC is not helping, so the model was not loaded.",
+ "沒有分級資料：要有 {0}，pack.json 的 book 裡要有 {1}": "No level data: the pack needs {0}, and “{1}” inside “book” in pack.json",
+ "一行一個詞，最常用的在最前面，要 {0}～{1} 個，每個最多 {2} 個字": "one word per line, most common first, {0}–{1} words, at most {2} characters each"
 }

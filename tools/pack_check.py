@@ -32,6 +32,10 @@ def main(args):
     print(f"✓ {p.own}（{p.name}、{p.code}）")
     if p.book:
         print("  book  levels:", " < ".join(p.book.levels), "　default:", p.book.level)
+        if p.book.graded and p.book.freq:
+            print(f"  common.txt: {len(p.book.freq.at)}")
+        elif not p.book.graded:
+            print("  ✗ 沒有分級資料，裝不進去：要有 common.txt，book 裡要有 grade　no level data: common.txt and book.grade are needed")
         for s in args[1:]:
             print(f"  words: {segment.words(s, p.book)}　rewritten: {segment.analyse(s, p.book)['rewrite']}")
             for n, (a, b) in enumerate(segment.split(s, p.book), 1):

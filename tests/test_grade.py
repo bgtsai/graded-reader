@@ -14,6 +14,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
+from graded_reader import packs, ranks  # noqa: E402
 from graded_reader import grade  # noqa: E402
 from graded_reader.dictionary import Dictionary  # noqa: E402
 from graded_reader.packs import EN  # noqa: E402
@@ -35,6 +36,38 @@ def until(fn, seconds):
     return False
 
 
+JA_EASY, JA_HARD = "私は毎日学校へ行きます。友だちと一緒に本を読みます。今日はとても暑いです。", ("下人は、守宮のように足音をぬすんで、やっと急な梯子を、一番上の段まで這うようにして上りつめた。そうして体を出来るだけ平にしながら、頸を出来るだけ前へ出して、"
+    "恐る恐る楼の内を覗いて見た。見ると、楼の内には、噂に聞いた通り、幾つかの死骸が無造作に棄ててあるが、火の光の及ぶ範囲が思ったより狭いので数は幾つともわからない。")
+ZH_EASY, ZH_HARD = "我每天去上學。今天天氣很好。他有一隻小狗。我們一起吃飯。媽媽在家裡等我。", ("曲曲折折的荷塘上面，彌望的是田田的葉子。葉子出水很高，像亭亭的舞女的裙。層層的葉子中間，零星地點綴著些白花，有裊娜地開著的，有羞澀地打著朵兒的，"
+    "正如一粒粒的明珠，又如碧天裡的星星，又如剛出浴的美人。葉子底下是脈脈的流水，遮住了，不能見一些顏色，而葉子卻更見風致了。")
+FR_EASY, FR_HARD = "Je vais à l’école tous les jours. Il fait beau. J’ai un petit chien et il mange bien. ", ("Emma, nonchalamment accoudée au balustre vermoulu, contemplait l’enchevêtrement des frondaisons crépusculaires, "
+    "cependant que les effluves capiteux des tubéreuses, mêlés aux exhalaisons fangeuses de l’étang, l’alanguissaient d’une mélancolie voluptueuse et l’inclinaient aux songeries chimériques. ")
+
+
+def others():
+    """英文以外的：詞頻在語言包的 common.txt。"""
+    own = lambda code: packs.own("book", code)
+    for code, easy, hard in (("fr", FR_EASY, FR_HARD), ("ja", JA_EASY, JA_HARD), ("zh-Hant", ZH_EASY, ZH_HARD)):
+        b = own(code)
+        got = [grade.level(grade.score([t] * 60, b.freq, b), b) for t in (easy, hard)]
+        check(f"{code}：簡單的是最低那一級，難的是最高那一級", got == [b.levels[0], b.levels[-1]], (got, [grade.score([t] * 60, b.freq, b) for t in (easy, hard)]))
+        check(f"{code}：每一級的界線由小到大，都在詞頻表裡", list(b.ranks.values()) == sorted(b.ranks.values()) and max(b.ranks.values()) < len(b.freq.at) <= ranks.MOST, b.ranks)
+    cut = lambda code, t: "／".join(own(code).freq.words(t))
+    check("中文照詞頻表斷詞", cut("zh-Hant", "他們的房子很小，因為木頭要用馬車運過來。") == "他們／的／房子／很小／因為／木頭／要／用／馬車／運／過來", cut("zh-Hant", "他們的房子很小，因為木頭要用馬車運過來。"))
+    check("日文照詞頻表斷詞，連續的片假名是一個詞", cut("ja", "桃太郎はヴェルサイラムへ行って、雨を待っていた。").count("ヴェルサイラム／") == 1 and "／雨／を／" in cut("ja", "桃太郎はヴェルサイラムへ行って、雨を待っていた。"), cut("ja", "桃太郎はヴェルサイラムへ行って、雨を待っていた。"))
+    fr = own("fr").freq
+    check("法文黏在前面的去掉再查", fr("l’homme") == fr("homme") and fr("qu'il") == fr("il") and fr("xyzzyx") is None, (fr("l’homme"), fr("homme")))
+    long = "".join(chr(0x4e00 + i * 7 % 9000) for i in range(20_000))
+    begin = time.time()
+    check("一大串沒有標點的也不會卡住", len("".join(own("zh-Hant").freq.words(long))) == len(long) and time.time() - begin < 3, time.time() - begin)
+    for name, raw in (("太少", b"a\nb"), ("太長的一行", b"\n".join(b"w%d" % i for i in range(6000)) + b"\n" + b"x" * 50), ("不是 UTF-8", b"\xff\xfe\x00")):
+        try:
+            packs._common(raw)
+            check(f"寫壞的詞頻表：{name}", False)
+        except packs.BadPack as e:
+            check(f"寫壞的詞頻表：{name}", "common.txt" in str(e), str(e))
+
+
 def units():
     d = Dictionary(dict_path())
     rate = lambda t: grade.level(grade.score([t], d.rank, EN), EN)
@@ -46,6 +79,7 @@ def units():
     check("太短的不寫", rate(EASY) is None)
     check("四級的界線", [grade.level(x, EN) for x in (0.39, 0.4, 0.737, 1.69, 1.7, 2.39, 2.4, None)] == ["A2", "B1", "B1", "B1", "B2", "B2", "C1", None])
     check("刻度表的落點：每一級 1 格、交界是整數、不會標進隔壁那一級", [grade.place(x, EN) and grade.place(x, EN)["at"] for x in (-9, 0.4, 1.05, 1.6999, 1.7, 2.4, 9, None)] == [0, 1, 1.5, 1.99, 2, 3, 3.99, None], [grade.place(x, EN) for x in (-9, 0.4, 1.05, 1.6999, 1.7, 2.4, 9)])
+    others()
     if "--texts" in sys.argv:
         for f in sorted(pathlib.Path(sys.argv[sys.argv.index("--texts") + 1]).glob("*.txt")):
             s = grade.score([" ".join(p.split()) for p in f.read_text(encoding="utf-8", errors="replace").split("\n\n")], d.rank, EN)
@@ -70,7 +104,7 @@ def steps(c):
     ok("書架上的書：算好自己出現", says("Own", "原文約 A2"), js(grade_of, f"[data-book='{mine}']"))
     ok("全部書籍也標", says("Easy", "原文約 A2") and says("Hard", "原文約 C1"))
     c.rest(300)
-    ok("不是英文的不標（標了語言、沒標語言都看得出來）", says("French", "") and says("French too", ""))
+    ok("別的語言也標（標了語言、沒標語言都看得出來）", says("French", "原文約 A2") and says("French too", "原文約 A2"))
     ok("寫明是估計", "估計" in js("document.querySelector('.gr-scale').title"))
     look = js("""() => [...document.querySelectorAll('.gr-book')].filter((e) => e.querySelector('.gr-scale')).map((e) => { const s = e.querySelector('.gr-scale'), t = s.querySelector('i').getBoundingClientRect(), on = s.querySelector('[data-on]').getBoundingClientRect(), all = s.getBoundingClientRect(), x = t.left + t.width / 2;
       return { in: x >= on.left - 1.5 && x <= on.right + 1.5, names: [...s.querySelectorAll('span')].map((n) => n.textContent).join(), fits: t.left >= all.left - 6 && t.right <= all.right + 6 && t.bottom <= on.top + 1 }; })""")
@@ -78,7 +112,7 @@ def steps(c):
     ok("沒有刻度表的書一樣高", js("new Set([...document.querySelectorAll('.gr-facts')].map((e) => e.offsetHeight)).size") == 1)
     c.shot("1_grade")
     looked, real = [], grade.sample
-    grade.sample = lambda path, english=None: looked.append(pathlib.Path(path).name) or real(path, english)
+    grade.sample = lambda path, *more: looked.append(pathlib.Path(path).name) or real(path, *more)
     again = grade.Grades(app.db, app.books, app.dict, app.hub)
     again.rest = 0
     again._round()
@@ -89,7 +123,15 @@ def steps(c):
     app.books.folder._done_at = 1e-9
     again._round()
     ok("檔案換過的重算", looked == ["easy.epub"], looked)
+    n = len(looked)
+    app.books.set_state(mine, {"lang": "fr"})
+    ok("改成別的語言：以前算的不算數", app.books.grade_of(app.books.get(mine)) is None or app.books.grade_of(app.books.get(mine))["at"] >= 0)
+    again._round()
+    app.books.set_state(mine, {"lang": None})
+    again._round()
+    ok("改回來又對了", len(looked) >= n + 1 and again.of(f"b{mine}", "en")["level"] == "A2", looked[n:])
     grade.sample = real
+    app.grades._have.update(again._have)
     pg.reload()
     ok("重新整理還在", says("Own", "原文約 A2") and says("Easy", "原文約 C1"))
 

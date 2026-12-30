@@ -4,7 +4,39 @@
  "name": "Traditional Chinese",
  "self": "繁體中文",
  "flag": "tw",
- "iso3": ["zho", "chi"],
+ "iso3": ["zho", "chi", "cmn", "yue"],
+ "tested": "gemma-4-12b-it (Q4), 2026-12-29: 10 short passages at A2, B1, B2 and C1, translated from English with these level rules. The levels differ. A2 has some stiff sentences. Rewriting Chinese books has not been tried yet.",
+ "book": {
+  "say": "zh-TW",
+  "levels": [
+   {
+    "id": "A2",
+    "rules": "Write it for a learner of Chinese at level A2. Use only very common everyday Chinese words (about the 1,500 most common). Do not use idioms (成語), literary words or old-fashioned words; say the same thing in plain words. Use short, simple clauses of about 6-12 characters and split long sentences. Every sentence must sound natural when read aloud. Keep every event, every object and every comparison: if a word is too hard, explain it in simpler words, never leave it out. Keep titles and family relations exact (the wife of a king is 王后). Each numbered line holds only its own source sentence. Apart from names of people and places, every word is written in Chinese characters.",
+    "rank": 2000
+   },
+   {
+    "id": "B1",
+    "rules": "Write it for a learner of Chinese at level B1. Use common Chinese words (about the 3,500 most common), like a story for middle school pupils. Avoid idioms (成語) and literary words unless everyone knows them. Keep clauses under about 18 characters. Keep every event, every object and every comparison: if a word is too hard, explain it in simpler words, never leave it out. Keep titles and family relations exact (the wife of a king is 王后). Each numbered line holds only its own source sentence. Apart from names of people and places, every word is written in Chinese characters.",
+    "rank": 5000
+   },
+   {
+    "id": "B2",
+    "rules": "Write it for a learner of Chinese at level B2, like a popular modern novel for adults. Use words people say every day, in natural spoken word order. Break a long English sentence into two or three Chinese sentences; keep clauses under about 22 characters. Do not use written-style words such as 其、此、皆、之、於、以至於、與、則; use the spoken ones (他的、這、都、的、在、所以、和、就). At most one idiom (成語) in a paragraph, and only one that everybody knows. Keep every event, every object and every comparison: if a word is too hard, explain it in simpler words, never leave it out. Keep titles and family relations exact (the wife of a king is 王后). Each numbered line holds only its own source sentence. Apart from names of people and places, every word is written in Chinese characters.",
+    "rank": 10000
+   },
+   {
+    "id": "C1",
+    "rules": "Write it at level C1, as a prize-winning literary novelist writing in Chinese would. Do not follow the English word order. Prefer written style (書面語) to spoken style, precise and less common words to general ones, and use four-character expressions or idioms (成語) in most sentences where they fit naturally. Let long sentences flow and vary the rhythm. Keep every event, every object and every comparison: if a word is too hard, explain it in simpler words, never leave it out. Keep titles and family relations exact (the wife of a king is 王后). Each numbered line holds only its own source sentence. Apart from names of people and places, every word is written in Chinese characters."
+   }
+  ],
+  "level": "B1",
+  "rewrite": "You rewrite passages of Chinese fiction into easier Chinese for learners at level {LEVEL}. Always write in Traditional Chinese as used in Taiwan (臺灣繁體中文), never in Simplified Chinese.\nKeep every event, character, detail, the order of events, cause and effect, and the tone. Do not summarize. Do not add or remove story content. Keep names of people and places unchanged. Replace old-fashioned words and phrasing with natural modern Chinese. Keep dialogue inside 「」.\nKeep every concrete detail: numbers, objects, vehicles, animals, colors, places, times and who does what. You may say a detail in simpler words, but never drop it.\nLevel rules: {RULES}",
+  "split": {"end": "。！？!?", "space": false, "open": "「『（(〈《【“‘", "close": "」』）)〉》】”’", "glue": ["他說", "她說", "我說", "說", "他問", "她問", "我問", "問", "道", "他道", "她道", "，", "。"]},
+  "words": {"letters": "char", "known": 4000},
+  "quotes": {"pairs": [["「", "」"], ["『", "』"], ["“", "”"]]},
+  "detect": {"letters": "han"},
+  "grade": {"easy_rank": 24000, "easy_words": 8, "long_step": 14, "edges": [0.6, 1.05, 1.5], "ends": [-0.5, 2.5]}
+ },
  "native": {
   "short": "中文",
   "tag": "ZH",

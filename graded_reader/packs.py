@@ -8,7 +8,7 @@ import shutil
 import sqlite3
 import sys
 
-from . import paths, segment
+from . import paths, ranks, segment
 from .epub import ONLY, looks_like, written
 from .text import tr
 
@@ -151,9 +151,21 @@ class Book:
             _need(len(g.get("ends", [])) == 2 and len(stops) == len(self.levels) + 1 and all(isinstance(x, (int, float)) for x in stops) and stops == sorted(set(stops)),
                   "grade.edges", tr("界線要比級數少一個，由小到大，而且在 ends 兩頭中間"))
             self.grade = {**g, "stops": stops}
+        self.common_txt = None                                # 詞頻（common.txt 的 bytes 或檔案），load() 接上；英文用詞典的
         _credit(self, d)
         self.dictionary = d.get("dictionary")
         _need(self.dictionary in (None, *DICTIONARIES), "dictionary", tr("沒有這種詞典"))
+
+    @functools.cached_property
+    def freq(self):
+        """詞頻，用到才讀。沒有附的是 None。"""
+        raw = self.common_txt
+        return None if raw is None else ranks.Ranks(_common(raw if isinstance(raw, bytes) else raw.read_bytes()), self)
+
+    @property
+    def graded(self):
+        """估得出一本書多難、一個字在哪一級。沒有的語言包不給裝。"""
+        return bool(self.grade) and (self.dictionary is not None or self.common_txt is not None)
 
     def __repr__(self):
         return f"<書的語言 {self.code}>"
@@ -227,7 +239,7 @@ class Pair:
     def __init__(self, book, native):
         self.book, self.native, self.tag = book, native, native.tag
         self.id = f"{book.code}/{native.code}"
-        self.same = book.code == native.code.split("-")[0]     # 書就是母語寫的：只有改寫，沒有翻譯
+        self.same = book.code.split("-")[0] == native.code.split("-")[0]     # 書就是母語寫的：只有改寫，沒有翻譯
         self.levels, self.work = book.levels, [*book.levels, *([] if self.same else [native.tag])]
 
     def slot(self, kind):
@@ -355,7 +367,7 @@ class Packs:
             return None
         pair = self.pair(code)
         return {"code": pair.book.code, "own": pair.book.own, "levels": pair.levels, "level": self.level(pair.book), "tag": pair.tag, "same": pair.same, "say": pair.book.say,
-                "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char", "elide": pair.book.elide}
+                "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char", "graded": pair.book.graded, "elide": pair.book.elide}
 
 
 def _from(folder):
@@ -402,17 +414,33 @@ def parse(raw):
     return Language(data(raw))
 
 
-def read(raw, ui=None):
-    """pack.json、ui.json 的 bytes → 包。"""
+def _common(raw):
+    _need(len(raw) <= ranks.FILE_MAX, ranks.FILE, tr("太大了，最多 {0} KB", ranks.FILE_MAX // 1024))
+    try:
+        return ranks.read(raw)
+    except UnicodeDecodeError:
+        raise BadPack(tr("{0}：{1}", ranks.FILE, tr("不是 UTF-8 的文字檔"))) from None
+    except ValueError:
+        raise BadPack(tr("{0}：{1}", ranks.FILE, tr("一行一個詞，最常用的在最前面，要 {0}～{1} 個，每個最多 {2} 個字", ranks.LEAST, ranks.MOST, ranks.WORD_MAX))) from None
+
+
+def read(raw, ui=None, common=None):
+    """pack.json、ui.json、common.txt 的 bytes → 包。安裝時用：common.txt 當場檢查。"""
     pack = parse(raw)
+    if pack.book and common is not None:
+        _common(common)
+        pack.book.common_txt = common
     if pack.native and ui is not None:
         pack.native.words = words(ui)
     return pack
 
 
 def load(folder):
-    ui = folder / "ui.json"
-    return read((folder / "pack.json").read_bytes(), ui.read_bytes() if ui.exists() else None)
+    ui, common = folder / "ui.json", folder / ranks.FILE
+    pack = read((folder / "pack.json").read_bytes(), ui.read_bytes() if ui.exists() else None)
+    if pack.book and common.exists():
+        pack.book.common_txt = common      # 有幾萬行，用到才讀
+    return pack
 
 
 def built(code):

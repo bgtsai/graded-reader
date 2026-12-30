@@ -11,15 +11,18 @@
   "levels": [
    {
     "id": "N4",
-    "rules": "Use only basic words and grammar of about JLPT N4 (roughly 1,500 words). Write rarer words in hiragana, or replace them. If a source sentence is 30 characters or shorter, keep it as one sentence. Split only longer sentences, into as few sentences as possible, each about 20-30 characters. Join ideas with そして, でも, だから, から, ので, とき. Avoid long phrases before a noun, the passive and causative forms. If the author only hints at something, keep it a hint."
+    "rules": "Use only basic words and grammar of about JLPT N4 (roughly 1,500 words). Write rarer words in hiragana, or replace them. If a source sentence is 30 characters or shorter, keep it as one sentence. Split only longer sentences, into as few sentences as possible, each about 20-30 characters. Join ideas with そして, でも, だから, から, ので, とき. Prefer everyday Japanese words (和語) to Sino-Japanese compounds (漢語): 始める, not 開始する. Say who does what: write the subject again when it changes. Avoid long phrases before a noun, double negatives, and the passive and causative forms; turn 〜される into a sentence with the person who does it. If the author only hints at something, keep it a hint.",
+    "rank": 2500
    },
    {
     "id": "N3",
-    "rules": "Use common words and grammar of about JLPT N3 (roughly 3,500 words). If a source sentence is 50 characters or shorter, keep it as one sentence. Split only longer sentences, into as few sentences as possible, so that no sentence is longer than about 50 characters. Aim for an average of 30 characters. Join ideas with simple connecting words instead of writing a string of short sentences. If the author only hints at something, keep it a hint."
+    "rules": "Use common words and grammar of about JLPT N3 (roughly 3,500 words). If a source sentence is 50 characters or shorter, keep it as one sentence. Split only longer sentences, into as few sentences as possible, so that no sentence is longer than about 50 characters. Aim for an average of 30 characters. Avoid written-style forms (〜ず, 〜ごとく, 〜べく, 〜つつ) and use the everyday ones (〜ないで, 〜ように, 〜ために, 〜ながら). The passive is fine when the person who does it does not matter. Join ideas with simple connecting words instead of writing a string of short sentences. If the author only hints at something, keep it a hint.",
+    "rank": 6000
    },
    {
     "id": "N2",
-    "rules": "Use everyday vocabulary and grammar of about JLPT N2 (roughly 6,000 words), like a typical modern novel. Split any sentence longer than about 80 characters."
+    "rules": "Use everyday vocabulary and grammar of about JLPT N2 (roughly 6,000 words), like a typical modern novel. Split any sentence longer than about 80 characters.",
+    "rank": 11000
    },
    {
     "id": "N1",
@@ -27,10 +30,11 @@
    }
   ],
   "level": "N3",
-  "rewrite": "You rewrite passages of Japanese fiction into easier Japanese for learners at JLPT level {LEVEL}. Always write in Japanese.\nKeep every event, character, detail, the order of events, cause and effect, and the tone. Do not summarize. Do not add or remove story content. Keep names of people and places unchanged. Replace old-fashioned words, spelling and phrasing with natural modern Japanese. Keep the style of every sentence: when the original is plain (だ, である, 〜た), write plain (だ, 〜た), never です・ます; use です・ます only where the original does. Keep dialogue inside 「」. Do not add readings in parentheses.\nKeep every concrete detail: numbers, objects, vehicles, animals, colors, places, times and who does what. You may say a detail in simpler words, but never drop it.\nLevel rules: {RULES}",
+  "rewrite": "You rewrite passages of Japanese fiction into easier Japanese for learners at JLPT level {LEVEL}. Always write in Japanese.\nKeep every event, character, detail, the order of events, cause and effect, and the tone. Do not summarize. Do not add or remove story content. Keep names of people and places unchanged. Replace old-fashioned words, spelling and phrasing with natural modern Japanese. Keep the style of every sentence: when the original is plain (だ, である, 〜た), write plain (だ, 〜た), never です・ます; use です・ます only where the original does. Keep dialogue inside 「」. Never mix the two styles in the narration. Keep the first person (私, 僕, 俺, 吾輩) and the way each person talks as in the original. Use new kanji forms and modern kana. Do not add readings in parentheses. Write only Japanese: no Chinese-only words, no romaji.\nKeep every concrete detail: numbers, objects, vehicles, animals, colors, places, times and who does what. You may say a detail in simpler words, but never drop it.\nLevel rules: {RULES}",
   "split": {"end": "。！？!?", "space": false, "open": "「『（(〈《【“‘", "close": "」』）)〉》】”’", "glue": ["と", "って", "、", "。"]},
-  "words": {"letters": "char"},
+  "words": {"letters": "char", "known": 3000},
   "quotes": {"pairs": [["「", "」"], ["『", "』"], ["“", "”"]]},
-  "detect": {"letters": "kana"}
+  "detect": {"letters": "kana"},
+  "grade": {"easy_rank": 10000, "easy_words": 10, "long_step": 16, "edges": [0.7, 1.8, 2.45], "ends": [-0.5, 3.3]}
  }
 }

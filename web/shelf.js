@@ -160,11 +160,11 @@ function fact(cls, ...cells) {
   return e;
 }
 /** 原文大概是哪一級。 */
-const gradeLine = (grade) => fact('s-grade gr-band', ...(grade ? [tr`原文`, scale(ENGLISH(), grade.at, tr`原文`, GUESS)] : []));
-const ENGLISH = () => langs.find((l) => l.code === 'en').book.levels, GUESS = tr`這是估計：看用字多難、句子多長，沒有真的讀過`;
-/** 書架上的那一塊：一條刻度表，只說明原文多難，不能選。還沒算好也留著位置。 */
-function gradeTile(grade) {
-  const node = el('div', 'gr-tile s-grade'), line = el('div', 'gr-lang'), names = ENGLISH();
+const gradeLine = (grade) => fact('s-grade gr-band', ...(grade ? [tr`原文`, scale(grade.levels, grade.at, tr`原文`, GUESS)] : []));
+const GUESS = tr`這是估計：看用字多難、句子多長，沒有真的讀過`;
+/** 書架上的那一塊：一條刻度表，只說明原文多難，不能選。還沒算好也留著位置。names＝這種語言的級數，沒有那種語言包的用英文的。 */
+function gradeTile(grade, names = langs.find((l) => l.code === 'en').book.levels) {
+  const node = el('div', 'gr-tile s-grade'), line = el('div', 'gr-lang');
   line.append(el('span', '', tr`原文`), el('span', '', grade ? tr`約 ${grade.level}` : ''));
   node.append(line, grade ? scale(names, grade.at, tr`原文`, GUESS) : scale(names, null, tr`原文`));
   return node;
@@ -179,7 +179,7 @@ function readTile(read) {
 const told = new Map(), gradeOf = (b) => told.get(`b${b.id}`) ?? b.grade;
 function graded({ book, row, grade }) {
   told.set(book ? `b${book}` : row, grade); // 清單可能還在路上，拿到的是算好以前的
-  if (book) document.querySelector(`[data-book="${book}"] .s-grade`)?.replaceWith(gradeTile(grade));
+  if (book) document.querySelector(`[data-book="${book}"] .s-grade`)?.replaceWith(gradeTile(grade, grade?.levels));
   else document.querySelector(`[data-row="${row}"] .s-grade`)?.replaceWith(gradeLine(grade));
   blocks.get(book)?.show();
 }
@@ -208,10 +208,10 @@ function tile({ book, title, author, series = '', cover, mine, read = null, pick
   if (kind === 'in') setOff(pick, true, hint); else pick.title = hint;
   const name = el('div', 'gr-name', title);
   node.append(face, pick, name);
-  const graded = !speaks || speaks === 'en'; // 原文分級只有英文書有
+  const its = langs.find((l) => l.code === speaks)?.book, graded = !speaks || !!its?.graded; // 語言包沒有分級資料的不留位置
   if (book) {
     const below = [], tucked = [], put = (what, x) => (away.has(what) ? tucked : below).push(x); // 收起來的放進浮出的卡片
-    if (graded && ready) put('grade', gradeTile(told.get(`b${book}`) ?? grade));
+    if (graded && ready) put('grade', gradeTile(told.get(`b${book}`) ?? grade, its?.levels));
     if (read !== null && away.has('read')) tucked.push(readTile(read));
     node.append(...below);
     if (mine) { const why = el('div', 'gr-facts gr-tile'); why.append(mine); node.append(why); }

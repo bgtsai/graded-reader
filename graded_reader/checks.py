@@ -48,7 +48,8 @@ def inspect(level, source, output, dictionary, pair):
         "lost_numbers": sorted(n for n in set(re.findall(r"\d+", before)) if n not in text)[:LIST_MAX],
     }
     limit = pair.book.ranks.get(level)
-    if limit and dictionary and pair.book.dictionary:
+    rank = pair.book.freq or (dictionary.rank if dictionary and pair.book.dictionary else None)
+    if limit and rank and pair.book.letters != "char":
         parts = {p for n in people for p in re.split("[-'’]", n)}
         hard, counted, seen = {}, 0, {}
         for w in tokens:
@@ -57,7 +58,7 @@ def inspect(level, source, output, dictionary, pair):
             counted += 1
             k = w.lower()
             if k not in seen:
-                seen[k] = dictionary.rank(k)
+                seen[k] = rank(k)
             if seen[k] is None or seen[k] > limit:
                 hard[k] = hard.get(k, 0) + 1
         r["over_level"] = round(sum(hard.values()) / max(1, counted), 3)

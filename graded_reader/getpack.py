@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 
-from . import packs, segment
+from . import packs, ranks, segment
 from .db import dumps
 from .text import tr
 
@@ -23,7 +23,7 @@ WAIT_S = 20
 KEEP_S = 30 * 86400
 HOSTS = ("codeload.github.com",)
 URL = re.compile(r"https://github\.com/([\w.-]+)/([\w.-]+?)(?:\.git)?(?:/tree/([^/?#]+)(?:/([^?#]*))?)?/?(?:[?#].*)?")
-NAMES = ("pack.json", "ui.json")
+NAMES = {"pack.json": packs.FILE_MAX, "ui.json": packs.FILE_MAX, ranks.FILE: ranks.FILE_MAX}      # 只收這幾個檔，各最大多少
 
 
 class BadZip(ValueError):
@@ -77,11 +77,11 @@ def found(raw, path=""):
             inside = folder.partition("/")[2] if path else folder     # GitHub 的 zip 最外面多包一層「repo-分支」
             if name not in NAMES or path and not (inside == path or inside.startswith(path + "/")):
                 continue
-            if i.file_size > packs.FILE_MAX:
-                raise BadZip(tr("{0} 太大了，最多 {1} KB。", i.filename, packs.FILE_MAX >> 10))
+            if i.file_size > NAMES[name]:
+                raise BadZip(tr("{0} 太大了，最多 {1} KB。", i.filename, NAMES[name] >> 10))
             try:
                 with z.open(i) as f:
-                    out.setdefault(folder, {})[name] = f.read(packs.FILE_MAX + 1)
+                    out.setdefault(folder, {})[name] = f.read(NAMES[name] + 1)
             except (RuntimeError, NotImplementedError, zipfile.BadZipFile, OSError, EOFError) as e:
                 raise BadZip(tr("這不是 zip 檔，或檔案壞了。")) from e
     out = [(folder, files) for folder, files in sorted(out.items()) if "pack.json" in files]
@@ -133,7 +133,9 @@ class GetPack:
         for folder, files in self._merged(got):
             where = folder.partition("/")[2] or folder or "."
             try:
-                p = packs.read(files["pack.json"], files.get("ui.json"))
+                p = packs.read(files["pack.json"], files.get("ui.json"), files.get(ranks.FILE))
+                if p.book and not p.book.graded:
+                    raise packs.BadPack(tr("沒有分級資料：要有 {0}，pack.json 的 book 裡要有 {1}", ranks.FILE, "grade"))
             except packs.BadPack as e:
                 out.append({"where": where, "wrong": str(e)})
                 continue

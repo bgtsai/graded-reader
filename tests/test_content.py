@@ -36,7 +36,7 @@ def guess():
     for text, tag, want in [
         (EN_TEXT, "en", ""), (EN_TEXT, "en-us", ""), (EN_TEXT, "fr", "en"), (EN_TEXT, "zh", "en"), (EN_TEXT, "de", "en"), (EN_TEXT, "english", "en"), (EN_TEXT, "", "en"), (EN_TEXT, "und", "en"),
         (FR_TEXT, "fre", ""), (FR_TEXT, "en", "fr"), (JA_TEXT, "en", "ja"), (JA_TEXT, "jpn", ""), (JA_TEXT, "zh", "ja"),
-        (ZH_TEXT, "en", "zh"), (ZH_TEXT, "zh-tw", ""), (ZH_TEXT, "zho", ""), (ZH_TEXT, "yue", ""), (ZH_TEXT, "ja", "zh"),
+        (ZH_TEXT, "en", "zh-Hant"), (ZH_TEXT, "zh-tw", ""), (ZH_TEXT, "zho", ""), (ZH_TEXT, "yue", ""), (ZH_TEXT, "ja", "zh-Hant"),
         (NEAR, "es", ""), (NEAR, "", "fr"), (SERBIAN, "en", ""), ("Too short to tell.", "fr", ""), ("Zug um Zug " * 60, "en", ""),
         (EN_TEXT[:3000] + ZH_TEXT[:900], "en", ""), (EN_TEXT[:3000] + ZH_TEXT[:900], "zh", ""),   # 中英對照的書照標的
     ]:
@@ -112,7 +112,7 @@ def upgrade(tmp):
         check("標法文、內文英文 → 英文", code("Hidden") == "en", info("Hidden"))
         check("使用者自己選過的不動", code("Mine") == "en" and app.books.state(b["Mine"]) == {"lang": "en", "level": "A2"}, app.books.state(b["Mine"]))
         check("以前只記了是不是英文的照舊", code("Older") == "en" and app.books.state(b["Older"])["level"] == "B2")
-        check("中文書標成英文：不再當英文處理，分在中文", code("Chinese") is None and app.books.public(b["Chinese"])["speaks"] == "zh-Hant" and app.books.public(b["Chinese"])["tag"] == "zh", app.books.public(b["Chinese"]))
+        check("中文書標成英文：不再當英文處理，分在中文", code("Chinese") == "zh-Hant" and app.books.public(b["Chinese"])["speaks"] == "zh-Hant" and app.books.public(b["Chinese"])["tag"] == "zh-Hant", app.books.public(b["Chinese"]))
         check("書檔不在、壞掉的照標的", code("Gone") == "en" and code("Broken") == "en" and app.books.state(b["Gone"]) == {"level": "B2"} == app.books.state(b["Broken"]))
         check("書檔標的還記著", info("Wrong")["lang"] == "en" and info("Hidden")["lang"] == "fr")
         st = app.books.state(b["Wrong"])
@@ -149,12 +149,12 @@ def pages(c):
     fr = c.add(fx.epub(c.tmp / "fr.epub", title="Bovary", lang="en", chapters=FRENCH))
     zh = c.add(fx.epub(c.tmp / "zh.epub", title="Shan", lang="en", chapters=[ZH_TEXT]))
     app.grades.changed()
-    ok("新加入的照內文", [app.books.code_of(b) for b in (en, fr, zh)] == ["en", "fr", None])
+    ok("新加入的照內文", [app.books.code_of(b) for b in (en, fr, zh)] == ["en", "fr", "zh-Hant"])
     pg.goto(c.base + "/")
     pg.locator(f'[data-book="{fr}"] .gr-rung').first.wait_for()
     rows = lambda b: [x[1] for x in js(fx.CARD, b)["rows"] if x[1] != "原文"]
     listed = lambda: js("[...document.querySelectorAll('.s-part')[0].querySelectorAll('[data-book]')].map((e) => +e.dataset.book)")
-    ok("書卡列那種語言的級數，中文書沒有", rows(fr)[:-1] == packs.own("book", "fr").levels and "B1" in rows(en) and not pg.locator(f'[data-book="{zh}"] .gr-rung').count(), (rows(fr), rows(en)))
+    ok("書卡列那種語言的級數，母語寫的書沒有翻譯", rows(fr)[:-1] == packs.own("book", "fr").levels and "B1" in rows(en) and rows(zh) == packs.own("book", "zh-Hant").levels, (rows(fr), rows(en), rows(zh)))
     ok("照內文是英文的書有原文分級", c.until(f"document.querySelector('[data-book=\"{en}\"] .gr-scale')?.getAttribute('aria-label')?.startsWith('原文約')", 10))
     # 變成以前那樣（只有標的），書架開著時背景看完就跟著變
     for b, tag in ((fr, "en"), (en, "fr")):
@@ -183,7 +183,7 @@ def pages(c):
     ok("打開之前先看過，裡面就是對的", js("[F.pack.code, F.tag].join()") == "fr,fr", js("[F.pack.code, F.tag].join()"))
     pg.goto(f"{c.base}/read/{zh}")
     pg.wait_for_selector("#cwfm-loading", state="detached", timeout=30000)
-    ok("中文書照中文排", c.until("window.__gr?.flow?.tag === 'zh'"))
+    ok("中文書照中文排", c.until("window.__gr?.flow?.tag === 'zh-Hant'"))
 
 
 # (檔案, 原文, 改壞, 應該抓到的檢查)；第一條沒有改壞
@@ -199,7 +199,7 @@ MUTANTS = [
     ("graded_reader/books.py", "if self.looked(old) or", "if False or", "不再讀"),
     ("graded_reader/books.py", "            except BadEpub:\n                new = {}\n", "            except ZeroDivisionError:\n                new = {}\n", "都重看過"),
     ("graded_reader/prep.py", 'if b["looked"] and not', "if not", "不會先開始"),
-    ("graded_reader/grade.py", '("" if english else OTHER)', '""', "分級也重算"),
+    ("graded_reader/grade.py", 'was == stamp + self._mark(code)', 'was is not None', "分級也重算"),
     ("graded_reader/server.py", '            self.hub.send("packs", what="books")\n', "", "跟著變"),
     ("graded_reader/books.py", "        self.check(book_id)   # 背景還沒輪到它", "        # 背景還沒輪到它", "打開之前"),
     ("web/read.js", "tag = book.tag", "tag = book.lang || book.info.lang || ''", "中文書照中文排"),

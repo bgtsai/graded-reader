@@ -56,7 +56,7 @@ def units():
     # 沒有人名時，送出去的一個字都沒變；有人名也不動系統提示詞
     pair = prompts.PAIR
     plain, more = prompts.messages(pair.tag, ["Harry came."], pair, "Before."), prompts.messages(pair.tag, ["Harry came."], pair, "Before.", names=names.Names.note({"Harry": "哈利"}, pair), ask=names.Names.request(pair))
-    check("沒有人名：訊息跟以前一樣", plain[1]["content"] == "Context (for reference only, do not translate):\nBefore.\n\nTranslate these sentences:\n[1] Harry came.", plain)
+    check("沒有人名：訊息裡沒有人名的事", plain[1]["content"] == "Context (for reference only, do not translate):\nBefore.\n\nTranslate these sentences:\n[1] Harry came.\n\nIf one sentence becomes two or more, keep them all on one line after its own number.", plain)
     check("有人名：系統提示詞不變", more[0] == plain[0] and "Harry = 哈利" in more[1]["content"] and more[1]["content"].index("[1] Harry") < more[1]["content"].index("[0]"), more)
     d = fx.part("ja", "book")
     try:

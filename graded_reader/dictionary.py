@@ -116,6 +116,10 @@ class Dictionary:
             e["word"][:1].isupper() or NAME.search(e["zh"][0]) for e in result["entries"])
         return result
 
+    def direct(self, word):
+        """這個字與它的原形的解釋（小寫）。"""
+        return [e for t in _tries(word)[:1] for e in self._direct(t, word)]
+
     def rank(self, word):
         """分級用的排名（整個字族最前的那個）。None＝詞典沒有排名。"""
         w = clean(word).lower()

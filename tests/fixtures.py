@@ -27,6 +27,11 @@ try:  # 作業系統是別的語言時，測試照樣從繁體中文開始
     _packs.system_language = lambda: ""
 except ImportError:
     pass
+try:  # 假的模型寫的不像真的翻譯，每一句都會被當成漏了、多送一次；要測這件事的（test_doubt.py）自己打開
+    from graded_reader import doubt as _doubt
+    LOOK, _doubt.Doubt.look = _doubt.Doubt.look, lambda *a, **k: []
+except ImportError:
+    pass
 _texts = json.loads((ROOT / "model-test/test_texts.json").read_text(encoding="utf-8"))["passages"]
 ENGLISH = [" ".join(s["t"] for s in p["sentences"]) for p in _texts]
 FRENCH = "Il était une fois une petite fille de village, la plus jolie qu'on eût su voir : sa mère en était folle, et sa mère-grand plus folle encore. " * 8

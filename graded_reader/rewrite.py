@@ -10,6 +10,7 @@ import traceback
 
 from . import checks, heading, prompts, quotes, segment, who
 from .db import dumps
+from .doubt import Doubt, ask as again
 from .llm import Cancelled, Down, Hung, ModelError, Numbered
 from .packs import translated
 from .text import mark, tr
@@ -330,6 +331,7 @@ class Answer(str):
 class Rewriter:
     def __init__(self, db, settings, engine, hub, dictionary, said, pair_of):
         self.store, self.db, self.settings, self.hub, self.dict, self.prompts = Store(db, said), db, settings, hub, dictionary, said
+        self.doubt = Doubt(dictionary)
         self.lanes = [Lane(engine)]
         self.pair_of = pair_of
         self.may = lambda engine, person: True   # 由外面接上：這個人能不能用這個模型（server.py 的 may_use）
@@ -1046,7 +1048,7 @@ class Rewriter:
         level, plan, own = job["level"], job["plan"], job["own"]
         system = self.prompts.system(level, plan.pair, whose=own)  # 一批從頭到尾用同一份，做到一半改了提示詞也不會記錯版本
         model, version, context = lane.engine.model, prompts.version_of(system), self._context(job)
-        job.update(system=system, version=version, model=model, names={}, held={}, hold=False, result={})  # result＝已經存檔的句子，寫紀錄用
+        job.update(system=system, version=version, model=model, names={}, held={}, hold=False, doubt={}, again=not lane.engine.outside, result={})  # again＝可疑的句子要不要重送（外部 API 要錢，只記下來）；result＝已經存檔的句子，寫紀錄用
         if self.names and level == plan.pair.tag:
             job.update(names=self.names.of(plan.book_id, [u[2] for u in job["units"]], plan.pair), hold=job["retries"] > 0 and not lane.engine.outside)  # 外部 API 重送要錢，不為了人名重送
         with self._cv:
@@ -1131,6 +1133,8 @@ class Rewriter:
         count = sum(segment.words(s, pair.book) for s in sents)
         what = f"{'翻譯' if translated(level) else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景處理' if job['stage'] == 'book' else '閱讀中'}"
         extra = {"names": self.names.note(job["names"], pair), "ask": self.names.request(pair) if ask else ""} if chinese else {}
+        if fresh and (why := again({n: d["why"] for n, u in enumerate(units, 1) if (d := job["doubt"].get(u[:2]))})):
+            extra["ask"] = extra.get("ask", "") + why
         call = self._begin(lane, what, prompts.messages(level, sents, pair, context, job["system"], **extra), 300 + 4 * count + (200 if ask else 0), {"kind": level, "book_id": job["plan"].book_id, "words": count, "person": job["plan"].person})
         record = {"units": [[u[0], u[1]] for u in units]}
         attempts.append(record)
@@ -1143,6 +1147,7 @@ class Rewriter:
             found = {n: heading.put(labels[n], t) if n in labels else t for n, t in found.items()}
             if job["names"]:
                 found = {n: t for n, t in ((n, self._named(job, units[n - 1], t, fresh)) for n, t in found.items()) if t}
+            found = {n: t for n, t in ((n, self._sure(job, units, sents, n, t, got | found, fresh)) for n, t in sorted(found.items())) if t}
             got.update(found)
             if not found or fresh:
                 return
@@ -1167,6 +1172,8 @@ class Rewriter:
                 self._better(job, level, units, got)
         finally:
             self._end_call(lane)
+            if odd := [[*u[:2], job["doubt"][u[:2]]] for u in units if u[:2] in job["doubt"]]:
+                record["doubt"] = json.loads(json.dumps(odd))      # 這一次之後的樣子：第一次有 why、was；重送完多了 now、left（還可疑的）、kept
             record.update(raw=parser.raw, extra=parser.extra, finish=call.finish, timings=call.timings, seconds=round(time.monotonic() - begin, 2),
                           tok_s=round(call.timings.get("predicted_per_second", 0), 1) or None)
 
@@ -1204,6 +1211,23 @@ class Rewriter:
             o = self._own(person, job["plan"].pair, level)
             if own or key not in o.keys and key not in o.old and self._done(key, level, job["plan"].pair, person):
                 self.hub.send("para", person=person, level=level, key=key, out=out)
+
+    def _sure(self, job, units, sents, n, text, got, fresh):
+        """看起來漏了、對錯行的句子先扣著，重送一次（doubt.py）；重送完沒有比較好就用原本的。"""
+        key, level = units[n - 1][:2], job["level"]
+        odd = self.doubt.look(level, sents[n - 1], text, job["plan"].pair, (sents[n - 2], got.get(n - 1, "")) if n > 1 else ("", ""))
+        if not fresh:
+            if odd:
+                job["doubt"][key] = {"why": odd, "was": text}
+                if job["again"]:
+                    job["held"].setdefault(key, text)
+                    return None
+            return text
+        if d := job["doubt"].get(key):
+            better = len(odd) < len(d["why"]) or not odd or sum(len(x) for _, x in odd) < sum(len(x) for _, x in d["why"])
+            d.update(now=text, left=odd, kept="now" if better else "was")
+            return text if better else d["was"]
+        return text
 
     def _named(self, job, unit, text, fresh):
         """譯文裡的人名照表上寫。連原文的寫法都找不到的先扣著，重送那一句一次；還是沒有就用原本的。"""

@@ -48,6 +48,7 @@ ALLOW = [
     ("graded_reader/epub.py", "㐀-鿿", "規則"),
     ("graded_reader/db.py", "CREATE TABLE", "資料庫的結構"),
     ("graded_reader/db.py", "ALTER TABLE", "資料庫的結構"),
+    ("graded_reader/doubt.py", "", "對數字、對詞典意思用的字"),
     ("graded_reader/dictionary.py", "男子名|女子名", "詞典裡的字"),
     ("graded_reader/dictionary.py", "的(過去|現在", "詞典裡的字"),
     ("graded_reader/newbook.py", "{0}＋{1}", "兩邊各自翻過了"),
