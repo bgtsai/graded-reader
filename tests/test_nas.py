@@ -1,5 +1,5 @@
 """跑在沒有螢幕的主機上（graded_reader/nas.py，Docker）：第一組配對碼、誰能做什麼、從哪裡連得進來、關機。
-python3 tests/test_nas.py [--mutants]（ONLY="程式片段"）。真的容器由 Actions 另外跑（tests/test_docker.py）。"""
+python3 tests/test_nas.py [引擎…] [--no-pages] [--shots 資料夾] [--mutants]（ONLY="程式片段"）。真的容器由 Actions 另外跑（tests/test_docker.py）。"""
 import contextlib
 import io
 import json
@@ -11,16 +11,17 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import types
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
 import fixtures as fx  # noqa: E402
 from graded_reader import lan, nas, server as srv, vault, who  # noqa: E402
 from test_lan import ask  # noqa: E402
-from test_position import BAD, ROOT, check  # noqa: E402
+from test_flow import BAD, ENGINES, QUIET, ROOT, SHOTS, check  # noqa: E402
 
 CODE = re.compile(r"^     (\d{3}) (\d{3})$", re.M)
-CLOSED = ["/api/pick/model", "/api/update", "/api/place", "/api/carry/look", "/api/download", "/api/hand"]
+CLOSED = ["/api/pick/model", "/api/update", "/api/place", "/api/carry/look", "/api/hand"]
 
 
 def told(do):
@@ -153,11 +154,40 @@ def books(tmp):
     (top / "Calibre 書庫" / "metadata.db").touch()
     os.environ["GRADED_READER_BOOKS"] = str(top)
     try:
-        check("找到 Calibre 書庫與一般資料夾，NAS 自己的不列", nas.folders() == ([str(top / "Calibre 書庫")], [str(top), str(top / "小說")]), nas.folders())
+        check("書庫放在自己的 EPUB 裡面也找得到；外面那一層不列，同一本才不會出現兩次", nas.folders() == ([str(top / "Calibre 書庫")], [str(top / "小說")]), nas.folders())
+        (tmp / "cal").mkdir()
+        (top / "Calibre 書庫" / "metadata.db").rename(tmp / "cal/metadata.db")
+        os.environ["GRADED_READER_CALIBRE"] = str(tmp / "cal")
+        check("分開掛：書庫一個、自己的 EPUB 一個，NAS 自己的資料夾不列", nas.folders() == ([str(tmp / "cal")], [str(top), str(top / "Calibre 書庫"), str(top / "小說")]), nas.folders())
+        os.environ["GRADED_READER_CALIBRE"] = str(tmp / "nothing")
         os.environ["GRADED_READER_BOOKS"] = str(tmp / "nothing")
         check("沒有掛也不會出錯", nas.folders() == ([], []))
     finally:
         os.environ.pop("GRADED_READER_BOOKS")
+        os.environ.pop("GRADED_READER_CALIBRE", None)
+
+
+def models(tmp):
+    """模型檔：自己放的列得出來；沒有掛 /models 就放資料夾裡。"""
+    home = tmp / "m"
+    (home / "gemma").mkdir(parents=True)
+    for n in ("b.gguf", "gemma/a.gguf", "gemma/mmproj-a.gguf", "big-00001-of-00003.gguf", "big-00002-of-00003.gguf", "x.txt"):
+        (home / n).touch()
+    check("附件與分割檔的後面幾個不列", [pathlib.Path(p).name for p in nas.models(home)] == ["b.gguf", "big-00001-of-00003.gguf", "a.gguf"], nas.models(home))
+    check("沒有掛就放資料夾裡，重建容器不會不見", nas.model_home(tmp / "data") == tmp / "data/models")
+    os.environ["GRADED_READER_MODELS"] = str(home)
+    b = Box(tmp / "e")
+    try:
+        boss, _ = b.pair(code_in(b.log))
+        s, d = b.go(boss, "GET", "/api/download")
+        check("下載只要模型檔，不下載 Windows 的 llama.cpp", s == 200 and d["missing"] == ["model"] and d["folder"] == str(home) and len(d["files"]) == 3 and 7500 < d["need"] < 9000 and d["least"] < d["easy"], d)
+        exe = tmp / "llama-server"
+        exe.write_text("#!/bin/sh\necho 'Available devices:'\necho '  Vulkan0: Intel(R) Arc A380 (4096 MiB, 3900 MiB free)'\necho '  Vulkan1: llvmpipe (LLVM 19) (64000 MiB, 60000 MiB free)'\n")
+        exe.chmod(0o755)
+        check("看得出有哪張顯示卡、多少記憶體；用處理器假裝的不算", os.name == "nt" or nas.cards(str(exe)) == [{"name": "Intel(R) Arc A380", "total": 4096}], nas.cards(str(exe)))
+    finally:
+        os.environ.pop("GRADED_READER_MODELS")
+        b.app.close()
 
 
 def keys(tmp):
@@ -201,6 +231,128 @@ def process(tmp):
         log.close()
 
 
+def pages(tmp, name, pw):
+    """整個走一遍：輸入紀錄裡的配對碼 → 第一次使用 → 選掛進來的資料夾 → 設定、其他裝置裡只有用得到的。每一頁都用介面自檢的規則量。"""
+    from check_pages import FREE, LOOK
+    top = tmp / "books"
+    (top / "小說").mkdir(parents=True)
+    fx.library(tmp / "Calibre")
+    fx.epub(top / "小說" / "b.epub", title="Loose Book")
+    os.environ.update(GRADED_READER_BOOKS=str(top), GRADED_READER_CALIBRE=str(tmp / "Calibre"))
+    (tmp / "models").mkdir()
+    (tmp / "models/mine.gguf").write_bytes(b"GGUF" + b"0" * 100)
+    os.environ.update(GRADED_READER_MODELS=str(tmp / "models"), GRADED_READER_LLAMA=os.environ.get("FAKE_LLAMA") or str(ROOT / "tests/fake_llama.py"))
+    (tmp / "ctl.json").write_text('{"delay": 0.01, "shrink": true}', encoding="utf-8")   # fake_llama.py 要讀的
+    os.environ["FAKE_CTL"] = str(tmp / "ctl.json")
+    b = Box(tmp / "d")
+    b.app.first_start()
+    base, errs = f"http://127.0.0.1:{b.port}", []
+    br = getattr(pw, name).launch()
+    pg = br.new_context(viewport={"width": 1100, "height": 800}, locale="zh-TW").new_page()
+    pg.set_default_timeout(8000)
+    pg.on("pageerror", lambda e: errs.append(str(e)) if not any(x in str(e) for x in QUIET) else None)
+    pg.on("console", lambda m: errs.append(f"{m.text} {m.location.get('url')}") if m.type == "error" and not any(x in m.text for x in QUIET) else None)
+    ok = lambda label, good, got="": check(f"{name} {label}", good, got)
+    text = lambda what="dialog[open]": pg.locator(what).last.inner_text()
+
+    def look(label):
+        pg.wait_for_timeout(250)
+        for size, (w, h) in {"電腦": (1100, 800), "手機": (390, 800)}.items():
+            pg.set_viewport_size({"width": w, "height": h})
+            pg.wait_for_timeout(150)
+            got = pg.evaluate(LOOK, FREE)
+            ok(f"{label}（{size}）排得整齊", not got, got[:4])
+            if SHOTS:
+                pg.screenshot(path=str(SHOTS / f"{name}_{label}_{size}.png"))
+        pg.set_viewport_size({"width": 1100, "height": 800})
+    try:
+        pg.goto(base + "/")
+        ok("第一次：說明去哪裡找配對碼", "日誌" in text("#app") and "第一次使用" in text("#app"), text("#app"))
+        look("1配對")
+        pg.get_by_label("配對碼").fill(code_in(b.log))
+        pg.get_by_role("button", name="配對").click()
+        pg.wait_for_url("**/setup")
+        pg.get_by_role("button", name="下一步").click()
+        pg.wait_for_function("document.querySelector('#s-library').value.endsWith('Calibre')")
+        ok("找到的 Calibre 書庫直接用", b.app.settings.get("library_path") == str(tmp / "Calibre"))
+        pg.wait_for_function("document.querySelector('#s-folder').value.endsWith('books')")
+        ok("自己的 EPUB 也直接用", b.app.settings.get("folder_path") == str(top))
+        pg.locator(".gr-row", has_text="小說").get_by_role("button", name="使用").click()
+        pg.wait_for_function("document.querySelector('#s-folder').value.endsWith('小說')")
+        ok("要改用裡面的某一個，點一下就好", b.app.settings.get("folder_path") == str(top / "小說"))
+        look("2書放在哪裡")
+        pg.locator("section:not([hidden])").get_by_role("button", name="下一步").click()
+        now = text("section:not([hidden])")
+        ok("模型：可以給別台電腦跑、也可以在這台跑，預設不跑", "有顯示卡的電腦來跑" in now and "llama" not in now and "還沒有電腦來幫忙" in now and "mine.gguf" in now and b.app.settings.get("model_path") == "", now)
+        look("3模型")
+        row = lambda what: pg.locator("li", has_text=what)
+        row("mine.gguf").get_by_role("button", name="使用").click()
+        pg.wait_for_function("[...document.querySelectorAll('.s-engine button')].some((b) => b.textContent === '暫停模型')")
+        end = time.time() + 20
+        while time.time() < end and not b.app.local.ready:
+            pg.wait_for_timeout(100)
+        ok("選了就在這台跑", b.app.local.ready and row("mine.gguf").get_attribute("aria-current") == "true", b.app.local.message)
+        row("不在這台跑").get_by_role("button", name="使用").click()
+        pg.wait_for_function("!document.querySelector('.s-engine button').offsetParent")
+        ok("不在這台跑：模型關掉", b.app.settings.get("model_path") == "" and b.app.local.state == "none", b.app.local.state)
+        for p in (tmp / "models").glob("*.gguf"):
+            p.unlink()
+        pg.reload()
+        for _ in range(2):
+            pg.locator("section:not([hidden])").get_by_role("button", name="下一步").click()
+        pg.wait_for_selector(".s-get:not([hidden])")
+        ok("一個模型都沒有：可以在這裡下載，寫明放哪裡", "下載" in text(".s-get:not([hidden])") and str(tmp / "models") in text(".s-get:not([hidden])") and not row("不在這台跑").is_visible(), text(".s-get:not([hidden])"))
+        look("3模型_下載")
+        nas.cards, was = lambda exe: [{"name": "Intel(R) Arc A380", "total": 4096}], nas.cards
+        (tmp / "models/big.gguf").touch()
+        os.truncate(tmp / "models/big.gguf", 7 << 30)
+        (tmp / "models/near.gguf").touch()
+        os.truncate(tmp / "models/near.gguf", 1500 << 20)   # 加上運算空間約 2.6 GB，4 GB 的卡剩 1.4 GB
+        (tmp / "models/small.gguf").touch()
+        pg.reload()
+        for _ in range(2):
+            pg.locator("section:not([hidden])").get_by_role("button", name="下一步").click()
+        row("big.gguf").wait_for()
+        ok("很吃緊的：寫總共、佔多少、剩多少，還是可以用", "很吃緊：顯示卡共 4.0 GB，模型約佔 2.6 GB，只剩 1.4 GB" in row("near.gguf").inner_text() and row("near.gguf").get_by_role("button", name="使用").is_enabled(), row("near.gguf").inner_text())
+        ok("放不下的先講，放得下的寫要多少", "放不下" in row("big.gguf").inner_text() and "4.0 GB" in row("big.gguf").inner_text() and "吃緊" not in row("small.gguf").inner_text() and "放不下" not in row("small.gguf").inner_text() and "A380" in text("section:not([hidden])"), text("section:not([hidden])"))
+        look("3模型_放不下")
+        nas.cards = was
+        pg.locator("section:not([hidden])").get_by_role("button", name="下一步").click()
+        pg.get_by_role("button", name="開始使用").click()
+        pg.wait_for_url(base + "/")
+        pg.wait_for_function("document.querySelectorAll('.gr-book').length >= 2")
+        pg.get_by_role("button", name="其他裝置").click()
+        pg.wait_for_selector(".l-code")
+        now = text()
+        ok("其他裝置：網址是現在用的，沒有 Windows 的說明與開關", base + "/" in now and "Windows" not in now and not pg.get_by_role("switch", name="讓其他裝置連進來").is_visible() and "管理者，1 台裝置" in now, now)
+        look("4其他裝置")
+        pg.keyboard.press("Escape")
+        pg.get_by_role("button", name="設定", exact=True).click()
+        pg.wait_for_selector(".gr-sides")
+        said = {}
+        for key in ("general", "library", "model", "data", "about"):
+            pg.locator(f".gr-sides-item[data-at={key}]").click()
+            pg.wait_for_timeout(150)
+            said[key] = text()
+            if key in ("library", "model", "about"):
+                look("5設定_" + key)
+                pg.locator(f".gr-sides-item[data-at={key}]").click() if pg.locator(f".gr-sides-item[data-at={key}]").is_visible() else None
+        ok("設定：用不到的都不出現", not any(x in "".join(said.values()) for x in ("llama.cpp", "右下角", "小程式", "檢查更新", "不讓電腦睡著", "幫忙其他使用者的任務\n")), said)
+        ok("設定：模型來源、匯出、怎麼更新都在", "自己的模型" in said["model"] and "外部 API" in said["model"] and "匯出" in said["data"] and "重新下載映像檔" in said["about"], said)
+        ok("沒有錯誤訊息", not errs, errs[:4])
+    except Exception as e:  # noqa: BLE001 — 停在哪一步要看得到
+        if SHOTS:
+            pg.screenshot(path=str(SHOTS / f"{name}_停住.png"))
+        ok("走得完", False, (str(e)[:300], next(f.line[:160] for f in traceback.extract_tb(e.__traceback__) if f.filename == __file__), errs[:3]))
+    finally:
+        os.environ.pop("GRADED_READER_BOOKS", None)
+        os.environ.pop("GRADED_READER_CALIBRE", None)
+        os.environ.pop("GRADED_READER_MODELS", None)
+        os.environ.pop("GRADED_READER_LLAMA", None)
+        br.close()
+        b.app.close()
+
+
 MUTANTS = [
     ("家裡其他人也能管理", "graded_reader/server.py", "and self.app.lan.person_of(self.device) == who.FIRST", ""),
     ("沒有配對也算管理者", "graded_reader/server.py", "self.app.nas and self.device is not None and", "self.app.nas and"),
@@ -212,6 +364,9 @@ MUTANTS = [
     ("最後一台移除後不再印", "graded_reader/lan.py", "if self.app.nas and self.server and self.alone():", "if False:"),
     ("網址用容器裡面的", "graded_reader/lan.py", "[base] if base else", "[base] if False else"),
     ("管理者的排版寫進全家的", "graded_reader/server.py", "for k in list(d) if req.device and k in OWN}", "for k in list(d) if False}"),
+    ("放不下的沒有講", "graded_reader/engine.py", "return self._need(model) if model else size // gpu.MB + FIRST_EXTRA_MB", "return 0"),
+    ("分割檔後面幾個也列", "graded_reader/nas.py", ' and not re.search(r"-(?!00001)', ' or re.search(r"-(?!00001)'),
+    ("NAS 也要下載 Windows 的 llama.cpp", "graded_reader/server.py", '(("model",) if app.nas else ("llama", "model"))', '("llama", "model")'),
     ("不接 docker stop", "graded_reader/__main__.py", "signal.signal(signal.SIGTERM, signal.default_int_handler)", "pass"),
 ]
 
@@ -228,14 +383,20 @@ if __name__ == "__main__":
                 code = f.read_text(encoding="utf-8")
                 assert code.count(old) == 1, (name, code.count(old))
                 f.write_text(code.replace(old, new), encoding="utf-8")
-                r = subprocess.run([sys.executable, "tests/test_nas.py"], cwd=t, capture_output=True, text=True, timeout=120)
+                r = subprocess.run([sys.executable, "tests/test_nas.py", "--no-pages"], cwd=t, capture_output=True, text=True, timeout=120)
                 print(("對照通過" if r.returncode == 0 else "對照沒過！") if name.startswith("對照") else "抓到" if r.returncode else "沒抓到！", name, [x[5:40] for x in r.stdout.splitlines() if x.startswith("FAIL")][:2], flush=True)
                 if name.startswith("對照") and r.returncode:
                     print(r.stdout[-800:], r.stderr[-800:])
                     sys.exit(1)
         sys.exit()
-    for part in (first, rights, door, books, keys, process):
+    for part in (first, rights, door, books, models, keys, process):
         with tempfile.TemporaryDirectory() as t:
             part(pathlib.Path(t))
+    if "--no-pages" not in sys.argv:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            for engine in [a for a in sys.argv[1:] if a in ("chromium", "firefox", "webkit")] or ENGINES:
+                with tempfile.TemporaryDirectory() as t:
+                    pages(pathlib.Path(t), engine, p)
     print(f"{len(BAD)} 項沒過" if BAD else "全部通過")
     sys.exit(bool(BAD))

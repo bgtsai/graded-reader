@@ -5,10 +5,10 @@ import { api } from './reader/store.js';
 
 export const nameOf = (p) => p.name || tr`我`;
 
-/** onChange(新的 /api/lan)：改過之後。回傳 { node, draw(people) }。 */
+/** onChange(新的 /api/lan)：改過之後。回傳 { node, draw(people, 是不是沒有螢幕的主機) }。 */
 export function peoplePart(onChange) {
   const node = el('div', 'gr-sec'), list = el('ul', 'gr-list gr-open'), row = el('div', 'gr-row'), name = el('input', 'gr-input'), wrong = el('div', 'gr-sm gr-is-bad');
-  let people = [], editing = 0;
+  let people = [], editing = 0, nas = false;
   wrong.setAttribute('role', 'status');
   name.setAttribute('aria-label', tr`名字`);
   name.placeholder = tr`名字`;
@@ -49,7 +49,7 @@ export function peoplePart(onChange) {
       }
       const item = el('div', 'gr-item'), said = el('div'), left = p.until && Math.max(1, Math.ceil((p.until - Date.now() / 1000) / 86400));
       const count = p.devices ? tr`${p.devices} 台裝置` : tr`還沒有配對裝置`;
-      said.append(el('div', '', nameOf(p)), el('div', 'gr-sm', left ? tr`已移除，東西還留著 ${left} 天` : p.id === 1 ? tr`這台電腦，管理者` : count));
+      said.append(el('div', '', nameOf(p)), el('div', 'gr-sm', left ? tr`已移除，東西還留著 ${left} 天` : p.id === 1 ? (nas ? tr`管理者，${count}` : tr`這台電腦，管理者`) : count));
       item.append(said);
       if (left) item.append(btn(tr`復原`, () => send('POST', `/${p.id}/restore`)));
       else {
@@ -62,7 +62,8 @@ export function peoplePart(onChange) {
     field?.focus();
     field?.select();
   }
-  return { node, draw(now) {
+  return { node, draw(now, host = false) {
+    nas = host;
     if (JSON.stringify(now) === JSON.stringify(people)) return; // 沒變就不重畫，正在打的字才不會不見
     people = now;
     if (!people.some((p) => p.id === editing && !p.until)) editing = 0;

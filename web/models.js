@@ -43,7 +43,7 @@ export async function modelSources(sec, local, values, family, onSwitch) {
   };
   const paint = () => {
     const file = values.model_path.split(/[\\/]/).at(-1), now = got.sources.find((s) => s.id === got.now);
-    list.replaceChildren(item(0, tr`這台電腦`, file || tr`還沒選模型`), ...got.sources.map((s) => item(s.id, s.name, s.locked ? tr`金鑰解不開，要重新填` : s.has_key ? tr`${s.model}（${host(s.url)}）` : tr`還沒有金鑰`, () => edit(s))));
+    list.replaceChildren(item(0, got.nas ? tr`自己的模型` : tr`這台電腦`, file || (got.nas ? tr`有電腦來幫忙時，用它的模型` : tr`還沒選模型`)), ...got.sources.map((s) => item(s.id, s.name, s.locked ? tr`金鑰解不開，要重新填` : s.has_key ? tr`${s.model}（${host(s.url)}）` : tr`還沒有金鑰`, () => edit(s))));
     local.hidden = !!now;
     out.hidden = !now;
     if (now) outside(now);
@@ -92,7 +92,7 @@ export async function modelSources(sec, local, values, family, onSwitch) {
     }
     field('url', tr`網址`, s?.url, { placeholder: 'https://…/v1', inputMode: 'url' });
     field('key', tr`金鑰`, '', { type: 'password', placeholder: s?.has_key ? tr`已經存好，不換就留空` : '', autocomplete: 'new-password' });
-    box.append(el('div', 'gr-sm', got.can_keep ? tr`用 Windows 加密，只有這台電腦的這個帳號解得開；不會出現在匯出和當機紀錄裡。` : tr`這個系統不能加密，只放在記憶體，小程式重開要再填一次。`));
+    box.append(el('div', 'gr-sm', got.nas ? tr`加密後存在這台主機上。鑰匙也在同一個資料夾，所以拿得到整個資料夾的人就解得開；不會出現在匯出和當機紀錄裡。` : got.can_keep ? tr`用 Windows 加密，只有這台電腦的這個帳號解得開；不會出現在匯出和當機紀錄裡。` : tr`這個系統不能加密，只放在記憶體，小程式重開要再填一次。`));
     // 有網址和金鑰就去問這把金鑰能用哪些模型：拿得到名單＝網址和金鑰都對。不用錢，也不會送出書的內文
     const asked = el('div', 'gr-sm m-told'), again = btn(tr`再問一次`, () => ask(true)), line = el('div', 'gr-row');
     asked.setAttribute('role', 'status');

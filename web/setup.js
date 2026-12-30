@@ -77,7 +77,8 @@ try {
   const again = async () => { packs = await api('GET', '/api/packs'); tongues.draw(packs); };
   const tongues = langRows(packs, { books: true, onChange: () => again().catch((e) => toast.say(e.message)), onWrong: (e) => toast.say(e.message) });
   from.library(library, { first: true });
-  from.folder(library);
+  from.folder(library, { first: true });
+  const { nas } = from.status;
   from.model(model);
   if (last) from.event(last);
   /** 要讀的每一種語言各挑一級。英文有現成的示範可以看，別的語言只列級數。 */
@@ -97,9 +98,9 @@ try {
   };
   pages = [
     page(0, tr`想讀哪些語言的書`, tr`打開的語言，之後會出現在書架的篩選這些地方。之後在〔設定〕的「語言」可以改，也可以加入清單裡沒有的語言。右上角是介面和翻譯用的語言。`, tongues.node),
-    page(1, tr`書放在哪裡`, tr`選擇你存放 EPUB 的資料夾，裡面的書會直接列出來。有用 Calibre 就選 Calibre 的書庫資料夾；沒有的話，選一般放 EPUB 的資料夾就好。只選一種也可以。只讀取，不會改動你的檔案。`,
+    page(1, tr`書放在哪裡`, nas ? tr`自己的 EPUB 掛進容器的 /books，Calibre 書庫掛進 /calibre，下面就會自己找到，可以只掛一個。只讀取，不會改動你的檔案。` : tr`選擇你存放 EPUB 的資料夾，裡面的書會直接列出來。有用 Calibre 就選 Calibre 的書庫資料夾；沒有的話，選一般放 EPUB 的資料夾就好。只選一種也可以。只讀取，不會改動你的檔案。`,
       el('p', 'gr-sm', tr`兩種都不選也沒關係：之後把 EPUB 檔直接拖進書架那一頁，或按〔加入書籍〕，就會加進書架。`), library),
-    page(2, tr`模型`, tr`改寫、翻譯都在這台電腦上做，需要一個模型檔和 llama.cpp。下載可以在背景進行，不用在這裡等。不想下載的話直接按〔下一步〕，之後可以在〔設定〕的「模型」改用外部 API（照用量付錢）；都沒有也能讀原文、查詞典。`, model),
+    page(2, tr`模型`, nas ? tr`改寫、翻譯要用模型。現在還沒有也沒關係，直接按〔下一步〕，之後在〔設定〕的「模型」也可以改用外部 API（照用量付錢）；都沒有也能讀原文、查詞典。` : tr`改寫、翻譯都在這台電腦上做，需要一個模型檔和 llama.cpp。下載可以在背景進行，不用在這裡等。不想下載的話直接按〔下一步〕，之後可以在〔設定〕的「模型」改用外部 API（照用量付錢）；都沒有也能讀原文、查詞典。`, model),
     page(3, tr`難度`, tr`挑一個讀起來順、偶爾有幾個生字的。閱讀時隨時可以換。`, hard),
   ];
   const head = el('div', 'gr-row');

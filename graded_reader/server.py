@@ -16,14 +16,15 @@ import time
 import traceback
 import urllib.parse
 
+from . import nas as nas_
 from . import __released__, __version__, export, nas, newbook, pick, prompts, segment, vault, who
 from .books import Books, NotFound
 from .calibre import LibraryError, find_libraries
 from .carry import Carry
 from .db import SETTING_MIGRATIONS, Database
 from .dictionary import Dictionary
-from .download import DownloadError, Downloader
-from .engine import Engine, sha256_of
+from .download import ITEMS, DownloadError, Downloader
+from .engine import Engine, sha256_of, EASY_MB, KEEP_MB
 from .epub import BadEpub
 from .events import Hub
 from .folder import ID_FROM
@@ -32,6 +33,7 @@ from .grade import Grades
 from .hand import BadHost, Hand
 from .helpers import BadHelper, Helper, Helpers, WAIT_S, end_of
 from .journal import Journal
+
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, OWN, Lan, near
 from .notice import Notice
 from .packs import Packs, system_native
@@ -112,12 +114,14 @@ class App:
         self.pick, self.can_pick = pick.pick, not nas and pick.available()
         self.hub = Hub()
         self.notice = Notice(self.hub, self.settings)
-        self.download = Downloader(self.place.models, self._download_changed, self._downloaded)
+        self.download = Downloader(nas_.model_home(self.place.data) if nas else self.place.models, self._download_changed, self._downloaded)
         self.carry = Carry(self)
         self.update = Updater(self, program)
         self.rewriter = self.helpers = self.hand = None
         if nas:
             vault.keep_in(folder / "key")
+            if nas_.llama() and self.settings.get("llama_path") != nas_.llama():
+                self.settings.update({"llama_path": nas_.llama()})
         self.local = self.engine = Engine(self.settings, self.journal, self._engine_changed, none=tr("還沒有電腦來幫忙，也沒有設定外部 API。") if nas else "")  # engine＝現在用的那一個來源
         self.sources = Sources(self.db, self.journal, lambda person: self.permits_changed())
         self.engine = self.sources.remote(self.settings.get("source"), self._engine_changed) or self.local
@@ -325,7 +329,7 @@ def status(app, req):
 
 @route("GET", r"/api/settings")
 def get_settings(app, req):
-    return {"values": values_for(app, req), "spec": SPEC, "here": req.admin, "last": app.books.last()}
+    return {"values": values_for(app, req), "spec": SPEC, "here": req.admin, "nas": app.nas, "last": app.books.last()}
 
 
 @route("PUT", r"/api/settings")
@@ -1253,13 +1257,16 @@ def journal(app, req):
 def missing(app):
     """還缺哪幾樣要下載。已經選好、檔案也在的不動。"""
     s = app.settings.all()
-    return [k for k in ("llama", "model") if not s[k + "_path"] or not os.path.exists(s[k + "_path"])]
+    return [k for k in (("model",) if app.nas else ("llama", "model")) if not s[k + "_path"] or not os.path.exists(s[k + "_path"])]
 
 
 @route("GET", r"/api/download")
 def download_look(app, req):
     ids = missing(app)
-    return {**app.download.look(req.query.get("folder") or app.settings.get("download_path"), ids), "missing": ids, "now": app.download.snapshot()}
+    more = {}
+    if app.nas:   # 選之前、下載之前就說放不放得下，不用等到載入
+        more = {"files": [{"path": p, "need": app.local.wants(p)} for p in nas.models(app.download.default)], "cards": nas.cards(app.settings.get("llama_path")), "need": app.local.wants(size=next(i["size"] for i in ITEMS if i["id"] == "model")), "least": KEEP_MB, "easy": EASY_MB}
+    return {**app.download.look(req.query.get("folder") or app.settings.get("download_path"), ids), "missing": ids, "now": app.download.snapshot(), **more}
 
 
 @route("POST", r"/api/download/(start|stop)")
@@ -1427,7 +1434,7 @@ def lan_info(app, req):
 def lan_now(app, req):
     helping = {h.device: h.snapshot() for h in app.helpers.all()}
     d = app.lan.info(req.base)
-    return {**d, "people": app.people.list(), "devices": [{**x, "helper": helping.get(x["id"])} for x in d["devices"]]}
+    return {**d, "nas": app.nas, "people": app.people.list(), "devices": [{**x, "helper": helping.get(x["id"])} for x in d["devices"]]}
 
 
 @route("PUT", r"/api/lan")

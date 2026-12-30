@@ -16,7 +16,7 @@ import { showTips } from './tips.js';
 
 /** at＝直接打開哪一類（網址 /#set=model）。onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
 export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
-  const [from, { spec, here }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from;
+  const [from, { spec, here }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from, { nas } = status; // nas＝跑在沒有螢幕的主機上：模型、更新、搬資料這些用不到
   const family = here ? (await api('GET', '/api/lan')).people.filter((p) => !p.until) : [];
   const live = {}, models = el('div');
   const put = (d, said) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = tr`沒有存到：${e.message}`; said.hidden = false; });
@@ -43,16 +43,19 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   // ---- 書庫、模型 ----
   // 電腦上的路徑、小程式本身的設定，只有在電腦上才看得到、改得了
   if (here) {
-    const books = part('library', tr`書放在哪裡`, tr`兩種可以只選一種。裡面的書列在「全部書籍」。只讀取，不會改動你的檔案。`);
+    const books = part('library', tr`書放在哪裡`, nas ? tr`自己的 EPUB 掛進容器的 /books，Calibre 書庫掛進 /calibre，下面就找得到，可以只掛一個。裡面的書列在「全部書籍」。只讀取，不會改動你的檔案。` : tr`兩種可以只選一種。裡面的書列在「全部書籍」。只讀取，不會改動你的檔案。`);
     from.library(books, { onLibrary });
     from.folder(books, { onLibrary });
     const model = part('model', tr`模型`);
     const local = el('div', 'gr-sec m-local'), foot = el('div');
-    live.carry = carryModel(() => { fields.again().catch((e) => console.error('[gr]', e)); live.place?.again(); });
-    const fields = from.model(local, foot, models, () => live.place?.again(), live.carry);
-    live.files = () => fields.again().catch((e) => console.error('[gr]', e));
-    models.append(live.carry.node);
-    local.append(el('div', 'gr-sm', tr`暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。`));
+    if (nas) from.model(local, foot);
+    else {
+      live.carry = carryModel(() => { fields.again().catch((e) => console.error('[gr]', e)); live.place?.again(); });
+      const fields = from.model(local, foot, models, () => live.place?.again(), live.carry);
+      live.files = () => fields.again().catch((e) => console.error('[gr]', e));
+      models.append(live.carry.node);
+      local.append(el('div', 'gr-sm', tr`暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。`));
+    }
     if (family.length > 1) { // 只有一個人用的時候不用問
       const lend = el('div', 'gr-row'), wrong = el('div', 'gr-sm gr-is-bad');
       lend.append(el('div', '', tr`家裡其他人也能用`), toggle(values.share_model, (v) => put({ share_model: v }, wrong), tr`家裡其他人也能用`).node);
@@ -85,11 +88,11 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   live.again = () => rows.set(values);
   awake.append(el('div', '', tr`還沒做完時不讓電腦睡著`), toggle(values.prep_awake, (v) => put({ prep_awake: v }, wrong), tr`還沒做完時不讓電腦睡著`).node);
   wrong.hidden = true;
-  awake.hidden = !here;
+  awake.hidden = !here || nas;
   ahead.append(awake, wrong);
   rows.tell(prep());
   // ---- 幫忙主機 ----
-  if (here) live.lend = lendModel(part('model', tr`幫忙其他使用者的任務`, tr`家裡的書放在另一台電腦（主機）上、大家一起用時，這台可以幫它跑模型：改寫、翻譯、查字。你在這台看書、查字永遠優先；用這台的模型幫忙時，這台自己的背景處理先停。`), () => live.files());
+  if (here && !nas) live.lend = lendModel(part('model', tr`幫忙其他使用者的任務`, tr`家裡的書放在另一台電腦（主機）上、大家一起用時，這台可以幫它跑模型：改寫、翻譯、查字。你在這台看書、查字永遠優先；用這台的模型幫忙時，這台自己的背景處理先停。`), () => live.files());
   live.event = (e) => {
     if (here) from.event(e);
     live.lend?.event(e);
@@ -99,7 +102,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   };
 
   // ---- 資料放在哪裡 ----
-  if (here) live.place = dataPlace(part('data', tr`資料放在哪裡`, tr`換位置時先複製、核對過才改用新的，原本的不會刪。`), models, status.can_pick, status.run, (d) => live.carry.paint(d));
+  if (here && !nas) live.place = dataPlace(part('data', tr`資料放在哪裡`, tr`換位置時先複製、核對過才改用新的，原本的不會刪。`), models, status.can_pick, status.run, (d) => live.carry.paint(d));
 
   // ---- 小程式 ----
   const run = part('general', tr`小程式`), said = el('div', 'gr-sm gr-is-bad');
@@ -115,7 +118,8 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   const dump = btn(tr`匯出`, () => { const a = el('a'); a.href = '/api/export/records.zip'; a.download = ''; a.click(); });
   exp.append(el('div', 'gr-sm', tr`一個 zip，用來比較不同模型與提示詞的效果。裡面有書的內文，不要公開。`), dump);
   out.append(exp);
-  run.hidden = out.hidden = !here;
+  run.hidden = !here || nas;
+  out.hidden = !here;
 
   // ---- 關於 ----
   about((title) => part('about', title), status, () => { box.close(); showTips(values); });

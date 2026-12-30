@@ -421,7 +421,7 @@ function drawAll({ stay = false } = {}) {
   nothing();
 }
 function trouble() {
-  const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? (others.hidden ? tr`在電腦上` : '') + tr`選好 Calibre 書庫，或一個放 EPUB 的資料夾，裡面的書就會列在這裡。` : problem.message);
+  const text = el('p', problem.code === 'library_none' ? '' : 'gr-is-bad', problem.code === 'library_none' ? (others.hidden ? (nas ? tr`請管理者` : tr`在電腦上`) : '') + tr`選好 Calibre 書庫，或一個放 EPUB 的資料夾，裡面的書就會列在這裡。` : problem.message);
   return [text, ...(others.hidden ? [] : [btn(tr`設定書庫`, () => settings(openProgram, 'library'))]), ...(problem.code === 'library_none' ? [] : [btn(tr`再試一次`, () => loadAll())])];
 }
 function nothing() {
@@ -558,7 +558,7 @@ async function loadAll() {
   langList();
   drawAll({ stay: true });
 }
-let opening = false, here = true;
+let opening = false, here = true, nas = false;
 async function settings(open = openProgram, at) {
   if (opening || document.querySelector('dialog[open]')) return;
   opening = true;
@@ -569,8 +569,9 @@ async function settings(open = openProgram, at) {
 
 (async () => {
   try {
-    const { values, here: local } = await api('GET', '/api/settings');
+    const { values, here: local, nas: host } = await api('GET', '/api/settings');
     here = local;
+    nas = host;
     others.hidden = !here;
     ({ shelf_sort: sort, shelf_lang: lang } = values);
     for (const x of values.shelf_hide) away.add(x);

@@ -31,7 +31,9 @@ go.classList.add('gr-big');
 form.append(field, go);
 const submit = () => { const code = field.value.replace(/\D/g, ''); if (code.length === 6) send({ code }); else { said.textContent = tr`配對碼是 6 個數字`; said.classList.add('gr-is-bad'); field.focus(); } };
 form.addEventListener('submit', (e) => { e.preventDefault(); submit(); });
-app.append(el('h1', 'gr-t-page', tr`跟電腦配對`), el('p', '', tr`電腦的書架按〔其他裝置〕，輸入上面的 6 位數配對碼。`), form, said);
+const { nas } = document.body.dataset; // 沒有螢幕的主機：first＝還沒有管理者，more＝有了
+app.append(el('h1', 'gr-t-page', nas === 'first' ? tr`第一次使用` : nas ? tr`配對` : tr`跟電腦配對`), el('p', '', nas === 'first' ? tr`管理者的配對碼寫在容器的紀錄裡。在 NAS 的 Container Manager 打開 graded-reader 這個容器的「日誌」，輸入裡面的 6 位數。`
+  : nas ? tr`請管理者打開書架的〔其他裝置〕，輸入上面的 6 位數配對碼。` : tr`電腦的書架按〔其他裝置〕，輸入上面的 6 位數配對碼。`), form, said);
 
 function scanned() {
   const key = location.hash.slice(1);

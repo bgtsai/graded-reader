@@ -1,0 +1,26 @@
+# NAS 上的 docker-compose。第一次開起來，管理者的配對碼在容器的紀錄（日誌）裡。
+services:
+  graded-reader:
+    image: ghcr.io/bgtsai/graded-reader:latest
+    container_name: graded-reader
+    restart: unless-stopped
+    ports:
+      - "43217:43217"                       # 左邊是 NAS 上的埠，可以改
+    environment:
+      TZ: Asia/Taipei                       # 複習在當地凌晨 4 點換日
+      # NVIDIA_DRIVER_CAPABILITIES: all     # 用 NVIDIA 顯示卡時打開
+      # GRADED_READER_URL: https://read.example.com   # 有設反向代理、用自己的網域才要填
+    volumes:
+      # 冒號左邊改成 NAS 上的資料夾，右邊不要動
+      - /volume1/docker/graded-reader:/data   # 資料：書架、單詞本、改寫與翻譯、設定、從頁面上傳的 EPUB。要備份的就是這個
+      - /volume1/books:/books:ro              # 自己的 EPUB：放進去就會列在「全部書籍」。唯讀
+      - /volume1/calibre:/calibre:ro          # Calibre 書庫（裡面有 metadata.db 的那一層）。唯讀，沒有用就刪掉這行
+      # - /volume2/backup/graded-reader:/data/backups   # 自動備份要放到另一顆硬碟才打開
+      # - /volume1/models:/models             # 模型檔（.gguf）：這台 NAS 自己要跑模型才打開。放進去、或在〔設定〕按〔下載〕都可以，要能寫入
+    # 有顯示卡、要在這台跑模型才打開下面其中一段。沒有顯示卡也能跑，但很慢；也可以不跑，讓家裡有顯示卡的電腦來幫忙
+    # Intel、AMD：
+    # devices:
+    #   - /dev/dri:/dev/dri
+    # NVIDIA（NAS 要先裝好 NVIDIA Container Toolkit）：
+    # gpus: all
+    # user: "1026:100"                      # 不想用 root 跑就填自己的編號，上面的 data 資料夾要讓他能寫

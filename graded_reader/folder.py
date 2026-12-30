@@ -16,6 +16,7 @@ from .epub import BadEpub, Epub
 
 ID_FROM = 1 << 48        # 編號從這裡開始，跟 Calibre 的書號（從 1 開始）不會撞
 WAIT_S = 2               # 等這麼久還沒看完就先給已經看到的
+SYSTEM = {"@eaDir", "#recycle", "#snapshot"}   # Synology 自己的：縮圖、回收桶
 AGAIN_S = 5              # 剛看完不久就不重看
 LANG3 = {"en": "eng", "fr": "fra", "de": "deu", "es": "spa", "it": "ita", "pt": "por", "ja": "jpn", "zh": "zho", "ko": "kor", "nl": "nld", "ru": "rus", "pl": "pol", "sv": "swe",
          "da": "dan", "no": "nor", "fi": "fin", "la": "lat", "el": "ell", "cs": "ces", "hu": "hun", "tr": "tur", "ar": "ara", "he": "heb"}  # 跟 Calibre 的寫法一樣，才篩得在一起
@@ -86,7 +87,7 @@ class Folder:
         skip = {os.path.normcase(os.path.abspath(p)) for p in self.skip()}
         files = []
         for here, folders, names in os.walk(folder):
-            folders[:] = sorted(f for f in folders if not f.startswith(".") and os.path.normcase(os.path.abspath(os.path.join(here, f))) not in skip)
+            folders[:] = sorted(f for f in folders if not f.startswith(".") and f not in SYSTEM and os.path.normcase(os.path.abspath(os.path.join(here, f))) not in skip)
             files += [os.path.join(here, n) for n in sorted(names) if n.lower().endswith(".epub") and not n.startswith(".")]
             if run != self._run:
                 return False

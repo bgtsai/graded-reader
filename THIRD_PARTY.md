@@ -33,3 +33,4 @@
 ECDICT 附的 `lemma.en.txt` 限研究與教育用途，沒有使用。
 
 llama.cpp（MIT）與模型不在下載檔裡，第一次使用時由使用者自己選或另外下載。
+容器版（Docker）的映像檔裡有 llama.cpp，授權在 `/opt/llama/LICENSE`；底下的 Python 與 Debian 套件照各自的授權（`/usr/share/doc`）。模型不在裡面。

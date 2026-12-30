@@ -1,0 +1,16 @@
+# 只放跑起來要用的
+*
+!graded_reader
+!packs
+!web
+!web-old
+!ui
+!levels
+!changes.json
+!requirements.txt
+!LICENSE
+!THIRD_PARTY.md
+!licenses
+!build/out/dict.db
+**/__pycache__
+ui/preview.html

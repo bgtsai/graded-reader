@@ -145,7 +145,7 @@ jobs:
       - run: python tests/check_strings.py --mutants
       - run: python tests/check_ui.py
       - run: python -u tests/test_update.py chromium
-      - run: python -u tests/test_nas.py && python -u tests/test_nas.py --mutants
+      - run: python -u tests/test_nas.py chromium --shots pages/nas && python -u tests/test_nas.py --mutants
       - run: python tests/check_pages.py --mutants --shots pages
       - run: python tests/check_pages.py --lang en --shots pages/en
       - run: python tests/check_pages.py --lang long
@@ -157,10 +157,38 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  docker:
+    name: 容器（NAS）
+    needs: parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: parts
+      - run: docker build -q -t ghcr.io/bgtsai/graded-reader:latest .
+      - run: pip install -q -r requirements.txt playwright && curl -sSfL --retry 3 -o /tmp/small.gguf https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf
+      - run: python -u tests/test_docker.py ghcr.io/bgtsai/graded-reader:latest /tmp/small.gguf
+      - name: 還沒發布，先給檔案：在 NAS 匯入這個映像檔
+        run: |
+          mkdir nas && docker save ghcr.io/bgtsai/graded-reader:latest | gzip > nas/graded-reader-image.tar.gz
+          cp docker/docker-compose.yml nas/ && ls -la nas
+      - uses: actions/upload-artifact@v7
+        with:
+          name: graded-reader-nas
+          path: nas
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: error
+
   # 版本比最新的 Release 大、而且 changes.json 寫了這一版的說明才發。先建草稿、上傳、核對，再公開：做到一半的不會變成「最新」，已經裝好的程式看的就是最新那一個
   release:
     name: 發布
-    needs: [exe, source, pages]
+    needs: [exe, source, pages, docker]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15

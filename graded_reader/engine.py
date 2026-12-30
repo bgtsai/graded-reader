@@ -30,6 +30,7 @@ RESTART_WAIT_S = 2
 
 # 顯示卡記憶體，單位 MB
 FIRST_EXTRA_MB = 1200     # 第一次載入時，估模型檔以外還要多少（對話空間、運算空間）；載入過就用實際量到的
+EASY_MB = 2048            # 剩這麼多以上才算寬裕；比這個少還是可以用，先跟使用者說很吃緊、讓他決定
 KEEP_MB = 700             # 留給桌面與瀏覽器，載入後至少要剩這麼多
 LOW_MB = 200              # 跑的時候剩不到這麼多，連續 LOW_TIMES 次就先關掉模型
 LOW_TIMES = 2
@@ -260,6 +261,10 @@ class Engine:
         """這個模型要占多少 MB。載入過就用量到的。"""
         return self.settings.get("vram").get(model_id(model)) or os.path.getsize(model) // gpu.MB + FIRST_EXTRA_MB
 
+    def wants(self, model="", size=0):
+        """選之前、下載之前給頁面看的：模型自己要多少 MB。"""
+        return self._need(model) if model else size // gpu.MB + FIRST_EXTRA_MB
+
     def _free(self, exe):
         """剩多少 MB；查不到是 None。別家的顯示卡只有 llama.cpp 說得出來。"""
         d = self.gpu.read(self._card)
@@ -349,7 +354,7 @@ def _version(exe):
 def _devices(exe):
     """{代號: (名稱, 剩多少 MB)}"""
     found = re.findall(r"^\s+(Vulkan\d+|CUDA\d+): (.*?)(?: \(\d+ MiB, (\d+) MiB free\))?\s*$", _tool(exe, "--list-devices"), re.M)
-    return {d: (name, int(free) if free else None) for d, name, free in found}
+    return {d: (name, int(free) if free else None) for d, name, free in found if "llvmpipe" not in name}   # llvmpipe：用處理器假裝的顯示卡，比直接用處理器還慢
 
 
 def _pick_device(found):

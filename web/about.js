@@ -12,11 +12,12 @@ const link = (text, href) => { const a = el('a', 'gr-link', text); a.href = href
 const lines = (all) => all.map((x) => el('li', '', x));
 
 /** part(標題)＝加一段，回傳那一段；tips()＝打開操作說明。更新要在電腦上按，其他裝置只看得到版本。 */
-export function about(part, { version, released, here }, tips) {
+export function about(part, { version, released, here, nas }, tips) {
   const now = part(tr`版本`), row = el('div', 'gr-row');
   row.append(el('div', '', tr`graded-reader ${version}（${released}）`));
   now.append(row);
-  if (here) updates(now, row, part(tr`這一版改了什麼`));
+  if (nas) now.append(el('div', 'gr-sm', tr`更新：在 NAS 上重新下載映像檔、重建容器。書和改寫都在掛進容器的資料夾裡，不會不見。`));
+  else if (here) updates(now, row, part(tr`這一版改了什麼`));
 
   const more = part(tr`說明與授權`), how = el('div', 'gr-row'), from = el('div', 'gr-sm');
   how.append(el('div', '', tr`閱讀頁怎麼操作`), btn(tr`操作說明`, tips));

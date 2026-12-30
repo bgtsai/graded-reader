@@ -1,6 +1,6 @@
 // 書庫與模型從哪裡來。第一次使用（setup.js）與〔設定〕（program.js）共用。
 import { btn, el, setOff } from '/ui/gr-ui.js';
-import { tr } from '/ui/text.js';
+import { joined, tr } from '/ui/text.js';
 import { span } from './prep.js';
 import { api } from './reader/store.js';
 
@@ -92,9 +92,10 @@ export class Sources {
     sec.append(found);
     api('GET', '/api/calibre/libraries').then((d) => {
       list = d.found;
+      if (this.status.nas && !list.length && !d.folders.length) tell(box.said, tr`容器裡沒有找到 /books 或 /calibre，檢查 docker-compose 的 volumes。`, true);
       others();
       if (first && !values.library_path && list[0]) box.save(list[0]);
-      else if (first && !list.length && !values.library_path) tell(box.said, tr`沒有自動找到書庫。`);
+      else if (first && !this.status.nas && !list.length && !values.library_path) tell(box.said, tr`沒有自動找到書庫。`);
     }).catch((e) => console.error('[gr]', e));
     if (values.library_path) {
       if (first) read(box.said);
@@ -103,7 +104,7 @@ export class Sources {
   }
 
   /** 一般的資料夾：沒有用 Calibre 的人，或 Calibre 以外還有別的書。 */
-  folder(sec, { onLibrary = () => {} } = {}) {
+  folder(sec, { first = false, onLibrary = () => {} } = {}) {
     let run = 0;
     const read = async (said, quiet) => {
       const now = run += 1;
@@ -125,13 +126,54 @@ export class Sources {
     const box = this.path(sec, 'folder', tr`一般放 EPUB 的資料夾（沒有 Calibre 就選這個）`, read);
     box.input.placeholder = tr`沒有就空著`;
     if (this.values.folder_path) read(box.said, true);
+    if (!this.status.nas) return;
+    const found = el('div'); // 主機上沒有選檔視窗：掛進容器的資料夾直接列出來選
+    let list = [];
+    const others = () => found.replaceChildren(...list.filter((p) => p !== this.values.folder_path).map((p) => {
+      const row = el('div', 'gr-row'), text = el('div', 's-path gr-sm', tr`找到 ${p}`);
+      text.title = p;
+      row.append(text, btn(tr`使用`, async () => { await box.save(p); others(); }));
+      return row;
+    }));
+    sec.append(found);
+    api('GET', '/api/calibre/libraries').then(async (d) => { list = d.folders; others(); if (first && !this.values.folder_path && list[0]) { await box.save(list[0]); others(); } }).catch((e) => console.error('[gr]', e));
   }
 
   /** 模型：兩個路徑、下載（放進 sec）、狀態與啟動（放進 foot）。apart＝下載的位置放在別段（〔設定〕的「資料放在哪裡」），
-   *  那裡換位置時會問要不要把正在用的一起搬（carry.js）。回傳 again()：路徑被小程式改過，重新讀。 */
+   *  那裡換位置時會問要不要把正在用的一起搬（carry.js）。回傳 again()：路徑被小程式改過，重新讀。
+   *  沒有螢幕的主機（nas）：llama.cpp 在映像檔裡，模型檔列出來選，最上面是不在這台跑。 */
   model(sec, foot = sec, apart = null, moved = () => {}, carry = null) {
-    const { values } = this, start = async () => { await api('POST', '/api/engine/start', {}); look(); };
-    const fields = [this.path(sec, 'model', tr`模型檔（.gguf）`, start), this.path(sec, 'llama', tr`llama.cpp 資料夾`, start)];
+    const { values } = this, { nas } = this.status, files = el('ul', 'gr-list gr-open'), slow = el('div', 'gr-sm'), start = async () => { await api('POST', '/api/engine/start', {}); look(); };
+    if (nas) sec.append(el('div', 'gr-sm', tr`模型可以讓家裡有顯示卡的電腦來跑：在那台電腦打開 graded-reader，到〔設定〕的「模型」、「幫忙其他使用者的任務」，填這台主機的網址和〔其他裝置〕裡的配對碼。`), el('h3', 'gr-t-sec', tr`在這台主機上跑`), slow, files);
+    const fields = nas ? [] : [this.path(sec, 'model', tr`模型檔（.gguf）`, start), this.path(sec, 'llama', tr`llama.cpp 資料夾`, start)];
+
+    let fits = () => null;
+    const paintFiles = () => {
+      chosen();
+      const card = room.cards.toSorted?.((a, b) => b.total - a.total)[0] ?? room.cards[0]; // 只用一張
+      slow.textContent = card ? tr`顯示卡：${card.name}，${gb(card.total * 2 ** 20)}。` : tr`沒有找到顯示卡。用處理器也能跑，但會很慢，不急著看的書才適合。`;
+      // 不能用到滿：桌面、瀏覽器也要用。剩不到 least 小程式不會載入；剩不多只是先講，讓使用者自己決定
+      fits = (need) => {
+        const left = card ? card.total - need : Infinity, size = (mb) => gb(Math.max(0, mb) * 2 ** 20);
+        if (left >= room.easy) return null;
+        return left < room.least ? { bad: true, text: tr`放不下：顯示卡共 ${size(card.total)}，模型約佔 ${size(need)}。` } : { text: tr`很吃緊：顯示卡共 ${size(card.total)}，模型約佔 ${size(need)}，只剩 ${size(left)} 給其他程式。可以用，但開著別的程式時可能會變慢或停下來。` };
+      };
+      files.replaceChildren(...(room.files.length ? ['', ...room.files] : []).map((f) => {
+        const p = f && f.path, li = el('li'), row = el('div', 'gr-item'), name = el('div'), title = p ? p.split('/').at(-1) : tr`不在這台跑`, no = f && fits(f.need);
+        name.append(el('div', 's-path', title), ...(f ? [el('div', `gr-sm${no ? (no.bad ? ' gr-is-bad' : ' gr-is-warn') : ''}`, no?.text ?? tr`要約 ${gb(f.need * 2 ** 20)} 記憶體`)] : []));
+        name.title = p;
+        row.append(name);
+        if (p === values.model_path) { row.append(el('span', 'm-now gr-sm gr-is-on', tr`使用中`)); li.setAttribute('aria-current', 'true'); } else {
+          const b = btn(tr`使用`, async () => {
+            try { await api('PUT', '/api/settings', { model_path: p }); await start(); await again(); } catch (e) { tell(text, e.message, true); }
+          });
+          b.setAttribute('aria-label', tr`使用 ${title}`);
+          row.append(b);
+        }
+        li.append(row);
+        return li;
+      }));
+    };
 
     // ---- 下載 ----
     const box = el('div', 'gr-inset s-get'), row = el('div', 'gr-row'), text = el('div', 'gr-sm'), bar = el('div', 'gr-bar'), full = el('span');
@@ -140,8 +182,8 @@ export class Sources {
       try { paint(await api('POST', `/api/download/${BUSY.includes(now.state) ? 'stop' : 'start'}`, {})); } catch (e) { tell(text, e.message, true); }
     });
     box.append(el('div', '', tr`還沒有的話，可以在這裡下載`));
-    const place = this.path(apart ?? box, 'download', apart ? tr`新下載的模型` : tr`放在哪個資料夾`, async () => { await look(); moved(); }, carry?.ask);
-    const again = async () => { const got = await api('GET', '/api/settings'); if (!got) return; /* 正在離開這一頁 */ Object.assign(values, got.values); [...fields, place].forEach((f) => f.show()); await look(); };
+    const place = nas ? null : this.path(apart ?? box, 'download', apart ? tr`新下載的模型` : tr`放在哪個資料夾`, async () => { await look(); moved(); }, carry?.ask);
+    const again = async () => { const got = await api('GET', '/api/settings'); if (!got) return; /* 正在離開這一頁 */ Object.assign(values, got.values); [...fields, place].forEach((f) => f?.show()); await look(); };
     text.setAttribute('role', 'status');
     bar.append(full);
     row.append(text, act);
@@ -151,6 +193,7 @@ export class Sources {
     const look = async () => {
       try { room = await api('GET', '/api/download'); } catch (e) { room = null; box.hidden = false; setOff(act, true, e.message); tell(text, e.message, true); return; }
       if (!room) return; // 正在離開這一頁
+      if (nas) paintFiles();
       paint(room.now);
     };
     const paint = (d) => {
@@ -162,8 +205,8 @@ export class Sources {
         return;
       }
       if (!room) return;
-      box.hidden = !busy && !room.missing.length;
-      place.input.placeholder = room.folder;
+      box.hidden = !busy && (!room.missing.length || nas && !room.left && !!room.files.length);
+      if (place) place.input.placeholder = room.folder;
       bar.hidden = !busy;
       act.textContent = busy ? tr`停止` : tr`下載`;
       setOff(act, !busy && !room.fits, tr`空間不夠，換一個資料夾`);
@@ -171,8 +214,12 @@ export class Sources {
         full.style.width = `${100 * d.done / Math.max(1, d.total)}%`;
         tell(text, tr`${d.message}　${gb(d.done)}／${gb(d.total)}${d.eta_s ? tr`　約 ${span(d.eta_s)}` : ''}`);
       } else if (d.state === 'error') tell(text, d.message, true);
+      else if (nas && fits(room.need)?.bad) tell(text, fits(room.need).text, true);
       else if (!room.fits) tell(text, tr`還要 ${gb(room.left)}，這個磁碟只剩 ${gb(room.free)}。換一個資料夾。`, true);
-      else tell(text, room.left ? tr`${d.message}要下載 ${gb(room.left)}，這個磁碟剩 ${gb(room.free)}。${apart ? tr`會放在 ${room.folder}` : ''}` : tr`這個資料夾已經有了，按〔下載〕會檢查一次再直接使用。`);
+      else tell(text, room.left ? tr`${d.message}要下載 ${gb(room.left)}，這個磁碟剩 ${gb(room.free)}。${apart || nas ? tr`會放在 ${room.folder}` : ''}` : tr`這個資料夾已經有了，按〔下載〕會檢查一次再直接使用。`);
+      const near = nas && !busy && d.state !== 'error' && room.fits ? fits(room.need) : null; // 下載之前就先講
+      text.classList.toggle('gr-is-warn', !!near && !near.bad);
+      if (near && !near.bad) text.textContent = joined(text.textContent, near.text);
     };
 
     // ---- 狀態 ----
@@ -181,9 +228,11 @@ export class Sources {
     });
     state.setAttribute('role', 'status');
     line.append(state, go);
+    const chosen = () => { go.hidden = nas && !values.model_path; };
     foot.append(line);
     this.watch.push((download) => {
       const e = this.engine;
+      chosen();
       tell(state, e.eta_s ? tr`${e.message}，約 ${span(e.eta_s)}` : e.message, e.state === 'error');
       const word = PAUSED.includes(e.state) ? tr`啟動模型` : tr`暫停模型`;
       if (go.textContent !== word) go.textContent = word; // 按下去到放開之間字被重寫，WebKit 會當成沒按到

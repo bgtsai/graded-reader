@@ -35,7 +35,8 @@ export async function openLan(onClose) {
   async function draw() {
     const mine = ++turn, here = info.people.filter((p) => !p.until), owner = (id) => nameOf(here.find((p) => p.id === id) || here[0]);
     if (!here.some((p) => p.id === whose)) whose = 1;
-    family.draw(info.people);
+    family.draw(info.people, info.nas);
+    row.hidden = info.nas; // 沒有螢幕的主機一直開著
     sw.set(info.on);
     if (info.error) wrong.textContent = info.error;
     let got = null;
@@ -68,9 +69,10 @@ export async function openLan(onClose) {
         more.append(el('div', 'gr-sm', tr`這台電腦有 ${info.urls.length} 個網址，連不上就換一個試。`), btn(tr`換網址`, () => { pick += 1; draw(); }));
         parts.push(more);
       }
-      parts.push(el('div', 'gr-sm', tr`第一次打開時，Windows 會問要不要允許，選〔允許〕（私人網路）。連不上多半是這一步按了取消，或兩邊不在同一個 Wi-Fi。`),
-        el('div', 'gr-sm', tr`傳送的內容沒有加密，只在自己家的 Wi-Fi 用。開著的時候，小程式不會自動結束。`),
-        el('div', 'gr-sm', tr`有顯示卡的另一台電腦也可以來幫忙處理書：在它的〔設定〕、「模型」的「幫忙其他使用者的任務」填上面的網址與配對碼。`));
+      if (info.nas) parts.push(el('div', 'gr-sm', tr`傳送的內容沒有加密，只在自己家的 Wi-Fi 用，不要開放到外面的網路。`));
+      else parts.push(el('div', 'gr-sm', tr`第一次打開時，Windows 會問要不要允許，選〔允許〕（私人網路）。連不上多半是這一步按了取消，或兩邊不在同一個 Wi-Fi。`),
+        el('div', 'gr-sm', tr`傳送的內容沒有加密，只在自己家的 Wi-Fi 用。開著的時候，小程式不會自動結束。`));
+      parts.push(el('div', 'gr-sm', tr`有顯示卡的另一台電腦也可以來幫忙處理書：在它的〔設定〕、「模型」的「幫忙其他使用者的任務」填上面的網址與配對碼。`));
     } else if (info.on) parts.push(el('div', 'gr-sm gr-is-bad', tr`這台電腦沒有連上網路。連上之後重新打開這裡。`));
     family.node.hidden = !info.on;
     paired.hidden = !info.devices.length;
