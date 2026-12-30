@@ -458,7 +458,7 @@ MUTANTS = [
     ("server.py", 'return "" if engine.share or engine.person == person else', 'return "" if True else', "別人不能用了"),
     ("server.py", 'self.hub.send("engine", person=person, **self.engine_now(person))', 'self.hub.send("engine", person=person, **self.engine_now(1))', "關掉的那一刻，各自的頁面收到各自的"),
     ("server.py", "    if who.me() != who.FIRST:  # 停了全家", "    if False:  # 停了全家", "別人不能啟動、暫停主機的模型"),
-    ("server.py", "    if req.device and who.me() == who.FIRST and app.rewriter.pays() and d.get", "    if False and d.get", "主人的平板：要花錢的事還是只能在電腦上決定"),
+    ("server.py", "    if req.device and who.me() == who.FIRST and app.rewriter.costs() and d.get", "    if False and d.get", "主人的平板：要花錢的事還是只能在電腦上決定"),
     ("server.py", "helpers = [h.snapshot() for h in self.helpers.all() if self.may_use(h, person)]", "helpers = [h.snapshot() for h in self.helpers.all()]", "不給用的電腦，不讓別人的頁面看到"),
     ("rewrite.py", "job = self._pick(x.plan, lane) if self.serves(lane, x.plan.person) else None", "job = self._pick(x.plan, lane)", "別人眼前的頁不做"),
     ("rewrite.py", "mine = [a for a in self._asks if self.serves(lane, a.person)]", "mine = list(self._asks)", "空著的別人的電腦不會來接我的查字"),
@@ -469,13 +469,13 @@ MUTANTS = [
     ("rewrite.py", "what = _errand(a.note, a.on_done, a.person)", "what = _errand(a.note, a.on_done, who.me())", "查字算在查的那個人身上，別人只知道在忙"),
     ("rewrite.py", '"words": count, "person": job["plan"].person}', '"words": count}', "花費記在用的人身上"),
     ("prep.py", 'if not lane or self.rewriter.serves(lane, b["person"])', "if True", "別台來幫忙：做他的書，不花 API 的錢"),
-    ("prep.py", 'if self.rewriter.pays(book["person"]) and not c.get("paid"):', 'if self.rewriter.source.outside and not c.get("paid"):', "不能用 API 的人：書照排，等別的模型來做"),
+    ("prep.py", 'if self.rewriter.costs(book["person"]) and not c.get("paid"):', 'if self.rewriter.source.outside and not c.get("paid"):', "不能用 API 的人：書照排，等別的模型來做"),
     ("sources.py", 'if r and person != r["person"]:', 'if r and person != r["person"] and r["share"]:', "預設只給自己"),
     ("sources.py", '>= r["share_cap"]:', ">= 1e9:", "到了上限就停，只停他一個"),
     ("sources.py", 'WHERE source_id=? AND person=? AND at>=?", (number, person, month))["c"]', 'WHERE source_id=? AND person>=? AND at>=?", (number, 0, month))["c"]', "到了上限就停，只停他一個"),
     ("sources.py", 'if out["share"] and out["share_cap"] is None:', "if False:", "開放一定要設每人每月上限"),
     ("sources.py", 'if out["share"] and (out["price_in"] is None or', "if False and (True or", "沒填價格就算不出花了多少，不能開放"),
-    ("helpers.py", "if isinstance(share, bool) and share != h.share:", "if False:", "改成只給自己：主機馬上知道"),
+    ("helpers.py", "if isinstance(share, bool) and share != h.share and not h.outside:", "if False:", "改成只給自己：主機馬上知道"),
 ]
 
 

@@ -7,10 +7,10 @@ import threading
 import time
 import urllib.parse
 
-from . import vault
+from . import vault, who
 from .helpers import PROTOCOL, WAIT_S
 from .lan import COOKIE, near
-from .llm import Cancelled, Hung, ModelError
+from .llm import Cancelled, Down, Hung, ModelError
 from .text import tr
 
 SEND_S = 0.2                     # 寫出來的字多久送一次；沒有新字也送，主機才知道還在
@@ -60,7 +60,7 @@ class Hand:
         self._turn = 0             # 開一次、關一次就加一，舊的執行緒看到就自己結束
         self._thread = None
         self.state, self.message, self.working = "off", "", False
-        self._con = None
+        self._engine = None        # 借出去的是哪一個
 
     # ---- 開關 ----
     @property
@@ -68,7 +68,7 @@ class Hand:
         return self.state != "off"
 
     def snapshot(self):
-        return {"state": self.state, "message": self.message, "working": self.working, "url": self._kept.get("url", ""), "share": self.lends}
+        return {"state": self.state, "message": self.message, "working": self.working, "url": self._kept.get("url", ""), "share": self.lends, "source": self.source}
 
     @property
     def _kept(self):
@@ -78,6 +78,31 @@ class Hand:
     def lends(self):
         """給主機那邊全家用；False＝只給這台電腦的主人。"""
         return self._kept.get("share", True)
+
+    @property
+    def source(self):
+        """借哪一個：0＝這台電腦的模型，其他＝自己的外部 API（sources.py 的編號）。金鑰不給主機，由這台去呼叫，所以只替自己做。"""
+        return self._kept.get("source", 0)
+
+    def use(self, number):
+        if number and not self.app.sources.row(number):
+            raise BadHost(tr("這一組已經不在了。"))
+        self.app.settings.update({"helping": {**self._kept, "source": number}})
+        self._go() if self.on else self.app.hub.send("hand", **self.snapshot())
+
+    def source_changed(self, number):
+        """那一組外部 API 改過或移除了。"""
+        if number == self.source:
+            self.use(number if self.app.sources.row(number) else 0)
+
+    def _pick(self):
+        """要借出去的模型。外部 API 另外開一個，跟這台自己在用的分開算能不能用。"""
+        if not self.source:
+            return self.app.local
+        e = self.app.sources.remote(self.source, lambda: None)
+        if e:
+            e.start()
+        return e
 
     def share(self, on):
         self.app.settings.update({"helping": {**self._kept, "share": on}})
@@ -108,7 +133,7 @@ class Hand:
             raise BadHost(tr("那個網址不是 graded-reader 的主機。"))
         self.stop()
         self._token = got
-        self.app.settings.update({"helping": {"on": True, "url": f"http://{host}:{port}", "sealed": vault.seal(got), "share": self.lends}})
+        self.app.settings.update({"helping": {"on": True, "url": f"http://{host}:{port}", "sealed": vault.seal(got), "share": self.lends, "source": self.source}})
         self._go()
 
     def start(self):
@@ -147,10 +172,10 @@ class Hand:
         if (state, message) != (self.state, self.message):
             self.state, self.message = state, message
             self.app.hub.send("hand", **self.snapshot())
-            lent = state != "off"
-            if lent != self.app.prep.lent:
-                self.app.prep.lent = lent
-                self.app.prep.changed()
+        lent = state != "off" and not self.source   # 借的是外部 API 時，這台的模型還是自己的
+        if lent != self.app.prep.lent:
+            self.app.prep.lent = lent
+            self.app.prep.changed()
 
     def _busy(self, on):
         self.working = on
@@ -178,25 +203,33 @@ class Hand:
         return d
 
     def _me(self):
-        e = self.app.local
+        e = self._engine
+        if e.outside:   # 可以跟自己的事同時做，不用停手
+            return {"ready": e.state in OK_STATES, "message": "" if e.state in OK_STATES else e.message, "share": False, "outside": True}
         if self.app.rewriter.wanted:
             return {"ready": False, "message": tr("那台電腦正在做自己的事"), "share": self.lends}
         return {"ready": e.state in OK_STATES, "message": "" if e.state in OK_STATES else e.message, "share": self.lends}
 
     def _loop(self, turn):
-        tries, number = 0, ""
+        tries, number, e = 0, "", self._pick()
+        if not e:
+            return self._set("error", tr("這一組已經不在了。"))
+        self._engine = e
         while turn == self._turn:
             try:
                 if not number:
-                    if not self.app.local.model:  # 還沒載過模型：主機要知道是哪一個才能排
+                    if not e.model:  # 還沒載過模型：主機要知道是哪一個才能排
                         self._set("waiting", tr("這台電腦的模型還沒啟動。"))
                         time.sleep(1)
                         continue
-                    model = self.app.local.model
-                    number = self._host("POST", "/api/help/hello", {"protocol": PROTOCOL, "name": platform.node() or "PC", "model": model, **self._me()})["id"]
-                    said = None
+                    model = e.model
+                    d = self._host("POST", "/api/help/hello", {"protocol": PROTOCOL, "name": platform.node() or "PC", "model": model, **self._me()})
+                    number, said = d["id"], None
+                    if e.outside and d.get("outside") is not True:   # 舊的主機會當成不用錢的，一直派工作過來
+                        self._host("POST", "/api/help/bye", {"id": number})
+                        return self._set("error", tr("主機的程式比較舊，請更新主機。"))
                 tries, me = 0, self._me()
-                if self.app.local.model != model:  # 換了模型：主機那邊要當成另一個
+                if e.model != model:  # 換了模型：主機那邊要當成另一個
                     number = ""
                     continue
                 if me != said:
@@ -207,16 +240,16 @@ class Hand:
                 if job and turn == self._turn:
                     if self._work(number, job, turn):
                         said = None  # 主機聽到「現在不行」就先不派工作了：好了要再說一次
-            except Refused as e:
-                if e.code == "helper_gone":
+            except Refused as x:
+                if x.code == "helper_gone":
                     number = ""
                     time.sleep(0.2)
-                elif e.code in ("pair", "helper_version", "forbidden"):  # 再試也一樣
-                    return self._set("error", str(e))
+                elif x.code in ("pair", "helper_version", "forbidden"):  # 再試也一樣
+                    return self._set("error", str(x))
                 else:
-                    number, tries = "", self._rest(turn, tries, str(e))
-            except Lost as e:
-                number, tries = "", self._rest(turn, tries, str(e))
+                    number, tries = "", self._rest(turn, tries, str(x))
+            except Lost as x:
+                number, tries = "", self._rest(turn, tries, str(x))
         if number:
             try:
                 self._host("POST", "/api/help/bye", {"id": number})
@@ -232,7 +265,8 @@ class Hand:
 
     def _work(self, number, job, turn):
         """做一件，邊寫邊送。另一條執行緒負責送：沒有新字時主機也要知道還在。"""
-        call = self.app.local.call(job["messages"], int(job["max_tokens"]), {"temperature": float(job.get("temperature", 0.3))})
+        engine = self._engine
+        call = engine.call(job["messages"], int(job["max_tokens"]), {"temperature": float(job.get("temperature", 0.3)), "kind": str(job.get("kind", ""))[:40], "words": int(job.get("words", 0)), "person": who.FIRST})
         box, over, end = [], threading.Event(), {}
         self._busy(True)
 
@@ -252,7 +286,7 @@ class Hand:
                 if not go or turn != self._turn:
                     call.cancel()
                     return
-                if self.app.rewriter.wanted and not end:  # 自己的電腦先做自己的事。最後那一次還是要送，主機才不會一直等
+                if self.app.rewriter.wanted and not end and not engine.outside:  # 自己的電腦先做自己的事。最後那一次還是要送，主機才不會一直等
                     end.update(error=tr("那台電腦正在做自己的事"), down=True)
                     call.cancel()
         sender = threading.Thread(target=send, daemon=True)
@@ -265,9 +299,12 @@ class Hand:
         except Cancelled:
             end.setdefault("finish", "cancelled")
         except ModelError as e:
-            end.update(error=str(e), down=False)
-            if isinstance(e, Hung):
-                self.app.local.hung()
+            down = engine.outside and isinstance(e, Down)   # 額度用完、金鑰不對：換一段也一樣
+            end.update(error=str(e), down=down)
+            if down:
+                engine.down(e)
+            elif isinstance(e, Hung):
+                engine.hung()
         except Exception as e:  # noqa: BLE001 — 主機一定要收到一個結果，不然會一直等
             end.update(error=f"{type(e).__name__}: {e}", down=True)
         finally:

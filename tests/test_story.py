@@ -976,7 +976,7 @@ MUTANTS = [
     ("story.py", "how, i = marks.get(str(n), GOOD)", "how, i = marks.get(str(n), 1)", "沒點過的當記得"),
     ("story.py", "for n in alive:\n                how", "for n in range(len(story['words'])):\n                how", "只記還要複習的"),
     ("story.py", "* 2 >= len(s[\"words\"])", "* 2 >= 0", "大半的字都考過了"),
-    ("story.py", 'range(1 if self.rewriter.pays() else 2)', "range(2)", "不自己重寫一次"),
+    ("story.py", 'range(1 if self.rewriter.costs() else 2)', "range(2)", "不自己重寫一次"),
     ("rewrite.py", 'or slot == "story"', "", "正在改寫眼前這一頁"),
     ("story.py", "not source.ready or not self.ahead()", "not source.ready", "外部 API 不會自己先寫"),
     ("engine.py", '(note or {}).get("temperature", 0.3)', "0.3", "溫度"),

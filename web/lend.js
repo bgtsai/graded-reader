@@ -25,6 +25,10 @@ export function lendModel(sec) {
   };
   const url = field('s-host', tr`主機的網址`, 'http://192.168.1.20:43217', tr`在主機的〔其他裝置〕裡，QR code 旁邊。`), code = field('s-host-code', tr`配對碼`, '123456', tr`網址下面那六個數字，十分鐘內有效。`);
   code.inputMode = 'numeric';
+  const which = el('div', 'gr-field'), pick = el('select', 'gr-input gr-w3'), about = el('div', 'gr-sm', tr`金鑰留在這台電腦上，主機拿不到。用外部 API 要花錢，所以只替你自己做，而且主機沒有不用錢的模型可以用時才用它；整本書照樣要逐本選了才處理。`), title = el('label', '', tr`借哪一個模型`);
+  title.htmlFor = pick.id = 's-lend-which';
+  pick.addEventListener('change', () => send('use', { source: +pick.value }));
+  which.append(title, pick, about);
   const row = el('div', 'gr-row'), join = btn(tr`連上主機`, async () => {
     join.disabled = true;
     if (await send('pair', { url: url.value, code: code.value })) code.value = '';
@@ -36,11 +40,15 @@ export function lendModel(sec) {
   now.append(said, stop, forget);
   const share = el('div', 'gr-row'), on = toggle(true, (v) => send('share', { share: v }), tr`主機那邊全家都能用`), note = el('div', 'gr-sm', tr`關掉之後只替你自己做。主機照你輸入的配對碼認得你是誰。`);
   share.append(el('div', '', tr`主機那邊全家都能用`), on.node);
-  sec.append(ask, now, share, note, wrong);
+  sec.append(ask, now, which, share, note, wrong);
   function paint(d) {
     state = d;
     ask.hidden = !!d.url;
-    now.hidden = share.hidden = note.hidden = !d.url;
+    now.hidden = !d.url;
+    share.hidden = note.hidden = !d.url || !!d.source;
+    which.hidden = !d.url || pick.options.length < 2; // 沒有設過外部 API 就不用問
+    pick.value = d.source ?? 0;
+    about.hidden = !d.source;
     on.set(d.share !== false);
     reword(says, d.state === 'off' ? tr`沒有在幫忙` : d.state === 'ready' ? (d.working ? tr`正在幫忙` : tr`已連上，等主機的工作`) : d.message);
     says.classList.toggle('gr-is-bad', d.state === 'error');
@@ -48,6 +56,9 @@ export function lendModel(sec) {
     reword(stop, d.state === 'off' ? tr`開始幫忙` : tr`先不幫忙`);
   }
   paint(state);
-  api('GET', '/api/hand').then(paint).catch((e) => { wrong.textContent = e.message; });
+  Promise.all([api('GET', '/api/hand'), api('GET', '/api/sources')]).then(([d, { sources }]) => {
+    pick.append(new Option(tr`這台電腦的模型`, 0), ...sources.map((s) => new Option(s.name, s.id)));
+    paint(d);
+  }).catch((e) => { wrong.textContent = e.message; });
   return { event(e) { if (e.type === 'hand') paint(e); } };
 }

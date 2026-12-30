@@ -26,9 +26,9 @@ class BadHelper(ValueError):
 
 class HelperCall:
     """交給那台電腦的一件事。cancel() 之後這邊馬上放手，那邊下一次送字時知道。"""
-    def __init__(self, helper, messages, max_tokens, temperature):
+    def __init__(self, helper, messages, max_tokens, note):
         self.helper, self.id = helper, secrets.token_hex(8)
-        self.job = {"id": self.id, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+        self.job = {"id": self.id, "messages": messages, "max_tokens": max_tokens, "temperature": note.get("temperature", 0.3), "kind": note.get("kind", ""), "words": note.get("words", 0)}   # 後兩樣是那邊記用量用的
         self.most, self.got = 1000 + max_tokens * CHARS_PER_TOKEN, 0
         self.finish, self.timings, self.usage = None, {}, {}
         self.cancelled = False
@@ -72,10 +72,10 @@ class HelperCall:
 
 
 class Helper:
-    outside = False
     port = None
 
-    def __init__(self, device, name, model, journal, on_change, person=who.FIRST, share=True):
+    def __init__(self, device, name, model, journal, on_change, person=who.FIRST, share=True, outside=False):
+        self.outside = outside    # 那台接的是它主人的外部 API：金鑰與花費都在那邊，只替主人做
         self.person, self.share = person, share   # 誰的電腦、是不是給全家用
         self.id, self.device, self.name, self.model, self.version = secrets.token_hex(16), device, name, model, name
         self.journal, self.on_change = journal, on_change
@@ -88,10 +88,10 @@ class Helper:
         return self.state == "ready" and not self.gone
 
     def snapshot(self):
-        return {"id": self.id, "name": self.name, "state": self.state, "message": self.message, "model": self.model, "person": self.person, "share": self.share}
+        return {"id": self.id, "name": self.name, "state": self.state, "message": self.message, "model": self.model, "person": self.person, "share": self.share, "outside": self.outside}
 
     def call(self, messages, max_tokens, note=None):
-        return HelperCall(self, messages, max_tokens, (note or {}).get("temperature", 0.3))
+        return HelperCall(self, messages, max_tokens, note or {})
 
     # ---- 排程那一邊 ----
     def give(self, call):
@@ -181,7 +181,9 @@ class Helpers:
             for h in [h for h, _ in self._all.values() if h.device == device]:
                 self.drop(h)  # 同一台重新連上：舊的那一條已經沒有人了
             r = self.app.db.one("SELECT share FROM helper WHERE device_id=?", (device,))
-            h = Helper(device, name.strip()[:NAME_MAX], model[:200], self.app.journal, self._changed, self.app.lan.person_of(device), d["share"] if isinstance(d.get("share"), bool) else not r or bool(r["share"]))
+            outside = d.get("outside") is True
+            share = not outside and (d["share"] if isinstance(d.get("share"), bool) else not r or bool(r["share"]))
+            h = Helper(device, name.strip()[:NAME_MAX], model[:200], self.app.journal, self._changed, self.app.lan.person_of(device), share, outside)
             self._keep(h)   # 先記好是誰的、給誰用，排程才不會先派了別人的工作
             self._all[h.id] = h, self.app.rewriter.join(h)
         self.app.db.run("UPDATE device SET name=? WHERE id=?", (h.name, device))  # 電腦的名稱比「Windows（Chrome）」好認
@@ -198,12 +200,14 @@ class Helpers:
         return h
 
     def _keep(self, h):
+        if h.outside:   # 記著的是那台自己的模型給不給全家用
+            return
         self.app.db.run("INSERT INTO helper(device_id,share,added_at) VALUES(?,?,?) ON CONFLICT(device_id) DO UPDATE SET share=excluded.share", (h.device, h.share, time.time()))
 
     def state(self, h, d):
         h.heard = time.monotonic()
         share = d.get("share")   # 舊版的電腦不會說：照原本的
-        if isinstance(share, bool) and share != h.share:
+        if isinstance(share, bool) and share != h.share and not h.outside:
             h.share = share
             self._keep(h)
             self.app.permits_changed()

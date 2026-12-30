@@ -458,7 +458,7 @@ MUTANTS = [
     ("rewrite.py", "        if self.pays():\n            return self._ask_outside(messages, max_tokens, slot, book_id, note)\n", "", "查字沒有打斷"),
     ("rewrite.py", "except Down as e:  # 不是這一段的問題，不算它失敗\n            status, reason = \"interrupted\"", "except Down as e:\n            status, reason = \"failed\"", "不算這一段失敗"),
     ("rewrite.py", "return self._new_engine or self.engine", "return self.engine", "還沒停下來"),
-    ("prep.py", "if self.rewriter.pays(book[\"person\"]) and not c.get(\"paid\"):", "if False:", "只做親手選的書"),
+    ("prep.py", "if self.rewriter.costs(book[\"person\"]) and not c.get(\"paid\"):", "if False:", "只做親手選的書"),
     ("server.py", "        if old is not new:\n            old.stop()\n", "", "電腦上的模型關掉"),
 ]
 

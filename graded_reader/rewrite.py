@@ -478,11 +478,23 @@ class Rewriter:
 
     def serves(self, lane, person):
         """這條線做不做這個人的事。person 是 None＝沒有特別是誰的，挑的時候已經看過了。"""
-        return person is None or self.may(lane.engine, person)
+        if person is None:
+            return True
+        # 他自己的電腦接的外部 API 要花錢：有不用錢的就不找它
+        return self.may(lane.engine, person) and not (lane.engine.outside and lane is not self.lanes[0] and self._free(person))
 
     def pays(self, person=None):
-        """這個人的事會送到要花錢的外部 API。"""
+        """這個人的事會送到主機上設的外部 API（可以跟別的事同時做）。"""
         return self.source.outside and self.may(self.source, person or who.me())
+
+    def _free(self, person):
+        """這個人現在有不用錢的模型可以用。"""
+        return any(lane.source.ready and not lane.source.outside and self.may(lane.source, person) for lane in self.lanes)
+
+    def costs(self, person=None):
+        """這個人的事要花錢：主機上設的外部 API，或他自己的電腦替他接的那一個（hand.py），又沒有不用錢的可以用。"""
+        person = person or who.me()
+        return self.pays(person) or any(lane.engine.outside and self.may(lane.engine, person) for lane in self.lanes[1:]) and not self._free(person)
 
     @property
     def wanted(self):

@@ -252,9 +252,9 @@ def pages(c, book):
         (b.last if last else b.first).click()
         c.rest(400)
 
-    def lend(state, message=""):
+    def lend(state, message="", api=False):
         """這台的模型借給別台了（不真的連）。"""
-        c.app.settings.update({"helping": {"on": True, "url": "http://192.168.1.20:43217"} if state != "off" else {}})
+        c.app.settings.update({"helping": {"on": True, "url": "http://192.168.1.20:43217", "source": c.app.sources.rows()[0]["id"] if api else 0} if state != "off" else {}})
         c.app.hand.state, c.app.hand.message = state, message
 
     def alone():
@@ -455,6 +455,7 @@ def pages(c, book):
         "設定 用外部 API": lambda: (source(1), sets("model"), source(0)),
         "設定 借給主機": lambda: (source(0), sets("model"), c.rest(300), alone()),
         "設定 借給主機 配對過": lambda: (source(0), lend("ready"), sets("model"), c.rest(300), alone(), lend("off")),
+        "設定 借給主機 用外部 API": lambda: (source(0), lend("ready", api=True), sets("model"), c.rest(300), alone(), lend("off")),
         "設定 借給主機 連不上": lambda: (source(0), lend("connecting", tr("連不上主機，過一會再試。（{0}）", "timed out")), sets("model"), c.rest(300), alone(), lend("off")),
         "要處理什麼": lambda: (go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300)),
         "人名": lambda: (names(), c.pg.locator("[data-name]").first.wait_for(), c.rest(200)),

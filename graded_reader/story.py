@@ -376,7 +376,7 @@ class Stories:
         try:
             ask, most, pair, level, note = self._ask(targets, genres)
             best = None
-            for _ in range(1 if self.rewriter.pays() else 2):   # 外部 API 重寫要再付一次錢，不自己重來
+            for _ in range(1 if self.rewriter.costs() else 2):   # 外部 API 重寫要再付一次錢，不自己重來
                 raw = self._patient(ask, most, note)
                 got = self._good(raw, targets, pair, genres)
                 best = max((x for x in (best, got) if x), key=lambda x: x[0], default=None)

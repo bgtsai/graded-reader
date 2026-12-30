@@ -177,7 +177,10 @@ class App:
         own["run"] = person == who.FIRST
         helpers = [h.snapshot() for h in self.helpers.all() if self.may_use(h, person)] if self.helpers else []
         if own["state"] != "ready" and any(h["state"] == "ready" for h in helpers):
-            return {**own, "state": "ready", "message": tr("用別台電腦的模型：{0}", tr("、").join(h["name"] for h in helpers if h["state"] == "ready")), "own": own["state"], "helpers": helpers}
+            out = {**own, "state": "ready", "message": tr("用別台電腦的模型：{0}", tr("、").join(h["name"] for h in helpers if h["state"] == "ready")), "own": own["state"], "helpers": helpers}
+            if self.rewriter and self.rewriter.costs(person):   # 他自己的電腦接的外部 API：頁面照外部 API 那樣問，-1＝價格只有那台電腦知道
+                out.update(source=-1, model=next(h["model"] for h in helpers if h["outside"]))
+            return out
         return {**own, "helpers": helpers}
 
     def _people_changed(self):
@@ -200,6 +203,8 @@ class App:
 
     def _idle(self, engine, people):
         """模型閒著時找一件事。外部 API 要錢，沒有人在等的事都不做，只有短文在使用者打開〔先寫好〕之後才寫；它自己開一條去寫，不佔這裡。people＝可以用這個模型的人。"""
+        if isinstance(engine, Helper) and engine.outside:
+            return None   # 自己的電腦替他接的外部 API：沒有人在等的事不做
         if engine.outside:
             return self.story.ahead_outside(people)
         # 選的是外部 API、別台來幫忙的：短文照〔先寫好〕的設定走 API，這裡不搶著寫
@@ -577,7 +582,7 @@ def book_prep(app, req, book_id):
     if isinstance(d.get("move"), int) and not isinstance(d["move"], bool):  # 改成排第幾，0＝現在就做
         app.prep.move(int(book_id), d["move"])
         return app.prep.tell()
-    if req.device and who.me() == who.FIRST and app.rewriter.pays() and d.get("mode") != "off":  # 別人花的有每月上限，也沒有電腦可以按
+    if req.device and who.me() == who.FIRST and app.rewriter.costs() and d.get("mode") != "off":  # 別人花的有每月上限，也沒有電腦可以按
         raise HttpError(403, tr("現在用外部 API，要花錢的事只能在電腦上決定。"), "forbidden")
     app.prep.choose(int(book_id), d.get("mode"), d.get("kinds", []))
     return app.prep.tell()
@@ -931,7 +936,7 @@ def story_ahead(app, req):
     on = req.json_object().get("on")
     if type(on) is not bool:
         raise HttpError(400, tr("on 不對"))
-    if on and req.device and who.me() == who.FIRST and app.rewriter.pays():
+    if on and req.device and who.me() == who.FIRST and app.rewriter.costs():
         raise HttpError(403, tr("現在用外部 API，要花錢的事只能在電腦上決定。"), "forbidden")
     app.story.set_ahead(on)
     return app.story.options()
@@ -988,6 +993,7 @@ def source_save(app, req, number=None):
     number = app.sources.save(req.json_object(), int(number) if number else None)
     if app.settings.get("source") == number:
         app.use_source(number)
+    app.hand.source_changed(number)
     app.permits_changed()
     return {**sources_list(app, req), "id": number}
 
@@ -997,6 +1003,7 @@ def source_remove(app, req, number):
     if app.settings.get("source") == int(number):
         app.use_source(0)
     app.sources.remove(int(number))
+    app.hand.source_changed(int(number))
     return sources_list(app, req)
 
 
@@ -1491,7 +1498,8 @@ def helper_of(app, req, d):
 def help_hello(app, req):
     if not req.device:
         raise HttpError(404, tr("沒有這個頁面"), "not_found")
-    return {"id": app.helpers.hello(req.device, req.json_object()).id}
+    h = app.helpers.hello(req.device, req.json_object())
+    return {"id": h.id, "outside": h.outside}
 
 
 @route("POST", r"/api/help/state")
@@ -1527,7 +1535,7 @@ def hand_info(app, req):
     return app.hand.snapshot()
 
 
-@route("POST", r"/api/hand/(pair|start|stop|forget|share)")
+@route("POST", r"/api/hand/(pair|start|stop|forget|share|use)")
 def hand_do(app, req, what):
     d = req.json_object()
     if what == "pair":
@@ -1538,6 +1546,10 @@ def hand_do(app, req, what):
         if not isinstance(d.get("share"), bool):
             raise HttpError(400, tr("{0} 要是 true 或 false", "share"))
         app.hand.share(d["share"])
+    elif what == "use":
+        if type(d.get("source")) is not int:
+            raise HttpError(400, tr("內容不對"))
+        app.hand.use(d["source"])
     else:
         app.hand.stop(forget=what == "forget")
     return app.hand.snapshot()

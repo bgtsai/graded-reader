@@ -1607,5 +1607,8 @@
  "{0} 段給大家用了，30 天內可以換回來": "{0} {0|paragraph|paragraphs} shared. You can switch back within 30 days",
  "{0} 段刪掉了，30 天內可以復原": "{0} {0|paragraph|paragraphs} deleted. You can undo this within 30 days",
  "只有主人可以換成大家共用。": "Only the owner can share it with everyone.",
- "大家用的提示詞只有主人能改，你可以改自己用的。": "Only the owner can change the shared prompts. You can change your own."
+ "大家用的提示詞只有主人能改，你可以改自己用的。": "Only the owner can change the shared prompts. You can change your own.",
+ "金鑰留在這台電腦上，主機拿不到。用外部 API 要花錢，所以只替你自己做，而且主機沒有不用錢的模型可以用時才用它；整本書照樣要逐本選了才處理。": "The key stays on this computer; the host never gets it. An external API costs money, so it only works for you, and only when the host has no free model to use. Whole books are still processed only after you choose them one by one.",
+ "借哪一個模型": "Which model to lend",
+ "這台電腦的模型": "This computer’s model"
 }

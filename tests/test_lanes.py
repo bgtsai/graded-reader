@@ -235,7 +235,7 @@ def half(tmp):
         until(lambda: b.state == "error")
         a.state = "ready"
         app.rewriter.wake()
-        until(lambda: app.rewriter._partial.get((segment.key_of(long, EN), "B1"), {}).get(0, "").startswith("one "))
+        until(lambda: app.rewriter._partial.get((segment.key_of(long, EN), "B1", 0), {}).get(0, "").startswith("one "))
         app.rewriter.ask([{"role": "user", "content": "what"}])  # 接手之後才寫一句又被打斷：剩下的不能拿別台的來湊
         out = until(lambda: rows(app))
         check("接手的第一次就整段都送", len(a.calls[0].lines) == 8, len(a.calls[0].lines))

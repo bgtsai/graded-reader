@@ -227,7 +227,7 @@ class Prep:
     def mode(self, book):
         """這本書要怎麼準備。外部 API 要錢：只有用外部 API 時親手選的才算數。"""
         c = book["choice"]
-        if self.rewriter.pays(book["person"]) and not c.get("paid"):
+        if self.rewriter.costs(book["person"]) and not c.get("paid"):
             return "off"
         return c.get("mode", "auto")
 
@@ -240,7 +240,7 @@ class Prep:
         self._again()
 
     def _choose(self, book_id, mode, kinds):
-        self.books.set_state(book_id, {"prep": {"mode": mode, "kinds": [k for k in self.books.pair(book_id).work if k in kinds], "paid": self.rewriter.pays()}})
+        self.books.set_state(book_id, {"prep": {"mode": mode, "kinds": [k for k in self.books.pair(book_id).work if k in kinds], "paid": self.rewriter.costs()}})
 
     def drop(self, book_id, kind, back=False):
         """刪掉這本書做好的（和做到一半的）某一種；back＝復原。刪的那一種也不再準備，不然馬上又重做。"""
@@ -310,7 +310,7 @@ class Prep:
             return self._again()
         enough = tr("原文大約是 {0}，不用改寫。要改寫就按左邊的設定，把那一級打開。", b["grade"])
         if self.mode(b) == "off":
-            if self.rewriter.pays():
+            if self.rewriter.costs():
                 raise BadChoice(tr("用外部 API 要花錢，先選要處理哪幾種。"))
             self._choose(book_id, "auto", [])
         elif b["done"] and self.mode(b) == "auto":  # 讀完的平常不做，使用者按了就是要
@@ -437,7 +437,7 @@ class Prep:
             del self._now[gone]
         with self._lock:
             first, self._jump = (self._jump or (None,))[0], None
-            books = [(b, self._out.get(b["id"])) for b in self._wanted(self._list) if not lane or self.rewriter.serves(lane, b["person"])]
+            books = [(b, self._out.get(b["id"])) for b in self._wanted(self._list) if not lane or self.rewriter.serves(lane, b["person"]) and (not lane.engine.outside or b["choice"].get("paid"))]
             books.sort(key=lambda x: (x[0]["person"] != first, self._turn.get(x[0]["person"], 0)))   # 剛排到最前面的先，再來是最久沒輪到的人；同一個人的順序不變
         for b, o in books:
             if not o or o.pair is not b["pair"]:  # 剛換了語言，段落還沒重切
