@@ -35,7 +35,7 @@ export function modelState(engine, doing, p) {
   if (total > 1) rows.push([tr`再來：`, tr`還有 ${total - 1} 本`, '']);
   if (off) rows.push([tr`接著：`, tr`全部暫停中`, '']);
   else if (!line.length && !mine) rows.push([tr`接著：`, prepText(p), '']);
-  const text = !ready ? OFF[engine.state] ?? OFF.stopped : what ? tr`處理中` : off ? tr`已暫停` : tr`待命中`;
+  const text = engine.closed && !ready ? tr`不能使用` : !ready ? OFF[engine.state] ?? OFF.stopped : what ? tr`處理中` : off ? tr`已暫停` : tr`待命中`;
   return { state: engine.state === 'error' ? 'bad' : !ready || !what && off ? 'idle' : what ? 'busy' : 'ok', text, n: mine ? `${book.percent}%` : '', rows };
 }
 
@@ -50,7 +50,7 @@ export function prepAll(onPrep, onWrong) {
   return { said, acts, /** 按鈕上的字與打開的那一塊。 */ tell(engine, doing, p) {
     const { state, text, n, rows } = modelState(engine, doing, p);
     status.set(state, text, n);
-    const says = ['error', 'none'].includes(engine.state) ? engine.message : engine.source ? tr`用外部 API（${engine.model}）` : ''; // 其他的按鈕上已經寫了，不重複
+    const says = ['error', 'none'].includes(engine.state) || engine.closed && engine.state !== 'ready' ? engine.message : engine.source ? tr`用外部 API（${engine.model}）` : ''; // 其他的按鈕上已經寫了，不重複
     reword(message, says);
     message.hidden = !says;
     message.classList.toggle('gr-is-bad', state === 'bad');

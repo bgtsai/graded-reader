@@ -259,8 +259,8 @@ def backend(tmp):
     old = app.story._rows("done_at IS NOT NULL ORDER BY id DESC")[0]
     seen = app.story.met(old["words"][0]["id"])
     check("讀過的短文裡找得到用到那個字的一句", seen["surface"] in seen["shown"] and old["title"] in seen["title"] and app.story.met(10**6) == {}, seen)
-    app.story.idle_job, idle = lambda model: None, app.story.idle_job
-    app.words.idle_job, bare = lambda model: None, app.words.idle_job       # 要驗的是按了才問，不讓它閒著時先補好
+    app.story.idle_job, idle = lambda *a: None, app.story.idle_job
+    app.words.idle_job, bare = lambda *a: None, app.words.idle_job       # 要驗的是按了才問，不讓它閒著時先補好
     added = c("POST", "/api/lists", {"name": "L", "lang": "en", "text": "zzyzx"})[1]["id"]
     odd = db.one("SELECT id FROM word WHERE word='zzyzx'")["id"]
     s, d = c("POST", f"/api/words/{odd}/explain", {})
@@ -976,7 +976,7 @@ MUTANTS = [
     ("story.py", "how, i = marks.get(str(n), GOOD)", "how, i = marks.get(str(n), 1)", "沒點過的當記得"),
     ("story.py", "for n in alive:\n                how", "for n in range(len(story['words'])):\n                how", "只記還要複習的"),
     ("story.py", "* 2 >= len(s[\"words\"])", "* 2 >= 0", "大半的字都考過了"),
-    ("story.py", 'range(1 if self.rewriter.source.outside else 2)', "range(2)", "不自己重寫一次"),
+    ("story.py", 'range(1 if self.rewriter.pays() else 2)', "range(2)", "不自己重寫一次"),
     ("rewrite.py", 'or slot == "story"', "", "正在改寫眼前這一頁"),
     ("story.py", "not source.ready or not self.ahead()", "not source.ready", "外部 API 不會自己先寫"),
     ("engine.py", '(note or {}).get("temperature", 0.3)', "0.3", "溫度"),
@@ -988,9 +988,9 @@ MUTANTS = [
     ("story.py", 'self.pick(kind, lang, now) if self.ahead() else None', "self.pick(kind, lang, now)", "關掉〔先寫好〕"),
     ("story.py", "self._fails += ahead", "self._fails += 0", "連續兩次就停"),
     ("story.py", "return str(source.id) in self.settings.get(\"story_paid\")", "return bool(self.settings.get(\"story_paid\"))", "換成另一組 API"),
-    ("story.py", 'slot = f"story-{threading.get_ident()}" if self.rewriter.source.outside else "story"', 'slot = "card"', "不會害它重送"),
+    ("story.py", 'slot = f"story-{threading.get_ident()}" if self.rewriter.pays() else "story"', 'slot = "card"', "不會害它重送"),
     ("story.py", "> QUIET_DAYS * DAY_S:", "> 99 * QUIET_DAYS * DAY_S:", "14 天沒讀"),
-    ("server.py", "            return self.story.ahead_outside()\n", "            return self.words.idle_job(model) or self.story.ahead_outside()\n", "單詞本的中文不會跟著花錢"),
+    ("server.py", "            return self.story.ahead_outside(people)\n", "            return self.words.idle_job(engine.model, people) or self.story.ahead_outside(people)\n", "單詞本的中文不會跟著花錢"),
     ("story.py", "for log in reversed(did[\"logs\"]):", "for log in []:", "整批收回"),
 ]
 

@@ -1,5 +1,5 @@
 // 把這台電腦的模型借給家裡另一台主機（hand.py）：〔設定〕模型裡的一段。只有在電腦上才有。
-import { btn, el, reword } from '/ui/gr-ui.js';
+import { btn, el, reword, toggle } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 
@@ -34,11 +34,14 @@ export function lendModel(sec) {
   ask.append(row);
   const stop = btn(tr`先不幫忙`, () => send(state.state === 'off' ? 'start' : 'stop')), forget = btn(tr`忘掉主機`, () => send('forget'));
   now.append(said, stop, forget);
-  sec.append(ask, now, wrong);
+  const share = el('div', 'gr-row'), on = toggle(true, (v) => send('share', { share: v }), tr`主機那邊全家都能用`), note = el('div', 'gr-sm', tr`關掉之後只替你自己做。主機照你輸入的配對碼認得你是誰。`);
+  share.append(el('div', '', tr`主機那邊全家都能用`), on.node);
+  sec.append(ask, now, share, note, wrong);
   function paint(d) {
     state = d;
     ask.hidden = !!d.url;
-    now.hidden = !d.url;
+    now.hidden = share.hidden = note.hidden = !d.url;
+    on.set(d.share !== false);
     reword(says, d.state === 'off' ? tr`沒有在幫忙` : d.state === 'ready' ? (d.working ? tr`正在幫忙` : tr`已連上，等主機的工作`) : d.message);
     says.classList.toggle('gr-is-bad', d.state === 'error');
     reword(where, tr`主機：${d.url.replace(/^http:\/\//, '')}`);

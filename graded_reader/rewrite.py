@@ -68,7 +68,7 @@ class Store:
     # ---- 使用者刪掉的：放 30 天，可以復原 ----
     def drop(self, keys, level):
         with self.db.tx():
-            self._in("INSERT OR REPLACE INTO rewrite_bin SELECT key,level,model,prompt,out,at,{now} FROM rewrite WHERE level=? AND key IN ({{}})".format(now=time.time()), keys, level)
+            self._in("INSERT OR REPLACE INTO rewrite_bin(key,level,model,prompt,out,at,gone_at) SELECT key,level,model,prompt,out,at,{now} FROM rewrite WHERE level=? AND key IN ({{}})".format(now=time.time()), keys, level)
             self._in("DELETE FROM rewrite WHERE level=? AND key IN ({})", keys, level)
 
     def undrop(self, keys, level):
@@ -170,9 +170,10 @@ class Plan:
 
 class Ask:
     """查字、整句翻譯：插隊，做完把答案交回去。slot＝同一個地方問的，新的來了舊的就不用做。
-    on_done＝模型閒著時自己找的事，不是有人在等。meek＝有人在等，但要寫很久：查字、改寫來了就先讓（story.py 自己再排）。"""
+    on_done＝模型閒著時自己找的事，不是有人在等。person＝誰問的，None＝沒有特別是誰（閒著時補的）。meek＝有人在等，但要寫很久：查字、改寫來了就先讓（story.py 自己再排）。"""
     def __init__(self, messages, max_tokens, slot=None, on_done=None, note=None):
         self.messages, self.max_tokens, self.slot, self.on_done = messages, max_tokens, slot, on_done
+        self.person = None if on_done else who.me()
         self.note, self.meek = {"kind": "ask", **(note or {})}, on_done is not None or slot == "story"
         self.done = threading.Event()
         self.answer = self.error = None
@@ -230,8 +231,8 @@ def seen_by(person, doing):
     return {k: v for k, v in doing.items() if k != "person"}
 
 
-def _errand(note, idle=None):
-    return {"person": None if idle else who.me(), "what": "story" if (note or {}).get("kind", "").startswith("STORY") else "words" if idle else "ask"}
+def _errand(note, idle=None, person=None):
+    return {"person": None if idle else person, "what": "story" if (note or {}).get("kind", "").startswith("STORY") else "words" if idle else "ask"}
 
 
 class Answer(str):
@@ -249,6 +250,7 @@ class Rewriter:
         self.store, self.db, self.settings, self.hub, self.dict, self.prompts = Store(db, said), db, settings, hub, dictionary, said
         self.lanes = [Lane(engine)]
         self.pair_of = pair_of
+        self.may = lambda engine, person: True   # 由外面接上：這個人能不能用這個模型（server.py 的 may_use）
         self._cv = threading.Condition(threading.RLock())
         self._seats, self._served = {}, 0   # 裝置 → 正在看的地方
         self._have = {}           # (語言, 難度) → 已經有存檔的段落
@@ -329,7 +331,7 @@ class Rewriter:
         with self._cv:
             plan.at = time.monotonic() + (0 if now else self.settings.get("dwell_ms") / 1000)
             self._seats.setdefault(device, Seat()).next = plan
-            self._make_room("要改寫了", lambda lane: lane.idling)
+            self._make_room("要改寫了", lambda lane: lane.idling, plan.person)
             keys = [p["key"] for p in plan.paras]
             for lv in plan.pair.work:
                 self._have.setdefault((plan.pair.id, lv), set()).update(self.store.have(keys, lv, plan.pair))
@@ -376,8 +378,19 @@ class Rewriter:
 
     @property
     def ready(self):
-        """有沒有哪一個模型可以用：使用者選的，或別台來幫忙的。"""
-        return any(lane.source.ready for lane in self.lanes)
+        """現在這個人有沒有哪一個模型可以用：使用者選的，或別台來幫忙的。"""
+        return self.ready_for(who.me())
+
+    def ready_for(self, person):
+        return any(lane.source.ready and self.may(lane.source, person) for lane in self.lanes)
+
+    def serves(self, lane, person):
+        """這條線做不做這個人的事。person 是 None＝沒有特別是誰的，挑的時候已經看過了。"""
+        return person is None or self.may(lane.engine, person)
+
+    def pays(self, person=None):
+        """這個人的事會送到要花錢的外部 API。"""
+        return self.source.outside and self.may(self.source, person or who.me())
 
     @property
     def wanted(self):
@@ -437,7 +450,7 @@ class Rewriter:
             self._fails.clear()
 
     def ask(self, messages, max_tokens=300, timeout=60, slot=None, book_id=None, note=None):
-        if self.source.outside:
+        if self.pays():
             return self._ask_outside(messages, max_tokens, slot, book_id, note)
         a = Ask(messages, max_tokens, slot, note=note)
         with self._cv:
@@ -448,7 +461,7 @@ class Rewriter:
                 old.error = SUPERSEDED
                 old.done.set()
             self._asks.append(a)
-            self._make_room("查字插隊", lambda lane: not a.meek or self._gives_way(lane))
+            self._make_room("查字插隊", lambda lane: not a.meek or self._gives_way(lane), a.person)
             self._cv.notify_all()
         if not a.done.wait(timeout):
             with self._cv:
@@ -473,11 +486,12 @@ class Rewriter:
         """正在別條線手上。"""
         return lane is not None and any(x.holds(key, level) for x in self.lanes if x is not lane)
 
-    def _make_room(self, why, may):
-        """有事要馬上做：有空著的線就讓它來，沒有才請一條停下來。"""
-        if any(lane.free for lane in self.lanes):
+    def _make_room(self, why, may, person):
+        """這個人有事要馬上做：有空著、他能用的線就讓它來，沒有才請一條停下來。"""
+        lanes = [lane for lane in self.lanes if self.serves(lane, person)]
+        if any(lane.free for lane in lanes):
             return
-        found = min((lane for lane in self.lanes if lane.call and may(lane)), key=Lane.cheap, default=None)
+        found = min((lane for lane in lanes if lane.call and may(lane)), key=Lane.cheap, default=None)
         if found:
             self._interrupt(why, found)
 
@@ -486,13 +500,13 @@ class Rewriter:
         engine = self.source
         if not engine.ready:
             raise NotReady(tr("模型還沒好。"))
-        call = engine.call(messages, max_tokens, {"kind": "ask", "book_id": book_id, **(note or {})})
+        call = engine.call(messages, max_tokens, {"kind": "ask", "book_id": book_id, "person": who.me(), **(note or {})})
         with self._cv:
             old = self._aside.get(slot)
             if old:
                 old.cancel()
             self._aside[slot] = call
-        step, side = engine.journal.step("查字或整句"), _errand(note)
+        step, side = engine.journal.step("查字或整句"), _errand(note, person=who.me())
         with self._cv:
             self._side.append(side)
         self._doing()
@@ -620,7 +634,7 @@ class Rewriter:
         """大家眼前的頁還有沒有要做的。越急的先，一樣急的輪流。"""
         best = None
         for x in self._live():
-            job = self._pick(x.plan, lane)
+            job = self._pick(x.plan, lane) if self.serves(lane, x.plan.person) else None
             if job:
                 rank = STAGES.index(job["stage"]), x.served
                 if best is None or rank < best[0]:
@@ -680,20 +694,21 @@ class Rewriter:
         self._adopt()
         if not lane.engine.ready:
             return None
-        ask = next((a for a in self._asks if not a.meek), None)
+        mine = [a for a in self._asks if self.serves(lane, a.person)]
+        ask = next((a for a in mine if not a.meek), None)
         job = ask or self._front(lane)
         if job and not ask:
             self._served += 1
             job.pop("seat").served = self._served
         if not job and not self._next_plan:
-            job = ask = next(iter(self._asks), None)
+            job = ask = next(iter(mine), None)
         if ask:
             self._asks.remove(ask)
         if job or self._next_plan:
             return job
         behind = self.prep is not None and self.prep.any_on
         alone = not any(x.idling == "idle" for x in self.lanes if x is not lane)  # 兩條線同時問會拿到同一件
-        found = self.idle_job(lane.engine.model) if self.idle_job and alone else None
+        found = self.idle_job(lane.engine, [p for p in who.everyone(self.db) if self.may(lane.engine, p)]) if self.idle_job and alone else None
         if found:
             return Ask(*found[:2], on_done=found[2], note=found[3] if len(found) > 3 else None)
         return self.prep.job(lane) if behind else None
@@ -760,9 +775,13 @@ class Rewriter:
             r = lane.running
             if not r:
                 return
-            spare = any(x.free for x in self.lanes if x is not lane)
+            def spare():
+                """有別條空著、而且真的能去做眼前的（給別人用的那台幫不上忙）。"""
+                return any(x.free and self._front(x) for x in self.lanes if x is not lane)
+            if not self.serves(lane, r["plan"].person):
+                return self._interrupt("不給他用了", lane)
             if r["stage"] == "book":  # 背景處理：眼前要用的一來就讓路
-                if not spare and self._front(lane):
+                if self._front(lane) and not spare():
                     self._interrupt("目前頁要先做", lane)
                 elif not self.prep.still(r["plan"]):
                     self._interrupt("不用準備這本了", lane)
@@ -771,12 +790,12 @@ class Rewriter:
                 return
             if not self.plan:
                 return
-            plans, rules, busy = [x.plan for x in self._live()], self._rules(lane), r["busy"]
+            plans, rules, busy = [x.plan for x in self._live() if self.serves(lane, x.plan.person)], self._rules(lane), r["busy"]
             if not plans:
                 return self._interrupt("頁面關掉了", lane)
             wanted = {(plan.paras[i]["key"], lv) for plan in plans for _, lv, i in plan.order(rules)}
             now = {(plan.paras[i]["key"], lv) for plan in plans for lv in plan.show for i in plan.pages[0] if plan.worth(i, lv) and self._wanted(plan, lv, i, lane)}
-            if now and not now & busy and not spare:
+            if now and not now & busy and not spare():
                 self._interrupt("目前頁要先做", lane)
             elif not busy & wanted:
                 self._interrupt("翻到別的地方了", lane)
@@ -785,15 +804,15 @@ class Rewriter:
         if a.dropped:
             return
         lane.idling = "idle" if a.on_done else "meek" if a.meek else ""
-        what = _errand(a.note, a.on_done)
+        what = _errand(a.note, a.on_done, a.person)
         self._doing(lane, what)
-        call = self._begin(lane, {"story": "複習短文", "words": "補單詞本的中文", "ask": "查字或整句"}[what["what"]], a.messages, a.max_tokens, a.note)
+        call = self._begin(lane, {"story": "複習短文", "words": "補單詞本的中文", "ask": "查字或整句"}[what["what"]], a.messages, a.max_tokens, {**a.note, "person": a.person})
         try:
             a.answer = Answer(call.text().strip(), lane.engine.model)
         except Cancelled:
             a.error = SUPERSEDED
             with self._cv:
-                if lane.gone and not self._stop and not a.on_done and any(x.source.ready for x in self.lanes):  # 幫忙的那台忽然走了，有人在等：給別人接
+                if lane.gone and not self._stop and not a.on_done and self.ready_for(a.person):  # 幫忙的那台忽然走了，有人在等：給別人接
                     a.error = None
                     self._asks.insert(0, a)
                     self._cv.notify_all()
@@ -818,7 +837,7 @@ class Rewriter:
             changed = lane.running and self._slot(lane.running) in self._edited
             if self._stop or lane.gone or lane.new or changed:
                 self._interrupt("換模型" if lane.new else "改了提示詞" if changed else "離開了", lane)
-            elif (lane.running or lane.idling) and any(not a.meek or self._gives_way(lane) for a in self._asks) and not any(x.free for x in self.lanes if x is not lane):
+            elif (lane.running or lane.idling) and any((not a.meek or self._gives_way(lane)) and self.serves(lane, a.person) and not any(x.free and self.serves(x, a.person) for x in self.lanes if x is not lane) for a in self._asks):
                 self._interrupt("查字插隊", lane)  # 兩次請求之間來的，那時沒有東西可以中斷
         return call
 
@@ -945,7 +964,7 @@ class Rewriter:
         count = sum(segment.words(s, pair.book) for s in sents)
         what = f"{'翻譯' if translated(level) else f'改寫 {level}'}　書 {job['plan'].book_id} 第 {job['first'] + 1} 段起　{len(units)} 句 {count} 字　{'背景處理' if job['stage'] == 'book' else '閱讀中'}"
         extra = {"names": self.names.note(job["names"], pair), "ask": self.names.request(pair) if ask else ""} if chinese else {}
-        call = self._begin(lane, what, prompts.messages(level, sents, pair, context, job["system"], **extra), 300 + 4 * count + (200 if ask else 0), {"kind": level, "book_id": job["plan"].book_id, "words": count})
+        call = self._begin(lane, what, prompts.messages(level, sents, pair, context, job["system"], **extra), 300 + 4 * count + (200 if ask else 0), {"kind": level, "book_id": job["plan"].book_id, "words": count, "person": job["plan"].person})
         record = {"units": [[u[0], u[1]] for u in units]}
         attempts.append(record)
         begin = time.monotonic()

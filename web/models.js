@@ -3,6 +3,7 @@ import { btn, dialog, el, setOff, toggle } from '/ui/gr-ui.js';
 import { joined, tr } from '/ui/text.js';
 import { bookText, money, tokens } from './cost.js';
 import { api } from './reader/store.js';
+import { nameOf } from './people.js';
 import { tell } from './sources.js';
 
 /** 常見的幾家：名稱 → 網址。都是 OpenAI 相容的格式。 */
@@ -13,8 +14,8 @@ const KNOWN = {
 const CURRENCY = { USD: tr`美元`, TWD: tr`台幣`, CNY: tr`人民幣`, EUR: tr`歐元`, JPY: tr`日圓` };
 const host = (url) => { try { return new URL(url).host; } catch { return url; } };
 
-/** sec＝設定裡「模型」那一段。local＝只有用這台電腦的模型時才顯示的東西。values＝設定值。onSwitch()＝換了來源。 */
-export async function modelSources(sec, local, values, onSwitch) {
+/** sec＝設定裡「模型」那一段。local＝只有用這台電腦的模型時才顯示的東西。values＝設定值。family＝家裡的人。onSwitch()＝換了來源。 */
+export async function modelSources(sec, local, values, family, onSwitch) {
   let got = await api('GET', '/api/sources');
   const box = el('div'), list = el('ul', 'gr-list gr-open m-list'), said = el('div', 'gr-sm'), more = el('div', 'gr-row'), out = el('div', 'gr-sec m-out');
   said.setAttribute('role', 'status');
@@ -55,6 +56,7 @@ export async function modelSources(sec, local, values, onSwitch) {
       el('div', 'gr-sm', tr`正在讀的那幾頁、查的字和句子會送到 ${host(s.url)}。`),
       row(tr`這個月用了`, used(month)), row(tr`全部用了`, used(all)),
       ...(s.cap === null ? [] : [row(tr`一個月的上限`, money(s.cap, s.currency))]),
+      ...(family.length > 1 ? family.map((p) => { const u = s.people.find((x) => x.person === p.id); return row(tr`${nameOf(p)}這個月用了`, u ? (u.cost === null ? tr`${tokens(u.tokens)} token` : money(u.cost, s.currency)) : p.id === 1 || s.share ? tr`沒有用` : tr`沒有開放`); }) : []),
       el('div', 'gr-sm', joined(bookText(s, values.levels.en ?? 'B1'), all.guessed && tr`中途停掉的對方沒有回報用量，那幾次是估的。`, s.price_in !== null && tr`實際收多少以那一家的帳單為準。`)),
       row(tr`上下各一級也先改寫`, toggle(values.api_near, (v) => save({ api_near: v }), tr`上下各一級也先改寫`).node),
       el('div', 'gr-sm', tr`關著的時候只做你選的那一級，換難度要等一下。打開大約是三倍的錢。`),
@@ -123,6 +125,17 @@ export async function modelSources(sec, local, values, onSwitch) {
     input.cap.placeholder = tr`不限`;
     const about = el('div', 'gr-sm');
     price.append(both, last, about);
+
+    // 給家裡其他人用。只有自己一個人的時候不用問
+    let share = s?.share ?? false;
+    if (family.length > 1) {
+      const part = el('div', 'gr-sec'), row = el('div', 'gr-row'), most = field('share_cap', tr`每人每月最多花`, s?.share_cap ?? '', { inputMode: 'decimal' });
+      most.classList.add('m-half');
+      row.append(el('div', '', tr`家裡其他人也能用`), toggle(share, (v) => { share = v; most.hidden = !v; }, tr`家裡其他人也能用`).node);
+      most.hidden = !share;
+      part.append(el('h3', 'gr-t-sec', tr`給家裡的人`), row, el('div', 'gr-sm', tr`錢都是你付。要先填價格，才算得出每個人花了多少；到了上限，那個人這個月就不能再用。`), most);
+      box.append(part);
+    }
     const value = (key) => { const t = input[key].value.trim().replace(/,/g, ''); return t === '' ? null : Number(t); };
     function guess() { const p = { rates: s?.rates, price_in: value('price_in'), price_out: value('price_out'), currency: sel.value }; about.textContent = [p.price_in, p.price_out].some(Number.isNaN) ? tr`價格要是數字。` : bookText(p, values.levels.en ?? 'B1'); }
     guess();
@@ -131,8 +144,8 @@ export async function modelSources(sec, local, values, onSwitch) {
     told.setAttribute('role', 'status');
     told.hidden = true;
     const typed = () => {
-      const o = { url: input.url.value, model: input.model.value, key: input.key.value, name: input.name.value, currency: sel.value };
-      for (const k of ['price_in', 'price_out', 'cap']) { o[k] = value(k); if (Number.isNaN(o[k])) throw new Error(tr`價格和上限要是數字。`); }
+      const o = { url: input.url.value, model: input.model.value, key: input.key.value, name: input.name.value, currency: sel.value, share };
+      for (const k of ['price_in', 'price_out', 'cap', ...(input.share_cap ? ['share_cap'] : [])]) { o[k] = value(k); if (Number.isNaN(o[k])) throw new Error(tr`價格和上限要是數字。`); }
       return o;
     };
     const busy = async (b, text, go) => {

@@ -359,12 +359,12 @@ class Stories:
     def _patient(self, ask, size, note):
         """有人要查字、要改寫就先讓，讓完再排。"""
         # 外部 API 可以同時做好幾件；同一個名字的，後來的會把前面的中斷，錢就白花了
-        slot = f"story-{threading.get_ident()}" if self.rewriter.source.outside else "story"
+        slot = f"story-{threading.get_ident()}" if self.rewriter.pays() else "story"
         for _ in range(TRIES):
             try:
                 return self.rewriter.ask(ask, size, WAIT_S, slot=slot, note=note)
             except Superseded:
-                if self.rewriter.source.outside:
+                if self.rewriter.pays():
                     raise
                 time.sleep(0.2)
         raise NotReady(tr("模型一直在忙別的，等一下再試。"))
@@ -376,7 +376,7 @@ class Stories:
         try:
             ask, most, pair, level, note = self._ask(targets, genres)
             best = None
-            for _ in range(1 if self.rewriter.source.outside else 2):   # 外部 API 重寫要再付一次錢，不自己重來
+            for _ in range(1 if self.rewriter.pays() else 2):   # 外部 API 重寫要再付一次錢，不自己重來
                 raw = self._patient(ask, most, note)
                 got = self._good(raw, targets, pair, genres)
                 best = max((x for x in (best, got) if x), key=lambda x: x[0], default=None)
@@ -428,11 +428,11 @@ class Stories:
     def ahead(self):
         """要不要先寫好。這台電腦的模型預設要；外部 API 要錢，每一組各自打開才算（記著什麼時候打開的）。"""
         source = self.rewriter.source
-        return str(source.id) in self.settings.get("story_paid") if source.outside else self.settings.get("story_ahead")
+        return str(source.id) in self.settings.get("story_paid") if self.rewriter.pays() else self.settings.get("story_ahead")
 
     def set_ahead(self, on):
         source = self.rewriter.source
-        if source.outside:
+        if self.rewriter.pays():
             paid = {k: v for k, v in self.settings.get("story_paid").items() if k != str(source.id)}
             self.settings.update({"story_paid": {**paid, **({str(source.id): time.time()} if on else {})}})
         else:
@@ -450,7 +450,7 @@ class Stories:
         last = self.db.one("SELECT source, lang, native, read_at FROM my_story WHERE read_at IS NOT NULL ORDER BY read_at DESC LIMIT 1")
         last = last if last and last["native"] == native else None
         source = self.rewriter.source
-        opened = self.settings.get("story_paid").get(str(source.id), 0) if source.outside else 0     # 自己打開的，還沒讀過第一篇也先寫
+        opened = self.settings.get("story_paid").get(str(source.id), 0) if self.rewriter.pays() else 0     # 自己打開的，還沒讀過第一篇也先寫
         if now - max(last["read_at"] if last else 0, opened) > QUIET_DAYS * DAY_S:
             return None
         kind, lang = (last["source"], last["lang"]) if last else ("due", "")
@@ -462,17 +462,18 @@ class Stories:
         targets = self.pick(kind, lang, now) if self.ahead() else None
         return ("write", kind, targets) if targets else None
 
-    def _anyone(self, fn):
+    @staticmethod
+    def _anyone(fn, people):
         """一個人一個人問有沒有事做，問到就停。"""
-        for person in who.everyone(self.db):
+        for person in people:
             with who.acting(person):
                 got = fn()
             if got:
                 return got
         return None
 
-    def idle_job(self, model):
-        return self._anyone(lambda: self._idle(model))
+    def idle_job(self, model, people=(who.FIRST,)):
+        return self._anyone(lambda: self._idle(model), people)
 
     def _idle(self, model):
         """這台電腦的模型閒著時先把今天要寫的全部寫好，一次一篇，讀完一篇才不用等下一篇。"""
@@ -503,13 +504,13 @@ class Stories:
             self.hub.send("story", person=who.me())
         return ask, most, who.carry(done), note
 
-    def ahead_outside(self):
-        self._anyone(self._outside)
+    def ahead_outside(self, people=(who.FIRST,)):
+        self._anyone(self._outside, people)
 
     def _outside(self):
         """外部 API 打開了〔先寫好〕：另外開一條去寫，不佔改寫的位子，翻頁、查字也不會把寫到一半的中斷（中斷了一樣要付錢）。"""
         source = self.rewriter.source
-        if not source.outside or not source.ready or not self.ahead():
+        if not self.rewriter.pays() or not source.ready or not self.ahead():
             return
         with self._lock:
             what, *rest = self._next() or [None]
@@ -540,7 +541,7 @@ class Stories:
         queue = self.review.queue(lang=lang, now=now)
         source_ = self.rewriter.source
         return {"story": self._public(story, now) if story else None, "writing": writing, "error": error, "ready": self.rewriter.ready, "words": len(queue["cards"]), "quick": sum(c["quick"] for c in queue["cards"]), "langs": queue["langs"], "next": [w["word"] for w in targets],
-                "outside": source_.outside, "price": self.price(source, lang) if source_.outside else None,
+                "outside": self.rewriter.pays(), "price": self.price(source, lang) if self.rewriter.pays() else None,
                 "genres": [{"id": g, "name": tr(name)} for g, (name, _) in GENRES.items()]}
 
     def _public(self, s, now):
@@ -555,9 +556,9 @@ class Stories:
         """〔短文設定〕：長度、類型、先寫好。外部 API 每一種長度各要多少、一天大約幾篇。"""
         source, day = self.rewriter.source, self.settings.get("review_day")
         return {"size": self.settings.get("story_size"), "few": FEW,
-                "sizes": [{"id": k, "words": v[0], "put": v[1], "a_day": -(-day // v[1]), "price": self.price("due", "", k) if source.outside else None} for k, v in SIZES.items()],
+                "sizes": [{"id": k, "words": v[0], "put": v[1], "a_day": -(-day // v[1]), "price": self.price("due", "", k) if self.rewriter.pays() else None} for k, v in SIZES.items()],
                 "genres": [{"id": g, "name": tr(name), "on": g in self.settings.get("story_genres")} for g, (name, _) in GENRES.items()],
-                "outside": source.outside, "ahead": self.ahead(), "quiet": QUIET_DAYS}
+                "outside": self.rewriter.pays(), "ahead": self.ahead(), "quiet": QUIET_DAYS}
 
     def price(self, source, lang, size=None):
         """外部 API 寫一篇（加翻譯）大約多少。這個長度用過兩篇以上就拿實際的平均，不然從字元數推。沒給 size＝下一篇的長度。"""
@@ -600,7 +601,7 @@ class Stories:
         with self._lock:
             self._open(number)
             self.db.run("UPDATE story SET gone_at=? WHERE person=me() AND id=?", (time.time(), number))
-        if self.rewriter.source.outside:
+        if self.rewriter.pays():
             self.rewriter.wake()     # 打開了〔先寫好〕：接著寫下一篇
 
     def keep(self, number):

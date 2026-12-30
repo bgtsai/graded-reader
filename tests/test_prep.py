@@ -406,7 +406,7 @@ MUTANTS = [
     ("prep.py", "ORDER BY b.read_at IS NULL, b.read_at DESC,", "ORDER BY b.read_at IS NOT NULL,", "先做最近讀的那本"),
     ("prep.py", 'if info.get("kind") != "text" or not code:', "if False:", "先做最近讀的那本"),
     ("prep.py", 'fraction >= FINISHED,', "False,", "讀完的"),
-    ("rewrite.py", 'if not spare and self._front(lane):', "if False:", "馬上讓開"),
+    ("rewrite.py", 'if self._front(lane) and not spare():', "if False:", "馬上讓開"),
     ("rewrite.py", "elif not self.prep.still(r[\"plan\"]):", "elif False:", "那一批也停"),
     ("rewrite.py", 'self.prep.place(plan.book_id, plan.paras[plan.pages[0][0]]["key"])', "pass", "從新的位置做"),
     ("prep.py", 'if b["looked"] and not b["hold"] and', 'if b["looked"] and', "暫停一本"),

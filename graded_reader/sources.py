@@ -2,7 +2,7 @@
 import json
 import time
 
-from . import vault
+from . import vault, who
 from .db import dumps
 from .remote import Remote, base_of
 from .text import tr
@@ -24,8 +24,10 @@ class BadSource(ValueError):
 
 
 class Sources:
-    def __init__(self, db, journal):
-        self.db, self.journal = db, journal
+    def __init__(self, db, journal, told=lambda person: None):
+        """told(誰)：這個人剛好用完、不能再用了。"""
+        self.db, self.journal, self.told = db, journal, told
+        self._open = {}  # (哪一組, 誰) → 為什麼不能用，空的＝可以。排程一直問，記著；花了錢、改了設定就重算
         self._keys = {}  # 解開過的，以及不能加密的系統上只放記憶體的
 
     def rows(self):
@@ -36,14 +38,14 @@ class Sources:
         return self._read(r) if r else None
 
     def _read(self, r):
-        return {**r, "learned": json.loads(r["learned"])}
+        return {**r, "learned": json.loads(r["learned"]), "share": bool(r["share"])}
 
     def public(self):
         """給頁面看的。金鑰只說有沒有，不送出去。"""
         out = []
         for r in self.rows():
             key, locked = self.key(r)
-            out.append({k: r[k] for k in ("id", "name", "url", "model", "price_in", "price_out", "currency", "cap")} | {"has_key": bool(key), "locked": locked, "used": self.used(r["id"]), "rates": self.rates(r["id"])})
+            out.append({k: r[k] for k in ("id", "name", "url", "model", "price_in", "price_out", "currency", "cap", "share", "share_cap")} | {"has_key": bool(key), "locked": locked, "used": self.used(r["id"]), "people": self.people(r["id"]), "rates": self.rates(r["id"])})
         return out
 
     def key(self, r):
@@ -77,10 +79,17 @@ class Sources:
         except ValueError as e:
             raise BadSource(str(e)) from e
         out = {"url": url, "model": text("model", tr("模型"), TEXT_MAX), "price_in": money("price_in", tr("輸入的價格")), "price_out": money("price_out", tr("輸出的價格")),
-               "cap": money("cap", tr("上限")), "currency": d.get("currency", old["currency"] if old else "USD")}
+               "cap": money("cap", tr("上限")), "currency": d.get("currency", old["currency"] if old else "USD"),
+               "share": d.get("share", old["share"] if old else False), "share_cap": money("share_cap", tr("每人每月的上限"))}
         out["name"] = str(d.get("name") or (old or {}).get("name") or out["model"]).strip()[:NAME_MAX]
         if out["currency"] not in CURRENCIES:
             raise BadSource(tr("幣別只能是 {0}", tr("、").join(CURRENCIES)))
+        if not isinstance(out["share"], bool):
+            raise BadSource(tr("{0} 要是 true 或 false", "share"))
+        if out["share"] and out["share_cap"] is None:
+            raise BadSource(tr("要給家裡其他人用，先填每人每月的上限。"))
+        if out["share"] and (out["price_in"] is None or out["price_out"] is None):
+            raise BadSource(tr("要給家裡其他人用，先填價格，才算得出每個人花了多少。"))
         key = d.get("key", "")
         if not isinstance(key, str) or not key.isascii() or not key.strip().isprintable():
             raise BadSource(tr("金鑰裡有不該有的字，重新複製一次。"))
@@ -108,6 +117,7 @@ class Sources:
             v["added_at"] = time.time()
             number = self.db.run(f"INSERT INTO source({','.join(v)}) VALUES({','.join('?' * len(v))})", tuple(v.values()))
         self._keys[number] = key
+        self.forget()
         return number
 
     def remove(self, number):
@@ -122,6 +132,27 @@ class Sources:
             return self.db.one("SELECT count(*) AS times, coalesce(sum(tok_in),0) AS tok_in, coalesce(sum(tok_out),0) AS tok_out, sum(cost) AS cost, coalesce(sum(1-exact),0) AS guessed"
                                " FROM usage WHERE source_id=? AND at>=?", (number, since))
         return {"month": total(month_start()), "all": total(0)}
+
+    def people(self, number):
+        """這個月每個人花了多少。"""
+        return self.db.all("SELECT person, count(*) AS times, sum(tok_in+tok_out) AS tokens, sum(cost) AS cost FROM usage WHERE source_id=? AND at>=? GROUP BY person ORDER BY person", (number, month_start()))
+
+    # ---- 誰可以用 ----
+    def forget(self):
+        self._open = {}
+
+    def why_not(self, number, person):
+        """這個人為什麼不能用這一組；空的＝可以。主人自己另外有整組的上限（over）。"""
+        month, x = month_start(), (number, person)
+        if self._open.get(x, (0,))[0] != month:
+            r, why = self.row(number), ""
+            if r and person != r["person"]:
+                if not r["share"]:
+                    why = tr("主機現在用的是外部 API，沒有開放給家裡其他人。")
+                elif (self.db.one("SELECT sum(cost) c FROM usage WHERE source_id=? AND person=? AND at>=?", (number, person, month))["c"] or 0) >= r["share_cap"]:
+                    why = tr("這個月給你的額度用完了，下個月會重新計算。")
+            self._open[x] = month, why
+        return self._open[x][1]
 
     def rates(self, number):
         """做過之後才知道的：每個原文字實際用幾個 token。{難度: [輸入, 輸出]}。中斷的不算，字數對不上。"""
@@ -157,5 +188,9 @@ class Sources:
         real = call.usage.get("cost")  # OpenRouter 會直接說這次多少美元
         if type(real) in (int, float) and r.get("currency") == "USD":
             cost = real
-        self.db.run("INSERT INTO usage(at,source_id,model,kind,book_id,words,tok_in,tok_out,exact,cost) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                    (time.time(), remote.id, remote.model, call.note.get("kind", ""), call.note.get("book_id"), call.note.get("words", 0), tok_in, tok_out, exact, cost))
+        person = call.note.get("person") or who.me()
+        self.db.run("INSERT INTO usage(at,source_id,model,kind,book_id,words,tok_in,tok_out,exact,cost,person) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                    (time.time(), remote.id, remote.model, call.note.get("kind", ""), call.note.get("book_id"), call.note.get("words", 0), tok_in, tok_out, exact, cost, person))
+        could = self._open.pop((remote.id, person), (0, ""))[1] == ""
+        if could and self.why_not(remote.id, person):
+            self.told(person)

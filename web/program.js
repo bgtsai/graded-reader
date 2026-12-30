@@ -17,6 +17,7 @@ import { showTips } from './tips.js';
 /** at＝直接打開哪一類（網址 /#set=model）。onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
 export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   const [from, { spec, here }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from;
+  const family = here ? (await api('GET', '/api/lan')).people.filter((p) => !p.until) : [];
   const live = {}, models = el('div');
   const put = (d, said) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = tr`沒有存到：${e.message}`; said.hidden = false; });
   const box = dialog(tr`設定`, () => { live.event = null; onClose?.(); });
@@ -51,8 +52,14 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
     const fields = from.model(local, foot, models, () => live.place?.again(), live.carry);
     models.append(live.carry.node);
     local.append(el('div', 'gr-sm', tr`暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。`));
+    if (family.length > 1) { // 只有一個人用的時候不用問
+      const lend = el('div', 'gr-row'), wrong = el('div', 'gr-sm gr-is-bad');
+      lend.append(el('div', '', tr`家裡其他人也能用`), toggle(values.share_model, (v) => put({ share_model: v }, wrong), tr`家裡其他人也能用`).node);
+      wrong.hidden = true;
+      local.append(lend, el('div', 'gr-sm', tr`關掉之後，這台的模型只替你處理書、回答你查的字；做好的大家照樣看得到。`), wrong);
+    }
     // 換了來源，背景處理的說明也不一樣（外部 API 要錢，逐本選了才做）
-    await modelSources(model, local, values, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
+    await modelSources(model, local, values, family, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
     model.append(local, foot);
     const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', tr`當機或模型停住時，把這份紀錄貼給幫你查問題的人或 AI。裡面沒有書的內文。`);
     told.setAttribute('role', 'status');

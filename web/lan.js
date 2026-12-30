@@ -1,6 +1,6 @@
 // 〔其他裝置〕對話框：開關、QR code、配對碼、配對過的裝置。只有在電腦上才開得到。
 import { btn, dialog, el, toggle } from '/ui/gr-ui.js';
-import { tr } from '/ui/text.js';
+import { joined, tr } from '/ui/text.js';
 import { nameOf, peoplePart } from './people.js';
 import { api } from './reader/store.js';
 
@@ -79,7 +79,7 @@ export async function openLan(onClose) {
       list.push(el('h3', 'gr-t-sec', tr`配對過的裝置`));
       for (const d of info.devices) {
         const one = el('div', 'gr-row'), name = el('div');
-        name.append(el('div', '', d.name), el('div', 'gr-sm', d.helper ? (d.helper.state === 'ready' ? tr`正在借模型給這台用：${d.helper.model.replace(/:\d+$/, '')}` : tr`連著，但模型現在不能用：${d.helper.message || tr`還沒準備好`}`) : here.length > 1 ? tr`${owner(d.person)}，${ago(d.seen_at)}` : ago(d.seen_at)));
+        name.append(el('div', '', d.name), el('div', 'gr-sm', d.helper ? (d.helper.state === 'ready' ? joined(tr`正在借模型給這台用：${d.helper.model.replace(/:\d+$/, '')}`, !d.helper.share && here.length > 1 && tr`只給${owner(d.person)}自己用。`) : tr`連著，但模型現在不能用：${d.helper.message || tr`還沒準備好`}`) : here.length > 1 ? tr`${owner(d.person)}，${ago(d.seen_at)}` : ago(d.seen_at)));
         one.append(name, btn(tr`移除`, async () => {
           try { await api('DELETE', `/api/lan/devices/${d.id}`); } catch (e) { wrong.textContent = e.message; }
         }));

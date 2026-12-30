@@ -30,7 +30,7 @@ def rules():
               "DELETE /api/lan/invite", "DELETE /api/lan/devices/(\\d+)", "GET /pair", "GET /text\\.js", "POST /api/pair", "GET /api/journal", "GET /icon/(\\d+)-([0-9a-f]{24})\\.png",
               "GET /api/sources", "POST /api/sources(?:/(\\d+))?", "DELETE /api/sources/(\\d+)", "POST /api/sources/(\\d+)/use", "POST /api/sources/models", "POST /api/sources/try",
               "POST /api/people", "PUT /api/people/(\\d+)", "DELETE /api/people/(\\d+)", "POST /api/people/(\\d+)/restore",
-              "GET /api/hand", "POST /api/hand/(pair|start|stop|forget)",
+              "GET /api/hand", "POST /api/hand/(pair|start|stop|forget|share)",
               "GET /api/update", "POST /api/update/(check|start|stop)",
               "GET /api/prompts", "POST /api/prompts", "POST /api/prompts/try",
               "POST /api/packs/look", "POST /api/packs/install", "DELETE /api/packs/([A-Za-z0-9-]+)", "POST /api/packs/([A-Za-z0-9-]+)/restore"}

@@ -68,7 +68,20 @@ class Hand:
         return self.state != "off"
 
     def snapshot(self):
-        return {"state": self.state, "message": self.message, "working": self.working, "url": self.app.settings.get("helping").get("url", "")}
+        return {"state": self.state, "message": self.message, "working": self.working, "url": self._kept.get("url", ""), "share": self.lends}
+
+    @property
+    def _kept(self):
+        return self.app.settings.get("helping")
+
+    @property
+    def lends(self):
+        """給主機那邊全家用；False＝只給這台電腦的主人。"""
+        return self._kept.get("share", True)
+
+    def share(self, on):
+        self.app.settings.update({"helping": {**self._kept, "share": on}})
+        self.app.hub.send("hand", **self.snapshot())
 
     def resume(self):
         """開程式時：上次在幫忙就接著連。"""
@@ -95,7 +108,7 @@ class Hand:
             raise BadHost(tr("那個網址不是 graded-reader 的主機。"))
         self.stop()
         self._token = got
-        self.app.settings.update({"helping": {"on": True, "url": f"http://{host}:{port}", "sealed": vault.seal(got)}})
+        self.app.settings.update({"helping": {"on": True, "url": f"http://{host}:{port}", "sealed": vault.seal(got), "share": self.lends}})
         self._go()
 
     def start(self):
@@ -167,8 +180,8 @@ class Hand:
     def _me(self):
         e = self.app.local
         if self.app.rewriter.wanted:
-            return {"ready": False, "message": tr("那台電腦正在做自己的事")}
-        return {"ready": e.state in OK_STATES, "message": "" if e.state in OK_STATES else e.message}
+            return {"ready": False, "message": tr("那台電腦正在做自己的事"), "share": self.lends}
+        return {"ready": e.state in OK_STATES, "message": "" if e.state in OK_STATES else e.message, "share": self.lends}
 
     def _loop(self, turn):
         tries, number = 0, ""

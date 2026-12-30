@@ -1,4 +1,4 @@
-"""資料庫升級：第 1～17 版每一種舊資料各升級一次，逐筆比對沒有少、沒有變。
+"""資料庫升級：第 1～18 版每一種舊資料各升級一次，逐筆比對沒有少、沒有變。
 python3 tests/test_upgrade.py [--mutants]。ONLY="檢查名稱|…" 只跑幾條反證。
 
 舊資料是照那一版的結構自動填的，所以以後加新的表不用改這裡；內容會被升級改掉的只有 CHANGED 寫的那幾種。"""
@@ -18,9 +18,9 @@ from test_desktop import BAD, ONLY, check  # noqa: E402
 
 from graded_reader import db as dbm  # noqa: E402
 
-# 已經發布出去的每一段（v1.1.0 是到第 17 版）。改了一個字，別人的舊資料就會升級成不一樣的樣子
-PUBLISHED = {1: "10b917fc5100ecf7", 2: "f61b631e53480947", 3: "2e413dfc8338a826", 4: "4ecb57b35256fcf9", 5: "d11a67d51133a106", 6: "a7a2f5eb1671d599", 7: "35a2b265e6ddae42", 8: "c510b1083ec33f2b", 9: "5bf48298a6baffb5", 10: "7fbbd841577ef378", 12: "ba62e7d64198563e", 13: "c9b41fe10c2103c1", 14: "bc05c76415c9b927", 15: "519e54c1f7f30d14", 17: "f191946d31283b21"}
-LAST = 17
+# 已經發布出去的每一段（v1.1.0 是到第 17 版，第 18 版推上過 next）。改了一個字，別人的舊資料就會升級成不一樣的樣子
+PUBLISHED = {1: "10b917fc5100ecf7", 2: "f61b631e53480947", 3: "2e413dfc8338a826", 4: "4ecb57b35256fcf9", 5: "d11a67d51133a106", 6: "a7a2f5eb1671d599", 7: "35a2b265e6ddae42", 8: "c510b1083ec33f2b", 9: "5bf48298a6baffb5", 10: "7fbbd841577ef378", 12: "ba62e7d64198563e", 13: "c9b41fe10c2103c1", 14: "bc05c76415c9b927", 15: "519e54c1f7f30d14", 17: "f191946d31283b21", 18: "c6677851affb77af"}
+LAST = 18
 ROWS = 4
 JSON = {("batch", "source"): "[]", ("rewrite", "out"): '["他說。",null]', ("rewrite_bin", "out"): '["他說。",null]', ("book", "info"): '{"kind":"text","lang":"en"}'}
 STATES = {  # 真的會記在書上的
@@ -58,7 +58,7 @@ def fill(con):
                 else:
                     v = n + 0.5 if kind == "REAL" else f"{table}.{name}.{n}　字"
                 row.append(v)
-            con.execute(f"INSERT INTO {table} VALUES({','.join('?' * len(row))})", row)
+            con.execute(f"INSERT OR REPLACE INTO {table} VALUES({','.join('?' * len(row))})", row)   # 第 1 個人是升級時建的，已經有一列
     con.commit()
 
 
@@ -98,7 +98,7 @@ def one(folder, version):
           and con.execute("PRAGMA user_version").fetchone()[0] == len(dbm.MIGRATIONS))
     saved = list((folder / "backups").glob(f"v{version}_v{version}_*.db"))
     check(f"{tag}：升級前的備份跟原本一模一樣", len(saved) == 1 and same(saved[0], names, want), saved)
-    people(con, tag)
+    people(con, tag) if version < 18 else check(f"{tag}：外部 API 預設只給自己", {r[0] for r in con.execute("SELECT share FROM source")} == {0})
     con.close()
     return path
 
@@ -145,6 +145,7 @@ def run(folder):
 
 
 MUTANTS = [
+    ("db.py", "ALTER TABLE source ADD COLUMN share INTEGER NOT NULL DEFAULT 0;", "ALTER TABLE source ADD COLUMN share INTEGER NOT NULL DEFAULT 1;", "第 18 版：外部 API 預設只給自己"),
     ("db.py", "", "", ""),  # 對照：什麼都沒改壞，要全部通過
     ("db.py", "FROM book_state WHERE key<>'lang';", "FROM book_state WHERE key NOT IN ('lang','bookmarks');", "第 17 版：讀到哪裡、書籤這些抄過去了"),
     ("db.py", "INSERT INTO person_book SELECT 1, id, on_shelf, added_at, read_at, removed_at FROM book;", "INSERT INTO person_book SELECT 1, id, on_shelf, added_at, read_at, removed_at FROM book WHERE on_shelf=1;", "第 9 版：書架抄過去了"),

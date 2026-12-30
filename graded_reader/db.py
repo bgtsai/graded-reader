@@ -242,6 +242,15 @@ MIGRATIONS = [
     ALTER TABLE batch ADD COLUMN helper TEXT NOT NULL DEFAULT '';  -- 哪一台做的，空的＝主機自己
     CREATE INDEX word_person ON word(person);
     """,
+    # 19：外部 API 要不要給別人用、每人每月最多花多少；只給自己看的改寫刪掉也放 30 天，換成大家共用之後還能換回來
+    """
+    ALTER TABLE source ADD COLUMN share INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE source ADD COLUMN share_cap REAL;
+    ALTER TABLE rewrite_own ADD COLUMN gone_at REAL;     -- 刪掉的
+    ALTER TABLE rewrite_own ADD COLUMN shared_at REAL;   -- 換成大家共用了：rewrite 裡那一份就是它
+    ALTER TABLE rewrite_bin ADD COLUMN person INTEGER;   -- 空的＝使用者刪掉的；有寫＝換成這個人的那一份時換下來的
+    CREATE INDEX usage_person ON usage(source_id, person, at);
+    """,
 ]
 
 SHARED = ("lang",)   # book_state 裡全家共用的：書是哪種語言（有人改了就一起變）

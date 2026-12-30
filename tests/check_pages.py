@@ -6,8 +6,11 @@ import faulthandler
 import json
 import os
 import pathlib
+import signal
+import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
@@ -277,6 +280,14 @@ def pages(c, book):
         ids = [r["id"] for r in c.app.sources.rows()]
         c.app.use_source(ids[0] if k else 0)
 
+    def home(more=True):
+        """家裡有兩個人／只有一個人。"""
+        ids = [p["id"] for p in c.app.people.list() if p["name"] == "Mei"]
+        if more:
+            c.app.people.restore(ids[0]) if ids and not c.app.people.here(ids[0]) else ids or c.app.people.add("Mei")
+        elif ids and c.app.people.here(ids[0]):
+            c.app.people.remove(ids[0])
+
     def story(written=True):
         """複習短文：寫好的一篇，或還沒寫。"""
         app = c.app
@@ -444,8 +455,11 @@ def pages(c, book):
         "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),
         "提示詞 試過": lambda: (sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-text").fill("Rewrite it for CEFR level B1.\n用短句。"), click(tr("試改"), True), c.pg.locator(".gr-versus").wait_for(), c.rest(600), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)")),
         "提示詞 用外部 API": lambda: (source(1), sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("SENSE"), c.js("document.querySelector('.q-edit').scrollTo(0, 9999)"), source(0)),
-        "其他裝置": lambda: (c.app.lan.set(False), go("/"), click(tr("其他裝置"))),
-        "其他裝置 家裡的人": lambda: (c.app.people.add("Mei") if len(c.app.people.list()) < 2 else 0, c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for()),
+        "設定 家裡的人": lambda: (home(), source(0), sets("model")),
+        "設定 外部 API 給家裡的人": lambda: (home(), source(1), sets("model"), source(0)),
+        "編輯外部 API 給家裡的人": lambda: (home(), sets("model"), click(tr("編輯 {0}", GEMINI)), c.pg.get_by_role("switch", name=tr("家裡其他人也能用")).last.click(), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
+        "其他裝置": lambda: (home(False), c.app.lan.set(False), go("/"), click(tr("其他裝置"))),
+        "其他裝置 家裡的人": lambda: (home(), c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for()),
         "其他裝置 改名": lambda: (c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for(), c.pg.get_by_role("button", name=tr("改名"), exact=True).last.click(), c.js("document.querySelector('dialog[open]').scrollTo(0, 9999)")),
         "單詞本": lambda: go("/words"),
         "複習": lambda: (c.app.settings.update({"review_way": "read"}), go("/review")),
@@ -526,18 +540,67 @@ def look(c, name, dark, size, spoil=""):
     return c.js(LOOK, FREE) + (c.js(WIDE) if LANG and not spoil else [])
 
 
+class Watch:
+    """瀏覽器偶爾會整個不動（在 GitHub Actions 上發生過，量畫面的那一行沒有時限，會等到整關被砍掉）。
+    一頁太久沒好就印出瀏覽器每個行程的樣子、把它關掉，換一個新的重看這一頁；同一頁兩次都這樣才算沒過。"""
+    LONG_S = 90   # 平常一頁 1～4 秒
+
+    def __init__(self, c):
+        self.c, self.at, self.cut = c, time.time(), False
+        threading.Thread(target=self._loop, daemon=True).start()
+
+    def beat(self):
+        self.at, self.cut = time.time(), False
+
+    def _loop(self):
+        while True:
+            time.sleep(1)
+            if not self.cut and time.time() - self.at > self.LONG_S:
+                self.cut = True
+                self._kill()
+
+    @staticmethod
+    def _kill():
+        rows = [r.split(None, 4) for r in subprocess.run(["ps", "-eo", "pid,ppid,stat,pcpu,args"], capture_output=True, text=True, encoding="utf-8").stdout.splitlines()[1:]]
+        mine = {str(os.getpid())}
+        for _ in range(6):
+            mine |= {r[0] for r in rows if r[1] in mine}
+        for pid, _, stat, cpu, args in [r for r in rows if r[0] in mine and "chrom" in r[4] and "driver/node" not in r[4]]:   # 只關這支自己開的
+            kind = args.split("--type=")[1].split()[0] if "--type=" in args else "browser"
+            print(f"     瀏覽器不動了：{pid} {kind} {stat} {cpu}%", flush=True)
+            try:
+                os.kill(int(pid), signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+
+    def again(self, go):
+        """做一頁；瀏覽器不動被關掉的話，換一個新的再做一次。"""
+        for turn in range(2):
+            self.beat()
+            try:
+                return go()
+            except Exception:
+                if not self.cut or turn:
+                    raise
+                size = self.size
+                self.c.browse()
+                self.c.pg.set_viewport_size(size)
+                self.c.pg.emulate_media(color_scheme=self.scheme)
+
+
 def run(c):
-    book = fill(c)
+    book, watch = fill(c), Watch(c)
     opens = {k: v for k, v in pages(c, book).items() if not ONLY or any(k.startswith(x) for x in ONLY.split("|"))}
     for size, (w, h) in SIZES.items():
-        c.pg.set_viewport_size({"width": w, "height": h})
+        watch.size = {"width": w, "height": h}
+        c.pg.set_viewport_size(watch.size)
         for name, go in opens.items():
             for dark in (False,) if LANG else (False, True):
                 label = f"{name}（{size}、{'深' if dark else '淺'}）"
-                c.pg.emulate_media(color_scheme="dark" if dark else "light")
+                watch.scheme = "dark" if dark else "light"
+                c.pg.emulate_media(color_scheme=watch.scheme)
                 try:
-                    go()
-                    got = look(c, name, dark, size)
+                    got = watch.again(lambda: (go(), look(c, name, dark, size))[1])
                 except Exception as e:  # noqa: BLE001 — 一頁打不開，其他頁照看
                     got = [f"打不開：{str(e)[:200]}"]
                 check(label, not got, got)
@@ -581,8 +644,8 @@ def run(c):
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
         ("單詞本", "被蓋住點不到", "() => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;z-index:99'; document.body.append(e); }"),
     ]:
-        opens[name]()
-        got = look(c, name, False, "", spoil)
+        watch.size = {"width": 1280, "height": 860}
+        got = watch.again(lambda: (opens[name](), look(c, name, False, "", spoil))[1])
         hit = any(g.startswith(rule) for g in got) if rule else not got
         check(f"反證 {'抓到' if hit else '沒抓到'} {rule or '什麼都沒改壞'}", hit, got[:3])
 

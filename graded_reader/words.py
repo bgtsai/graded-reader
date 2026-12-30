@@ -127,30 +127,31 @@ class Words:
             self._save("zh", key, out, raw.model, prompts.version_of(system), pair)
         return out
 
-    def idle_job(self, model):
-        """模型閒著時補一句：先補句子的中文，再補詞典裡沒有的字。沒有要補的回傳 None。"""
+    def idle_job(self, model, people=(who.FIRST,)):
+        """模型閒著時補一句：先補句子的中文，再補詞典裡沒有的字。沒有要補的回傳 None。people＝這個模型替哪些人補。"""
+        theirs = f"w.person IN ({','.join(str(int(p)) for p in people)})"
         kinds = {n: answer_kind(n, self.packs.native) for n in ("zh", "sense")}
         for r in self.db.all("SELECT c.sentence, c.zh_key, c.book_id, w.lang FROM click c JOIN word w ON w.id=c.word_id LEFT JOIN answer a ON a.kind=? AND a.key=c.zh_key"
-                             " WHERE a.key IS NULL AND c.sentence<>'' AND w.removed_at IS NULL ORDER BY c.id DESC", (kinds["zh"],)):
+                             f" WHERE {theirs} AND a.key IS NULL AND c.sentence<>'' AND w.removed_at IS NULL ORDER BY c.id DESC", (kinds["zh"],)):
             pair = self._pair(r["lang"])
             if pair and not pair.same and self._fails.get(r["zh_key"], 0) < IDLE_FAILS:
                 names = self.names.of(r["book_id"], [r["sentence"]], pair) if self.names else {}
                 return self._job("zh", r["zh_key"], prompts.translate(self.prompts.system(prompts.SENTENCE, pair), r["sentence"], names=self.names.note(names, pair) if names else ""), 600, model,
                                  lambda zh, s=r["sentence"]: {"zh": self.names.fix(s, zh, names)[0] if names else zh}, pair)
         for r in self.db.all("SELECT c.surface, c.shown, c.sense_key, w.lang FROM click c JOIN word w ON w.id=c.word_id LEFT JOIN answer a ON a.kind=? AND a.key=c.sense_key"
-                             " WHERE a.key IS NULL AND w.zh='' AND c.shown<>'' AND w.removed_at IS NULL ORDER BY c.id DESC", (kinds["sense"],)):
+                             f" WHERE {theirs} AND a.key IS NULL AND w.zh='' AND c.shown<>'' AND w.removed_at IS NULL ORDER BY c.id DESC", (kinds["sense"],)):
             pair = self._pair(r["lang"])
             if pair and self._fails.get(r["sense_key"], 0) < IDLE_FAILS:
                 return self._job("sense", r["sense_key"], prompts.sense(self.prompts.system(prompts.SENSE, pair), r["surface"], r["shown"]), 80, model, lambda zh: {"zh": zh, "simple": None}, pair)
-        bare = self._bare(kinds["sense"])
+        bare = self._bare(kinds["sense"], theirs)
         if bare:
             word, key, pair = bare
             return self._job("sense", key, prompts.sense(self.prompts.system(prompts.SENSE, pair), word, ALONE), 80, model, lambda zh: {"zh": zh, "simple": None}, pair)
         return None
 
-    def _bare(self, name):
+    def _bare(self, name, theirs):
         """單字表裡沒有意思的下一個字：詞典沒有、使用者沒附、讀書時沒查過。沒有是 None。"""
-        rows = self.db.all("SELECT DISTINCT w.id, w.word, w.lang FROM wordlist l JOIN wordlist_word lw ON lw.list_id=l.id JOIN word w ON w.id=lw.word_id WHERE l.gone_at IS NULL AND w.removed_at IS NULL AND w.zh=''"
+        rows = self.db.all("SELECT DISTINCT w.id, w.word, w.lang FROM wordlist l JOIN wordlist_word lw ON lw.list_id=l.id JOIN word w ON w.id=lw.word_id WHERE " + theirs + " AND l.gone_at IS NULL AND w.removed_at IS NULL AND w.zh=''"
                            " AND NOT EXISTS(SELECT 1 FROM wordlist_word o WHERE o.word_id=w.id AND o.zh<>'') AND NOT EXISTS(SELECT 1 FROM click c WHERE c.word_id=w.id) ORDER BY l.id, lw.n")
         have = {r["key"] for r in self.db.all("SELECT key FROM answer WHERE kind=?", (name,))} if rows else ()
         for r in rows:

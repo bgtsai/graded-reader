@@ -77,6 +77,7 @@ SPEC = {
     "folder_path": _text(),                 # 一般的資料夾，裡面的 EPUB 也列在全部書籍
     "model_path": _text(), "llama_path": _text(),
     "source": _int(0, 0, 2 ** 31),          # 用哪個模型：0＝這台電腦的，其他＝外部 API 的編號（sources.py）
+    "share_model": _bool(True),             # 這台電腦的模型家裡其他人也能用（關掉＝只給自己）
     "api_near": _bool(False),               # 用外部 API 時也預先改寫上下各一級
     "download_path": _text(),               # 空的＝資料夾裡的 models
     "notify_ready": _bool(True),
@@ -85,7 +86,7 @@ SPEC = {
     "vram": {"default": {}, "type": "json"},  # 每個模型實際占多少顯示卡記憶體（MB）；程式自己更新
     "setup_done": _bool(False), "tips_seen": _bool(False),
     "lan": _bool(False),                    # 讓同一個 Wi-Fi 的其他裝置連
-    "helping": {"default": {}, "type": "json"},  # 這台電腦的模型借給哪台主機：{on, url, sealed 加密過的通行碼}，只從 hand.py 改
+    "helping": {"default": {}, "type": "json"},  # 這台電腦的模型借給哪台主機：{on, url, sealed 加密過的通行碼, share 給那邊全家用}，只從 hand.py 改
     "port": _int(0, 0, 65535),              # 0＝用預設值
     "prompts": {"default": {}, "type": "json"},  # 使用者改過的提示詞，只從 prompts.py 改
     # 閱讀器（mod）自己的整包設定，內容由閱讀器管

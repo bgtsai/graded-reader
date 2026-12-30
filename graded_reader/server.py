@@ -30,7 +30,7 @@ from .folder import ID_FROM
 from .getpack import ZIP_MAX, BadZip, GetPack, fetch, found
 from .grade import Grades
 from .hand import BadHost, Hand
-from .helpers import BadHelper, Helpers, WAIT_S, end_of
+from .helpers import BadHelper, Helper, Helpers, WAIT_S, end_of
 from .journal import Journal
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, Lan, near
 from .notice import Notice
@@ -115,7 +115,7 @@ class App:
         self.update = Updater(self, program)
         self.rewriter = self.helpers = self.hand = None
         self.local = self.engine = Engine(self.settings, self.journal, self._engine_changed)  # engine＝現在用的那一個來源
-        self.sources = Sources(self.db, self.journal)
+        self.sources = Sources(self.db, self.journal, lambda person: self.permits_changed())
         self.engine = self.sources.remote(self.settings.get("source"), self._engine_changed) or self.local
         self.journal.note(f"顯示卡 {'、'.join(self.local.gpu.names()) or '讀不到'}　驅動 {self.local.gpu.driver or '?'}")
         self.prompts = Prompts(self.settings)
@@ -127,7 +127,7 @@ class App:
         self.story.rewriter = self.rewriter
         self.review.stories = self.story
         self.lists = WordLists(self.db, self.words, self.review, self.packs)
-        self.rewriter.idle_job = self._idle
+        self.rewriter.idle_job, self.rewriter.may = self._idle, self.may_use
         self.rewriter.on_chinese = self.words.keep
         self.prep = self.rewriter.prep = Prep(self.db, self.settings, self.books, self.rewriter, self.hub)
         self.names = self.rewriter.names = self.words.names = Names(self.db, self.books, self.dict, self.hub)
@@ -144,9 +144,38 @@ class App:
         self.people = People(self.db, self._people_changed)
         self.helpers, self.hand = Helpers(self), Hand(self)
 
-    def engine_now(self):
-        """現在能不能用模型（給頁面看的）。這台的沒開、但有別台在幫忙，也算能用。"""
-        own, helpers = self.engine.snapshot(), [h.snapshot() for h in self.helpers.all()] if self.helpers else []
+    # ---- 誰可以用哪個模型 ----
+    def why_not(self, engine, person):
+        """這個人為什麼不能用這個模型；空的＝可以。主人自己一定可以。"""
+        if isinstance(engine, Helper):
+            return "" if engine.share or engine.person == person else tr("那台電腦只給它的主人用。")
+        if engine.outside:
+            return self.sources.why_not(engine.id, person)
+        return "" if person == who.FIRST or self.settings.get("share_model") else tr("主機的模型現在只給它的主人用。")
+
+    def may_use(self, engine, person):
+        return not self.why_not(engine, person)
+
+    def permits_changed(self):
+        """誰可以用變了。"""
+        if self._closed or not self.rewriter:
+            return
+        self._tell_engine()
+        self.rewriter.wake()
+        self.prep.changed()
+
+    def _tell_engine(self):
+        """每個人能用的不一樣，各自說各自的。"""
+        for person in self.hub.people():
+            self.hub.send("engine", person=person, **self.engine_now(person))
+
+    def engine_now(self, person=None):
+        """這個人現在能不能用模型（給頁面看的）。這台的沒開、但有別台在幫忙，也算能用。run＝能不能啟動、暫停這台的（只有主人）；closed＝不是停著，是沒有給他用。"""
+        person = person or who.me()
+        why = self.why_not(self.engine, person)
+        own = {"state": "stopped", "message": why, "model": "", "source": 0, "closed": True} if why else self.engine.snapshot()
+        own["run"] = person == who.FIRST
+        helpers = [h.snapshot() for h in self.helpers.all() if self.may_use(h, person)] if self.helpers else []
         if own["state"] != "ready" and any(h["state"] == "ready" for h in helpers):
             return {**own, "state": "ready", "message": tr("用別台電腦的模型：{0}", tr("、").join(h["name"] for h in helpers if h["state"] == "ready")), "own": own["state"], "helpers": helpers}
         return {**own, "helpers": helpers}
@@ -159,9 +188,7 @@ class App:
         """來幫忙的電腦多了、少了、好了、停了。"""
         if self._closed:
             return
-        self.hub.send("engine", **self.engine_now())
-        self.rewriter.wake()
-        self.prep.changed()
+        self.permits_changed()
 
     def _seen(self, turned):
         """書架上有一本用內文核對過語言了，在等它的可以開始；turned＝語言變了，開著的書架也要跟著變。"""
@@ -171,11 +198,12 @@ class App:
             self.grades.changed()
             self.hub.send("packs", what="books")
 
-    def _idle(self, model):
-        """模型閒著時找一件事。外部 API 要錢，沒有人在等的事都不做，只有短文在使用者打開〔先寫好〕之後才寫；它自己開一條去寫，不佔這裡。"""
-        if self.rewriter.engine.outside:
-            return self.story.ahead_outside()
-        return self.words.idle_job(model) or self.story.idle_job(model)
+    def _idle(self, engine, people):
+        """模型閒著時找一件事。外部 API 要錢，沒有人在等的事都不做，只有短文在使用者打開〔先寫好〕之後才寫；它自己開一條去寫，不佔這裡。people＝可以用這個模型的人。"""
+        if engine.outside:
+            return self.story.ahead_outside(people)
+        # 選的是外部 API、別台來幫忙的：短文照〔先寫好〕的設定走 API，這裡不搶著寫
+        return self.words.idle_job(engine.model, people) or (None if self.rewriter.engine.outside else self.story.idle_job(engine.model, people))
 
     def use_source(self, number):
         """換模型來源：0＝這台電腦的。換到外部 API 時把顯示卡還給別的程式。"""
@@ -228,7 +256,7 @@ class App:
         self.start_engine()
 
     def _engine_changed(self):
-        self.hub.send("engine", **self.engine_now())
+        self._tell_engine()
         self.notice.engine(self.engine.state, self.engine.message)
         if self.rewriter:
             self.rewriter.wake()
@@ -310,6 +338,8 @@ def put_settings(app, req):
     elif "levels" in d:
         app.hub.send("packs", what="levels")
     app.rewriter.wake()  # 要備幾頁可能變了
+    if "share_model" in d:
+        app.permits_changed()
     app.prep.changed()
     return {"values": values}
 
@@ -547,7 +577,7 @@ def book_prep(app, req, book_id):
     if isinstance(d.get("move"), int) and not isinstance(d["move"], bool):  # 改成排第幾，0＝現在就做
         app.prep.move(int(book_id), d["move"])
         return app.prep.tell()
-    if req.device and app.engine.outside and d.get("mode") != "off":
+    if req.device and who.me() == who.FIRST and app.rewriter.pays() and d.get("mode") != "off":  # 別人花的有每月上限，也沒有電腦可以按
         raise HttpError(403, tr("現在用外部 API，要花錢的事只能在電腦上決定。"), "forbidden")
     app.prep.choose(int(book_id), d.get("mode"), d.get("kinds", []))
     return app.prep.tell()
@@ -888,7 +918,7 @@ def story_ahead(app, req):
     on = req.json_object().get("on")
     if type(on) is not bool:
         raise HttpError(400, tr("on 不對"))
-    if on and req.device and app.rewriter.source.outside:
+    if on and req.device and who.me() == who.FIRST and app.rewriter.pays():
         raise HttpError(403, tr("現在用外部 API，要花錢的事只能在電腦上決定。"), "forbidden")
     app.story.set_ahead(on)
     return app.story.options()
@@ -928,6 +958,8 @@ def words_page(app, req):
 
 @route("POST", r"/api/engine/(start|pause)")
 def engine_do(app, req, what):
+    if who.me() != who.FIRST:  # 停了全家都不能用，而且那台電腦可能正在做別的事
+        raise HttpError(403, tr("這是主機的模型，只有它的主人能啟動或暫停。"), "forbidden")
     app.start_engine() if what == "start" else app.engine.pause()
     return app.engine_now()
 
@@ -943,6 +975,7 @@ def source_save(app, req, number=None):
     number = app.sources.save(req.json_object(), int(number) if number else None)
     if app.settings.get("source") == number:
         app.use_source(number)
+    app.permits_changed()
     return {**sources_list(app, req), "id": number}
 
 
@@ -1468,13 +1501,17 @@ def hand_info(app, req):
     return app.hand.snapshot()
 
 
-@route("POST", r"/api/hand/(pair|start|stop|forget)")
+@route("POST", r"/api/hand/(pair|start|stop|forget|share)")
 def hand_do(app, req, what):
     d = req.json_object()
     if what == "pair":
         app.hand.pair(d.get("url", ""), d.get("code", ""))
     elif what == "start":
         app.hand.start()
+    elif what == "share":
+        if not isinstance(d.get("share"), bool):
+            raise HttpError(400, tr("{0} 要是 true 或 false", "share"))
+        app.hand.share(d["share"])
     else:
         app.hand.stop(forget=what == "forget")
     return app.hand.snapshot()

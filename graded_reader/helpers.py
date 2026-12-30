@@ -6,6 +6,7 @@ import secrets
 import threading
 import time
 
+from . import who
 from .llm import QUIET_S, Cancelled, Down, Hung, ModelError
 from .text import tr
 
@@ -74,7 +75,8 @@ class Helper:
     outside = False
     port = None
 
-    def __init__(self, device, name, model, journal, on_change):
+    def __init__(self, device, name, model, journal, on_change, person=who.FIRST, share=True):
+        self.person, self.share = person, share   # 誰的電腦、是不是給全家用
         self.id, self.device, self.name, self.model, self.version = secrets.token_hex(16), device, name, model, name
         self.journal, self.on_change = journal, on_change
         self.state, self.message, self.gone = "stopped", "", False
@@ -86,7 +88,7 @@ class Helper:
         return self.state == "ready" and not self.gone
 
     def snapshot(self):
-        return {"id": self.id, "name": self.name, "state": self.state, "message": self.message, "model": self.model}
+        return {"id": self.id, "name": self.name, "state": self.state, "message": self.message, "model": self.model, "person": self.person, "share": self.share}
 
     def call(self, messages, max_tokens, note=None):
         return HelperCall(self, messages, max_tokens, (note or {}).get("temperature", 0.3))
@@ -178,7 +180,9 @@ class Helpers:
         with self._lock:
             for h in [h for h, _ in self._all.values() if h.device == device]:
                 self.drop(h)  # 同一台重新連上：舊的那一條已經沒有人了
-            h = Helper(device, name.strip()[:NAME_MAX], model[:200], self.app.journal, self._changed)
+            r = self.app.db.one("SELECT share FROM helper WHERE device_id=?", (device,))
+            h = Helper(device, name.strip()[:NAME_MAX], model[:200], self.app.journal, self._changed, self.app.lan.person_of(device), d["share"] if isinstance(d.get("share"), bool) else not r or bool(r["share"]))
+            self._keep(h)   # 先記好是誰的、給誰用，排程才不會先派了別人的工作
             self._all[h.id] = h, self.app.rewriter.join(h)
         self.app.db.run("UPDATE device SET name=? WHERE id=?", (h.name, device))  # 電腦的名稱比「Windows（Chrome）」好認
         self.app.journal.note(f"幫手連上：{h.name}　{h.model}")
@@ -193,9 +197,16 @@ class Helpers:
             raise BadHelper(tr("要重新連上主機。"), "helper_gone")
         return h
 
-    @staticmethod
-    def state(h, d):
+    def _keep(self, h):
+        self.app.db.run("INSERT INTO helper(device_id,share,added_at) VALUES(?,?,?) ON CONFLICT(device_id) DO UPDATE SET share=excluded.share", (h.device, h.share, time.time()))
+
+    def state(self, h, d):
         h.heard = time.monotonic()
+        share = d.get("share")   # 舊版的電腦不會說：照原本的
+        if isinstance(share, bool) and share != h.share:
+            h.share = share
+            self._keep(h)
+            self.app.permits_changed()
         h.set("ready" if d.get("ready") is True else "waiting", str(d.get("message") or "")[:300])
 
     def drop(self, h):

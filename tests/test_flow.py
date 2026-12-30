@@ -47,8 +47,8 @@ class Case:
         self.server = srv.make_server(self.app, 0)
         srv.serve_in_background(self.server)
         self.base = f"http://127.0.0.1:{self.server.server_port}"
-        self.br = getattr(pw, name).launch()
-        self.ctx = self.br.new_context(viewport={"width": 1100, "height": 800}, locale="zh-TW")
+        self.pw, self.errs = pw, []
+        self.browse()
         if mutant:
             file, old, new = mutant[:3]
             file = file if "/" in file else f"web/reader/{file}"
@@ -56,10 +56,14 @@ class Case:
             assert code.count(old) == 1, old
             self.spoil = lambda ctx: ctx.route(f"**/{file}", lambda r: r.fulfill(body=code.replace(old, new), content_type="text/css" if file.endswith(".css") else "text/javascript"))
             self.spoil(self.ctx)
+
+    def browse(self):
+        """開瀏覽器。"""
+        self.br = getattr(self.pw, self.name).launch()
+        self.ctx = self.br.new_context(viewport={"width": 1100, "height": 800}, locale="zh-TW")
         self.pg = self.ctx.new_page()
         self.pg.set_default_timeout(6000)
         self.pg.set_default_navigation_timeout(30000)  # Windows 上瀏覽器第一次開網頁可能要十幾秒
-        self.errs = []
         self.pg.on("pageerror", lambda e: self.errs.append(str(e) + " " + str(e.stack)[:700]) if not any(x in str(e) for x in QUIET) else None)
         self.pg.on("console", lambda m: self.errs.append(f"{m.text} {m.location.get('url')}") if m.type == "error" and not any(x in m.text for x in QUIET) else None)
 

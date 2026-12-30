@@ -307,7 +307,8 @@ export class Bar {
     this.sideSegs.right.set(s.right);
     this.again.textContent = simple ? tr`重新改寫` : tr`重新翻譯`;
     setOff(this.again, s.blocked || !s.kinds.length, s.blocked || tr`現在看的是原文`);
-    this.retry.hidden = !(s.failed || s.gaps || e.state === 'error' || e.state === 'stopped' || e.state === 'paused') || !!s.blocked;
+    const mine = e.run !== false; // 不是主人不能啟動模型，按了也沒用
+    this.retry.hidden = !(s.failed || s.gaps || mine && ['error', 'stopped', 'paused'].includes(e.state)) || !!s.blocked;
 
     // 模型沒好、眼前又是原文時講一聲；同一件事只講一次
     const why = s.original && s.engine ? s.text.replace(/，約.*$/, '') : '';
@@ -330,7 +331,7 @@ export class Bar {
 
   doRetry() {
     const s = this.last;
-    if (s.engineState.state !== 'ready') this.flow.restartEngine();
+    if (s.engineState.state !== 'ready' && s.engineState.run !== false) this.flow.restartEngine();
     else this.flow.redo(s.failed ?? this.flow.gapKeys(), 'retry');
   }
 

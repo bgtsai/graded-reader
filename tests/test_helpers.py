@@ -271,7 +271,7 @@ def settings(tmp):
     status, d = ask(base, "PUT", "/api/settings", {"helping": {"on": True, "url": "http://evil"}})
     check("頁面不能直接改借給誰", status == 400 and host.settings.get("helping") == {}, (status, d))
     check("自己這台的網址沒有幫手那幾個", ask(base, "POST", "/api/help/hello", {"protocol": 1, "name": "x", "model": "m"})[0] == 404)
-    check("看得到現在借給誰", ask(base, "GET", "/api/hand") == (200, {"state": "off", "message": "", "working": False, "url": ""}))
+    check("看得到現在借給誰", ask(base, "GET", "/api/hand") == (200, {"state": "off", "message": "", "working": False, "url": "", "share": True}))
     check("還沒配對按開始：說原因", ask(base, "POST", "/api/hand/start", {})[1].get("error") == "bad_host")
     host.settings.update({"helping": {"on": True, "url": base}})
     host.hand.resume()
