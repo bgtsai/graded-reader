@@ -396,7 +396,7 @@ class Names:
         paras = {k: segment.sentences(t, pair.book) for k, t in self.prep.texts(book_id) if found(name, t)}
         for table, names in KEYS.items():
             for k, sents in paras.items():
-                for r in self.db.all(f"SELECT * FROM {table} WHERE key=? AND level=?", (k, pair.tag)):
+                for r in self.db.all(f"SELECT * FROM {table} WHERE key=? AND (level=? OR level GLOB ?)", (k, pair.tag, f"{pair.tag}@*")):
                     out = json.loads(r["out"])
                     places.append([table, *(r[n] for n in names), [[j, t, new(t)] for j, (s, t) in enumerate(zip(sents, out)) if t and found(name, s) and new(t) != t]])
         kinds, keys = {n: answer_kind(n, pair.native) for n in ("zh", "sense")}, set()

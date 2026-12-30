@@ -12,7 +12,7 @@ from . import checks, heading, prompts, quotes, segment, who
 from .db import dumps
 from .doubt import Doubt, ask as again
 from .llm import Cancelled, Down, Hung, ModelError, Numbered
-from .packs import translated
+from .packs import aim, translated
 from .text import mark, tr
 
 ONE_REQUEST_WORDS = 800   # 一次最多送這麼多字（8192 token 裝得下，超長的段落分幾次）
@@ -178,13 +178,17 @@ class Plan:
         self.book_id = d.get("book_id") if isinstance(d.get("book_id"), int) else None
         self.pair = pair_of(self.book_id)
         self.level = d.get("level")
-        if self.level not in self.pair.levels:
+        if not self.pair.can(self.level):
             bad(tr("level 不對"))
         show = d.get("show", ["simple"])
         if not isinstance(show, list) or not show or not all(x in ("simple", "zh") for x in show):
             bad(tr("show 不對"))
-        # 畫面上要的東西，前面的先做：改寫能讓人先讀下去，中文隨後補
-        self.show = [lv for name, lv in (("simple", self.level), ("zh", self.pair.tag)) if name in show and lv in self.pair.work]
+        # 畫面上最多兩份：simple 是第 1 格（level）、zh 是第 2 格（other，沒給＝母語的翻譯），各自可以是任何一份（語言＋難度）
+        self.other = d.get("other") or self.pair.tag
+        if d.get("other") and not self.pair.can(self.other):
+            bad(tr("level 不對"))
+        # 前面的先做：改寫能讓人先讀下去，中文隨後補
+        self.show = list(dict.fromkeys(lv for name, lv in (("simple", self.level), ("zh", self.other)) if name in show and self.pair.can(lv)))
         if not self.show:
             bad(tr("這本書就是母語寫的，沒有翻譯"))
         self.title = str(d.get("title", ""))[:300]
@@ -207,7 +211,7 @@ class Plan:
 
     def worth(self, i, level):
         """太短的不用改寫，但翻中文時一個字也要翻。"""
-        return self.paras[i]["words"] >= (1 if level == self.pair.tag else segment.MIN_WORDS)
+        return self.paras[i]["words"] >= (1 if translated(level) else segment.MIN_WORDS)
 
     def order(self, s):
         """[(階段, 難度, 段落編號)]，前面的先做。"""
@@ -227,7 +231,7 @@ class Plan:
                     add(stage, lv, [page])
         shown("now", self.pages[:1])
         shown("next", self.pages[1:1 + first])
-        levels = self.pair.levels
+        levels = self.pair.near(self.level)
         at = levels.index(self.level)
         for d in range(1, (s["near_levels"] if self.level in self.show else 0) + 1):
             for j in (at - d, at + d):
@@ -420,7 +424,7 @@ class Rewriter:
             self._seats.setdefault(device, Seat()).next = plan
             self._make_room("要改寫了", lambda lane: lane.idling, plan.person)
             keys = [p["key"] for p in plan.paras]
-            for lv in plan.pair.work:
+            for lv in dict.fromkeys([*plan.pair.work, *plan.show, *(plan.pair.near(plan.level))]):
                 self._have.setdefault((plan.pair.id, lv), set()).update(self.store.have(keys, lv, plan.pair))
                 self._own(plan.person, plan.pair, lv)
             self._cv.notify_all()
@@ -556,10 +560,11 @@ class Rewriter:
     def hush(self, keys, level, change):
         """這些段落的這一種先停手（寫到一半的丟掉、正在做的停下來重做），拿著鎖做 change()。改譯名用。"""
         with self._cv:
-            for lane in self._handling(keys, level):
+            same = {level, *(x for x in [k[1] for k in self._partial] + [lane.running["level"] for lane in self.lanes if lane.running] if aim(x)[0] == level)}   # 指定難度的也用同一份人名表
+            for lane in dict.fromkeys(lane for x in same for lane in self._handling(keys, x)):
                 lane.running["dropped"] = True
                 self._interrupt("改了譯名", lane)
-            for k in [k for k in self._partial if k[1] == level and k[0] in keys]:
+            for k in [k for k in self._partial if k[1] in same and k[0] in keys]:
                 del self._partial[k]
             out = change()
             self._cv.notify_all()
@@ -711,7 +716,7 @@ class Rewriter:
             # 剩幾秒說的是正在等的那一樣：改寫先好就能先讀
             eta = next((words * self.rate[translated(lv)] for lv, words in left.items() if words), 0)
             return {"level": plan.level, "show": plan.show, "sentences": total, "done": done, "ahead": ahead, "eta_s": round(eta),
-                    "failed": failed(plan.level) if plan.level in plan.show else [], "failed_zh": failed(plan.pair.tag) if plan.pair.tag in plan.show else []}
+                    "failed": failed(plan.level) if plan.level in plan.show else [], "failed_zh": failed(plan.other) if plan.other in plan.show else []}
 
     def stats(self):
         rows = self.db.all("SELECT seconds, words FROM batch WHERE status='ok' ORDER BY id DESC LIMIT 20")
@@ -721,7 +726,7 @@ class Rewriter:
 
     # ---- 內部 ----
     def _past_rate(self, chinese):
-        r = self.db.one("SELECT sum(seconds) s, sum(words) w FROM (SELECT seconds, words FROM batch WHERE status='ok' AND (level='ZH' OR level LIKE 'T-%')=? ORDER BY id DESC LIMIT 20)", (chinese,))
+        r = self.db.one("SELECT sum(seconds) s, sum(words) w FROM (SELECT seconds, words FROM batch WHERE status='ok' AND (level='ZH' OR level LIKE 'ZH@%' OR level LIKE 'T-%')=? ORDER BY id DESC LIMIT 20)", (chinese,))
         return r["s"] / r["w"] if r and r["w"] else DEFAULT_RATE
 
     def _own(self, person, pair, level):
@@ -1049,8 +1054,8 @@ class Rewriter:
         system = self.prompts.system(level, plan.pair, whose=own)  # 一批從頭到尾用同一份，做到一半改了提示詞也不會記錯版本
         model, version, context = lane.engine.model, prompts.version_of(system), self._context(job)
         job.update(system=system, version=version, model=model, names={}, held={}, hold=False, doubt={}, again=not lane.engine.outside, result={})  # again＝可疑的句子要不要重送（外部 API 要錢，只記下來）；result＝已經存檔的句子，寫紀錄用
-        if self.names and level == plan.pair.tag:
-            job.update(names=self.names.of(plan.book_id, [u[2] for u in job["units"]], plan.pair), hold=job["retries"] > 0 and not lane.engine.outside)  # 外部 API 重送要錢，不為了人名重送
+        if self.names and translated(level):
+            job.update(names=self.names.of(plan.book_id, [u[2] for u in job["units"]], plan.pair.to(level)), hold=job["retries"] > 0 and not lane.engine.outside)  # 外部 API 重送要錢，不為了人名重送
         with self._cv:
             lane.running = job
             self._take_over(job, model)
@@ -1123,11 +1128,11 @@ class Rewriter:
     def _request(self, lane, level, units, context, attempts, fresh):
         """送一次。寫完的句子邊收邊放進 partial；fresh＝重送，比原本完整才換掉。"""
         sents = [re.sub(r"\s*\[\d+\]", "", u[2]) for u in units]  # 原文的註腳號碼會跟句子編號混在一起
-        job, pair, own = lane.running, lane.running["plan"].pair, lane.running["own"]
+        job, pair, own = lane.running, lane.running["plan"].pair.to(level), lane.running["own"]   # 翻成別種語言時，pair.native 就是那種語言
         texts = {p["key"]: p["sents"] for p in job["plan"].paras}
         labels = {n: no for n, u in enumerate(units, 1) if u[1] == 0 and (no := heading.label(texts[u[0]]))}  # 號碼跟名稱同一句的：只送名稱
         sents = [s[len(labels[n]):].strip() if n in labels else s for n, s in enumerate(sents, 1)]
-        chinese = level == pair.tag and self.names is not None
+        chinese = translated(level) and self.names is not None
         ask = self.names.unknown(job["plan"].book_id, sents, pair) if chinese and not fresh else set()
         parser = Numbered(len(units), zero=bool(ask))
         count = sum(segment.words(s, pair.book) for s in sents)
@@ -1142,7 +1147,7 @@ class Rewriter:
         got = {}
 
         def take(found):
-            if level == pair.tag and pair.native.post == "zh-hant" and self.dict:
+            if translated(level) and pair.native.post == "zh-hant" and self.dict:
                 found = {n: self.dict.traditional(t) for n, t in found.items()}
             found = {n: heading.put(labels[n], t) if n in labels else t for n, t in found.items()}
             if job["names"]:
@@ -1197,7 +1202,7 @@ class Rewriter:
                 sents = next(p["sents"] for p in plan.paras if p["key"] == key)
                 if (key, len(sents) - 1) not in job["result"]:
                     continue
-                out = [quotes.fix(level, s, change[key, j], plan.pair.book, plan.pair.native) if (key, j) in change else job["result"][key, j] for j, s in enumerate(sents)]
+                out = [quotes.fix(level, s, change[key, j], plan.pair.book, plan.pair.to(level).native) if (key, j) in change else job["result"][key, j] for j, s in enumerate(sents)]
                 self.store.save(key, level, job["model"], job["version"], out, job["own"])
                 if self.on_chinese:
                     self.on_chinese(sents, out, job["model"], job["version"], plan.pair, job["own"])
@@ -1215,7 +1220,7 @@ class Rewriter:
     def _sure(self, job, units, sents, n, text, got, fresh):
         """看起來漏了、對錯行的句子先扣著，重送一次（doubt.py）；重送完沒有比較好就用原本的。"""
         key, level = units[n - 1][:2], job["level"]
-        odd = self.doubt.look(level, sents[n - 1], text, job["plan"].pair, (sents[n - 2], got.get(n - 1, "")) if n > 1 else ("", ""))
+        odd = self.doubt.look(level, sents[n - 1], text, job["plan"].pair.to(level), (sents[n - 2], got.get(n - 1, "")) if n > 1 else ("", ""))
         if not fresh:
             if odd:
                 job["doubt"][key] = {"why": odd, "was": text}
@@ -1260,7 +1265,7 @@ class Rewriter:
         sents = next(p["sents"] for p in plan.paras if p["key"] == key)
         if len(part) < len(sents) and not gaps:
             return
-        out = [quotes.fix(level, s, part.get(j), plan.pair.book, plan.pair.native) for j, s in enumerate(sents)]
+        out = [quotes.fix(level, s, part.get(j), plan.pair.book, plan.pair.to(level).native) for j, s in enumerate(sents)]
         self.store.save(key, level, job["model"], version, out, own)
         if level == plan.pair.tag and self.on_chinese:
             self.on_chinese(sents, out, job["model"], version, plan.pair, own)

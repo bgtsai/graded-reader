@@ -10,7 +10,7 @@ import traceback
 
 from . import paras, prompts, segment, who
 from .books import NotFound
-from .packs import translated
+from .packs import aim, translated
 from .rewrite import Plan
 from .settings import sides_of
 from .text import tr
@@ -67,7 +67,7 @@ class Outline:
         have = rewriter.count(kind, self.pair, person)
         got = self._shares.get((person, kind))
         if not got or got[0] != have:  # 沒有新做好的就不用重算
-            least = 1 if kind == self.pair.tag else segment.MIN_WORDS
+            least = 1 if translated(kind) else segment.MIN_WORDS
             worth = [(k, n) for k, n in zip(self.keys, self.words) if n >= least]
             got = self._shares[person, kind] = (have, sum(n for k, n in worth if rewriter.has(k, kind, self.pair, person)), sum(n for _, n in worth))
         return got[1:]
@@ -194,9 +194,9 @@ class Prep:
 
     def _mine(self):
         rows = self.db.all(
-            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice, h.value AS hold, f.value AS first, v.value AS view, g.value AS lang FROM my_book b"
+            "SELECT b.id, b.title, b.info, b.read_at, p.value AS position, l.value AS level, a.value AS at_key, c.value AS choice, h.value AS hold, f.value AS first, v.value AS view, g.value AS lang, w.value AS versions FROM my_book b"
             " LEFT JOIN my_state p ON p.book_id=b.id AND p.key='position' LEFT JOIN my_state l ON l.book_id=b.id AND l.key='level'"
-            " LEFT JOIN my_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN my_state c ON c.book_id=b.id AND c.key='prep' LEFT JOIN my_state h ON h.book_id=b.id AND h.key='prep_hold' LEFT JOIN my_state f ON f.book_id=b.id AND f.key='prep_first' LEFT JOIN my_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN my_state g ON g.book_id=b.id AND g.key='lang'"
+            " LEFT JOIN my_state w ON w.book_id=b.id AND w.key='versions' LEFT JOIN my_state a ON a.book_id=b.id AND a.key='prep_at' LEFT JOIN my_state c ON c.book_id=b.id AND c.key='prep' LEFT JOIN my_state h ON h.book_id=b.id AND h.key='prep_hold' LEFT JOIN my_state f ON f.book_id=b.id AND f.key='prep_first' LEFT JOIN my_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN my_state g ON g.book_id=b.id AND g.key='lang'"
             " WHERE b.on_shelf=1 ORDER BY b.read_at IS NULL, b.read_at DESC, b.added_at DESC, b.id DESC")
         out = []
         for r in rows:
@@ -207,8 +207,10 @@ class Prep:
             pair = self.books.packs.pair(code)
             position, grade = json.loads(r["position"]) if r["position"] else None, self.books.grade_of(r)
             fraction = (position or {}).get("fraction") or 0
-            out.append({"person": who.me(), "id": r["id"], "title": r["title"], "looked": self.books.looked(info), "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
-                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": self.books.level_of(r) or self.books.packs.level(pair.book), "own": bool(self.books.level_of(r) or r["view"]), "pair": pair, "grade": grade["level"] if grade else "",
+            level = self.books.level_of(r) or self.books.packs.level(pair.book)
+            two = self.books.versions(pair, level, json.loads(r["versions"]) if r["versions"] else None)
+            out.append({"person": who.me(), "two": two, "id": r["id"], "title": r["title"], "looked": self.books.looked(info), "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
+                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": level, "own": bool(self.books.level_of(r) or r["view"]), "pair": pair, "grade": grade["level"] if grade else "",
                         "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0, "view": json.loads(r["view"]) if r["view"] else ""})
         return sorted(out, key=lambda b: -b["first"])  # 沒排過的都是 0，順序不變
 
@@ -234,18 +236,20 @@ class Prep:
     def choose(self, book_id, mode, kinds):
         """使用者在書架上決定這本書要處理什麼。"""
         pair = self.books.pair(book_id)
-        if mode not in MODES or not isinstance(kinds, list) or not all(k in pair.work for k in kinds) or (mode == "pick" and not kinds):
+        if mode not in MODES or not isinstance(kinds, list) or not all(pair.can(k) for k in kinds) or (mode == "pick" and not kinds):
             raise BadChoice(tr("要處理什麼不對"))
         self._choose(book_id, mode, kinds)
         self._again()
 
     def _choose(self, book_id, mode, kinds):
-        self.books.set_state(book_id, {"prep": {"mode": mode, "kinds": [k for k in self.books.pair(book_id).work if k in kinds], "paid": self.rewriter.costs()}})
+        order = self.books.pair(book_id).work    # 照由簡到難，不照點的先後；別種語言的接在後面
+        kinds = [*(k for k in order if k in kinds), *dict.fromkeys(k for k in kinds if k not in order)]
+        self.books.set_state(book_id, {"prep": {"mode": mode, "kinds": kinds, "paid": self.rewriter.costs()}})
 
     def drop(self, book_id, kind, back=False):
         """刪掉這本書做好的（和做到一半的）某一種；back＝復原。刪的那一種也不再準備，不然馬上又重做。"""
         b, keys = next((b for b in self._own() if b["id"] == book_id), None), [k for k, _ in self.sizes(book_id)]
-        if not b or kind not in b["pair"].work:
+        if not b or not b["pair"].can(kind):
             raise BadChoice(tr("沒有這一種。"))
         if not back and kind in self.kinds(b):  # 先改要做什麼，正在做的那批才不會再被挑出來
             rest = [k for k in self.kinds(b) if k != kind]
@@ -262,7 +266,7 @@ class Prep:
     def own(self, book_id, kind, do):
         """只有自己看得到的那一份：drop 刪掉、restore 復原、share 換成大家共用、unshare 換回來。"""
         b, texts = next((b for b in self._own() if b["id"] == book_id), None), dict(self.texts(book_id))
-        if not b or kind not in b["pair"].work:
+        if not b or not b["pair"].can(kind):
             raise BadChoice(tr("沒有這一種。"))
         if do in ("share", "unshare"):
             if who.me() != who.FIRST:
@@ -368,11 +372,20 @@ class Prep:
     def kinds(self, book):
         mode = self.mode(book)
         if mode != "auto":
-            return [k for k in book["choice"]["kinds"] if k in book["pair"].work] if mode == "pick" else []
+            return [k for k in book["choice"]["kinds"] if book["pair"].can(k)] if mode == "pick" else []
         s = self._as(book["person"], self.settings.all)
         sides = sides_of(s, book["pair"].book.code)
         no_simple = self.plain(book) or book["view"] == "original" or book["view"] != "rewrite" and s["mode"] in ("compare", "zh") and "simple" not in sides
-        return ([] if no_simple else [book["level"]]) + ([book["pair"].tag] if not book["pair"].same and ("zh" in sides or s["mode"] == "zh") else [])
+        first, second = book["two"]
+        if translated(first):   # 第 1 份也是翻譯：跟原文多難沒有關係，看得到就做
+            no_simple = book["view"] == "original" or s["mode"] in ("compare", "zh") and "simple" not in sides
+        return list(dict.fromkeys(([] if no_simple else [first]) + ([second] if second and ("zh" in sides or s["mode"] == "zh") else [])))
+
+    def every(self, book):
+        """這本書書架上要數的每一份：自己母語的那幾種，加上現在看的兩份、同一種語言的其他難度、親手選過的。"""
+        pair = book["pair"]
+        more = [k for one in book["two"] if translated(one) and one != pair.tag for k in [aim(one)[0], *pair.near(one)]]
+        return list(dict.fromkeys([*pair.work, *more, *(k for k in book["choice"].get("kinds", []) if pair.can(k))]))
 
     def _loop(self):
         while not self._stop:
@@ -407,8 +420,8 @@ class Prep:
                     self._out[b["id"]] = old
             if old and b["person"] not in old.known:
                 if not old.known:
-                    self.rewriter.know(old.keys, old.pair.work, old.pair)  # 之後新做好的 rewrite.py 自己會記
-                old.look_bin(self.rewriter.store, old.pair.work, b["person"])
+                    self.rewriter.know(old.keys, self.every(b), old.pair)  # 之後新做好的 rewrite.py 自己會記
+                old.look_bin(self.rewriter.store, self.every(b), b["person"])
                 old.known.add(b["person"])
             if b["first"] and not b["hold"] and old and self._count(b, old)[0] >= self._count(b, old)[1]:
                 self._as(b["person"], lambda b=b: self.books.set_state(b["id"], {"prep_first": None}))
@@ -489,7 +502,7 @@ class Prep:
         return None
 
     def _todo(self, o, i, kind, lane, person):
-        return o.words[i] >= (1 if kind == o.pair.tag else segment.MIN_WORDS) and self.rewriter.lacks(o.keys[i], kind, o.pair, lane, person)
+        return o.words[i] >= (1 if translated(kind) else segment.MIN_WORDS) and self.rewriter.lacks(o.keys[i], kind, o.pair, lane, person)
 
     def jumping(self, plan):
         """使用者要別本先做。"""
@@ -532,8 +545,8 @@ class Prep:
         with self._lock:
             known = [(b, self._out.get(b["id"])) for b in self._list if b["person"] == me]
         # 書架上每一本各種做了多少：{書號: {mode, kinds 要做的, share {難度: [做好的字數, 全部字數]}}}
-        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "level": b["level"], "own": b["own"], "grade": b["grade"], "plain": self.plain(b), "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter, me) for k in o.pair.work}, "gone": {k: n for (p, k), n in o.gone.items() if n and p == me},
-                                "mine": {k: n for k in o.pair.work if any(n := o.mine(k, self.rewriter, me))}} for b, o in known if o and me in o.known and o.total}
+        detail = {b["id"]: {"mode": self.mode(b), "kinds": self.kinds(b), "two": b["two"], "level": b["level"], "own": b["own"], "grade": b["grade"], "plain": self.plain(b), "view": b["view"], "hold": b["hold"], "finished": b["done"] and self.mode(b) == "auto", "share": {k: o.share(k, self.rewriter, me) for k in self.every(b)}, "gone": {k: n for (p, k), n in o.gone.items() if n and p == me},
+                                "mine": {k: n for k in self.every(b) if any(n := o.mine(k, self.rewriter, me))}} for b, o in known if o and me in o.known and o.total}
         more = {"detail": detail, "rate": {"simple": round(self.rewriter.rate[False], 4), "zh": round(self.rewriter.rate[True], 4)}}
         if not self.on:
             return {"state": "off", "books": {}, **more}

@@ -1,6 +1,8 @@
 """改寫結果的檢查。只記錄，不自動重送（漏句除外，那個在 rewrite.py 處理）。"""
 import re
 
+from .packs import translated
+
 
 WORD = re.compile(r"[A-Za-z]+(?:['’-][A-Za-z]+)*")
 HAN = re.compile(r"[\u3400-\u9fff]")
@@ -26,7 +28,7 @@ def inspect(level, source, output, dictionary, pair):
     text = " ".join(o for o in output if o)
     before = " ".join(source)
     people = names(source, pair.book.titles)
-    if level == pair.tag:  # 數字多半寫成國字，不檢查
+    if translated(level):  # 數字多半寫成國字，不檢查
         return {
             "sentences": len(source),
             "missing": [i for i, o in enumerate(output, 1) if not o],

@@ -20,7 +20,7 @@ FLAG = re.compile(r"[a-z]{2}")
 ISO3 = re.compile(r"[a-z]{3}")
 CODE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}")
 LEVEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9+.-]{0,11}")
-TAG = re.compile(r"ZH|T-[A-Za-z0-9-]{2,20}")
+TAG = re.compile(r"(ZH|T-[A-Za-z0-9-]{2,20})(?:@([A-Za-z0-9]{1,12}))?")   # 翻譯存成什麼代碼；@ 後面是指定的難度，沒有＝自動
 LETTERS = ("ascii", "any", "char")   # 只算 A～Z／任何文字、照空格分／沒有空格，算字元
 SCRIPTS = ("han", "latin", "kana", "hangul", "cyrillic", "greek", "thai", "arabic", "hebrew", "devanagari")
 POSTS = ("zh-hant",)                 # 程式內建的處理，包裡只能寫名字
@@ -236,15 +236,62 @@ def upgrade(*parts):
 
 class Pair:
     """一本書要怎麼處理：書的語言＋母語。levels＝可以改寫成的，work＝排程與存檔的種類（加上翻譯）。"""
-    def __init__(self, book, native):
+    def __init__(self, book, native, natives=None, books=None):
         self.book, self.native, self.tag = book, native, native.tag
         self.id = f"{book.code}/{native.code}"
         self.same = book.code.split("-")[0] == native.code.split("-")[0]     # 書就是母語寫的：只有改寫，沒有翻譯
         self.levels, self.work = book.levels, [*book.levels, *([] if self.same else [native.tag])]
+        self._natives, self._books, self._to = natives or {native.code: native}, books or {book.code: book}, {}
 
     def slot(self, kind):
-        """這一種提示詞改過的存在哪一格：改寫只跟書的語言有關，其他的跟兩邊都有關。"""
-        return f"{self.book.code}/{kind}" if kind in self.levels else f"{self.id}/{kind}"
+        """這一種提示詞改過的存在哪一格：改寫只跟書的語言有關，其他的跟兩邊都有關。翻譯各級共用一格（指定難度的那一段是程式接的）。"""
+        if kind in self.levels:
+            return f"{self.book.code}/{kind}"
+        return f"{self.to(kind).id}/{aim(kind)[0]}" if translated(kind) else f"{self.id}/{kind}"
+
+    # 一份＝語言＋難度，代碼：B1＝改寫、ZH／T-ja＝翻譯（難度自動）、ZH@B1／T-ja@N3＝翻譯成那種語言的那一級
+    def to(self, kind):
+        """做這一份時，母語換成要翻成的那種語言：人名表、引號、漏詞檢查、提示詞都拿它。改寫、自己母語的就是自己。"""
+        tag = aim(kind)[0]
+        if not tag or tag == self.tag:
+            return self
+        if tag not in self._to:
+            self._to[tag] = Pair(self.book, next(n for n in self._natives.values() if n.tag == tag), self._natives, self._books)
+        return self._to[tag]
+
+    def can(self, kind):
+        """做不做得到這一份：那種語言有翻譯的提示詞、不是書自己的語言，指定難度的還要有那一級。"""
+        if not isinstance(kind, str):
+            return False
+        tag, level = aim(kind)
+        if not tag:
+            return kind in self.levels
+        native = next((n for n in self._natives.values() if n.tag == tag), None)
+        return bool(native) and not self.to(kind).same and (not level or level in self.steps(tag))
+
+    def steps(self, tag):
+        """翻成這種語言可以指定哪幾級。那種語言的包沒有 book 的只有自動。"""
+        book = self._books.get(self.to(tag).native.code)
+        return book.levels if book else []
+
+    def rules(self, kind):
+        """指定難度的翻譯：接在提示詞後面的那一段。"""
+        level = aim(kind)[1]
+        if not level:
+            return ""
+        book = self._books[self.to(kind).native.code]
+        return f"\nWrite it for a learner of {book.name} at level {level}. Where the rules below speak of the original or the source, they mean the {self.book.name} sentence. Level rules: {book.rules[level]}"
+
+    def near(self, kind):
+        """同一種語言由簡單到難的每一份，換難度時先備著的。難度自動的沒有。"""
+        tag, level = aim(kind)
+        return self.levels if not tag else [f"{tag}@{x}" for x in self.steps(tag)] if level else [kind]
+
+
+def aim(kind):
+    """一份的代碼 → (翻譯的代碼, 指定的難度)。改寫是 ("", "")，難度自動的第二個是空的。"""
+    m = TAG.fullmatch(kind)
+    return (m[1], m[2] or "") if m else ("", "")
 
 
 def translated(level):
@@ -305,7 +352,7 @@ class Packs:
         """沒有給、或那個包不在了：當成英文。"""
         book, native = self.books.get(code) or self.books["en"], self.native
         if (book.code, native.code) not in self._pairs:
-            self._pairs[book.code, native.code] = Pair(book, native)
+            self._pairs[book.code, native.code] = Pair(book, native, self.natives, self.books)
         return self._pairs[book.code, native.code]
 
     def of_tag(self, tag):

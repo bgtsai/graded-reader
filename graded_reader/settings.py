@@ -51,6 +51,7 @@ SPEC = {
     "key_compare": _text("\\"), "key_swap": _text("Enter"),
     "compare_left": _enum("simple", SIDES),
     "compare_right": _enum("original", SIDES),
+    "versions": {"default": {}, "type": "json"},  # 每種語言的書平常看哪兩份（語言＋難度）：{"en": ["", "T-ja@N3"]}，代碼看 packs.aim()；空的＝照原本的（第 1 份是 levels 的那一級，第 2 份是母語的翻譯）。用 books.versions() 拿
     "sides": {"default": {}, "type": "json"},  # 對照時每種語言的書左右放什麼：{"en": ["simple", "zh"]}，沒有的照上面兩個（一律用 sides_of()）
     "compare_ratio": _int(50, 30, 70),      # 左欄佔的 %
     "compare_gap": _int(48, 16, 160), "compare_margin": _int(48, 0, 200),
@@ -99,7 +100,7 @@ SPEC = {
 
 # 每個人各自的；其他的（母語、勾選的語言、模型、書庫、要備幾頁、提示詞…）全家同一份，由管理者決定
 PERSONAL = {k for k in SPEC if k.startswith(("compare_", "key_", "review_", "story_", "shelf_", "library_")) and k != "library_path"} | {
-    "script", "levels", "mode", "single", "sides", "mark_seconds", "redo_on_back", "hover_sentence", "auto_add", "tips_seen", "reader", "prep", "prompts_mine"}
+    "script", "levels", "versions", "mode", "single", "sides", "mark_seconds", "redo_on_back", "hover_sentence", "auto_add", "tips_seen", "reader", "prep", "prompts_mine"}
 
 
 def sides_of(values, code):

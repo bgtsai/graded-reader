@@ -44,7 +44,7 @@ OPEN = re.compile(r"/pair|/text\.js|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f
 # 每台裝置各自記的設定；其他的共用
 OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "sides", "mode", "single", "tips_seen", "shelf_sort", "shelf_lang", "shelf_fold", "library_fold", "shelf_rows", "library_rows", "shelf_hide", "review_way", "review_type", "hover_sentence", "script"}
 OWN_FRESH = {"reader", "review_type", "tips_seen"}  # 第一次用時不沿用電腦的：電腦大螢幕的排版放到平板、手機上不合適
-SHARED = {"levels", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "mark_seconds",
+SHARED = {"levels", "versions", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "mark_seconds",
           "redo_on_back", "review_day", "story_genres", "story_size", "auto_add"}
 HIDDEN = {k for k in SPEC if k.endswith("_path")} | {"port", "helping", "follow_host"}
 

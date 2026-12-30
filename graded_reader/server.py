@@ -388,7 +388,7 @@ def own_values(values):
 
 def merged(d, now):
     """每種語言各記各的設定只送改到的那幾種，其他語言的留著。"""
-    return {**d, **{k: {**now[k], **check(k, d[k])} for k in ("levels", "sides") if k in d}}
+    return {**d, **{k: {**now[k], **check(k, d[k])} for k in ("levels", "sides", "versions") if k in d}}
 
 
 def fits(app, d):
@@ -399,6 +399,9 @@ def fits(app, d):
         raise BadSetting(tr("沒有這種語言。"))
     for code, level in (check("levels", d["levels"]) if "levels" in d else {}).items():
         if code in app.packs.books and level not in app.packs.books[code].levels:
+            raise BadSetting(tr("沒有這個難度。"))
+    for code, two in (check("versions", d["versions"]) if "versions" in d else {}).items():
+        if code not in app.packs.books or not isinstance(two, list) or len(two) != 2 or not all(x == "" or app.packs.pair(code).can(x) for x in two):
             raise BadSetting(tr("沒有這個難度。"))
     for two in (check("sides", d["sides"]) if "sides" in d else {}).values():
         if not isinstance(two, list) or len(two) != 2 or two[0] == two[1] or any(x not in SIDES for x in two):
@@ -1341,7 +1344,7 @@ def split(app, req):
 
 def keys_level(app, d):
     keys, level, pair = d.get("keys"), d.get("level"), app.books.pair(d.get("book_id"))
-    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys) or level not in pair.work:
+    if not isinstance(keys, list) or not all(isinstance(k, str) for k in keys) or not pair.can(level):
         raise HttpError(400, tr("keys 或 level 不對"))
     return keys, level, pair
 
@@ -1391,7 +1394,7 @@ def add_feedback(app, d):
     kind, level, key = d.get("kind"), d.get("level"), d.get("key", "")
     number, book = d.get("sentence"), d.get("book_id")
     pair = app.books.pair(book)
-    if kind not in ("redo", "retry", "level", "report") or level not in pair.work or not isinstance(key, str):
+    if kind not in ("redo", "retry", "level", "report") or not pair.can(level) or not isinstance(key, str):
         raise HttpError(400, tr("回報的內容不對"))
     # 記的是畫面上那一份改寫用的模型與提示詞，不一定是目前設定的
     shown = app.rewriter.store.get([key], level, app.engine.model, app.prompts.version(level, pair)).get(key, {})

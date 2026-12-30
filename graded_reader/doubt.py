@@ -5,6 +5,7 @@ import unicodedata
 
 from . import segment
 from .epub import SCRIPT
+from .packs import translated
 
 LEAST_WORDS = 8          # 比這短的句子不看長度、不看名詞
 SHORT = 0.35             # 做好的字數不到原文的這麼多＝漏了一大段（沒有空格的語言兩個字算一個，見 segment.words）
@@ -109,7 +110,7 @@ class Doubt:
 
     def look(self, level, source, out, pair, before=("", "")):
         """回傳 [(原因, [是什麼])]，空的＝不可疑。before＝這一批的上一句（原文, 做好的）。"""
-        turn = level == pair.tag                                       # 翻譯，不是改寫
+        turn = translated(level)                                       # 翻譯，不是改寫
         script = pair.native.script if turn else {"ascii": "latin"}.get(pair.book.look, pair.book.look)
         han, words, found = script in ("han", "kana"), segment.words(source, pair.book), []
         if lost := numbers(source, out, han):

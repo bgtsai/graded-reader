@@ -4,7 +4,7 @@ import hashlib
 import time
 
 from . import who
-from .packs import PAIR, TEXT_MAX
+from .packs import PAIR, TEXT_MAX, aim, translated
 from .segment import normal
 from .text import tr
 
@@ -44,14 +44,15 @@ def default(kind, pair):
         return pair.book.prompts[kind]
     if kind == STORY:
         return STORY_TEXT.replace("{BOOK}", pair.book.name)
-    name = {pair.tag: "translate", SENSE: "sense", SENTENCE: "sentence"}[kind]
-    return pair.native.prompts[name].replace("{BOOK}", pair.book.name)
+    if translated(kind):
+        return pair.to(kind).native.prompts["translate"].replace("{BOOK}", pair.book.name) + pair.rules(kind)
+    return pair.native.prompts[{SENSE: "sense", SENTENCE: "sentence"}[kind]].replace("{BOOK}", pair.book.name)
 
 
 def locked(kind, pair):
     if kind in pair.book.prompts:
         return REWRITE_LINES
-    if kind == pair.tag:
+    if translated(kind):
         return TRANSLATE_LINES
     if kind == STORY:
         return STORY_LINES
@@ -83,7 +84,7 @@ class Prompts:
         for x in dict.fromkeys((who.me() if whose is None else whose, 0)):
             t = self._entry(kind, pair, x).get("text")
             if isinstance(t, str) and t:
-                return t
+                return t + (pair.rules(kind) if translated(kind) else "")
         return default(kind, pair)
 
     def system(self, kind, pair, text=None, whose=None):
@@ -94,7 +95,9 @@ class Prompts:
 
     def _only(self, kind, pair, whose):
         """要重做時，算數的版本。原本的提示詞換了新版時，以前按的〔重做〕就不算了，不然永遠做不完。"""
-        v = self._entry(kind, pair, whose).get("only")
+        v, (tag, level) = self._entry(kind, pair, whose).get("only"), aim(kind)
+        if level:   # 各級共用一格，記的是難度自動的版本：那一份要重做，指定難度的也要
+            return self.version(kind, pair, whose=whose) if v and v == self.version(tag, pair, whose=whose) else None
         return v if v and v == self.version(kind, pair, whose=whose) else None
 
     def apart(self, kind, pair, person):
@@ -159,7 +162,7 @@ def tail(text, count=CONTEXT_WORDS):
 
 def messages(level, sentences, pair, context="", system=None, names="", ask=""):
     """system 沒給＝原本的提示詞。names＝用得到的人名怎麼寫、ask＝請它多寫一行回報（names.py）；放在這裡，提示詞的版本才不會變。"""
-    verb = "translate" if level == pair.tag else "rewrite"
+    verb = "translate" if translated(level) else "rewrite"
     # 長句拆成幾句時跑到下一個號碼，後面整串都錯行。寫在這裡，提示詞的版本才不會變
     body = f"{verb.capitalize()} these sentences:\n" + "\n".join(f"[{i}] {s}" for i, s in enumerate(sentences, 1)) + "\n\nIf one sentence becomes two or more, keep them all on one line after its own number." + ask
     if names:

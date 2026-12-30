@@ -89,9 +89,10 @@ BRACED = re.compile(r"\{([^{}]*)\}")
 
 
 def fix(level, source, out, book, native):
+    from .packs import translated   # packs 會用到這支，不能在最上面 import
     if out and "{" in out and "{" not in source:   # 模型有時把名詞寫成 {校長}（法文翻中文時看過），原句沒有大括號就拿掉
         out = BRACED.sub(r"\1", out)
-    return tidy_other(source, out, book.quotes, native.quotes) if level == native.tag else tidy(source, out, book.quotes)
+    return tidy_other(source, out, book.quotes, native.quotes) if translated(level) else tidy(source, out, book.quotes)
 
 
 def repair(con):

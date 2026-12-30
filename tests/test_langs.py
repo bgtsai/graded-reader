@@ -241,7 +241,7 @@ MUTANTS = [
     ("graded_reader/segment.py", "import hashlib\n", "import hashlib  # 對照\n", None),
     ("graded_reader/segment.py", 'return "" if book.code == "en" else f"{book.code}\\n"', 'return ""', "身分不同"),
     ("graded_reader/words.py", 'key = name.lower() if book.code == "en" else f"{book.code}:{name.lower()}"', "key = name.lower()", "單詞本分開記"),
-    ("graded_reader/packs.py", 'return f"{self.book.code}/{kind}" if kind in self.levels else f"{self.id}/{kind}"', "return kind", "別種不動"),
+    ("graded_reader/packs.py", '            return f"{self.book.code}/{kind}"\n', "            return kind\n", "別種不動"),
     ("graded_reader/books.py", "return level if code and level in self.packs.books[code].levels else None", "return level", "測試中斷"),
     ("graded_reader/settings.py", "            if r:\n", "            if False:\n", "以前的難度"),
     ("graded_reader/prompts.py", 'if any("/" not in k for k in old):', "if False:", "以前改過的提示詞"),

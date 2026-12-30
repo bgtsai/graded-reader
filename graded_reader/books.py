@@ -175,6 +175,13 @@ class Books:
             r = None
         return self.packs.pair(self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None) if r else None)
 
+    def versions(self, pair, level, own=None):
+        """這本書看哪兩份：(第 1 份, 第 2 份)，沒有的是空字串。level＝現在的難度；own＝這本單獨選的（book_state 的 versions）。
+        語言包拿掉了、級數不見了的就當成沒選過。"""
+        usual = self.packs.settings.get("versions").get(pair.book.code) or ["", ""]
+        first, second = (next((x for x in (mine, theirs) if x and pair.can(x)), "") for mine, theirs in zip(own or ["", ""], usual))
+        return first or level, second or ("" if pair.same else pair.tag)
+
     def speaks(self, book_id):
         """這本書的語言有沒有語言包（圖片書、認不出語言的沒有）。"""
         r = self.get(book_id)

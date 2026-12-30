@@ -151,7 +151,7 @@ MUTANTS = [
 ]
 
 
-def mutants():
+def mutants(test="tests/test_doubt.py"):
     missed = []
     for file, old, new, label in MUTANTS:
         with tempfile.TemporaryDirectory() as t:
@@ -161,7 +161,7 @@ def mutants():
             s = f.read_text(encoding="utf-8")
             assert s.count(old) == 1, (file, old, s.count(old))
             f.write_text(s.replace(old, new), encoding="utf-8")
-            r = subprocess.run([sys.executable, str(root / "tests/test_doubt.py")], capture_output=True, text=True, timeout=200)
+            r = subprocess.run([sys.executable, str(root / test)], capture_output=True, text=True, timeout=200)
             fails = [x for x in r.stdout.splitlines() if x.startswith("FAIL")]
             ok = not fails and r.returncode == 0 if label is None else any(label in x for x in fails)
             print(("抓到  " if ok else "沒抓到 ") + (label or "對照：全部通過"), "" if ok else (fails, r.stderr[-300:]), flush=True)
