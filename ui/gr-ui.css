@@ -477,6 +477,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr .gr-fact .gr-input{width:100%;color:var(--gr-fg)}
 /* 名稱後面的註記（原文就是這一級）：像螢光筆畫過文字，跟著字走、換行也自然。不是按鈕，不要做成一塊、不要外框圓角 */
 .gr-own{padding:1px 2px;background:var(--gr-word);font-size:var(--gr-fs-sm);-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.gr-dark .gr-own{background:var(--gr-mark)} /* 深色用藍的：半透明的黃疊在黑底上會變褐色、髒髒的 */
 /* 一種語言一條：上面一行名稱（右邊是說明），下面每一級一格。選中的那一格用浮起來的底圈住，連上面的三角形、下面的數字一起 */
 .gr-lang{display:flex;justify-content:space-between;gap:var(--gr-s2);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .gr-row+.gr-lang{margin-top:var(--gr-s2)}
