@@ -34,7 +34,7 @@
     - `Down`＝換一段也一樣的錯：`wait` 有值會自己再試，None 就停住等使用者，**不能一直送**。每次請求（含中斷的）都記 `usage`；到了 `cap`（一個月）就停。
     - 用外部 API 時沒有人在等的事預設都不做：`api_near`；背景處理只做用外部 API 時親手選的書（`paid`）。查字不插隊，跟改寫同時送。
   - 好幾個模型一起做：`rewrite.py` 的 `Lane` 是一個模型一條線（`lanes[0]`＝使用者選的來源，`join()`／`leave()` 加減），`Seat` 是一台裝置正在看的地方；一章只用同一個模型（`prep.py` 的 `_chapters`）。問「有沒有模型可以用」用 `rewriter.ready`，問要不要錢才用 `source`；回答是哪個模型答的看 `Answer.model`。
-  - 別台電腦來幫忙：`helpers.py` 是主機那邊（對排程來說 `Helper` 就是一種 Engine），`hand.py` 是幫手那邊（配對後自己連過來：hello → next 等工作 → said 送字 → bye）。書、提示詞、存檔都只在主機；時間只看主機的；欄位只能加，意思變了才把 `PROTOCOL` 加一。幫手自己有人在用時（`rewriter.wanted`）先停手。通行碼存在設定 `helping` 的 `sealed`，不給頁面。頁面是 `web/lend.js`、`web/lan.js`。給頁面的模型狀態一律用 `app.engine_now()`。
+  - 別台電腦來幫忙：`helpers.py` 是主機那邊（對排程來說 `Helper` 就是一種 Engine），`hand.py` 是幫手那邊（配對後自己連過來：hello → next 等工作 → said 送字 → bye）。書、提示詞、存檔都只在主機；時間只看主機的；欄位只能加，意思變了才把 `PROTOCOL` 加一。幫手自己有人在用時（`rewriter.wanted`）先停手。通行碼存在設定 `helping` 的 `sealed`，不給頁面。借出去的也可以是那台電腦主人自己的外部 API（設定 `helping` 的 `source`，`hand.use()`）：金鑰與用量都留在那台，`Helper.outside` 是 True，只替主人做、不能給全家；有不用錢的模型可以用時 `serves()` 不找它。「這個人現在要不要花錢」問 `rewriter.costs()`；`pays()` 只管主機上設的外部 API（可以同時送好幾件的那一種）。`engine` 的 `source` 是 -1＝花費在別台電腦上，查不到價格。頁面是 `web/lend.js`、`web/lan.js`。給頁面的模型狀態一律用 `app.engine_now()`。
   - `engine.py`：llama-server 的啟動、暖機、重開、暫停；`llm.py`：串流與中斷、讀 `[n]` 編號；中斷是等字時每 0.05 秒看一次旗標，不能改成從別的執行緒 `shutdown()`（Windows 叫不醒）。
   - `rewrite.py`：排程與存檔。寫好的句子先放 `_partial`，隨時可以中斷再接著做；查字用 `ask()` 插隊，同一個 slot 只留最新的問題；沒事做時才跑 `idle_job`，有人要用就中斷。
   - 中文對照（`ZH`）當成第五種「難度」走同一套排程、存檔、漏句處理；`Pair.levels` 是使用者能選的，`Pair.work` 多一個翻譯。`Plan.show` 是畫面上要的（simple／zh），一頁一頁兩種都備齊才做下一頁。輸出過 `traditional()`；翻好一段就抄進 `answer`（`words.keep`），整句卡片與單詞本直接用。
