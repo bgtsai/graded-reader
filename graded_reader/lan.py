@@ -29,13 +29,13 @@ ALLOW = [(m, re.compile(p)) for m, p in [
     ("GET", r"/|/read/\d+|/words|/review"),
     ("GET", r"/api/(status|packs|settings|shelf|calibre/books|calibre/books/\d+/cover|prep|dict|words|words/removed|words/\d+|review|review/count|lists|story|story/options|events|rewrite/stats)"),
     ("PUT", r"/api/settings"), ("POST", r"/api/settings/reset"),
-    ("POST", r"/api/shelf|/api/shelf/file|/api/shelf/\d+/restore"), ("DELETE", r"/api/shelf/\d+|/api/books/\d+/made/[A-Za-z0-9+.-]+"), ("GET", r"/api/shelf/removed"),  # 清空回收桶只能在電腦上
-    ("GET", r"/api/books/\d+(/cover|/file\.epub|/names)?"), ("POST", r"/api/books/\d+/(open|names|made/[A-Za-z0-9+.-]+/restore)"), ("PUT", r"/api/books/\d+/(state|prep)"),
+    ("POST", r"/api/shelf|/api/shelf/file|/api/shelf/\d+/restore"), ("DELETE", r"/api/shelf/\d+|/api/books/\d+/made/[A-Za-z0-9+.@-]+"), ("GET", r"/api/shelf/removed"),  # 清空回收桶只能在電腦上
+    ("GET", r"/api/books/\d+(/cover|/file\.epub|/names)?"), ("POST", r"/api/books/\d+/(open|names|made/[A-Za-z0-9+.@-]+/restore)"), ("PUT", r"/api/books/\d+/(state|prep)"),
     ("GET", r"/api/reader/book/\d+"), ("PUT", r"/api/reader/book/\d+/(navhist|bookmark/[\w-]{1,80})"), ("DELETE", r"/api/reader/book/\d+/bookmark/[\w-]{1,80}"),
     ("POST", r"/api/text/split|/api/rewrite/(get|redo)|/api/ask/(sense|sentence)|/api/feedback"), ("PUT", r"/api/rewrite/plan|/api/prep"),
     ("POST", r"/api/words|/api/words/state|/api/words/\d+/(restore|explain)|/api/lists|/api/lists/look|/api/lists/\d+/restore|/api/review|/api/review/undo|/api/review/more|/api/story|/api/story/\d+/(done|undo|skip|keep|zh)"), ("PUT", r"/api/story/\d+|/api/story/ahead|/api/lists/\d+"), ("DELETE", r"/api/words/\d+|/api/lists/\d+"),
     ("POST", r"/api/help/(hello|state|said|bye)"), ("GET", r"/api/help/next"),
-    ("GET", r"/api/prompts"), ("POST", r"/api/prompts|/api/prompts/try"), ("DELETE", r"/api/books/\d+/own/[A-Za-z0-9+.-]+"), ("POST", r"/api/books/\d+/own/[A-Za-z0-9+.-]+/(restore|share|unshare)"),
+    ("GET", r"/api/prompts"), ("POST", r"/api/prompts|/api/prompts/try"), ("DELETE", r"/api/books/\d+/own/[A-Za-z0-9+.@-]+"), ("POST", r"/api/books/\d+/own/[A-Za-z0-9+.@-]+/(restore|share|unshare)"),
     ("POST", r"/api/pass|/api/bring/(start|finish|stop)"), ("GET", r"/api/bring"), ("PUT", r"/api/bring/file"),   # 搬資料只收第 1 個人的裝置，在 server.py 擋
     ("POST", r"/api/engine/(start|pause)|/api/notice/\d+/seen"),
 ]]

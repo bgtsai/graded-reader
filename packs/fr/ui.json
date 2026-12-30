@@ -337,12 +337,10 @@
  "{0}，約 {1}": "{0}, environ {1}",
  "這一頁有段落一直沒{0}成功": "Des paragraphes de cette page échouent toujours : {0}",
  "，約 {0}": ", environ {0}",
- "中文翻譯中{0}": "Traduction en cours{0}",
  "先顯示 {0}，": "{0} affiché pour l’instant. ",
  "重新": " à nouveau",
  "{0}{1} {2}改寫中{3}": "{0}Réécriture en {1}{2}{3}",
  "改寫好了，點一下就換": "La réécriture est prête. Cliquez pour changer.",
- "中文好了，點一下就換": "La traduction est prête. Cliquez pour changer.",
  "跟小程式連不上": "Programme injoignable",
  "跟小程式的連線斷了，重新連線中": "Connexion au programme perdue. Reconnexion en cours.",
  "文字": "Texte",
@@ -1706,5 +1704,14 @@
  "資料已經傳過去，但主機還沒有換上。到主機的書架看看，書都在就是好了。": "Les données sont envoyées, mais le serveur ne les utilise pas encore. Regardez son étagère : si les livres y sont, c’est réussi.",
  "書在主機那邊，這台也沒有在幫忙，所以沒有載入模型。": "Les livres sont sur le serveur et ce PC n’aide pas : le modèle n’a donc pas été chargé.",
  "沒有分級資料：要有 {0}，pack.json 的 book 裡要有 {1}": "Pas de données de niveau : il faut {0}, et « {1} » dans « book » de pack.json",
- "一行一個詞，最常用的在最前面，要 {0}～{1} 個，每個最多 {2} 個字": "un mot par ligne, les plus courants d’abord, {0} à {1} mots, {2} caractères au maximum chacun"
+ "一行一個詞，最常用的在最前面，要 {0}～{1} 個，每個最多 {2} 個字": "un mot par ligne, les plus courants d’abord, {0} à {1} mots, {2} caractères au maximum chacun",
+ "{0}的難度": "{0} : niveau",
+ "{0}翻譯中{1}": "Traduction en cours ({0}){1}",
+ "{0} 改寫中{1}": "Réécriture en {0} en cours{1}",
+ "{0}好了，點一下就換": "{0} : prêt, cliquez pour l’afficher",
+ "語言和難度只改這一本；每種語言的書平常放什麼，在書架的〔通用設定〕選。": "La langue et le niveau ne changent que pour ce livre. Ce qu’affichent d’habitude les livres de chaque langue se choisit dans « Général », sur l’étagère.",
+ "{0}翻譯的難度改回自動": "Traduction ({0}) : revenir au niveau automatique",
+ "{0}翻譯的難度": "Niveau de la traduction ({0})",
+ "看{0} {1}：{2}": "Afficher {0} {1} : {2}",
+ "單頁看改寫時的難度": "Niveau de réécriture en page simple"
 }

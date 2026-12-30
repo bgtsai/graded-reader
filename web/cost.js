@@ -1,5 +1,6 @@
 // 外部 API 要花多少：估一本書、把 token 與錢寫成一句話。
 import { locale, tr } from '/ui/text.js';
+import { translated } from './two.js';
 
 const BOOK_WORDS = 100000;
 /** 每個原文字大約用幾個 token：[輸入, 輸出]。用字元數推的；真的做過夠多字之後，改用那一家實際的比例（source.rates）。 */
@@ -14,7 +15,7 @@ export const tokens = (n) => (!EAST ? short(n) : n >= 1e8 ? tr`${(n / 1e8).toFix
 /** 這一級（A2…C1、ZH）每個字用幾個 token；known＝是實際量到的。 */
 export function rate(source, kind) {
   const got = source.rates?.[kind];
-  return { per: got ?? GUESS[kind === 'ZH' ? 'ZH' : 'simple'], known: !!got };
+  return { per: got ?? GUESS[translated(kind) ? 'ZH' : 'simple'], known: !!got };
 }
 /** 試一次大約多少 token。原文很短，固定要送的提示詞占大部分，所以從字元數算：英文約 4 個字元一個 token，中文約一個字一個。 */
 export function tryCost(source, sent, words, times) {

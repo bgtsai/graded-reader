@@ -31,6 +31,9 @@ export class Type {
   book = 'en';       // 書的文字用哪一組
   home = DENSE_SCRIPT.test(locale) ? 'zh' : 'en'; // 翻譯用哪一組
   editing = 'single_en';
+  more = [];         // 畫面上的翻譯還有哪幾組（翻成別種語言時）
+  /** 這種語言的字用哪一組；沒寫＝跟書一樣。 */
+  groupOf(lang) { return lang ? (DENSE_SCRIPT.test(lang) ? 'zh' : 'en') : this.book; }
   #live = null;      // 工作區現在對應到哪一份 grType；換成另一份（切換設定檔、還原）就要重新讀出來
   #fonts = null;
 
@@ -88,19 +91,22 @@ export class Type {
   /** make(設定)＝閱讀器原本產生樣式的函式。翻譯的段落另外加一份，字級是相對於書原本那一段的比例。 */
   css(settings, make) {
     this.sync(settings);
-    const base = this.base(settings), zh = this.of(settings, this.home);
-    const font = zh.fontFamily ? JSON.stringify(zh.fontFamily) : base.fontFamily && this.home === 'zh' ? SANS() : '';
+    const base = this.base(settings);
+    return `${make({ ...settings, ...base })}\n${['en', 'zh'].map((g) => this.#foreign(base, this.of(settings, g), g)).join('\n')}`;
+  }
+  /** 翻譯的段落（gr-zh）照那種語言那一組排；哪一組寫在 data-gr-set。 */
+  #foreign(base, zh, group) {
+    const me = `.gr-zh[data-gr-set=${group}]`, font = zh.fontFamily ? JSON.stringify(zh.fontFamily) : base.fontFamily && group === 'zh' ? SANS() : '';
     const text = `letter-spacing:${zh.letterSpacing}em!important;text-align:${zh.justify ? 'justify' : 'start'}!important;font-variant-ligatures:${zh.disableLigatures ? 'none' : 'normal'}!important;font-feature-settings:${zh.disableLigatures ? '"liga" 0,"dlig" 0,"clig" 0,"ccmp" 0' : 'normal'}!important`;
     // 裡面那一層要是區塊：排在外層的行裡的話，外層那個字級也佔行高，行距會忽大忽小（外層行高改成 0，WebKit 偶爾會整段疊在一起）。標題的行高照書的
-    return `${make({ ...settings, ...base })}
-.gr-zh{${text}}
-.gr-zh gr-p{display:block;font-size:${zh.fontSize / base.fontSize}em!important;${text}}
-.gr-zh:not(h1,h2,h3,h4,h5,h6) gr-p{line-height:${zh.lineSpacing}!important}
-${font ? `.gr-zh gr-p,.gr-zh gr-p *,.gr-zh::first-letter{font-family:${font}!important}` : ''}`;
+    return `${me}{${text}}
+${me} gr-p{display:block;font-size:${zh.fontSize / base.fontSize}em!important;${text}}
+${me}:not(h1,h2,h3,h4,h5,h6) gr-p{line-height:${zh.lineSpacing}!important}
+${font ? `${me} gr-p,${me} gr-p *,${me}::first-letter{font-family:${font}!important}` : ''}`;
   }
   /** 畫面上用到的上傳字型。load(編號)＝從瀏覽器裡拿出檔案。 */
   async faces(settings, load, formats) {
-    const names = new Set([this.base(settings), this.of(settings, this.home)].map((t) => t.fontFamily)), out = [];
+    const names = new Set([...new Set([this.book, this.home, ...this.more])].map((g) => this.of(settings, g).fontFamily)), out = [];
     for (const f of (settings.uploadedFonts ?? []).filter((x) => names.has(x.name))) out.push(await this.#face(f, load, formats));
     for (const f of BUILTIN) if (names.has(f.name) && !(settings.uploadedFonts ?? []).some((x) => x.name === f.name)) out.push(await this.#builtin(f));
     return out.join('\n');

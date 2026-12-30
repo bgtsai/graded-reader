@@ -8,8 +8,11 @@ body{background:#1a1a1a}
 .gr .gr-pill.read-wide>span:last-child{width:auto}
 .read-down{width:0;height:0;border:4px solid transparent;border-top-color:var(--gr-dim);border-bottom:0}
 /* 左頁、右頁放什麼：寬 2 格 */
-.read-menu{width:calc(var(--gr-col)*2 + var(--gr-s2) + var(--gr-s2)*2);padding:var(--gr-s2)}
-.gr .read-item,.gr.read-menu .read-item{display:flex;align-items:center;justify-content:space-between;width:100%;height:36px;padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
+.gr.read-menu{width:max-content}
+.read-menu{padding:var(--gr-s2);max-width:calc(100vw - var(--gr-s4))}
+.read-line{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--gr-s2)}
+.read-line+.read-line{margin-top:var(--gr-s1)}
+.gr .read-item,.gr.read-menu .read-item{display:flex;align-items:center;justify-content:space-between;width:calc(var(--gr-col)*2 + var(--gr-s2));height:36px;padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
 .gr.read-menu .read-item[aria-checked="true"]{background:var(--gr-track)}
 @media (hover:hover){.gr.read-menu .read-item:hover{background:var(--gr-track)}}
 .read-pop,.read-notice{box-sizing:border-box}

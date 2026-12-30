@@ -32,6 +32,8 @@ export const convertsBook = () => want !== 'as' && to !== same && book !== false
 export const foreign = () => book === false;
 /** 母語寫的：翻譯、模型的解釋。 */
 export const homeText = (s) => (s && HOME && want !== 'as' && want !== HOME ? to(s) : s);
+/** 翻成這種語言的內容要過哪一個：自己母語的才換簡繁。 */
+export const foreignText = (lang) => (lang === homeTag() ? homeText : same);
 /** 詞典的解釋：檔案裡是繁體。 */
 export const dictText = (s) => (s ? plain(s) : s);
 /** 書的文字（補原文的句子、卡片上的原文）。 */

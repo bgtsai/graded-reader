@@ -123,9 +123,9 @@ class Books:
 
     # ---- 清單 ----
     def shelf(self):
-        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view, g.value AS lang FROM my_book b LEFT JOIN my_state s ON s.book_id=b.id AND s.key='position'"
-                           " LEFT JOIN my_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN my_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
-        return [{**self._public(r), "level": self.level_of(r), "view": json.loads(r["view"]) if r["view"] else None, "grade": self.grade_of(r)} for r in rows]
+        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view, g.value AS lang, w.value AS versions FROM my_book b LEFT JOIN my_state s ON s.book_id=b.id AND s.key='position'"
+                           " LEFT JOIN my_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN my_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN my_state w ON w.book_id=b.id AND w.key='versions' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
+        return [{**self._public(r), "level": self.level_of(r), "view": json.loads(r["view"]) if r["view"] else None, "versions": json.loads(r["versions"]) if r["versions"] else None, "grade": self.grade_of(r)} for r in rows]
 
     def grade_of(self, r):
         """原文大概是哪一級。語言包沒有分級資料的沒有；剛改成別的語言的，以前算的不算數。"""
@@ -160,7 +160,7 @@ class Books:
     def _levels(self, book_id, was, state):
         """語言剛從 was 換掉：原本那一級收起來，拿出現在這種語言的。"""
         levels = {**state.get("levels", {}), **({was.code: state["level"]} if state.get("level") in was.levels else {})}
-        return {"levels": levels, "level": levels.get(self.pair(book_id).book.code)}
+        return {"versions": None, "levels": levels, "level": levels.get(self.pair(book_id).book.code)}
 
     def level_of(self, r):
         """這本單獨改過的級數，None＝照通用設定。換了語言包以後沒有那一級，也當成沒改過。"""
@@ -177,9 +177,9 @@ class Books:
 
     def versions(self, pair, level, own=None):
         """這本書看哪兩份：(第 1 份, 第 2 份)，沒有的是空字串。level＝現在的難度；own＝這本單獨選的（book_state 的 versions）。
-        語言包拿掉了、級數不見了的就當成沒選過。"""
+        語言包拿掉了、級數不見了的就當成沒選過。第 1 份是 "*"＝這本要改寫（平常設定的是翻譯），照這本的難度。頁面那邊是 web/two.js 的 twoOf()。"""
         usual = self.packs.settings.get("versions").get(pair.book.code) or ["", ""]
-        first, second = (next((x for x in (mine, theirs) if x and pair.can(x)), "") for mine, theirs in zip(own or ["", ""], usual))
+        first, second = (next((level if x == "*" else x for x in (mine, theirs) if x and (x == "*" or pair.can(x))), "") for mine, theirs in zip(own or ["", ""], usual))
         return first or level, second or ("" if pair.same else pair.tag)
 
     def speaks(self, book_id):

@@ -9,6 +9,7 @@ import zipfile
 
 from . import paras, segment
 from .epub import BadEpub, Epub
+from .packs import aim, translated
 from .text import tr
 
 BOTH = "BOTH"  # 原文後面接中文
@@ -125,7 +126,7 @@ def render(e, text, out, cut, kind, pair, extra=True):
     spans = segment.split(text, pair.book)
     if len(out) != len(spans) or not any(out):
         return None
-    other = kind in (pair.tag, BOTH)       # 放的是譯文
+    other, pair = kind == BOTH or translated(kind), pair.to(kind)       # other＝放的是譯文；pair 換成翻成的那種語言
     spaced = pair.book.letters != "char"
     tight = pair.native.script in TIGHT if other else not spaced
     piece = Piece(e, cut)
@@ -224,11 +225,13 @@ def _utf8(raw):
 
 
 def label(kind, pair):
-    if kind not in (pair.tag, BOTH):
+    if kind != BOTH and not translated(kind):
         return kind
     if pair.id == "en/zh-Hant" and kind == BOTH:
         return tr("英中對照")
-    return pair.native.short if kind == pair.tag else f"{pair.book.own}＋{pair.native.own}"
+    if kind == BOTH:
+        return f"{pair.book.own}＋{pair.native.own}"
+    return " ".join(x for x in (pair.to(kind).native.short, aim(kind)[1]) if x)
 
 
 def write(src, dst, kind, get, pair):
@@ -245,7 +248,7 @@ def write(src, dst, kind, get, pair):
                 have = get(keys)
                 raw = page(raw, kind, have.get, pair) if have else raw
             elif item.filename == opf:
-                raw = _rename(_utf8(raw), tr("（{0}）", label(kind, pair)), pair.native.code if kind == pair.tag else "")
+                raw = _rename(_utf8(raw), tr("（{0}）", label(kind, pair)), pair.to(kind).native.code if translated(kind) else "")
             how = zipfile.ZIP_STORED if item.compress_type == zipfile.ZIP_STORED else zipfile.ZIP_DEFLATED  # mimetype 不能壓縮
             info = zipfile.ZipInfo(item.filename, item.date_time)
             info.external_attr = item.external_attr

@@ -114,7 +114,7 @@ class Prompts:
         return self._entry(kind, pair, 0).get("at") or 0
 
     def check(self, kind, pair, text):
-        if kind not in kinds(pair) or not isinstance(text, str):
+        if kind not in kinds(pair) and not (translated(kind) and not aim(kind)[1] and pair.can(kind)) or not isinstance(text, str):
             raise BadPrompt(tr("提示詞的種類或內容不對"))
         text = "\n".join(line.rstrip() for line in text.splitlines()).strip()
         if not text:
@@ -140,11 +140,11 @@ class Prompts:
         with who.acting(whose or who.FIRST):
             self.settings.update({"prompts_mine" if whose else "prompts": all_})
 
-    def public(self, pair, whose=None):
-        """default＝按〔還原〕填回去的：改自己的是全家的那一份，改全家的是語言包的。mine＝現在用的是自己的。"""
+    def public(self, pair, whose=None, others=()):
+        """default＝按〔還原〕填回去的：改自己的是全家的那一份，改全家的是語言包的。mine＝現在用的是自己的。others＝還可以翻成的別種語言。"""
         me = who.me() if whose is None else whose
         out = {}
-        for k in kinds(pair):
+        for k in [*pair.work, *others, *kinds(pair)[len(pair.work):]]:
             mine = bool(self._entry(k, pair, me).get("text"))
             out[k] = {"text": self.text(k, pair, me), "default": self.text(k, pair, 0) if mine or me != who.FIRST else default(k, pair), "locked": locked(k, pair).strip(), "mine": mine}
         return out

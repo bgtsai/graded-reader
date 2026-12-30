@@ -24,7 +24,7 @@
  /* 浮出的卡片（gr-peek）的陰影：用 filter，卡片跟箭頭才是同一塊的影子 */
  --gr-peek-bg:#ffffff;--gr-peek-sh:drop-shadow(0 0 1px rgba(0,0,0,.4)) drop-shadow(0 1px 1px rgba(0,0,0,.14)) drop-shadow(0 6px 12px rgba(0,0,0,.24));
  /* 封面上的東西（gr-read 半透明的深色圓、gr-band-read 讀到哪裡）：封面什麼顏色都有，深淺主題用同一組 */
- --gr-on-cover:#ffffff;--gr-band-on:#1f8bff;--gr-band-off:rgba(0,0,0,.55);--gr-glass:linear-gradient(160deg,rgba(70,70,76,.72),rgba(14,14,18,.8));--gr-glass-sh:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.32);
+ --gr-on-cover:#ffffff;--gr-band-on:#1f8bff;--gr-band-off:#3a3a40;--gr-band-edge:rgba(255,255,255,.6);--gr-glass:linear-gradient(160deg,rgba(70,70,76,.72),rgba(14,14,18,.8));--gr-glass-sh:inset 0 1px 0 rgba(255,255,255,.42),inset 0 0 0 1px rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.32);
  --gr-knob:#ffffff;--gr-knob-sh:0 0 0 1px rgba(0,0,0,.08),0 1px 3px rgba(0,0,0,.25);
  --gr-busy:#1765cc;--gr-ok:#187a41;--gr-warn:#9a5b00;--gr-bad:#c8372d;--gr-idle:#8a8a86;--gr-later:#8db4e8}
 .gr.gr-dark,.gr-dress.gr-dark{
@@ -250,6 +250,8 @@
 .gr-list.gr-scroll{max-height:calc((var(--gr-lh) + var(--gr-s2)*2)*5.5);padding:0 var(--gr-s2);border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-line);overflow-y:auto;overscroll-behavior:contain}
 .gr .gr-open>li>.gr-item{gap:var(--gr-s2);padding:var(--gr-s2) 0;background:none}
 .gr .gr-open .gr-item>:is(.gr-icon,.gr-btn){margin-right:0}
+.gr .gr-open>.gr-block{padding:var(--gr-s3) 0} /* 一列裡是好幾排選單，不是一個 gr-item */
+.gr .gr-open>.gr-block:last-child{padding-bottom:0}
 .gr .gr-open .gr-bar{margin:var(--gr-s1) 0}
 
 /* 熟練程度：五個圓點＋字。寬度固定，字變了不跳 */
@@ -320,6 +322,11 @@
 .gr-pair{display:flex;gap:var(--gr-s2)}
 .gr-pair>.gr-field{flex:1 1 0;min-width:0}
 .gr .gr-pair .gr-input{width:100%}
+/* 名稱＋兩個選單一列（哪種語言、哪一級）：上下好幾列時，選單的左右緣一樣 */
+.gr-which{display:grid;grid-template-columns:var(--gr-col) minmax(0,1fr) minmax(0,1fr);gap:var(--gr-s2);align-items:center}
+.gr .gr-which .gr-input{width:100%}
+.gr .gr-which+*,.gr-named+div>.gr-which{margin-top:var(--gr-s2)}
+.gr-which>:where(*){margin-top:0}
 /* 框起來的一塊（下載進度…） */
 .gr-inset{padding:var(--gr-s3);border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 /* 固定寬度的欄位：幾格 */
@@ -464,7 +471,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
  .gr .gr-read[data-more]::after{content:"";position:absolute;inset:-8px} /* 點得到的範圍 52 */
 }
 /* 封面底邊的色帶＝讀到哪裡。封面什麼顏色都有：底是固定的半透明深色、讀過的是白色，深淺主題用同一組 */
-.gr-band-read{position:absolute;inset:auto 0 0;height:6px;background:var(--gr-band-off)}
+.gr-band-read{position:absolute;inset:auto 0 0;height:6px;background:var(--gr-band-off);box-shadow:0 -1px 0 var(--gr-band-edge)} /* 底不透明、上緣一條淺色細線：封面是深色、是灰色都看得出全長到哪裡 */
 .gr-band-read>i{display:block;height:100%;background:var(--gr-band-on)}
 /* 封面左上角的燈：灰＝還有要處理的、現在沒在做，藍＝正在處理（慢慢明暗），沒有＝不用處理或都做完了。外圈白邊讓它在什麼封面上都看得出來 */
 .gr-lamp{display:inline-block;width:8px;height:8px;margin-right:var(--gr-s2);border-radius:50%;background:var(--gr-idle);vertical-align:middle;position:relative;top:-1px}

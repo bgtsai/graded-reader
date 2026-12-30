@@ -1,14 +1,15 @@
 // 選書頁：我的書架、全部書籍（Calibre）、搜尋、語言、排序、加入書籍。
 import { btn, dialog, el, flag, fold, hint, icon, named, peek, readBand, scale, setOff, toaster, toggle } from '/ui/gr-ui.js';
-import { authors, locale, native, tr } from '/ui/text.js';
+import { authors, locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
 import { openProgram } from './program.js';
 import { prepAll } from './prep.js';
 import { opensPlain } from './plain.js';
-import { langName, langSelect, openLine, openReady, readyBox, readyOf } from './ready.js';
-import { putSide, sidesOf, untranslated } from './sides.js';
+import { langSelect, openLine, openReady, readyBox, readyOf } from './ready.js';
+import { sidesOf, untranslated } from './sides.js';
+import { aim, keepOf, langName, put as putPage, seen, translated, twoOf, twoPick } from './two.js';
 import { followScheme } from './theme.js';
 
 const MOST_ROWS = 10;       // 一頁最多選到幾列
@@ -256,17 +257,24 @@ function openBook(b) {
 /** 用哪個難度打開，只影響這一本。這本沒有單獨改過就照通用設定；原文已經夠簡單的是原文（plain.js），使用者選過的照他的。 */
 function entryOf(b) {
   const level = b.level ?? b.pack.level;
+  if (b.view !== 'original' && translated(twoOf(b.pack, level, b.versions)[0])) return ''; // 這本看的是兩種翻譯
   return b.view === 'original' || opensPlain({ pack: b.pack, grade: gradeOf(b), level, view: b.view, choice: prep.detail?.[b.id] }) ? 'original' : level;
 }
 function enter(b, v) {
-  const was = { level: b.level, view: b.view }, now = v === 'original' ? { view: 'original' } : { level: v, view: 'rewrite' };
+  const was = { level: b.level, view: b.view, versions: b.versions }, two = twoOf(b.pack, b.level ?? b.pack.level, b.versions), now = v === 'original' ? { view: 'original' } : translated(v) ? {} : { level: v, view: 'rewrite' };
+  if (v !== 'original') { // 同一種語言的換一級；沒有在看的語言，改寫放第 1 份、翻譯放第 2 份
+    const at = two.findIndex((x) => x && aim(x)[0] === aim(v)[0]);
+    two[at >= 0 ? at : translated(v) ? 1 : 0] = v;
+    const keep = keepOf(b.pack, two);
+    now.versions = keep.some(Boolean) ? keep : null;
+  }
   Object.assign(b, now); // 先記著，還沒存好就重畫也不會變回去
   blocks.get(b.id)?.show();
   api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); blocks.get(b.id)?.show(); toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); });
 }
 /** 這本不再單獨記難度，回到通用設定。 */
 function follow(b) {
-  const was = { level: b.level, view: b.view }, now = { level: null, view: null };
+  const was = { level: b.level, view: b.view, versions: b.versions }, now = { level: null, view: null, versions: null };
   Object.assign(b, now);
   blocks.get(b.id)?.show();
   api('PUT', `/api/books/${b.id}/state`, now).catch((e) => { Object.assign(b, was); blocks.get(b.id)?.show(); toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); });
@@ -295,7 +303,7 @@ function ready(b) {
   const send = (what) => api('PUT', `/api/books/${b.id}/prep`, what).then(took).catch((e) => toast.say(e.message));
   const box = readyBox(b.title, b.pack, { open: () => prep.detail?.[b.id] && choose(b), order: () => settings((o) => openLine(b.title, { ...o, now: () => { const q = queueOf(prep), at = q.indexOf(b.id); return at < 0 || q.length < 2 ? null : [at, q.map((i) => shelf.find((x) => x.id === i)?.title ?? '')]; }, onMove: (move) => send({ move }) })), level: (v) => enter(b, v),
     run: (run) => (run && engine.source && !prep.detail[b.id].kinds.length ? choose(b) : send({ run })) }, away); // 外部 API 要錢，還沒選過的先選
-  blocks.set(b.id, { show: () => { const light = box.show(readyOf(prep, b.id, b.pack), entryOf(b), gradeOf(b)); box.changed?.(light); } });
+  blocks.set(b.id, { show: () => { const light = box.show(readyOf(prep, b.id, b.pack), entryOf(b), gradeOf(b), twoOf(b.pack, b.level ?? b.pack.level, b.versions)); box.changed?.(light); } });
   return box; // 第一次由 tile() 畫：那時才知道哪些收進卡片
 }
 const took = (p) => { if (p.n >= (prep.n ?? 0)) { prep = p; readies(); } }; // 按了之後的回應可能比後來推的還晚到，舊的不要蓋掉新的
@@ -313,26 +321,34 @@ async function openUsual() {
   try { ({ values } = await api('GET', '/api/settings')); } catch (e) { toast.say(e.message); return; }
   const save = (d) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = e.message; said.hidden = false; });
   list.append(...packs.map((p) => {
-    const li = el('li'), row = el('div', 'gr-pair s-usual'), info = langs.find((l) => l.code === p.code);
-    const field = (name, options, value, onPick) => {
-      const f = el('div', 'gr-field'), say = el('label', '', name), pick = el('select', 'gr-input');
-      say.htmlFor = pick.id = `s-usual-${p.code}-${row.childElementCount}`;
-      pick.append(...options.map(([v, text]) => new Option(text, v)));
-      pick.value = value;
-      pick.addEventListener('change', () => onPick(pick.value));
-      f.append(say, pick);
-      row.append(f);
-      return pick;
+    const li = el('li', 'gr-block'), row = el('div', 's-usual'), info = langs.find((l) => l.code === p.code);
+    let sides = sidesOf(values, p.code);
+    if (!twoOf(p, p.level)[1]) { const old = { compare_left: sides[0], compare_right: sides[1] }; untranslated(old); sides = [old.compare_left, old.compare_right]; }
+    let now = { two: twoOf(p, p.level), sides };
+    const picks = [tr`左頁`, tr`右頁`].map((name, i) => twoPick(p, name, `s-usual-${p.code}-${i}`, (code) => change(putPage(now, i, code))));
+    // 兩頁都不是改寫時，單頁看改寫的難度還是要有地方選
+    const alone = el('div', 'gr-field'), say = el('label', '', tr`單頁看改寫時的難度`), level = el('select', 'gr-input gr-w3');
+    say.htmlFor = level.id = `s-usual-${p.code}-level`;
+    level.append(...p.levels.map((l) => new Option(l, l)));
+    level.addEventListener('change', () => { p.level = level.value; save({ levels: { [p.code]: p.level } }); });
+    alone.append(say, level);
+    const draw = () => {
+      const codes = seen(now);
+      picks.forEach((x, i) => x.set(codes[i], p.level));
+      level.value = p.level;
+      alone.hidden = codes.some((c) => c !== 'original' && !translated(c));
     };
-    field(tr`難度`, p.levels.map((l) => [l, l]), p.level, (l) => { p.level = l; save({ levels: { [p.code]: l } }); });
-    let two = sidesOf(values, p.code);
-    const what = [['simple', tr`改寫`], ['original', tr`原文`], ...(p.same ? [] : [['zh', native]])];
-    if (p.same) { const old = { compare_left: two[0], compare_right: two[1] }; untranslated(old); two = [old.compare_left, old.compare_right]; }
-    const picks = [['left', tr`左頁`], ['right', tr`右頁`]].map(([side, name], i) => field(name, what, two[i], (v) => {
-      two = putSide(two, side, v);
-      picks.forEach((x, k) => { x.value = two[k]; });
-      save({ sides: { [p.code]: two } });
-    }));
+    const change = (next) => {
+      now = next;
+      const { two } = now, d = { sides: { [p.code]: now.sides } };
+      p.usual = [translated(two[0]) ? two[0] : '', two[1] === (p.same ? '' : p.tag) ? '' : two[1]];
+      d.versions = { [p.code]: p.usual };
+      if (!translated(two[0])) { [p.level] = two; d.levels = { [p.code]: p.level }; }
+      save(d);
+      draw();
+    };
+    row.append(...picks.map((x) => x.node), alone);
+    draw();
     li.append(named(flag(info?.flag ?? '', p.code), p.name), row);
     return li;
   }));

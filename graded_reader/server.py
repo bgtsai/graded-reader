@@ -38,7 +38,7 @@ from .journal import Journal
 
 from .lan import ALLOW, COOKIE, COOKIE_S, OPEN, OWN, Lan, near
 from .notice import Notice
-from .packs import Packs, system_native
+from .packs import Packs, system_native, translated
 from .paths import DB, dict_path, resource_dir
 from .place import SETTINGS, Place, PlaceError
 from .names import BadName, Names
@@ -365,7 +365,7 @@ def put_settings(app, req):
     use(app.packs.words)
     if "languages" in d:
         app.hub.send("packs")
-    elif "levels" in d:
+    elif d.keys() & {"levels", "versions"}:
         app.hub.send("packs", what="levels")
     app.rewriter.wake()  # 要備幾頁可能變了
     if "share_model" in d:
@@ -391,6 +391,11 @@ def merged(d, now):
     return {**d, **{k: {**now[k], **check(k, d[k])} for k in ("levels", "sides", "versions") if k in d}}
 
 
+def two_ok(pair, two, blank=("",)):
+    """一本書看哪兩份，寫得對不對。"""
+    return isinstance(two, list) and len(two) == 2 and all(x in blank[:2 - i] or pair.can(x) for i, x in enumerate(two))
+
+
 def fits(app, d):
     """母語、各語言的難度要對得到語言包。"""
     if "native" in d and d["native"] not in app.packs.natives:
@@ -401,7 +406,7 @@ def fits(app, d):
         if code in app.packs.books and level not in app.packs.books[code].levels:
             raise BadSetting(tr("沒有這個難度。"))
     for code, two in (check("versions", d["versions"]) if "versions" in d else {}).items():
-        if code not in app.packs.books or not isinstance(two, list) or len(two) != 2 or not all(x == "" or app.packs.pair(code).can(x) for x in two):
+        if code not in app.packs.books or not two_ok(app.packs.pair(code), two):
             raise BadSetting(tr("沒有這個難度。"))
     for two in (check("sides", d["sides"]) if "sides" in d else {}).values():
         if not isinstance(two, list) or len(two) != 2 or two[0] == two[1] or any(x not in SIDES for x in two):
@@ -603,8 +608,10 @@ def book_state(app, req, book_id):
         app.names.changed()
     if d.get("level") not in (None, *app.books.pair(int(book_id)).levels) or d.get("view") not in (None, "original", "rewrite"):
         raise HttpError(400, tr("沒有這個難度。"))
+    if d.get("versions") is not None and not two_ok(app.books.pair(int(book_id)), d["versions"], ("", "*")):
+        raise HttpError(400, tr("沒有這個難度。"))
     app.books.set_state(int(book_id), d)
-    if "level" in d or "view" in d:
+    if d.keys() & {"level", "view", "versions"}:
         app.prep.changed()
     if d.get("position"):
         app.hub.send("place", person=who.me(), book_id=int(book_id), position=d["position"])
@@ -626,26 +633,26 @@ def book_prep(app, req, book_id):
     return app.prep.tell()
 
 
-@route("DELETE", r"/api/books/(\d+)/made/([A-Za-z0-9+.-]+)")
+@route("DELETE", r"/api/books/(\d+)/made/([A-Za-z0-9+.@-]+)")
 def made_drop(app, req, book_id, kind):
     app.prep.drop(int(book_id), kind)
     return app.prep.tell()
 
 
-@route("POST", r"/api/books/(\d+)/made/([A-Za-z0-9+.-]+)/restore")
+@route("POST", r"/api/books/(\d+)/made/([A-Za-z0-9+.@-]+)/restore")
 def made_restore(app, req, book_id, kind):
     app.prep.drop(int(book_id), kind, back=True)
     return app.prep.tell()
 
 
-@route("DELETE", r"/api/books/(\d+)/own/([A-Za-z0-9+.-]+)")
+@route("DELETE", r"/api/books/(\d+)/own/([A-Za-z0-9+.@-]+)")
 def own_drop(app, req, book_id, kind):
     """只有自己看得到的那一份（自己重做、用自己的提示詞做的）。"""
     app.prep.own(int(book_id), kind, "drop")
     return app.prep.tell()
 
 
-@route("POST", r"/api/books/(\d+)/own/([A-Za-z0-9+.-]+)/(restore|share|unshare)")
+@route("POST", r"/api/books/(\d+)/own/([A-Za-z0-9+.@-]+)/(restore|share|unshare)")
 def own_do(app, req, book_id, kind, do):
     app.prep.own(int(book_id), kind, do)
     return app.prep.tell()
@@ -1128,7 +1135,7 @@ def packs_changed(app):
     app.books.changed()
     use(app.packs.words)
     for pair in {app.packs.pair(c) for c in app.packs.books}:
-        for level in pair.work:
+        for level in [*pair.work, *(k for t in app.packs.tags(pair) for k in pair.family(t))]:
             app.rewriter.edited(level, pair)
     app.rewriter.wake()
     app.prep.changed()
@@ -1197,9 +1204,10 @@ def older(app, kind, version, mine):
 @route("GET", r"/api/prompts")
 def prompts_look(app, req, code=None):
     pair = asked_pair(app, code or req.query.get("lang"))
-    all_, owner = app.prompts.public(pair), who.me() == who.FIRST
-    for k in pair.work:  # 還有幾段是以前的提示詞做的；已經說要重做的不算。更新程式換了原本的提示詞時，靠這個才按得到〔重做舊的〕
-        all_[k]["old"] = 0 if app.prompts.only(k, pair) else len(older(app, k, app.prompts.version(k, pair), not owner or all_[k]["mine"]))
+    others = [t for t in app.packs.tags(pair) if t not in pair.work]
+    all_, owner = app.prompts.public(pair, others=others), who.me() == who.FIRST
+    for k in [*pair.work, *others]:  # 還有幾段是以前的提示詞做的；已經說要重做的不算。更新程式換了原本的提示詞時，靠這個才按得到〔重做舊的〕
+        all_[k]["old"] = 0 if app.prompts.only(k, pair) else sum(len(older(app, x, app.prompts.version(x, pair), not owner or all_[k]["mine"])) for x in pair.family(k))
     return {"owner": owner, "many": len(who.everyone(app.db)) > 1, "prompts": all_, "sample": sample(app, pair), "words": TRY_WORDS, "pack": app.packs.public(pair.book.code), "langs": [c for c in app.packs.chosen if c in app.packs.books]}
 
 
@@ -1217,19 +1225,19 @@ def prompts_save(app, req):
         raise HttpError(400, tr("redo 不對"))
     if redo is None:
         version = app.prompts.version(kind, pair, text)
-        if kind in pair.work:
-            keys = older(app, kind, version, mine)
-            words, seconds = app.prep.seconds(keys, kind)
-            old = {"old": len(keys), "words": words, "seconds": seconds}
+        if pair.can(kind):
+            all_ = [(k, older(app, k, app.prompts.version(k, pair, text + pair.rules(k)), mine)) for k in pair.family(kind)]
+            words, seconds = (sum(x) for x in zip(*(app.prep.seconds(keys, k) for k, keys in all_)))
+            old = {"old": sum(len(keys) for _, keys in all_), "words": words, "seconds": seconds}
         else:
             old = {"old": 0 if kind == STORY else app.words.old(kind, version, pair, mine)}     # 寫好的短文不重做
         if old["old"]:
             return {"ask": old}
     app.prompts.save(kind, pair, text, bool(redo), who.me() if mine else 0)
-    if kind in pair.work:
+    for k in pair.family(kind) if pair.can(kind) else []:
         if redo and not mine:  # 主人以前自己重做的也讓開，不然他自己看不到新的；30 天內可以復原
-            app.rewriter.drop(app.rewriter.store.made(kind, None, who.me()), kind, pair, shared=False)
-        app.rewriter.edited(kind, pair)
+            app.rewriter.drop(app.rewriter.store.made(k, None, who.me()), k, pair, shared=False)
+        app.rewriter.edited(k, pair)
     return prompts_look(app, req, pair.book.code)
 
 
@@ -1248,17 +1256,17 @@ def prompts_try(app, req):
         raise HttpError(400, tr("太長了，最多 {0} 個字，現在 {1} 個。", TRY_WORDS, count))
     if kind == SENSE and (not word or len(word) > WORD_MAX):
         raise HttpError(400, tr("還沒填要查的字，或太長了。"))
-    sents, begin = segment.sentences(passage, pair.book) if kind in pair.work else [passage], time.monotonic()
+    sents, begin = segment.sentences(passage, pair.book) if pair.can(kind) else [passage], time.monotonic()
     ask = (prompts.sense(system, word, passage) if kind == SENSE else prompts.translate(system, passage) if kind == SENTENCE
            else prompts.messages(kind, sents, pair, system=system))
     raw = app.rewriter.ask(ask, 300 + 4 * count, TRY_S, slot="try")
-    if kind in pair.work:
+    if pair.can(kind):
         got = Numbered(len(sents))
         lines = {**got.feed(raw), **got.finish(True)}
         out = [lines.get(n) for n in range(1, len(sents) + 1)]
     else:
         out = [" ".join(raw.split()) or None]
-    if kind not in pair.levels and app.dict and pair.native.post == "zh-hant":
+    if kind not in pair.levels and app.dict and pair.to(kind).native.post == "zh-hant":
         out = [t and app.dict.traditional(t) for t in out]
     return {"source": sents, "out": out, "raw": "" if any(out) else raw[:300], "seconds": round(time.monotonic() - begin, 1)}
 
@@ -1419,17 +1427,17 @@ def newbook_info(app, req, book_id):
     """每一種還有幾段沒做好：{難度: [沒做好, 全部]}"""
     rows, out = _book_paras(app, int(book_id)), {}
     pair = app.books.pair(int(book_id))
-    for kind in pair.work:
-        keys = {k for k, n in rows if kind == pair.tag or n >= segment.MIN_WORDS}
+    for kind in app.prep.counted(int(book_id)) or pair.work:
+        keys = {k for k, n in rows if translated(kind) or n >= segment.MIN_WORDS}
         app.rewriter.know(list(keys), [kind], pair)
         out[kind] = [len(keys) - sum(app.rewriter.has(k, kind, pair) for k in keys), len(keys)]
     return {"kinds": out}
 
 
-@route("GET", r"/api/books/(\d+)/newbook/([A-Za-z0-9+.-]+)\.epub")
+@route("GET", r"/api/books/(\d+)/newbook/([A-Za-z0-9+.@-]+)\.epub")
 def newbook_file(app, req, book_id, kind):
     pair = app.books.pair(int(book_id))
-    if kind not in (*pair.work, *([] if pair.same else [newbook.BOTH])):
+    if not pair.can(kind) and (kind != newbook.BOTH or pair.same):
         raise HttpError(400, tr("沒有這一種。"))
     book, level = app.books.public(int(book_id)), pair.tag if kind == newbook.BOTH else kind
     fd, path = tempfile.mkstemp(suffix=".part", dir=app.folder)

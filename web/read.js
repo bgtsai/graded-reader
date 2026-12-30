@@ -12,6 +12,7 @@ import { MIN_WIDTH } from './reader/compare.js';
 import { useScript } from './hanzi.js';
 import { opensPlain } from './plain.js';
 import { sidesOf, untranslated } from './sides.js';
+import { translated, twoOf } from './two.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
 import { Together } from './reader/together.js';
@@ -50,9 +51,10 @@ async function main() {
     const bar = new Bar();
     const panel = new Panel();
     [settings.values.compare_left, settings.values.compare_right] = sidesOf(settings.values, book.pack?.code);
-    if (book.pack?.same) untranslated(settings.values);
     const { values } = settings, level = book.pack?.levels.includes(book.state.level) ? book.state.level : book.pack?.level;
-    const rewritten = values.mode === 'rewrite' || (values.mode === 'compare' && [values.compare_left, values.compare_right].includes('simple'));
+    const two = book.pack ? twoOf(book.pack, level, book.state.versions) : null;
+    if (two && !two[1]) untranslated(values);
+    const rewritten = !translated(two?.[0]) && (values.mode === 'rewrite' || (values.mode === 'compare' && [values.compare_left, values.compare_right].includes('simple')));
     const plain = rewritten && opensPlain({ pack: book.pack, grade: book.grade, level, view: book.state.view, choice: book.state.prep });
     enter(values, plain ? 'original' : book.state.view);
     let hint = plain ? tr`原文大約是 ${book.grade.level}，不用改寫，直接看原文` : '';
@@ -61,7 +63,7 @@ async function main() {
     install((...a) => bar.toolbar(...a), panel);
     let card = null;
     attached.then((mod) => {
-      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, tag, level, plain, onState: (s) => { bar.show(s); if (hint) { bar.say(hint); hint = ''; } card?.setEngine(s.engineState); } });
+      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, tag, level, two, plain, onState: (s) => { bar.show(s); if (hint) { bar.say(hint); hint = ''; } card?.setEngine(s.engineState); } });
       card = new Card(flow, mod.view);
       bar.setCard(card);
       bar.flow = flow;

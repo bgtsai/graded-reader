@@ -2,10 +2,11 @@
 import { NARROWEST } from './bridge.js';
 import { HOME } from '../hanzi.js';
 import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
-import { joined, native, tr } from '/ui/text.js';
+import { joined, tr } from '/ui/text.js';
 import { about } from '../about.js';
 import { namesRow } from '../names.js';
 import { prepRows } from '../prep.js';
+import { seen, twoPick } from '../two.js';
 import { api } from './store.js';
 import { showTips } from '../tips.js';
 import { Share } from './share.js';
@@ -114,12 +115,8 @@ export function setupGroup(panel, flow, spec) {
 
   // ---- 對照的版面 ----
   const { compare } = boxes, sides = el('div');
-  for (const [key, side, name] of [['compare_left', 'left', tr`左邊`], ['compare_right', 'right', tr`右邊`]]) {
-    controls[key] = seg([['simple', tr`改寫`], ['zh', native], ['original', tr`原文`]], settings[key], (v) => { flow.setSide(side, v); show(); });
-    controls[key].node.setAttribute('aria-label', tr`${name}放什麼`);
-    if (flow.pack.same) setOff(controls[key].button('zh'), true, tr`這本書就是母語寫的，沒有翻譯`);
-    row(sides, name, controls[key].node);
-  }
+  const pages = [tr`左邊`, tr`右邊`].map((name, i) => twoPick(flow.pack, name, `read-side-${i}`, (code) => { flow.setPage(i, code); show(); }));
+  sides.append(...pages.map((p) => p.node), el('div', 'gr-sm', tr`語言和難度只改這一本；每種語言的書平常放什麼，在書架的〔通用設定〕選。`));
   row(sides, tr`左右對調`, btn(tr`對調`, () => { flow.flip(); show(); }));
   compare.append(sides);
   const room = part(compare, tr`寬度與留白`);
@@ -260,6 +257,7 @@ export function setupGroup(panel, flow, spec) {
 
   /** 工具列與面板也能改難度和左右，打開時照現在的畫。 */
   function show() {
+    seen({ two: flow.two, sides: [settings.compare_left, settings.compare_right] }).forEach((code, i) => pages[i].set(code, flow.level));
     level.set(flow.level);
     levelName.textContent = flow.pack.notes[flow.level] ?? '';
     for (const l of flow.pack.levels) setOff(level.button(l), flow.blocked, flow.blocked);

@@ -120,7 +120,7 @@ class Counter {
     if (!flow || index === undefined) return;
     this.moved = performance.now();
     const o = view.renderer.getBoundingClientRect(), s = flow.settings,
-      key = JSON.stringify([flow.mode, flow.kinds, flow.level, o.width, o.height, s.compare_ratio, s.compare_gap, s.compare_margin, s.compare_edge, window.__cwfm.settings]);
+      key = JSON.stringify([flow.mode, flow.kinds, flow.two, o.width, o.height, s.compare_ratio, s.compare_gap, s.compare_margin, s.compare_edge, window.__cwfm.settings]);
     if (key !== this.key) this.reset(key);
     const at = this.here(index);
     if (!at) return;

@@ -4,7 +4,6 @@ import { place } from './bridge.js';
 import { Compare, blocksOf } from './compare.js';
 import { paragraphs } from './paras.js';
 import { CSS } from './position.js';
-import { homeTag } from '../hanzi.js';
 import { type } from './type.js';
 
 const SLICE_MS = 12;      // 對照一頁一頁排：連續做這麼久就讓一下，畫面才不會卡
@@ -80,7 +79,7 @@ export class Measurer {
         loose = !this.complete(c);
         if (flow.mode !== 'compare') {
           const [kind] = kinds;
-          place(c.paras.flatMap(({ key, sentences }, i) => { const out = flow.needs(c.paras[i], kind) && flow.chapters.get(key, flow.levelOf(kind)); return out ? [{ p: els[i], sentences, out, lang: kind === 'zh' ? homeTag() : undefined }] : []; }));
+          place(c.paras.flatMap(({ key, sentences }, i) => { const out = flow.needs(c.paras[i], kind) && flow.chapters.get(key, flow.levelOf(kind)); return out ? [{ p: els[i], sentences, out, lang: flow.langOf(kind) }] : []; }));
         }
       }
       // 分欄、高度這些是閱讀器直接寫在標籤上的，照抄；圖片的上限它是一張一張寫的

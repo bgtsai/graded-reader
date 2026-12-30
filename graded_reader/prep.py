@@ -210,7 +210,7 @@ class Prep:
             level = self.books.level_of(r) or self.books.packs.level(pair.book)
             two = self.books.versions(pair, level, json.loads(r["versions"]) if r["versions"] else None)
             out.append({"person": who.me(), "two": two, "id": r["id"], "title": r["title"], "looked": self.books.looked(info), "read": r["read_at"] is not None, "fraction": fraction, "done": fraction >= FINISHED,
-                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": level, "own": bool(self.books.level_of(r) or r["view"]), "pair": pair, "grade": grade["level"] if grade else "",
+                        "key": json.loads(r["at_key"]) if r["at_key"] else "", "level": level, "own": bool(self.books.level_of(r) or r["view"] or r["versions"]), "pair": pair, "grade": grade["level"] if grade else "",
                         "choice": json.loads(r["choice"]) if r["choice"] else {}, "hold": json.loads(r["hold"]) if r["hold"] else "", "first": json.loads(r["first"]) if r["first"] else 0, "view": json.loads(r["view"]) if r["view"] else ""})
         return sorted(out, key=lambda b: -b["first"])  # 沒排過的都是 0，順序不變
 
@@ -218,7 +218,7 @@ class Prep:
     def plain(book):
         """原文已經是想看的難度、或更簡單：不用改寫。使用者要的話，自己選那一級就照做。頁面那邊是 web/plain.js。"""
         levels = book["pair"].levels
-        return book["grade"] in levels and levels.index(book["grade"]) <= levels.index(book["level"])
+        return not translated(book["two"][0]) and book["grade"] in levels and levels.index(book["grade"]) <= levels.index(book["level"])
 
     def _wanted(self, books):
         """照順序，要做的書。還沒用內文核對過語言的先等一下，不然會照錯的語言做。"""
@@ -318,7 +318,7 @@ class Prep:
                 raise BadChoice(tr("用外部 API 要花錢，先選要處理哪幾種。"))
             self._choose(book_id, "auto", [])
         elif b["done"] and self.mode(b) == "auto":  # 讀完的平常不做，使用者按了就是要
-            kinds = self.kinds(b) or ([] if self.plain(b) else [b["level"]])
+            kinds = self.kinds(b) or ([] if self.plain(b) else [b["two"][0]])
             if not kinds:
                 raise BadChoice(enough)
             self._choose(book_id, "pick", kinds)
@@ -326,7 +326,7 @@ class Prep:
             if self.plain(b):
                 raise BadChoice(enough)
             # 這本看原文，自動算出來是什麼都不用做，使用者按了就是要
-            self._choose(book_id, "pick", [b["level"]])
+            self._choose(book_id, "pick", [b["two"][0]])
         self.books.set_state(book_id, {"prep_hold": ""})
         if not self.on:  # 全部暫停著，只有這一本要開始：其他的記下來一起停住
             for other in books:
@@ -384,8 +384,12 @@ class Prep:
     def every(self, book):
         """這本書書架上要數的每一份：自己母語的那幾種，加上現在看的兩份、同一種語言的其他難度、親手選過的。"""
         pair = book["pair"]
-        more = [k for one in book["two"] if translated(one) and one != pair.tag for k in [aim(one)[0], *pair.near(one)]]
+        more = [k for one in book["two"] if translated(one) for k in pair.family(one)]
         return list(dict.fromkeys([*pair.work, *more, *(k for k in book["choice"].get("kinds", []) if pair.can(k))]))
+
+    def counted(self, book_id):
+        """這本書做了多少有在數的每一份（自己書架上的）。"""
+        return next((self.every(b) for b in self._own() if b["id"] == book_id), [])
 
     def _loop(self):
         while not self._stop:

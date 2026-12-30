@@ -82,14 +82,14 @@ def pages(c):
     pg.get_by_role("button", name="通用設定", exact=True).click()
     pg.locator(".s-usual").first.wait_for()
     values = lambda: js("[...document.querySelectorAll('.s-usual select')].map((s) => s.value)")  # noqa: E731
-    ok("小面板寫出現在的難度與左右", values()[:3] == ["B1", "simple", "original"], values())
+    ok("小面板寫出現在的難度與左右", values()[:4] == ["own", "B1", "original", ""], values())
     c.shot("1_usual")
-    pg.locator("#s-usual-en-0").select_option("A2")
+    pg.locator("#s-usual-en-0-level").select_option("A2")
     ok("沒改過的跟著變，單獨改過的不動", until(lambda: on(a) == "A2") and on(b) == "C1", (on(a), on(b)))
     ok("背景處理也跟著", until(lambda: detail(a).get("level") == "A2" and detail(b).get("level") == "C1"), app.prep.status()["detail"])
-    pg.locator("#s-usual-en-2").select_option("simple")
-    ok("右頁選了左頁已經有的：兩邊對調", values()[1:3] == ["original", "simple"] and until(lambda: app.settings.get("sides") == {"en": ["original", "simple"]}), values())
-    pg.locator("#s-usual-en-1").select_option("zh")
+    pg.locator("#s-usual-en-1-lang").select_option("own")
+    ok("右頁選了左頁已經有的：兩邊對調", values()[:4] == ["original", "", "own", "A2"] and until(lambda: app.settings.get("sides") == {"en": ["original", "simple"]}), values())
+    pg.locator("#s-usual-en-0-lang").select_option("ZH")
     ok("左頁換成中文", until(lambda: app.settings.get("sides") == {"en": ["zh", "simple"]}) and app.settings.get("compare_left") == "simple", app.settings.get("sides"))
     ok("看得到中文了：背景處理多做中文", until(lambda: set(detail(a)["kinds"]) == {"A2", "ZH"}), detail(a))
     pg.keyboard.press("Escape")
@@ -125,14 +125,14 @@ MUTANTS = [
     ("web/shelf.js", "const MOST_ROWS = 10;", "const MOST_ROWS = 10 ;", None),
     ("graded_reader/books.py", " and old != self.packs.level(self.packs.books[code])", "", "當成沒改過"),
     ("graded_reader/books.py", '**({"level": old} if keep else {}), ', "", "不一樣的：留著"),
-    ("graded_reader/server.py", '    elif "levels" in d:\n        app.hub.send("packs", what="levels")\n', "", "沒改過的跟著變"),
+    ("graded_reader/server.py", '    elif d.keys() & {"levels", "versions"}:\n        app.hub.send("packs", what="levels")\n', "", "沒改過的跟著變"),
     ("graded_reader/server.py", "{**now[k], **check(k, d[k])}", "check(k, d[k])", "別種語言的不動"),
     ("graded_reader/server.py", "len(two) != 2 or two[0] == two[1] or ", "", "左右寫錯的不收"),
     ("graded_reader/prep.py", 'sides_of(s, book["pair"].book.code)', '(s["compare_left"], s["compare_right"])', "多做中文"),
     ("web/sides.js", "what === a ? b : a, what", "a, what", "兩邊對調"),
     ("web/read.js", "sidesOf(settings.values, book.pack?.code)", "sidesOf(settings.values, '')", "打開就照通用設定"),
     ("web/ready.js", "follow.hidden = !it.own;", "", "沒有東西要還原"),
-    ("web/shelf.js", "now = { level: null, view: null };", "now = { level: null };", "按〔改回通用設定〕"),
+    ("web/shelf.js", "now = { level: null, view: null, versions: null };", "now = { level: null };", "按〔改回通用設定〕"),
 ]
 
 def mutate():

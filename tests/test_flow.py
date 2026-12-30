@@ -424,7 +424,7 @@ def toolbar(c):
         c.shot(f"7_width{w}")
     c.button()
     c.rest(200)
-    ok("窄的時候看哪一種在面板裡", pg.locator(".read-pop:visible").get_by_role("button", name="原文", exact=True).count() == 1)
+    ok("窄的時候看哪一種在面板裡", pg.locator(".read-pop:visible").locator("#read-pick-2-lang").is_visible())
     ok("面板沒有超出畫面", js("(() => { const r = document.querySelector('.read-pop:not([hidden])').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight })()"))
     c.shot("8_narrow_panel")
     pg.keyboard.press("Escape")

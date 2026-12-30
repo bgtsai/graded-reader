@@ -337,12 +337,10 @@
  "{0}，約 {1}": "{0}, about {1}",
  "這一頁有段落一直沒{0}成功": "Some paragraphs on this page keep failing: {0}",
  "，約 {0}": ", about {0}",
- "中文翻譯中{0}": "Translating{0}",
  "先顯示 {0}，": "Showing {0} for now. ",
  "重新": " again",
  "{0}{1} {2}改寫中{3}": "{0}Rewriting at {1}{2}{3}",
  "改寫好了，點一下就換": "The rewrite is ready. Click to switch.",
- "中文好了，點一下就換": "The translation is ready. Click to switch.",
  "跟小程式連不上": "Can’t reach the program",
  "跟小程式的連線斷了，重新連線中": "Lost the connection to the program. Reconnecting.",
  "文字": "Text",
@@ -1706,5 +1704,14 @@
  "資料已經傳過去，但主機還沒有換上。到主機的書架看看，書都在就是好了。": "The data was sent, but the host has not switched to it yet. Look at the host’s shelf; if the books are there, it worked.",
  "書在主機那邊，這台也沒有在幫忙，所以沒有載入模型。": "The books are on the host and this PC is not helping, so the model was not loaded.",
  "沒有分級資料：要有 {0}，pack.json 的 book 裡要有 {1}": "No level data: the pack needs {0}, and “{1}” inside “book” in pack.json",
- "一行一個詞，最常用的在最前面，要 {0}～{1} 個，每個最多 {2} 個字": "one word per line, most common first, {0}–{1} words, at most {2} characters each"
+ "一行一個詞，最常用的在最前面，要 {0}～{1} 個，每個最多 {2} 個字": "one word per line, most common first, {0}–{1} words, at most {2} characters each",
+ "{0}的難度": "{0}: level",
+ "{0}翻譯中{1}": "Translating ({0}){1}",
+ "{0} 改寫中{1}": "Rewriting at {0}{1}",
+ "{0}好了，點一下就換": "{0} is ready: click to show it",
+ "語言和難度只改這一本；每種語言的書平常放什麼，在書架的〔通用設定〕選。": "The language and level change for this book only. Choose what books in each language usually show under [Defaults] on the shelf.",
+ "{0}翻譯的難度改回自動": "{0} translation: set the level back to automatic",
+ "{0}翻譯的難度": "{0} translation level",
+ "看{0} {1}：{2}": "Show {0} {1}: {2}",
+ "單頁看改寫時的難度": "Rewrite level on a single page"
 }

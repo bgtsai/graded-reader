@@ -184,8 +184,8 @@ def shelf(c, en, eo):
     everywhere(c, eo)
     pg.get_by_role("button", name="通用設定", exact=True).click()
     pg.locator(".s-usual").first.wait_for()
-    ok("通用設定：每種語言一列，級數用自己的", set(js("[...document.querySelectorAll('.s-usual')].map((r) => [...r.querySelector('select').options].map((o) => o.text).join(''))")) == {"A2B1B2C1", "L1L2L3"}, js("document.querySelector('dialog').innerText"))
-    pg.locator("#s-usual-eo-0").select_option("L1")
+    ok("通用設定：每種語言一列，級數用自己的", set(js("[...document.querySelectorAll('.s-usual')].map((r) => [...r.querySelector('select[id$=-level]').options].map((o) => o.text).join(''))")) == {"A2B1B2C1", "L1L2L3"}, js("document.querySelector('dialog').innerText"))
+    pg.locator("#s-usual-eo-0-level").select_option("L1")
     pg.keyboard.press("Escape")
     ok("改了只動那一種", until(lambda: app.settings.get("levels").get("eo") == "L1" and app.settings.get("levels").get("en", "B1") == "B1"), app.settings.get("levels"))
     c.shot("2_shelf")
@@ -213,7 +213,7 @@ def shelf(c, en, eo):
     app.prep.changed()
     # 提示詞的對話框可以換語言
     s, d = (lambda r: (r.status, r.json()))(pg.request.get(f"{c.base}/api/prompts?lang=eo"))
-    ok("提示詞：那種語言有自己的幾種", s == 200 and list(d["prompts"]) == ["L1", "L2", "L3", "ZH", "SENSE", "SENTENCE", "STORY"] and "Testish" in d["prompts"]["SENSE"]["text"], list(d["prompts"]))
+    ok("提示詞：那種語言有自己的幾種", s == 200 and list(d["prompts"]) == ["L1", "L2", "L3", "ZH", "T-en", "SENSE", "SENTENCE", "STORY"] and "Testish" in d["prompts"]["SENSE"]["text"], list(d["prompts"]))
     bad = pg.request.put(f"{c.base}/api/settings", data=json.dumps({"levels": {"eo": "B1"}}), headers={"Origin": c.base, "Content-Type": "application/json"})
     ok("那種語言沒有的級數不收", bad.status == 400)
 
@@ -224,8 +224,8 @@ def english(c, en, eo):
     app.settings.update({"native": "en", "mode": "zh", "single": "zh", "compare_left": "simple", "compare_right": "zh"})
     c.open(en)
     c.until("window.__gr.flow.ch?.paras")
-    got = js("(() => { const f = window.__gr.flow; return [f.want, f.settings.compare_right, f.pack.same, [...document.querySelectorAll('button[aria-disabled=true]')].some((b) => b.textContent === 'English')]; })()")
-    ok("書就是母語寫的：不看翻譯，換成改寫，那一格停用", got == ["rewrite", "original", True, True], got)
+    got = js("(() => { const f = window.__gr.flow; return [f.want, f.settings.compare_right, f.pack.same, [...document.querySelectorAll('#read-pick-0-lang option')].some((b) => b.textContent === 'English')]; })()")
+    ok("書就是母語寫的：不看翻譯，換成改寫，選單裡也沒有自己的語言", got == ["rewrite", "original", True, False], got)
     ok("原本的設定不動", app.settings.get("mode") == "zh" and app.settings.get("compare_right") == "zh", app.settings.get("mode"))
     ok("畫面上沒有中文", not js("[...document.querySelectorAll('.gr,.cwfm-toolbar-top')].some((e) => /[\u4e00-\u9fff]/.test(e.textContent))"))
     c.open(eo)
@@ -248,7 +248,7 @@ MUTANTS = [
     ("graded_reader/packs.py", "                    wrong[f.parent.name] = str(e)", "                    raise", "中斷"),
     ("graded_reader/words.py", 'if not self.dict or pair.book.dictionary != "en":', "if not self.dict:", "不拿英文詞典"),
     ("web/ready.js", "(kinds[k] ? kinds[k][1] - kinds[k][0] : 0)", "(kinds[k][1] - kinds[k][0])", "照樣打得開"),
-    ("web/read.js", "if (book.pack?.same) untranslated(settings.values);", "", "測試中斷"),
+    ("web/read.js", "if (two && !two[1]) untranslated(values);", "", "測試中斷"),
     ("web/reader/chapters.js", "{ keys: rest, level, book_id: this.bookId }", "{ keys: rest, level }", "測試中斷"),
 ]
 

@@ -20,7 +20,7 @@ FLAG = re.compile(r"[a-z]{2}")
 ISO3 = re.compile(r"[a-z]{3}")
 CODE = re.compile(r"[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,2}")
 LEVEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9+.-]{0,11}")
-TAG = re.compile(r"(ZH|T-[A-Za-z0-9-]{2,20})(?:@([A-Za-z0-9]{1,12}))?")   # 翻譯存成什麼代碼；@ 後面是指定的難度，沒有＝自動
+TAG = re.compile(r"(ZH|T-[A-Za-z0-9-]{2,20})(?:@([A-Za-z0-9][A-Za-z0-9+.-]{0,11}))?")   # 翻譯存成什麼代碼；@ 後面是指定的難度，沒有＝自動
 LETTERS = ("ascii", "any", "char")   # 只算 A～Z／任何文字、照空格分／沒有空格，算字元
 SCRIPTS = ("han", "latin", "kana", "hangul", "cyrillic", "greek", "thai", "arabic", "hebrew", "devanagari")
 POSTS = ("zh-hant",)                 # 程式內建的處理，包裡只能寫名字
@@ -274,6 +274,11 @@ class Pair:
         book = self._books.get(self.to(tag).native.code)
         return book.levels if book else []
 
+    def family(self, kind):
+        """跟這一種共用一格提示詞的每一份：翻成同一種語言的自動與各級。改寫的就是自己。"""
+        tag = aim(kind)[0]
+        return [tag, *(f"{tag}@{x}" for x in self.steps(tag))] if tag else [kind]
+
     def rules(self, kind):
         """指定難度的翻譯：接在提示詞後面的那一段。"""
         level = aim(kind)[1]
@@ -403,6 +408,11 @@ class Packs:
         got = "" if said == "" else written(text)
         return "" if got == ("zh" if first in CHINESE else SHORT.get(first, first)) else got
 
+    def tags(self, pair):
+        """這本書可以翻成哪幾種：勾選的語言裡有翻譯提示詞的，自己的母語在最前面，不含書自己的語言。"""
+        tags = [pair.tag, *(self.natives[c].tag for c in self.chosen if c in self.natives)]
+        return [t for t in dict.fromkeys(tags) if pair.can(t)]
+
     def level(self, book):
         """使用者平常看這種語言的哪一級。"""
         got = self.settings.get("levels").get(book.code)
@@ -413,7 +423,8 @@ class Packs:
         if not code:
             return None
         pair = self.pair(code)
-        return {"code": pair.book.code, "own": pair.book.own, "levels": pair.levels, "level": self.level(pair.book), "tag": pair.tag, "same": pair.same, "say": pair.book.say,
+        return {"code": pair.book.code, "own": pair.book.own, "levels": pair.levels, "level": self.level(pair.book), "tag": pair.tag, "same": pair.same,
+                "into": [{"tag": t, "code": (n := pair.to(t).native).code, "own": n.own, "levels": pair.steps(t)} for t in self.tags(pair)], "usual": self.settings.get("versions").get(pair.book.code) or ["", ""], "say": pair.book.say,
                 "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char", "graded": pair.book.graded, "elide": pair.book.elide}
 
 

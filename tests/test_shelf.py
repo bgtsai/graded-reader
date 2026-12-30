@@ -617,7 +617,7 @@ def group(c):
     c.rest(500)
     ok("放開：數字、畫面、存檔一起變", get("compare_ratio") == int(bar.input_value()) < 60 and pg.get_by_label("左邊佔幾 %", exact=True).last.input_value() == bar.input_value() and js(left) < wide, [get("compare_ratio"), bar.input_value()])
     ok("刻度尺收起來了", until("!document.querySelector('.cwfm-mag')", 2))
-    pg.locator(".cwfm-group.cwfm-sec-on").get_by_role("group", name="右邊放什麼").get_by_role("button", name="中文").click()
+    pg.locator(".cwfm-group.cwfm-sec-on").locator("#read-side-1-lang").select_option("ZH")
     c.rest(200)
     ok("右邊改中文", get("sides").get("en", [""])[-1] == "zh" and js("F.kinds.join()") == "simple,zh")
     c.shot("5_compare")

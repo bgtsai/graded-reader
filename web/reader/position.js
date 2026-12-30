@@ -3,7 +3,8 @@
 // 改寫後的段落：<p><gr-p><gr-s>第 1 句</gr-s> <gr-s>第 2 句</gr-s></gr-p><gr-o>原本的內容</gr-o></p>
 // 段落本身不動，所以縮排、清單符號、首字放大都還在。gr-o 藏起來；算 CFI 時跳過 gr-p、看穿 gr-o，
 // 位置就跟沒動過的書一樣，書籤、進度、目錄永遠指著原文。
-import { bookText, homeText } from '../hanzi.js';
+import { bookText, foreignText } from '../hanzi.js';
+import { type } from './type.js';
 import { between, gapOf } from './tongue.js';
 import { fill, runsOf } from './marks.js';
 import { isNote, offsetIn, paraText, pointAt } from './paras.js';
@@ -47,10 +48,10 @@ export function show(p, sentences, out, lang) {
   if (info.has(p)) restore(p);
   const doc = p.ownerDocument, text = paraText(p);
   const box = doc.createElement('gr-p'), spans = [], runs = runsOf(p);
-  if (lang) { box.lang = lang; p.classList.add('gr-zh'); }
+  if (lang) { box.lang = lang; p.classList.add('gr-zh'); p.dataset.grSet = type.groupOf(lang); }
   sentences.forEach(([a, b], i) => {
     const s = doc.createElement('gr-s');
-    fill(s, out[i] ?? text.slice(a, b).replace(/\s+/g, ' '), lang && out[i] != null ? null : runs, text, [a, b], lang && out[i] != null ? homeText : bookText); // 中文不用斜體
+    fill(s, out[i] ?? text.slice(a, b).replace(/\s+/g, ' '), lang && out[i] != null ? null : runs, text, [a, b], lang && out[i] != null ? foreignText(lang) : bookText); // 中文不用斜體
     if (out[i] == null) s.className = 'gr-gap';
     const gap = i && (lang && out[i] != null && out[i - 1] != null ? gapOf(lang) : between()); // 中文、日文句子之間沒有空格
     if (gap) box.append(gap);
@@ -67,6 +68,7 @@ export function show(p, sentences, out, lang) {
 export function restore(p) {
   if (!info.delete(p)) return;
   p.classList.remove('gr-zh');
+  delete p.dataset.grSet;
   if (!p.classList.length) p.removeAttribute('class');
   const keep = p.querySelector(':scope > gr-o');
   p.querySelector(':scope > gr-p').remove();

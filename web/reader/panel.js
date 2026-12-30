@@ -161,9 +161,9 @@ export class Panel {
   langsIn(view) {
     const { flow } = this;
     if (!flow) return [type.book];
-    if (view === 'single') return [flow.mode === 'zh' ? type.home : type.book];
+    if (view === 'single') return [type.groupOf(flow.kinds[0] && flow.langOf(flow.kinds[0]))];
     const { compare_left: a, compare_right: b } = flow.settings;
-    const there = [a, b].map((x) => (x === 'zh' ? type.home : type.book));
+    const there = [a, b].map((x) => type.groupOf(x === 'original' ? '' : flow.langOf(x)));
     return ['en', 'zh'].filter((l) => there.includes(l));
   }
   pick([view, lang]) {
@@ -183,7 +183,7 @@ export class Panel {
   /** 說明現在改的看不看得到。 */
   show() {
     const [view, lang] = this.now, there = view === this.seen()[0];
-    const never = ![type.book, type.home].includes(lang);
+    const never = ![type.book, type.home, ...type.more].includes(lang);
     const tell = ({ said, go }, ok, what, no) => {
       const small = view === 'compare' && this.flow?.narrow, stuck = view === 'compare' && this.flow?.blocked;
       said.textContent = no ? tr`這本書和翻譯都沒有${LANG[lang]}的字，可以先改好給別本用。` : ok ? tr`正在看的就是這一種，改了馬上看得到。` : small ? tr`視窗要更寬才能對照，可以先在這裡改好。` : stuck ? tr`這本書不能對照，可以先改好給別本用。` : tr`現在畫面上沒有${what}，切過去才看得到。`;
@@ -258,13 +258,13 @@ export class Panel {
     const out = [];
     for (const { key, group } of this.sections) {
       const seen = new Set();
-      for (const row of group.querySelectorAll('.cwfm-field,.gr-row')) {
+      for (const row of group.querySelectorAll('.cwfm-field,.gr-row,.gr-which')) {
         if (row.closest('.read-head') || row.querySelector('button.gr-link') || row.parentElement.closest('.gr-row') || (this.convert.contains(row) && !this.chinese)) continue;
-        const own = row.matches('.gr-row') ? row.firstElementChild : row.querySelector('label,.cwfm-keychip');
+        const own = row.matches('.gr-row,.gr-which') ? row.firstElementChild : row.querySelector('label,.cwfm-keychip');
         const name = own && textOf(own).replace(/\(.*\)$/, '');
         if (!name || seen.has(name)) continue;
         seen.add(name);
-        if (row.matches('.gr-row') && row.firstElementChild.matches('.gr-sm')) continue; // 還原、套用
+        if (row.matches('.gr-row,.gr-which') && row.firstElementChild.matches('.gr-sm')) continue; // 還原、套用
         const code = row.dataset.setting, first = { font: tr`字型`, scheme: tr`配色` }[code] ?? (key === 'gr_profile' && row.matches('.cwfm-field') ? tr`設定檔` : '');
         const view = this.single.contains(row) ? 'single' : this.boxes.compare.contains(row) ? 'compare' : '';
         const also = Object.entries(ALSO).filter(([k]) => k === code || name.startsWith(k)).map(([, v]) => v).join(' ');

@@ -279,7 +279,7 @@ def steps(c):
     pg.get_by_role("button", name="右邊：原文").click()
     c.rest(150)
     menu = pg.locator(".read-menu")
-    ok("按右邊：三種可選，現在的有標、另一邊的寫會對調", menu.is_visible() and menu.locator("button").all_inner_texts() == ["改寫\n兩邊對調", "中文", "原文\n現在"] and menu.locator("[aria-checked=true]").inner_text().startswith("原文"), menu.inner_text())
+    ok("按右邊：三種可選，現在的有標、另一邊的寫會對調", menu.is_visible() and menu.locator(".read-item").all_inner_texts() == ["改寫\n兩邊對調", "中文", "原文\n現在"] and menu.locator(".read-item[aria-checked=true]").inner_text().startswith("原文"), menu.inner_text())
     ok("選單在那顆按鈕下面", js("(() => { const m = document.querySelector('.read-menu').getBoundingClientRect(), b = document.querySelector('.read-pages [data-side=right]').getBoundingClientRect(); return Math.abs((m.left + m.right) / 2 - (b.left + b.right) / 2) < 2 && m.top > b.bottom })()"))
     c.shot("7_menu")
     pg.keyboard.press("Escape")

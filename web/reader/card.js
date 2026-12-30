@@ -6,6 +6,7 @@ import { madeText } from './marks.js';
 import { spansOf } from './position.js';
 import { namesDo, swapped } from '../names.js';
 import { speaker, voice } from '../say.js';
+import { translated } from '../two.js';
 import { api } from './store.js';
 import { countWords, readable } from './tongue.js';
 import { caretAt, findWord, looseSentence, said, wordAt } from './words.js';
@@ -81,8 +82,8 @@ export class Card {
     this.close();
     if (this.chinese(e)) return;
     const side = this.flow.inCompare(e.target) ? this.flow.sentenceUnder(e) : null, source = this.sourceOf(side);
-    if (side?.side === 'zh') { // 中文對不到是哪個英文單字，只標出左右對應的那一句
-      const one = this.flow.cmp.find2(side).find((x) => x.side === 'zh');
+    if (side && side.side !== 'original' && this.flow.foreign(side.side)) { // 譯文對不到是哪個原文的字，只標出左右對應的那一句
+      const one = this.flow.cmp.find2(side).find((x) => x.side === side.side);
       if (source) this.original(side, source); else if (one?.made) this.both({ hit: side }, null);
       return;
     }
@@ -104,7 +105,7 @@ export class Card {
 
   /** 單頁看中文：點哪一句就帶出那一句的原文。回傳有沒有出卡片。 */
   chinese(e) {
-    const at = this.flow.mode === 'zh' && e.target.closest('gr-s:not(.gr-gap)') ? caretAt(e) : null, where = at && this.where(at.node, at.offset);
+    const at = this.flow.reads && e.target.closest('gr-s:not(.gr-gap)') ? caretAt(e) : null, where = at && this.where(at.node, at.offset);
     if (!where?.zh) return false;
     this.original(where.hit, { text: where.text, zh: where.range.toString(), range: where.range, where });
     return true;
@@ -114,8 +115,9 @@ export class Card {
   sourceOf(hit) {
     const { flow } = this;
     if (!hit || !flow.cmp.on || !flow.settings.compare_source || flow.settings.compare_left === 'original' || flow.settings.compare_right === 'original') return null;
-    const all = flow.cmp.find2(hit), zh = all.find((x) => x.side === 'zh');
-    if (!zh?.made || !all.find((x) => x.side === 'simple')?.made) return null;
+    const all = flow.cmp.find2(hit), there = (x) => flow.foreign(x.side), other = (x) => x.side !== hit.side; // 放在譯文旁邊；兩頁都是譯文、或都是改寫，就放在沒有點的那一頁
+    const zh = all.find((x) => there(x) && other(x)) ?? all.find(there) ?? all.find(other);
+    if (!zh || all.length < 2 || !all.every((x) => x.made)) return null;
     const range = zh.el.ownerDocument.createRange();
     range.selectNodeContents(zh.el);
     return { text: flow.original(hit).text, zh: zh.el.textContent, range };
@@ -171,15 +173,15 @@ export class Card {
     }
     if (flow.inCompare(node)) return this.whereInCompare(node, hit, cfi());
     const p = flow.ch.els[hit.i], span = spansOf(p)?.[hit.n], { text, before } = flow.original(hit), r = flow.rangeOf(hit);
-    const made = span && !span.classList.contains('gr-gap'), level = made ? flow.shown.get(p) ?? '' : '';
-    return { text, before, hit, level, zh: !!made && flow.mode === 'zh', key: flow.ch.paras[hit.i].key, shown: level ? madeText(span) : text, cfi: cfi(r), range: r };
+    const made = span && !span.classList.contains('gr-gap'), code = made ? flow.codeOf(flow.kinds[0], p) : '', level = translated(code) ? '' : code;
+    return { text, before, hit, level, code, zh: translated(code), key: flow.ch.paras[hit.i].key, shown: level ? madeText(span) : text, cfi: cfi(r), range: r };
   }
 
   whereInCompare(node, hit, cfi) {
     const { flow } = this, one = flow.cmp.find2(hit).find((x) => x.side === hit.side), { text, before } = flow.original(hit), r = node.ownerDocument.createRange();
     r.selectNodeContents(one?.el ?? node);
-    const made = !!one?.made, level = made && hit.side === 'simple' ? flow.shown.get(flow.ch.els[hit.i]) ?? '' : '';
-    return { text, before, hit, level, zh: made && hit.side === 'zh', key: flow.ch.paras[hit.i].key, shown: level ? madeText(one.el) : text, cfi, range: r };
+    const made = !!one?.made, code = made && hit.side !== 'original' ? flow.codeOf(hit.side, flow.ch.els[hit.i]) : '', level = translated(code) ? '' : code;
+    return { text, before, hit, level, code, zh: translated(code), key: flow.ch.paras[hit.i].key, shown: level ? madeText(one.el) : text, cfi, range: r };
   }
 
   // ---- 單字卡的內容 ----
@@ -337,7 +339,7 @@ export class Card {
     note.maxLength = 500;
     const send = async () => {
       try {
-        await api('POST', '/api/feedback', { kind: 'report', level: where.zh ? this.flow.pack.tag : where.level || this.flow.level, key: where.zh || where.level ? where.key : '', sentence: where.hit?.n, book_id: this.flow.bookId,
+        await api('POST', '/api/feedback', { kind: 'report', level: where.code || where.level || this.flow.level, key: where.zh || where.level ? where.key : '', sentence: where.hit?.n, book_id: this.flow.bookId,
           note: note.value.trim(), text: where.text, zh: this.zhText ?? '' });
         if (this.now === mine) acts.replaceChildren(el('span', 'gr-sm', tr`已經記下來了`));
       } catch (e) {

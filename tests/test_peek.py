@@ -20,7 +20,7 @@ OPEN = "document.querySelectorAll('.gr-peek:not([hidden])').length"
 WHERE = """(id) => {
   const book = document.querySelector(`[data-book="${id}"]`), at = (e) => (!e || e.closest('[hidden]:not(.gr-peek)') ? '' : e.closest('.gr-peek') ? 'in' : 'on');
   const told = [...book.querySelectorAll('.gr-peek .gr-join')].map((e) => e.innerText || e.textContent).join();
-  return { read: told ? 'in' : book.querySelector('.gr-band-read') ? 'on' : '', grade: at(book.querySelector('.s-grade')), state: at(book.querySelector('.gr-trio-set')), own: at(book.querySelector('.gr-rungs[role=radiogroup]')), zh: at(book.querySelector('.gr-rungs[role=img]')) };
+  return { read: told ? 'in' : book.querySelector('.gr-band-read') ? 'on' : '', grade: at(book.querySelector('.s-grade')), state: at(book.querySelector('.gr-trio-set')), own: at(book.querySelector('.gr-rungs[aria-label^="用哪個難度打開"]')), zh: at(book.querySelector('.gr-rungs[aria-label$="翻譯的難度"]')) };
 }"""
 
 
