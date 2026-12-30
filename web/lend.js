@@ -1,12 +1,13 @@
-// 把這台電腦的模型借給家裡另一台主機（hand.py）：〔設定〕模型裡的一段。只有在電腦上才有。
+// 用這台電腦幫忙其他使用者的任務：連到家裡當主機的那一台（hand.py）：〔設定〕模型裡的一段。只有在電腦上才有。
 import { btn, el, reword, toggle } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { api } from './reader/store.js';
+import { gb } from './sources.js';
 
-/** sec＝放進哪一段。回傳 { event }：小程式推 hand 事件時改寫狀態。 */
-export function lendModel(sec) {
+/** sec＝放進哪一段。onModel()＝這台自己的模型也換了。回傳 { event, look }：小程式推 hand 事件時改寫狀態；look()＝能用的模型變了，重新列。 */
+export function lendModel(sec, onModel) {
   const wrong = el('div', 'gr-sm gr-is-bad'), ask = el('div'), now = el('div', 'gr-row'), said = el('div'), says = el('div'), where = el('div', 'gr-sm');
-  let state = { state: 'off', url: '' };
+  let state = { state: 'off', url: '' }, none = false;
   wrong.setAttribute('role', 'status');
   says.setAttribute('role', 'status');
   said.append(says, where);
@@ -25,10 +26,21 @@ export function lendModel(sec) {
   };
   const url = field('s-host', tr`主機的網址`, 'http://192.168.1.20:43217', tr`在主機的〔其他裝置〕裡，QR code 旁邊。`), code = field('s-host-code', tr`配對碼`, '123456', tr`網址下面那六個數字，十分鐘內有效。`);
   code.inputMode = 'numeric';
-  const which = el('div', 'gr-field'), pick = el('select', 'gr-input gr-w3'), about = el('div', 'gr-sm', tr`金鑰留在這台電腦上，主機拿不到。用外部 API 要花錢，所以只替你自己做，而且主機沒有不用錢的模型可以用時才用它；整本書照樣要逐本選了才處理。`), title = el('label', '', tr`借哪一個模型`);
-  title.htmlFor = pick.id = 's-lend-which';
-  pick.addEventListener('change', () => send('use', { source: +pick.value }));
-  which.append(title, pick, about);
+  const which = el('div', 'gr-field'), list = el('ul', 'gr-list gr-open'), about = el('div', 'gr-sm');
+  which.append(el('div', '', tr`用哪一個模型幫忙`), list, about);
+  /** 能用的直接列出來，按了就換。 */
+  const rows = (choices) => list.replaceChildren(...choices.map((c) => {
+    const li = el('li'), item = el('div', 'gr-item'), text = el('div', 'm-name');
+    text.append(el('div', '', c.name), el('div', 'gr-sm', c.source ? tr`外部 API，照用量付錢　${c.model}` : tr`這台電腦的模型，不用錢　${gb(c.size)}`));
+    item.append(text);
+    if (c.now) { item.append(el('span', 'm-now gr-sm gr-is-on', tr`使用中`)); li.setAttribute('aria-current', 'true'); } else {
+      const b = btn(tr`使用`, async () => { if (await send('use', { source: c.source, model: c.source ? '' : c.model }) && !c.source) onModel(); });
+      b.setAttribute('aria-label', tr`用 ${c.name} 幫忙`);
+      item.append(b);
+    }
+    li.append(item);
+    return li;
+  }));
   const row = el('div', 'gr-row'), join = btn(tr`連上主機`, async () => {
     join.disabled = true;
     if (await send('pair', { url: url.value, code: code.value })) code.value = '';
@@ -38,27 +50,25 @@ export function lendModel(sec) {
   ask.append(row);
   const stop = btn(tr`先不幫忙`, () => send(state.state === 'off' ? 'start' : 'stop')), forget = btn(tr`忘掉主機`, () => send('forget'));
   now.append(said, stop, forget);
-  const share = el('div', 'gr-row'), on = toggle(true, (v) => send('share', { share: v }), tr`主機那邊全家都能用`), note = el('div', 'gr-sm', tr`關掉之後只替你自己做。主機照你輸入的配對碼認得你是誰。`);
-  share.append(el('div', '', tr`主機那邊全家都能用`), on.node);
+  const share = el('div', 'gr-row'), on = toggle(true, (v) => send('share', { share: v }), tr`主機上每個人的書都幫忙`), note = el('div', 'gr-sm', tr`關掉就只處理你自己的書。主機看配對碼就知道這台是誰的。`);
+  share.append(el('div', '', tr`主機上每個人的書都幫忙`), on.node);
   sec.append(ask, now, which, share, note, wrong);
   function paint(d) {
     state = d;
     ask.hidden = !!d.url;
     now.hidden = !d.url;
     share.hidden = note.hidden = !d.url || !!d.source;
-    which.hidden = !d.url || pick.options.length < 2; // 沒有設過外部 API 就不用問
-    pick.value = d.source ?? 0;
-    about.hidden = !d.source;
+    if (d.choices) { which.hidden = false; rows(d.choices); none = !d.choices.length; }
+    about.textContent = none ? tr`還沒有可以用的模型。先在上面下載或選好這台電腦的模型，或新增一組外部 API。` : d.source ? tr`外部 API 只處理你自己的書，別人用不到，錢從你的帳戶付。金鑰留在這台電腦，不會給主機。主機有不用錢的模型時會先用那個；整本書要你在書架上選過才會處理。` : tr`換成另一個模型檔，這台自己看書也會跟著換。`;
     on.set(d.share !== false);
     reword(says, d.state === 'off' ? tr`沒有在幫忙` : d.state === 'ready' ? (d.working ? tr`正在幫忙` : tr`已連上，等主機的工作`) : d.message);
     says.classList.toggle('gr-is-bad', d.state === 'error');
     reword(where, tr`主機：${d.url.replace(/^http:\/\//, '')}`);
     reword(stop, d.state === 'off' ? tr`開始幫忙` : tr`先不幫忙`);
   }
+  which.hidden = true; // 還沒問到有哪些之前不佔位置
   paint(state);
-  Promise.all([api('GET', '/api/hand'), api('GET', '/api/sources')]).then(([d, { sources }]) => {
-    pick.append(new Option(tr`這台電腦的模型`, 0), ...sources.map((s) => new Option(s.name, s.id)));
-    paint(d);
-  }).catch((e) => { wrong.textContent = e.message; });
-  return { event(e) { if (e.type === 'hand') paint(e); } };
+  const look = () => api('GET', '/api/hand').then(paint).catch((e) => { wrong.textContent = e.message; });
+  look();
+  return { look, event(e) { if (e.type === 'hand') paint(e); } };
 }

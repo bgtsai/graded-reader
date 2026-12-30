@@ -342,7 +342,7 @@ MUTANTS = [
     ("rewrite.py", "            if self._by.get(x, model) != model:\n", "            if False:\n", "接手的從頭寫"),
     ("rewrite.py", "return self._partial.get(x, {}) if mine else {}", "return self._partial.get(x, {})", "第一次就整段都送"),
     ("rewrite.py", "job.pop(\"seat\").served = self._served", "job.pop(\"seat\")", "一樣急的輪流"),
-    ("rewrite.py", "self._seats.setdefault(device, Seat())", "self._seats.setdefault(0, Seat())", "兩邊眼前的頁都先做"),
+    ("rewrite.py", "self._seats.setdefault(device, Seat())", "self._seats.setdefault(0, Seat())", "一樣急的輪流"),
     ("rewrite.py", "self.hub.send(\"progress\", to=client, **out)", "self.hub.send(\"progress\", **out)", "收不到別人的進度"),
     ("rewrite.py", "        if any(lane.free for lane in lanes):\n            return\n", "", "不打斷正在做的"),
     ("rewrite.py", "        if found:\n            self._interrupt(why, found)\n", "        if found:\n            self._interrupt(why)\n", "只有一條讓開"),

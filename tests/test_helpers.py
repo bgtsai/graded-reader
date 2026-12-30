@@ -318,6 +318,26 @@ def paid(tmp):
         guest.hand._host = lambda m, p, body=None: {k: v for k, v in talk(m, p, body).items() if k != "outside"}
         guest.hand.use(number)
         check("主機太舊、分不出要花錢：不借", until(lambda: guest.hand.state == "error") and "更新主機" in guest.hand.message and until(lambda: not host.helpers.all()), guest.hand.snapshot())
+        # 能用的直接列出來
+        folder = tmp / "models"
+        folder.mkdir()
+        for name in ("a.gguf", "big-00001-of-00002.gguf", "big-00002-of-00002.gguf", "mmproj-a.gguf", "note.txt"):
+            (folder / name).write_bytes(b"x")
+        guest.settings.update({"model_path": str(folder / "a.gguf"), "download_path": str(folder)})
+        empty = guest.sources.save({"name": "沒金鑰", "url": "https://b.example.com/v1", "model": "m", "key": key})
+        guest.sources._keys.pop(empty)
+        guest.db.run("UPDATE source SET sealed='' WHERE id=?", (empty,))
+        got = guest.hand.choices()
+        check("裝好的模型、填好金鑰的外部 API 都列出來，不能用的不列", [c["name"] for c in got] == ["a.gguf", "big-00001-of-00002.gguf", "雲端"] and [c["now"] for c in got] == [False, False, True] and key not in json.dumps(got), got)
+        guest.start_engine = lambda: None
+        guest.hand.use(0, str(folder / "big-00001-of-00002.gguf"))
+        check("選另一個模型檔：這台自己也換", guest.settings.get("model_path").endswith("big-00001-of-00002.gguf") and guest.hand.choices()[1]["now"])
+        try:
+            guest.hand.use(0, str(tmp / "guest" / "secret.gguf"))
+            wrong = ""
+        except hand.BadHost as e:
+            wrong = str(e)
+        check("沒有列出來的檔不收", "找不到" in wrong, wrong)
         try:
             guest.hand.use(99)
             wrong = ""
@@ -361,7 +381,7 @@ def settings(tmp):
     status, d = ask(base, "PUT", "/api/settings", {"helping": {"on": True, "url": "http://evil"}})
     check("頁面不能直接改借給誰", status == 400 and host.settings.get("helping") == {}, (status, d))
     check("自己這台的網址沒有幫手那幾個", ask(base, "POST", "/api/help/hello", {"protocol": 1, "name": "x", "model": "m"})[0] == 404)
-    check("看得到現在借給誰", ask(base, "GET", "/api/hand") == (200, {"state": "off", "message": "", "working": False, "url": "", "share": True, "source": 0}))
+    check("看得到現在借給誰", ask(base, "GET", "/api/hand") == (200, {"state": "off", "message": "", "working": False, "url": "", "share": True, "source": 0, "choices": []}))
     check("還沒配對按開始：說原因", ask(base, "POST", "/api/hand/start", {})[1].get("error") == "bad_host")
     host.settings.update({"helping": {"on": True, "url": base}})
     host.hand.resume()

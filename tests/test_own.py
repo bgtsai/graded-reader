@@ -556,6 +556,7 @@ def pages(c):
     ctx.add_cookies([{"name": "gr_device", "value": app.lan.pair("", app.lan.invite(mei)["code"], "iPad", True)[0], "url": base}])
     tab = ctx.new_page()
     tab.set_default_timeout(8000)
+    tab.set_default_navigation_timeout(30000)
     tab.on("pageerror", lambda e: "ResizeObserver" in str(e) or c.errs.append(str(e)))
     tab.on("console", lambda m: c.errs.append(f"平板 {m.text} {m.location.get('url')}") if m.type == "error" and "calibre/books" not in m.location.get("url", "") else None)
 

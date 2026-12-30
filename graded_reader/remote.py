@@ -349,16 +349,22 @@ class Remote:
 
 def models(base, key):
     """這把金鑰可以用哪些模型。不用錢。"""
-    con, path = connect(base, Call(None, key, [], 0, quiet_s=CONNECT_S))
+    con = None
     try:
+        con, path = connect(base, Call(None, key, [], 0, quiet_s=CONNECT_S))
         con.request("GET", f"{path}/models", headers={"Authorization": f"Bearer {key}"})
         r = con.getresponse()
         raw = r.read(4 << 20)
         d = json.loads(raw) if raw.strip()[:1] in (b"{", b"[") else {}
+        if r.status in (401, 403):
+            raise ModelError(tr("金鑰不對，或還沒開通：{0}", said(d or raw.decode('utf-8', 'replace'))).replace(key or "\0", tr("（金鑰）")))
         if r.status != 200:
             raise ModelError(tr("回應 {0}：{1}", r.status, said(d or raw.decode('utf-8', 'replace'))).replace(key or "\0", tr("（金鑰）")))
         return sorted(re.sub(r"^models/", "", str(m["id"])) for m in d.get("data") or [] if isinstance(m, dict) and m.get("id"))
+    except socket.gaierror as e:
+        raise ModelError(tr("找不到這個網址，或現在沒有網路。")) from e
     except (OSError, http.client.HTTPException, ValueError) as e:
         raise ModelError(tr("連不上：{0}", e)) from e
     finally:
-        con.close()
+        if con:
+            con.close()

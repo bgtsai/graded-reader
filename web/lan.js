@@ -70,7 +70,7 @@ export async function openLan(onClose) {
       }
       parts.push(el('div', 'gr-sm', tr`第一次打開時，Windows 會問要不要允許，選〔允許〕（私人網路）。連不上多半是這一步按了取消，或兩邊不在同一個 Wi-Fi。`),
         el('div', 'gr-sm', tr`傳送的內容沒有加密，只在自己家的 Wi-Fi 用。開著的時候，小程式不會自動結束。`),
-        el('div', 'gr-sm', tr`有顯示卡的另一台電腦也可以來幫忙處理書：在它的〔設定〕、「模型」的「借給另一台電腦」填上面的網址與配對碼。`));
+        el('div', 'gr-sm', tr`有顯示卡的另一台電腦也可以來幫忙處理書：在它的〔設定〕、「模型」的「幫忙其他使用者的任務」填上面的網址與配對碼。`));
     } else if (info.on) parts.push(el('div', 'gr-sm gr-is-bad', tr`這台電腦沒有連上網路。連上之後重新打開這裡。`));
     family.node.hidden = !info.on;
     paired.hidden = !info.devices.length;

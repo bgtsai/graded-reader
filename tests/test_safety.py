@@ -330,6 +330,7 @@ def page_test(tmp):
                 if name == "chromium":
                     ctx.grant_permissions(["clipboard-read", "clipboard-write"])
                 pg = ctx.new_page()
+                pg.set_default_navigation_timeout(30000)  # Windows 上瀏覽器第一次開網頁可能要十幾秒
                 pg.set_default_timeout(15000)  # 好幾支一起跑時，6 秒內可能連一格畫面都還沒畫出來
                 pg.goto(url)
                 pg.get_by_role("button", name="設定", exact=True).click()

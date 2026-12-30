@@ -468,7 +468,7 @@ MUTANTS = [
     ("rewrite.py", "[p for p in who.everyone(self.db) if self.may(lane.engine, p)]", "who.everyone(self.db)", "閒著時只替能用的人補"),
     ("rewrite.py", "what = _errand(a.note, a.on_done, a.person)", "what = _errand(a.note, a.on_done, who.me())", "查字算在查的那個人身上，別人只知道在忙"),
     ("rewrite.py", '"words": count, "person": job["plan"].person}', '"words": count}', "花費記在用的人身上"),
-    ("prep.py", 'if not lane or self.rewriter.serves(lane, b["person"])', "if True", "別台來幫忙：做他的書，不花 API 的錢"),
+    ("prep.py", 'if not lane or self.rewriter.serves(lane, b["person"]) and (not lane.engine.outside or b["choice"].get("paid"))', "if True", "別台來幫忙：做他的書，不花 API 的錢"),
     ("prep.py", 'if self.rewriter.costs(book["person"]) and not c.get("paid"):', 'if self.rewriter.source.outside and not c.get("paid"):', "不能用 API 的人：書照排，等別的模型來做"),
     ("sources.py", 'if r and person != r["person"]:', 'if r and person != r["person"] and r["share"]:', "預設只給自己"),
     ("sources.py", '>= r["share_cap"]:', ">= 1e9:", "到了上限就停，只停他一個"),

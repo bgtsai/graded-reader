@@ -12,6 +12,8 @@ const KNOWN = {
   DeepSeek: 'https://api.deepseek.com/v1', Groq: 'https://api.groq.com/openai/v1',
 };
 const CURRENCY = { USD: tr`美元`, TWD: tr`台幣`, CNY: tr`人民幣`, EUR: tr`歐元`, JPY: tr`日圓` };
+const OTHER = /embed|whisper|tts|speech|audio|transcri|realtime|image|dall-e|imagen|veo|sora|moderation|rerank|guard|aqa/i; // 名稱看起來不是寫文字用的
+const MOST = 60; // 一次最多列幾個，再多就打字找
 const host = (url) => { try { return new URL(url).host; } catch { return url; } };
 
 /** sec＝設定裡「模型」那一段。local＝只有用這台電腦的模型時才顯示的東西。values＝設定值。family＝家裡的人。onSwitch()＝換了來源。 */
@@ -83,6 +85,7 @@ export async function modelSources(sec, local, values, family, onSwitch) {
       pick.addEventListener('change', () => {
         input.url.value = KNOWN[pick.value] ?? '';
         if (!input.name.value || KNOWN[input.name.value]) input.name.value = pick.value;
+        ask();
       });
       f.append(name, pick);
       box.append(f, el('div', 'gr-sm', tr`選一家會填好網址。沒列到的，只要是 OpenAI 相容的格式都可以用。`));
@@ -90,21 +93,59 @@ export async function modelSources(sec, local, values, family, onSwitch) {
     field('url', tr`網址`, s?.url, { placeholder: 'https://…/v1', inputMode: 'url' });
     field('key', tr`金鑰`, '', { type: 'password', placeholder: s?.has_key ? tr`已經存好，不換就留空` : '', autocomplete: 'new-password' });
     box.append(el('div', 'gr-sm', got.can_keep ? tr`用 Windows 加密，只有這台電腦的這個帳號解得開；不會出現在匯出和當機紀錄裡。` : tr`這個系統不能加密，只放在記憶體，小程式重開要再填一次。`));
-    const names = el('datalist'), pick = field('model', tr`模型`, s?.model, { placeholder: tr`例如 claude-haiku-5-5` }), line = el('div', 'gr-row');
-    names.id = 'm-models';
-    input.model.setAttribute('list', names.id);
-    line.append(input.model, btn(tr`列出`, async (e) => {
-      const b = e.currentTarget;
-      setOff(b, true, tr`正在問`);
+    // 有網址和金鑰就去問這把金鑰能用哪些模型：拿得到名單＝網址和金鑰都對。不用錢，也不會送出書的內文
+    const asked = el('div', 'gr-sm m-told'), again = btn(tr`再問一次`, () => ask(true)), line = el('div', 'gr-row');
+    asked.setAttribute('role', 'status');
+    line.append(asked, again);
+    box.append(line);
+    const which = field('model', tr`模型`, s?.model, { placeholder: tr`打幾個字找，或從下面選` }), found = el('ul', 'gr-list gr-open gr-scroll m-models'), few = el('div', 'gr-sm');
+    which.append(found, few);
+    let models = [], sent = '', turn = 0;
+    const paintModels = () => {
+      const typed = input.model.value.trim().toLowerCase(), exact = models.includes(input.model.value.trim());
+      const some = typed && !exact ? models.filter((m) => m.toLowerCase().includes(typed)) : models.filter((m) => !OTHER.test(m)), rest = models.length - some.length;
+      found.hidden = !some.length;
+      found.replaceChildren(...some.slice(0, MOST).map((m) => {
+        const li = el('li'), item = el('div', 'gr-item'), name = el('div', 'm-name'), now = m === input.model.value.trim();
+        name.append(el('div', '', m));
+        item.append(name);
+        if (now) { item.append(el('span', 'm-now gr-sm gr-is-on', tr`選了`)); li.setAttribute('aria-current', 'true'); } else {
+          const b = btn(tr`選這個`, () => { input.model.value = m; paintModels(); found.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }); });
+          b.setAttribute('aria-label', tr`選 ${m}`);
+          item.append(b);
+        }
+        li.append(item);
+        return li;
+      }));
+      few.textContent = !models.length ? '' : some.length > MOST ? tr`還有 ${some.length - MOST} 個沒列出來，在上面打幾個字找。` : typed && !exact ? (some.length ? '' : tr`名單裡沒有這個名稱，確定沒打錯就可以用。`) : rest ? tr`另外 ${rest} 個看起來不是寫文字用的（畫圖、語音…），沒有列出來，打名稱找得到。` : '';
+      few.hidden = !few.textContent;
+    };
+    async function ask(force = false) {
+      const d = { url: input.url.value.trim(), key: input.key.value.trim(), id: s?.id }, sign = JSON.stringify(d);
+      if (!d.url || !(d.key || s?.has_key) || (sign === sent && !force)) return;
+      sent = sign;
+      const mine = turn += 1;
+      again.hidden = true;
+      tell(asked, tr`正在確認金鑰、問有哪些模型可以用`);
       try {
-        const { models } = await api('POST', '/api/sources/models', { ...typed(), id: s?.id });
-        names.replaceChildren(...models.map((m) => Object.assign(el('option'), { value: m })));
-        tell(told, tr`有 ${models.length} 個模型，在「模型」那一格打字就會列出來。`);
-        input.model.focus();
-      } catch (x) { tell(told, x.message, true); }
-      setOff(b, false);
-    }));
-    pick.append(line, names);
+        const r = await api('POST', '/api/sources/models', d);
+        if (mine !== turn) return;
+        models = r.models;
+        tell(asked, tr`金鑰可以用，這把金鑰有 ${models.length} 個模型。`);
+      } catch (x) {
+        if (mine !== turn) return;
+        models = [];
+        again.hidden = false;
+        tell(asked, x.message, true);
+      }
+      paintModels();
+    }
+    again.hidden = asked.hidden = found.hidden = few.hidden = true;
+    input.model.addEventListener('input', paintModels);
+    for (const i of [input.url, input.key]) {
+      i.addEventListener('change', () => ask());
+      i.addEventListener('paste', () => setTimeout(ask)); // 貼上就問，不用等離開那一格
+    }
     field('name', tr`名稱`, s?.name, { placeholder: tr`清單上顯示的，可以不填`, maxLength: 40 });
 
     // 價格
@@ -176,8 +217,9 @@ export async function modelSources(sec, local, values, family, onSwitch) {
       ask.open();
     }));
     acts.append(btn(tr`取消`, () => d.close()));
-    box.append(told, acts, el('div', 'gr-sm', tr`〔試一次〕會真的送出兩句話，不到 500 個 token。`));
+    box.append(told, acts, el('div', 'gr-sm', tr`〔試一次〕會真的送出兩句話，不到 500 個 token。金鑰可以用不代表帳戶裡有錢，存之前先試一次最保險。`));
     d.open();
+    if (s?.has_key) ask(); // 編輯時也確認一次還能不能用
   }
 
   sec.append(box, out);

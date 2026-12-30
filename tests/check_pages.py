@@ -17,6 +17,7 @@ sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Pa
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
+from graded_reader import server as srv  # noqa: E402
 from graded_reader import db as dbm  # noqa: E402
 from graded_reader import text  # noqa: E402
 from graded_reader.text import tr  # noqa: E402
@@ -51,8 +52,10 @@ LOOK = r"""(FREE) => {
   const out = [], css = (e) => getComputedStyle(e), box = (e) => e.getBoundingClientRect();
   const name = (e) => `${e.localName}.${[...e.classList].join('.')}「${(e.getAttribute('aria-label') || e.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 14)}」`;
   const shown = (e) => { const r = box(e); return r.width > 0 && r.height > 0 && css(e).visibility !== 'hidden' && e.checkVisibility?.({ opacityProperty: true }) !== false; };
+  // 很長的清單自己捲：捲到外面的、只露出一半的不算，捲過去就好了
+  const cut = (e) => { const s = e.parentElement?.closest('.gr-scroll'); if (!s) return false; const a = box(e), b = box(s); return a.top < b.top || a.bottom > b.bottom; };
   const top = [...document.querySelectorAll('dialog[open],.cwfm-settings-panel.cwfm-open')].at(-1); // 有對話框時只看對話框，後面的頁面本來就被蓋住
-  const all = [...(top ?? document).querySelectorAll('*')].filter((e) => e.closest('.gr') && !e.closest('svg,.cwfm-panel:not(.cwfm-open)') && shown(e));
+  const all = [...(top ?? document).querySelectorAll('*')].filter((e) => e.closest('.gr') && !e.closest('svg,.cwfm-panel:not(.cwfm-open)') && shown(e) && !cut(e));
   const solid = (e) => { const c = css(e).backgroundColor; return !/, 0\)$|^transparent$/.test(c); };
   const width = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; };
   const say = (rule, e, more = '') => out.push(`${rule}：${name(e)} ${more}`);
@@ -465,6 +468,7 @@ def pages(c, book):
         "要處理什麼 另存": lambda: (mine(False), home(False), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
         "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
         "新增外部 API": lambda: (sets("model"), click(tr("新增"), True)),
+        "新增外部 API 選模型": lambda: (sets("model"), click(tr("新增"), True), c.pg.locator("#m-url").fill("https://api.example.com/v1"), c.pg.locator("#m-key").fill("sk-x"), c.pg.locator("#m-key").press("Tab"), c.pg.locator(".m-models li").first.wait_for(), c.pg.locator(".m-models button").nth(1).click(), c.rest(200)),
         "編輯外部 API": lambda: (sets("model"), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),
         "提示詞 給誰用": lambda: (home(), sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-text").fill("Rewrite it."), click(tr("儲存"), True), c.rest(300), home(False)),
@@ -606,6 +610,8 @@ class Watch:
 
 
 def run(c):
+    # 填了金鑰就會去問有哪些模型：不真的連出去
+    srv.models = lambda base, key: [f"{n}-{k}" for n in ("claude-opus", "claude-sonnet", "gemini-flash-lite-preview-with-a-long-name") for k in range(1, 30)] + ["text-embedding-3"]
     book, watch = fill(c), Watch(c)
     opens = {k: v for k, v in pages(c, book).items() if not ONLY or any(k.startswith(x) for x in ONLY.split("|"))}
     for size, (w, h) in SIZES.items():

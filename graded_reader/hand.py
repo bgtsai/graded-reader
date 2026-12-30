@@ -1,6 +1,7 @@
 """幫手那一邊：把這台電腦的模型借給主機。連上之後一直問有沒有事、做完送回去；書、提示詞都是主機給的，這裡什麼都不存。"""
 import http.client
 import json
+import pathlib
 import platform
 import socket
 import threading
@@ -8,6 +9,7 @@ import time
 import urllib.parse
 
 from . import vault, who
+from .carry import SPLIT
 from .helpers import PROTOCOL, WAIT_S
 from .lan import COOKIE, near
 from .llm import Cancelled, Down, Hung, ModelError
@@ -84,9 +86,27 @@ class Hand:
         """借哪一個：0＝這台電腦的模型，其他＝自己的外部 API（sources.py 的編號）。金鑰不給主機，由這台去呼叫，所以只替自己做。"""
         return self._kept.get("source", 0)
 
-    def use(self, number):
+    def choices(self):
+        """現在能拿來幫忙的：這台裝好的模型檔（正在用的那個、和放模型的資料夾裡的），再來是填好金鑰的外部 API。"""
+        now, out = self.app.settings.get("model_path"), []
+        for folder in dict.fromkeys([*([pathlib.Path(now).parent] if now else []), pathlib.Path(self.app.settings.get("download_path") or self.app.place.models)]):
+            for p in sorted(folder.glob("*.gguf")) if folder.is_dir() else []:
+                cut = SPLIT.fullmatch(p.name)
+                if p not in out and "mmproj" not in p.name.lower() and (not cut or p.name == next(x.name for x in sorted(folder.glob("*.gguf")) if (m := SPLIT.fullmatch(x.name)) and m.groups() == cut.groups())):   # 分成好幾個檔的只列第一個；mmproj 是看圖用的附件
+                    out.append(p)
+        return [{"source": 0, "model": str(p), "name": p.name, "size": p.stat().st_size, "now": not self.source and now != "" and p == pathlib.Path(now)} for p in out] + [
+            {"source": s["id"], "model": s["model"], "name": s["name"], "url": s["url"], "now": s["id"] == self.source} for s in self.app.sources.rows() if self.app.sources.key(s)[0]]
+
+    def use(self, number, model=""):
+        """換成用哪一個幫忙。model＝這台的哪一個模型檔：顯示卡一次只放得下一個，所以這台自己看書也跟著換。"""
         if number and not self.app.sources.row(number):
             raise BadHost(tr("這一組已經不在了。"))
+        if model and not number and model != self.app.settings.get("model_path"):
+            if model not in [c["model"] for c in self.choices() if not c["source"]]:
+                raise BadHost(tr("找不到那個模型檔。"))
+            self.app.settings.update({"model_path": model})
+            if not self.app.engine.outside:
+                self.app.start_engine()
         self.app.settings.update({"helping": {**self._kept, "source": number}})
         self._go() if self.on else self.app.hub.send("hand", **self.snapshot())
 

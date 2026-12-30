@@ -1532,7 +1532,7 @@ def help_bye(app, req):
 # ---- 把這台電腦的模型借給主機（幫手這一邊）。只有在電腦上能改（lan.py 沒有列） ----
 @route("GET", r"/api/hand")
 def hand_info(app, req):
-    return app.hand.snapshot()
+    return {**app.hand.snapshot(), "choices": app.hand.choices()}
 
 
 @route("POST", r"/api/hand/(pair|start|stop|forget|share|use)")
@@ -1547,12 +1547,12 @@ def hand_do(app, req, what):
             raise HttpError(400, tr("{0} 要是 true 或 false", "share"))
         app.hand.share(d["share"])
     elif what == "use":
-        if type(d.get("source")) is not int:
+        if type(d.get("source")) is not int or not isinstance(d.get("model", ""), str):
             raise HttpError(400, tr("內容不對"))
-        app.hand.use(d["source"])
+        app.hand.use(d["source"], d.get("model", ""))
     else:
         app.hand.stop(forget=what == "forget")
-    return app.hand.snapshot()
+    return {**app.hand.snapshot(), "choices": app.hand.choices()}
 
 
 @route("GET", r"/api/events")

@@ -50,6 +50,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
     const local = el('div', 'gr-sec m-local'), foot = el('div');
     live.carry = carryModel(() => { fields.again().catch((e) => console.error('[gr]', e)); live.place?.again(); });
     const fields = from.model(local, foot, models, () => live.place?.again(), live.carry);
+    live.files = () => fields.again().catch((e) => console.error('[gr]', e));
     models.append(live.carry.node);
     local.append(el('div', 'gr-sm', tr`暫停會空出約 8 GB 的顯示卡記憶體，要玩遊戲時可以用。`));
     if (family.length > 1) { // 只有一個人用的時候不用問
@@ -59,7 +60,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
       local.append(lend, el('div', 'gr-sm', tr`關掉之後，這台的模型只替你處理書、回答你查的字；做好的大家照樣看得到。`), wrong);
     }
     // 換了來源，背景處理的說明也不一樣（外部 API 要錢，逐本選了才做）
-    await modelSources(model, local, values, family, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); });
+    await modelSources(model, local, values, family, (e) => { if (e) from.event({ type: 'engine', ...e }); live.again?.(); live.lend?.look(); });
     model.append(local, foot);
     const row = el('div', 'gr-row s-engine'), told = el('div', 'gr-sm', tr`當機或模型停住時，把這份紀錄貼給幫你查問題的人或 AI。裡面沒有書的內文。`);
     told.setAttribute('role', 'status');
@@ -87,8 +88,8 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   awake.hidden = !here;
   ahead.append(awake, wrong);
   rows.tell(prep());
-  // ---- 借給主機 ----
-  if (here) live.lend = lendModel(part('model', tr`借給另一台電腦`, tr`家裡另一台電腦（主機）的書，也可以用這台的模型來處理。你在這台看書、查字永遠優先；借出去的時候，這台的背景處理先停。`));
+  // ---- 幫忙主機 ----
+  if (here) live.lend = lendModel(part('model', tr`幫忙其他使用者的任務`, tr`家裡的書放在另一台電腦（主機）上、大家一起用時，這台可以幫它跑模型：改寫、翻譯、查字。你在這台看書、查字永遠優先；用這台的模型幫忙時，這台自己的背景處理先停。`), () => live.files());
   live.event = (e) => {
     if (here) from.event(e);
     live.lend?.event(e);
@@ -107,7 +108,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   const { min, max } = spec.idle_quit_min;
   row(tr`頁面全關幾分鐘後結束`, stepper({ min, max, step: 5 }, values.idle_quit_min, (v) => put({ idle_quit_min: v }, said), tr`頁面全關幾分鐘後結束`).node);
   said.hidden = true;
-  run.append(said, el('div', 'gr-sm', tr`不管設幾分鐘，這些時候都不會結束：背景處理還在做、正在下載或搬資料、開著〔其他裝置〕、模型借給別台。做完或關掉之後才開始計時。`), el('div', 'gr-sm', tr`設成 0 就不會自動結束，要自己從右下角的小圖示按〔結束〕。`));
+  run.append(said, el('div', 'gr-sm', tr`不管設幾分鐘，這些時候都不會結束：背景處理還在做、正在下載或搬資料、開著〔其他裝置〕、正在幫忙其他使用者。做完或關掉之後才開始計時。`), el('div', 'gr-sm', tr`設成 0 就不會自動結束，要自己從右下角的小圖示按〔結束〕。`));
 
   // ---- 匯出 ----
   const out = part('data', tr`改寫紀錄`), exp = el('div', 'gr-row');
