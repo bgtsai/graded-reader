@@ -260,9 +260,9 @@ def pages(c, book):
         c.app.settings.update({"helping": {"on": True, "url": "http://192.168.1.20:43217", "source": c.app.sources.rows()[0]["id"] if api else 0} if state != "off" else {}})
         c.app.hand.state, c.app.hand.message = state, message
 
-    def alone():
-        """只留「借給另一台電腦」那一段：前面的幾段別的畫面看過了，捲到一半會被標題蓋住。"""
-        c.js("() => { const sec = document.querySelector('#s-host').closest('.gr-sec'); for (const x of [...sec.parentElement.children]) if (x !== sec && x.matches('.gr-sec')) x.remove(); }")
+    def alone(what="#s-host"):
+        """只留這一段（平常是「借給另一台電腦」）：前面的幾段別的畫面看過了，捲到一半會被標題蓋住。"""
+        c.js("(what) => { const sec = document.querySelector(what).closest('.gr-sec'); for (const x of [...sec.parentElement.children]) if (x !== sec && x.matches('.gr-sec')) x.remove(); }", what)
 
     def sets(key=None, page="/"):
         """書架的〔設定〕，直接換到某一類；None＝剛打開的樣子（手機是分類清單）。"""
@@ -458,7 +458,7 @@ def pages(c, book):
         "設定 看語言包": lambda: (sets("language"), c.pg.locator("#s-pack-file").set_input_files(str(PACKS)), c.pg.get_by_role("button", name=tr("安裝"), exact=True).wait_for(), c.rest(300)),
         "設定 資料放在哪裡": lambda: (sets("data"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
         "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), sets("library"), c.rest(800), c.app.settings.update({"folder_path": ""})),
-        "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), c.js("document.querySelector('#s-data').closest('.gr-sec').scrollIntoView()")),
+        "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), alone("#s-data")),
         "設定 用外部 API": lambda: (source(1), sets("model"), source(0)),
         "設定 借給主機": lambda: (source(0), sets("model"), c.rest(300), alone()),
         "設定 借給主機 配對過": lambda: (source(0), lend("ready"), sets("model"), c.rest(300), alone(), lend("off")),
