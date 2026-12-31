@@ -30,6 +30,8 @@ You can use it without one. Rewriting and translation need a model, either on th
 | Calibre library, a folder of EPUBs, or drag an EPUB onto the shelf | ✓ | ✓ |
 | Dictionary for English words (pronunciation, Chinese definitions), read aloud | ✓ | ✓ |
 | Word list, reviews, importing your own word lists | ✓ | ✓ |
+| Saving sentences and rereading them after a few days | ✓ | ✓ |
+| Exporting words, sentences and bookmarks as a web page, CSV, Markdown or Anki cards | ✓ | ✓ |
 | Estimated level of the original | ✓ | ✓ |
 | Fonts, layout, light and dark, reading on a phone or tablet | ✓ | ✓ |
 | For the whole family: everyone has their own shelf, progress and word list | ✓ | ✓ |
@@ -37,7 +39,7 @@ You can use it without one. Rewriting and translation need a model, either on th
 | Translation (at a level you choose); any two of original, rewrite and translation side by side | – | ✓ |
 | Word practice: in books or translations in your own language, some words are swapped for English words of one level | – | ✓ |
 | Name list: a name is translated the same way through the whole book, and you can change it | – | ✓ |
-| What a word means in this sentence, whole-sentence translation | – | ✓ |
+| What a word means in this sentence, whole-sentence translation, why a sentence is hard | – | ✓ |
 | Review stories: today’s words written into a short story | – | ✓ |
 | Save as a rewritten or bilingual EPUB | – | ✓ |
 
@@ -121,6 +123,7 @@ The French and Japanese packs and the English menus were written by AI and have 
 - French and Japanese rewriting has only been tried on a few sentences with one model. Rewriting Chinese books, translating into French and Japanese, and word practice have not been tried with a real model yet.
 - The NAS version has only been tested with Docker on Linux, not on an actual NAS.
 - The name list has only been tested with a simulated model, so it is not yet known how reliably a real model reports names.
+- “Why it’s hard” has only been tested with a fake model.
 - The dictionary is English to Chinese only. Levels of the original are estimates; a language pack you install has to bring its own word list.
 - Books with DRM cannot be opened.
 - Menus are not mirrored for right-to-left languages.

@@ -1,4 +1,22 @@
 {
+ "1.3.0": {
+  "zh-Hant": [
+   "收藏句子：每個字都懂、整句看不懂的，在整句卡片右下角按〔收藏〕，連當時的改寫和翻譯一起存。",
+   "單詞本多了〔句子〕：可以搜尋、照書篩選，移除 30 天內能復原。",
+   "複習多了〔句子〕：先看原文自己想，再看改寫和翻譯；看懂的隔越來越久才再出現。",
+   "〔難在哪裡〕：請模型說明一句話為什麼難懂（模型寫的，可能有錯）。",
+   "匯出學習資料：單字、收藏的句子、書籤做成一個檔案，可以選哪些書、哪段時間。格式有網頁（可以遮住右邊考自己、列印）、表格 CSV、Markdown、Anki 卡片。書裡目錄的〔匯出〕也改用這個視窗。",
+   "卡片上存起來的按鈕固定在右下角；〔回報〕改成左下角的小圖示。"
+  ],
+  "en": [
+   "Save sentences: when you know every word but not the sentence, press Save at the bottom right of the sentence card. The rewrite and translation you saw are saved with it.",
+   "The word list has a page for saved sentences, with search and a filter by book. Anything you remove can be restored for 30 days.",
+   "Reviews can use saved sentences: think about the original first, then see the rewrite and translation. Sentences you understand come back less and less often.",
+   "“Why it’s hard”: ask the model what makes a sentence difficult. The model can be wrong.",
+   "Export study data: words, saved sentences and bookmarks in one file, for the books and period you choose. Formats: web page (cover the right side to test yourself, or print it), CSV, Markdown and Anki cards. Export in a book’s table of contents opens the same window.",
+   "The button that saves something is always at the bottom right of a card, and Report is now a small icon at the bottom left."
+  ]
+ },
  "1.2.0": {
   "zh-Hant": [
    "全家一起用：〔其他裝置〕可以加人，每個人有自己的書架、閱讀位置、單詞本、複習與設定；做好的改寫和翻譯大家共用，不用重做。",

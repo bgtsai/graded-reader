@@ -139,7 +139,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: parts
-      - run: pip install -q -r requirements.txt playwright cryptography && python -m playwright install --with-deps chromium && sudo apt-get install -y -qq fonts-noto-cjk
+      - run: pip install -q -r requirements.txt playwright cryptography && python -m playwright install --with-deps chromium && sudo apt-get install -y -qq fonts-noto-cjk fonts-inter
       - run: python tests/check_design.py --mutants
       - run: python tests/check_mutants.py
       # 兩條執行緒互相等、整個程式不動：看拿鎖的順序，幾支合起來算
@@ -155,8 +155,11 @@ jobs:
       - run: python -u tests/test_nas.py chromium --shots pages/nas && python -u tests/test_nas.py --mutants
       # 頁數多了，一種寬度一種寬度排隊會超過 20 分鐘：三種同時跑，只印沒過的
       - run: bash tests/pages_all.sh --shots pages
-      - run: bash tests/pages_all.sh --lang en --shots pages/en
+      # 平常看中文、「每一句拿各語言最寬的組成一份」、假的語言（抓漏翻的字）；要發布的時候才每種語言各看一套，多一種語言也不會每次都多等
+      - run: bash tests/pages_all.sh --lang widest --shots pages/widest
       - run: bash tests/pages_all.sh --lang long
+      - if: github.ref == 'refs/heads/main'
+        run: for lang in en fr ja; do bash tests/pages_all.sh --lang $lang --shots pages/$lang || exit 1; done
       - run: SIZE=無 python -u tests/check_pages.py --mutants
       - uses: actions/upload-artifact@v7
         if: always()

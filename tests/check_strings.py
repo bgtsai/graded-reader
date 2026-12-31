@@ -185,11 +185,20 @@ def longer(key):
     return ms.HAN.sub(". ", re.sub(r"[\u3400-\u9fff]+", words, key))
 
 
-def pretend_pack(folder, how=longer):
+def widest():
+    """每一句拿自帶的語言裡最寬的那一種，組成一份（check_pages.py --lang widest）：每次推送看這一份，就等於每種語言最擠的地方都看過。
+    只用字母的語言；日文的版面跟中文一樣，發布前單獨看。以後多一種語言自動算進來。"""
+    wide = {json.loads(p.read_text(encoding="utf-8"))["code"]: json.loads((p.parent / "ui.json").read_text(encoding="utf-8"))
+            for p in (ROOT / "packs").glob("*/pack.json") if '"wide": true' in p.read_text(encoding="utf-8")}
+    size = lambda s: sum(1.85 if c >= "\u2e80" else 0.6 if c in "iljtfrI.,:;’' " else 1.5 if c in "mwMW" else 1.25 if c.isupper() else 1 for c in s)
+    return lambda key: max((d[key] for d in wide.values() if key in d), key=size)
+
+
+def pretend_pack(folder, how=longer, code="eo"):
     """假的母語包。"""
     import fixtures as fx
     d = fx.part("zh-Hant", "native")
-    d.update(code="eo", name="Testish", self="Testiŝ", short="Testio", levels={}, wide=True)
+    d.update(code=code, name="Testish", self="Testiŝ", short="Testio", levels={}, wide=True)
     d.pop("tag")
     folder.mkdir(parents=True)
     (folder / "pack.json").write_text(json.dumps(fx.whole(native=d)), encoding="utf-8")

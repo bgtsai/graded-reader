@@ -1,6 +1,6 @@
 """介面自檢：把每一個真的頁面打開，深淺兩套，用程式量有沒有被蓋住、格子太滿、對不齊、字被切掉。
 元件展示頁（check_ui.py）看不出這些：元件本身沒錯，放進頁面才出錯。使用者看出來的每一種問題都加成一條規則。
-python3 tests/check_pages.py [--shots 資料夾] [--mutants] [--lang en|fr|ja|long]。--lang 換一種母語，只看淺色：en、fr、ja＝自帶的；long＝假的語言，每句比中文長、沒有空白以外的斷點，畫面上還有中文就是漏了。
+python3 tests/check_pages.py [--shots 資料夾] [--mutants] [--lang en|fr|ja|widest|long]。--lang 換一種母語，只看淺色：en、fr、ja＝自帶的；widest＝每一句拿自帶語言裡最寬的那一種；long＝假的語言，每句比中文長、沒有空白以外的斷點，畫面上還有中文就是漏了。
 --mutants 把以前真的發生過的樣子放回去，每一條規則都要抓得到。"""
 import faulthandler
 import json
@@ -21,7 +21,7 @@ from graded_reader import server as srv, setfile  # noqa: E402
 from graded_reader import db as dbm  # noqa: E402
 from graded_reader import text  # noqa: E402
 from graded_reader.text import tr  # noqa: E402
-from check_strings import pretend_pack  # noqa: E402
+from check_strings import longer, pretend_pack, widest  # noqa: E402
 from test_getpack import pack, zipped  # noqa: E402
 from test_flow import SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
@@ -688,10 +688,11 @@ def fill(c):
         "color": {"activeColorTheme": "sepia", "customTextColor": "#5b4636", "customBackgroundColor": "#f4ecd8"}, "keys": {"pagingKeys": {"prev": ["ArrowLeft", "Ctrl+Shift+k"], "next": [" ", "j"]}, "key_easier": "-"}}}), encoding="utf-8")
     PACKS.write_bytes(zipped({"a/pack.json": pack(by="Someone"), "b/pack.json": "{", "c/pack.json": pack(code="fr", tested="gemma-3-12b: good at B1, sometimes too literal at A2")}))
     if LANG:
-        if LANG == "long":
-            pretend_pack(c.tmp / "data/packs/eo")
+        made = {"long": "eo", "widest": "la"}.get(LANG)
+        if made:
+            pretend_pack(c.tmp / "data/packs" / made, longer if LANG == "long" else widest(), made)
             c.app.packs.look()
-        c.app.settings.update({"native": "eo" if LANG == "long" else LANG})
+        c.app.settings.update({"native": made or LANG})
         text.use(c.app.packs.words)
     fx.library(c.tmp / "lib")
     # 夠長才估得出原文難度：「全部書籍」要看得到刻度表（書架上的改成另一種以後，兩條反證沒有東西可以改壞）
@@ -725,7 +726,7 @@ def look(c, name, dark, size, spoil=""):
     c.rest(150)
     if SHOTS and not spoil:
         c.pg.screenshot(path=str(SHOTS / f"{name}_{size}_{'深' if dark else '淺'}.png"))
-    return c.js(LOOK, FREE) + (c.js(WIDE) if LANG and not spoil else [])
+    return c.js(LOOK, FREE) + (c.js(WIDE) if LANG and LANG != "widest" and not spoil else [])  # widest 裡有日文，漏包的字由 long 看
 
 
 class Watch:
