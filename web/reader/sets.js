@@ -35,7 +35,7 @@ export function sets(box, panel, redo) {
   name.addEventListener('change', keep);
   name.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') name.blur(); });
   row.append(name, drop);
-  about.textContent = tr`下面改的就是圈起來的這一套，用到它的頁面一起變。`;
+  about.textContent = tr`下面改的就是現在選的這一套，用到它的頁面一起變。`;
   box.append(el('div', '', tr`這一頁用哪一套`), grid, row, about);
 
   function draw() {

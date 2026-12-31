@@ -84,6 +84,8 @@ LOOK = r"""(FREE) => {
     const wide = document.documentElement.hasAttribute('data-wide'), n = parts.map((b) => (wide ? Math.round(box(b).width) : b.textContent.trim().length - (b.querySelector('.cwfm-chip-count')?.textContent.length ?? 0))); // 後面的筆數不算
     if (Math.max(...n) - Math.min(...n) > 1 && g.getAttribute('aria-label') !== '哪一種語言') say('同一組字數差太多', g, n.join());
   }
+  // 2d. 可以選的小格：選中的立體（有陰影），沒選的是平的。字型的籤片換了樣式以後看不出選了哪一個，真的發生過
+  for (const b of [...document.querySelectorAll('.gr-picks>[aria-pressed],.gr-set[aria-pressed],.gr-choice,.gr-dress .cwfm-keychip-option')].filter(shown)) { const on = b.matches('[aria-pressed="true"],.cwfm-keychip-selected'); if (on === (css(b).boxShadow === 'none')) say(on ? '選中的不立體' : '沒選的不是平的', b); }
   // 2c. 閱讀頁上面那一排：每一顆之間要有空隙（法文的〔Réécriture〕壓在〔−〕上，真的發生過）
   { const row = [...document.querySelectorAll('.cwfm-toolbar-top :is(.gr-btn,.gr-pill,.gr-icon,.gr-seg,.gr-input,.read-tool)')].filter((x) => shown(x) && !x.parentElement.closest('.gr-seg')).map((x) => [x, box(x)]).sort((a, b) => a[1].left - b[1].left);
     row.slice(1).forEach(([e, r], i) => { const [p, q] = row[i]; if (!p.contains(e) && !e.contains(p) && r.left < q.right - 0.5) say('工具列疊到', e, `壓到 ${name(p)} ${(q.right - r.left).toFixed(0)}`); }); }
@@ -852,6 +854,8 @@ def run(c):
         ("設定 語言", "國旗沒有跟名稱對齊", "() => document.querySelectorAll('.gr-flag').forEach((e) => { e.style.marginTop = '0'; })"),
         ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
+        ("單詞本 匯出", "選中的不立體", "() => document.querySelectorAll('.gr-picks>.gr-btn').forEach((e) => { e.style.boxShadow = 'none'; })"),
+        ("閱讀的設定 文字", "沒選的不是平的", "() => document.querySelectorAll('.cwfm-keychip-option').forEach((e) => { e.style.boxShadow = '0 0 0 1px red'; })"),
         ("閱讀 書籤卡片", "字不在按鈕中間", "() => { const e = document.querySelector('.cwfm-card-actions .gr-end'); e.style.flex = '1 1 0'; e.style.display = 'flex'; e.style.justifyContent = 'flex-end'; }"),
         ("單詞本", "被蓋住點不到", "() => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;z-index:99'; document.body.append(e); }"),
     ]:

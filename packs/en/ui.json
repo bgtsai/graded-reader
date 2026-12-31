@@ -1835,7 +1835,7 @@
  "欄": "col",
  "哪一種語言": "Which language",
  "這一頁用哪一套": "Style for this page",
- "下面改的就是圈起來的這一套，用到它的頁面一起變。": "Changes below apply to the circled style, on every page that uses it.",
+ "下面改的就是現在選的這一套，用到它的頁面一起變。": "Changes below apply to the selected style, on every page that uses it.",
  "這一套的名稱": "Name of this style",
  "另一套": "Another",
  "另存一套": "Save new",

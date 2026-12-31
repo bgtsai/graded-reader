@@ -148,12 +148,13 @@
 .gr .gr-seg>button[aria-disabled="true"]{opacity:.45;cursor:default}
 .gr .gr-seg>button::after{content:"";position:absolute;inset:-4px -8px} /* 選項之間的空隙也點得到 */
 
-/* 可以選好幾個的一組：一列三個、手機兩個，選中的加藍框 */
+/* 可以選的小格（gr-picks、gr-set、gr-choice、閱讀器的籤片）：沒選的是平的淡灰、字淡，選了才立體起來，跟分段選項同一個道理；滑鼠移到沒選的上面會變深，看得出可以選 */
+.gr :is(.gr-picks>.gr-btn,.gr-set,.gr-choice)[aria-pressed="false"],.cwfm-panel.gr-dress .cwfm-keychip.cwfm-keychip-option:not(.cwfm-keychip-selected){color:var(--gr-dim);background:var(--gr-tile);box-shadow:none}
+@media (hover:hover){.gr :is(.gr-picks>.gr-btn,.gr-set,.gr-choice)[aria-pressed="false"]:hover,.cwfm-panel.gr-dress .cwfm-keychip.cwfm-keychip-option:not(.cwfm-keychip-selected):hover{color:var(--gr-fg);background:var(--gr-tile-hov);box-shadow:none}}
+/* 可以選好幾個的一組：一列三個、手機兩個 */
 .gr-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gr-s2)}
 @media (max-width:560px){.gr-picks:not(.gr-three){grid-template-columns:repeat(2,minmax(0,1fr))}} /* gr-three：剛好三個，手機也排一列 */
 .gr .gr-picks>.gr-btn{width:100%;min-width:0}
-.gr .gr-picks>[aria-pressed="true"]{outline:2px solid var(--gr-accent);outline-offset:-2px;color:var(--gr-accent)}
-.gr .gr-picks>[aria-pressed="true"]:focus-visible{outline-offset:2px}
 /* 字長的母語：小一號，平常一樣一列三個（手機兩個）；放不下的那一顆照字變寬，整列還是左右切齊 */
 [data-wide] .gr-picks{display:flex;flex-wrap:wrap}
 [data-wide] .gr .gr-picks>.gr-btn{flex:1 0 calc((100% - var(--gr-s2)*2)/3 - 1px);width:auto;min-width:max-content;font-size:var(--gr-fs-sm)}
@@ -563,9 +564,6 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 /* 二選一以上、每個選項是一段文字：左邊名稱 1 格，右邊內容 */
 .gr .gr-choice{display:grid;grid-template-columns:var(--gr-col) 1fr;gap:var(--gr-s2);width:100%;padding:var(--gr-s3) var(--gr-s4);border-radius:var(--gr-r-panel);text-align:left;cursor:pointer}
 .gr .gr-choice+.gr-choice{margin-top:var(--gr-s3)}
-.gr .gr-choice[aria-pressed="true"]{outline:2px solid var(--gr-accent);outline-offset:-2px}
-.gr .gr-choice[aria-pressed="true"]:focus-visible{outline-offset:2px}
-.gr .gr-choice[aria-pressed="true"] .gr-choice-name>*{color:var(--gr-accent)}
 .gr-choice-name{display:flex;flex-direction:column}
 
 /* 閱讀器（calibre-web-foliate-mod）自己做的控制項換上這裡的樣子：.cwfm-panel 加上 gr-dress。
@@ -595,15 +593,14 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .cwfm-panel.gr-dress input.gr-input{padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)} /* 閱讀器對 input[type=text] 另有一套，直接寫 .gr-input 蓋不過 */
 .cwfm-panel.gr-dress .cwfm-keychip,.cwfm-panel.gr-dress .cwfm-keychip-add{border-radius:var(--gr-r)}
 .cwfm-panel.gr-dress .cwfm-confirm-cancel,.cwfm-panel.gr-dress .cwfm-btn-danger-outline{flex:0 0 auto;min-width:var(--gr-col);height:28px;padding:0 var(--gr-s2);border-radius:var(--gr-r);font-size:var(--gr-fs)}
-/* 排版的每一套一格（web/reader/sets.js）：上面用那一套的字寫幾個字，下面是名稱；選中的藍框跟 gr-picks 一樣 */
+/* 排版的每一套一格（web/reader/sets.js）：上面用那一套的字寫幾個字，下面是名稱；沒選的是平的，跟 gr-picks 一樣 */
 .gr .gr-sets+.gr-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:var(--gr-s2)}.gr .gr-sets+.gr-row>.gr-input{grid-column:1/3}.gr .gr-sets+.gr-row>.gr-btn{grid-column:4;width:100%;min-width:0} /* 名稱佔左半、按鈕在最後一格，跟上面四格同一條線 */
 .gr-sets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gr-s2);margin-top:var(--gr-s1)}
 .gr .gr-set{display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-width:0;height:64px;padding:var(--gr-s2) var(--gr-s1) var(--gr-s1);border-radius:var(--gr-r);cursor:pointer}
-.gr .gr-set[aria-pressed="true"]{outline:2px solid var(--gr-accent);outline-offset:-2px;color:var(--gr-accent)}
 .gr-set>*{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .gr-set-show{display:flex;align-items:center;height:28px;font-family:var(--gr-set-font,inherit);font-size:var(--gr-set-size,20px);letter-spacing:var(--gr-set-space,0);line-height:28px}
 .gr-set-name{font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
-/* 籤片（字型、配色、快速鍵、設定檔）：一列兩格，跟上面分段選項、拉霸和數字框的左右各半同一條線；選中的藍框跟 gr-picks 一樣 */
+/* 籤片（字型、配色、快速鍵、設定檔）：一列兩格，跟上面分段選項、拉霸和數字框的左右各半同一條線；沒選的是平的，跟 gr-picks 一樣 */
 .cwfm-panel.gr-dress .cwfm-keylist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gr-s2)}
 .cwfm-panel.gr-dress :is(.cwfm-keylist-sep,.cwfm-keylist-hint){grid-column:1/-1;margin:0}
 .cwfm-panel.gr-dress :is(.cwfm-keychip,.cwfm-keychip-add){display:flex;align-items:center;justify-content:center;gap:var(--gr-s1);box-sizing:border-box;min-width:0;height:28px;min-height:0;padding:0 var(--gr-s2);border:0;font:inherit;font-size:var(--gr-fs);color:var(--gr-fg);background:var(--gr-raise);box-shadow:var(--gr-raise-sh)}
@@ -611,8 +608,6 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .cwfm-panel.gr-dress .cwfm-keychip:has(>.cwfm-keychip-remove):has(>.cwfm-keychip-rename){grid-column:1/-1} /* 能改名又能刪掉的：名稱是使用者取的，自己一列才放得下 */
 .cwfm-panel.gr-dress .cwfm-keychip-add{color:var(--gr-dim);cursor:pointer}
 .cwfm-panel.gr-dress .cwfm-keychip-add:disabled{color:var(--gr-accent)}
-.cwfm-panel.gr-dress .cwfm-keychip-selected{outline:2px solid var(--gr-accent);outline-offset:-2px;color:var(--gr-accent)}
-.cwfm-panel.gr-dress .cwfm-keychip-selected .cwfm-keychip-bicon{color:var(--gr-accent)}
 .cwfm-panel.gr-dress .cwfm-keychip:has(>.cwfm-keychip-remove)>:is(.cwfm-keychip-text,span:not([class])){margin-right:auto}
 .cwfm-panel.gr-dress :is(.cwfm-keychip-remove,.cwfm-keychip-rename){width:20px;height:20px;border-radius:6px}
 @media (hover:hover){.cwfm-panel.gr-dress :is(.cwfm-keychip-option,.cwfm-keychip-add):hover{background:var(--gr-raise-hov);box-shadow:var(--gr-raise-sh-hov)}}
