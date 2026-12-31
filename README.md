@@ -41,7 +41,7 @@ You can use it without one. Rewriting and translation need a model, either on th
 | Name list: a name is translated the same way through the whole book, and you can change it | – | ✓ |
 | What a word means in this sentence, whole-sentence translation, why a sentence is hard | – | ✓ |
 | Review stories: today’s words written into a short story | – | ✓ |
-| Save as a rewritten or bilingual EPUB | – | ✓ |
+| Export a rewritten or bilingual EPUB | – | ✓ |
 
 Finished rewrites and translations stay on your computer, so you can still read them later without a model.
 
