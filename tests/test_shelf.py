@@ -526,29 +526,30 @@ def group(c):
     wide = js("(() => { const g = document.querySelector('.gr-side .gr-sides-pane:not([hidden])'), r = g.getBoundingClientRect(); return [...g.querySelectorAll('*')].filter((e) => e.offsetParent && e.getBoundingClientRect().right > r.right + 0.5).length })()")
     ok("沒有東西超出面板", wide == 0, wide)
     c.shot("4_group")
+    def saved(key, want):   # 存是一個接一個送的，忙的時候晚到；睡固定的時間會剛好看到前一個
+        end = time.time() + 4
+        while get(key) != want and time.time() < end:
+            c.rest(50)
+        return get(key) == want
     plus = lambda t: pg.get_by_role("button", name=f"{t}：增加", exact=True)
     minus = lambda t: pg.get_by_role("button", name=f"{t}：減少", exact=True)
     until("F.sent.length > 0")
     for _ in range(3):
         plus("最多備幾頁").click()
     ok("按 ＋ 馬上算數", js("F.settings.pages_stock") == 9 and until("JSON.parse(F.sent).pages.length === 10"), js("[F.settings.pages_stock, JSON.parse(F.sent).pages.length]"))
-    c.rest(200)
-    ok("存進小程式", get("pages_stock") == 9, get("pages_stock"))
+    ok("存進小程式", saved("pages_stock", 9), get("pages_stock"))
     plus("停留幾秒才開始").click()
-    c.rest(150)
-    ok("秒存成毫秒，零頭對齊", get("dwell_ms") == 500 and pg.get_by_label("停留幾秒才開始", exact=True).input_value() == "0.5", get("dwell_ms"))
+    ok("秒存成毫秒，零頭對齊", saved("dwell_ms", 500) and pg.get_by_label("停留幾秒才開始", exact=True).input_value() == "0.5", get("dwell_ms"))
     batch = pg.get_by_label("一批約幾個字", exact=True)
     batch.fill("99999")
     batch.press("Enter")
-    c.rest(150)
-    ok("超過範圍就用最大的", get("batch_words") == 800 and batch.input_value() == "800")
+    ok("超過範圍就用最大的", saved("batch_words", 800) and batch.input_value() == "800")
     batch.fill("abc")
     batch.press("Enter")
     ok("不是數字就還原", batch.input_value() == "800")
     for _ in range(4):
         minus("漏句重送幾次").click(force=True)
-    c.rest(150)
-    ok("到底就停", get("retries") == 0)
+    ok("到底就停", saved("retries", 0))
 
     # 快速鍵
     section("gr_keys")
@@ -569,11 +570,10 @@ def group(c):
     key("key_swap").click()
     pg.keyboard.press("Space")
     c.rest(200)
-    ok("選空白鍵：不會又變成按那顆按鈕", get("key_swap") == " " and key("key_swap").inner_text() == "空白鍵", key("key_swap").inner_text())
+    ok("選空白鍵：不會又變成按那顆按鈕", saved("key_swap", " ") and key("key_swap").inner_text() == "空白鍵", key("key_swap").inner_text())
     key("key_harder").click()
     pg.keyboard.press("h")
-    c.rest(150)
-    ok("換好快速鍵", get("key_harder") == "h" and key("key_harder").inner_text() == "h")
+    ok("換好快速鍵", saved("key_harder", "h") and key("key_harder").inner_text() == "h")
     section("gr_simple")
     level = pg.locator(".gr-side .gr-sides-pane:not([hidden])").get_by_role("button", name="A2", exact=True)
     level.click()
