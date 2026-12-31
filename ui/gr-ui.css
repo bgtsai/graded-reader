@@ -373,6 +373,9 @@
 /* 邊調邊看畫面的數字：名稱自己一列，下面是滑桿＋數字，跟閱讀器的字級、行距同一個樣子 */
 .gr-slide{flex-wrap:wrap}.gr-slide>:first-child{flex:0 0 100%}.gr-slide>.gr-range{flex:1 1 0;min-width:0}
 .gr .gr-slide>.gr-step{width:calc(50% - var(--gr-s2)/2)} /* 四等份：拉霸佔左邊兩格、數字佔右邊兩格，閱讀器自己的（cwfm-slider-row）也一樣 */
+.gr .gr-seg.gr-w3>button,html:not([data-wide]) .gr .gr-even .gr-row>.gr-seg>button{flex:1 1 0;width:auto}
+.gr .gr-even .gr-row>:is(.gr-step,select),html:not([data-wide]) .gr .gr-even .gr-row>.gr-seg:not(.gr-full){flex:0 0 auto;width:calc(50% - var(--gr-s2)/2)} /* 有拉霸的那一類：每一列最後的數字框、分段選項、選單都跟拉霸旁邊的一樣寬，左右都切齊；字比中文長的語言，分段選項跟著字變寬 */
+.gr .gr-under .gr-row>.gr-step{width:calc((100% - var(--gr-col) - var(--gr-s2)*2)/2)} /* 上面是 gr-which（語言、難度兩格）的那一類：數字框跟難度那一格一樣寬，手機上也切齊 */
 
 /* 一段一段：設定與對話框隔 16，浮在書上的小面板與卡片隔 12 */
 .gr-sec{margin-top:var(--gr-s4);padding-top:calc(var(--gr-s4) - 1px);border-top:1px solid var(--gr-line)}
@@ -635,7 +638,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr.gr-side{position:fixed;z-index:999999;top:calc(48px + var(--gr-status,0px));bottom:48px;display:flex;flex-direction:column;width:min(calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2),100vw);max-width:none;overflow:visible;font-family:var(--gr-face);color:var(--gr-fg);background:var(--cwfm-toolbar-bg,var(--gr-bg));box-shadow:var(--gr-edge-sh);transition:transform .2s ease,opacity .12s}
 .gr.gr-side[data-side=left]{left:0;right:auto;clip-path:inset(0 -20px 0 0)}.gr.gr-side[data-side=right]{right:0;left:auto;clip-path:inset(0 0 0 -20px)}
 .gr.gr-side[data-peek]{opacity:.05}
-.gr-side-head{flex:0 0 auto;padding:var(--gr-s3) var(--gr-s4)}
+.gr-side-head{flex:0 0 auto;padding:var(--gr-s3) var(--gr-s4)}.gr-side-head>:first-child{margin-right:auto} /* 多出來的按鈕緊接在關閉的左邊，不要浮在中間 */
 .gr.gr-side.gr-sided{width:min(calc(var(--gr-col)*7 + var(--gr-s2)*5 + var(--gr-s6) + var(--gr-s4)*2),100vw)}
 .gr.gr-side>.gr-sides{margin:0;padding-left:var(--gr-s4)}
 /* 找設定、分類之間的線 */

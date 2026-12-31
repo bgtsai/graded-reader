@@ -12,6 +12,7 @@ FREE = {
     ".gr-peek *": "浮出的卡片貼在書的旁邊，左右跟著那一本",
     ".read-card *": "查字卡片浮在點到的字旁邊，左右跟著那個字",
     ".gr-markcard-name>*": "書籤的名稱接在圓徽章的右邊，徽章對齊下面的字與按鈕",
+    "[data-wide] .w-tongue": "同下，有兩種語言的字時多這一個，變成它在最左邊",
     "[data-wide] .w-by":"字比中文長的語言，單詞本上面只有四顆按鈕；三個篩選等寬靠右，最左這一個的上下沒有東西可以對",
     ".gr-due": "短文裡要複習的字，在句子裡面，跟著文章排",
     ".gr-sets>*": "一格一格的樣子平均分成四格（或兩格），最後一列沒排滿時，中間那幾格沒有別列可以比",
@@ -55,6 +56,7 @@ LOOK = r"""([FREE, BARE, whole = false]) => {
   // 2. 分段選項：字的兩側至少留 10，同一組的字數最多差一個
   for (const g of all.filter((x) => x.matches('.gr-seg'))) {
     const parts = [...g.children].filter(shown);
+    if (parts.length && (box(parts[0]).left - box(g).left > 6 || box(g).right - box(parts.at(-1)).right > 6)) say('格子沒有填滿外框', g, `${(box(g).right - box(parts.at(-1)).right).toFixed(0)}`);
     for (const b of parts) if (!(document.documentElement.lang === 'eo' && css(b).textOverflow === 'ellipsis')) { const free = (box(b).width - width(b)) / 2; if (free < 10) say('格子太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
     const wide = document.documentElement.hasAttribute('data-wide'), n = parts.map((b) => (wide ? Math.round(box(b).width) : b.textContent.trim().length - (b.querySelector('.cwfm-chip-count')?.textContent.length ?? 0))); // 後面的筆數不算
     if (Math.max(...n) - Math.min(...n) > 1 && g.getAttribute('aria-label') !== '哪一種語言') say('同一組字數差太多', g, n.join());
@@ -144,6 +146,13 @@ LOOK = r"""([FREE, BARE, whole = false]) => {
     if (!step || !bar || !room || !shown(step)) continue;
     const mid = (box(room).left + box(room).right) / 2;
     if (Math.abs(box(step).left - mid - 4) > 1.5 || Math.abs(box(bar).right - mid + 4) > 1.5) say('拉霸和數字框沒有各佔一半', step, `${box(bar).right.toFixed(0)}｜${box(step).left.toFixed(0)}，中央 ${mid.toFixed(0)}`);
+  }
+  // 5b12. 同一區裡，每一列最後面的數字框、分段選項、選單、輸入框要一樣寬：右邊切齊、左邊參差的不算對齊（使用者看出來的：「最多幾欄」比上下的窄 39）。開關與按鈕跟著自己的樣子，不比；工具列跳出來的小面板裡，語言、難度兩格跟下面的拉霸是各自的一組；字比中文長的語言，分段選項跟著字變寬
+  for (const room of (top ?? document).querySelectorAll('.gr-sides-pane,.gr-dialog:not(.gr-sided),.gr-panel,main')) {
+    const ends = [...room.querySelectorAll(room.matches('.gr-panel') ? '.gr-row,.gr-field' : '.gr-row,.gr-which,.gr-field')].filter((r) => r.closest('.gr-sides-pane,.gr-dialog,.gr-panel,main') === room).map((r) => [...r.children].filter(shown).at(-1)).filter((x) => x?.matches(document.documentElement.hasAttribute('data-wide') ? '.gr-step,select,.gr-input' : '.gr-step,.gr-seg,select,.gr-input') && box(x).left > box(x.parentElement).left + 1);
+    const widest = {};
+    for (const e of ends) { const k = Math.round(box(e).right); if (!widest[k] || box(e).left < box(widest[k]).left - 1) widest[k] = e; }
+    for (const e of ends) { const w = widest[Math.round(box(e).right)]; if (box(e).left > box(w).left + 1.5) say('右邊切齊、左邊沒有', e, `${box(e).left.toFixed(0)}～${box(e).right.toFixed(0)}，${name(w)} 是 ${box(w).left.toFixed(0)}`); }
   }
   const wide = document.documentElement.hasAttribute('data-wide'); // 字比中文長的語言，按鈕寬度跟著字變（規則 23）：各列本來就切不齊，只量列尾往左一格的那條線
   // 看得見的邊：有底、有框、有陰影的是外框；只有字或圖示的是字和圖示的左右，外框（滑鼠移上去才有底）切齊也算

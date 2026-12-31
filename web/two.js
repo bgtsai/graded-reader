@@ -127,7 +127,7 @@ let working = Promise.resolve();
 /** 正在打開一種語言的話，等它連選的那一項都處理完；要重畫的先等這個，才不會畫到一半的樣子。 */
 export const settled = () => working;
 /** 一頁的兩個選單排成一列：語言、難度。onPick(代碼)。set(代碼) 照現在的畫。難度沒有得選的（原文）停用。
-    語言的最後一項〔其他語言〕列出還沒打開的（只有能改設定的電腦上有），選了就打開它。original＝要不要有原文；onFail(錯誤)。 */
+    語言的最後一項〔其他語言〕列出還沒打開的（只有能改設定的電腦上有；打開面板時還不知道的給函式），選了就打開它。original＝要不要有原文；onFail(錯誤)。 */
 export function twoPick(pack, name, id, onPick, { original = true, more = false, onFail = (e) => console.error('[gr]', e) } = {}) {
   let all = choices(pack);
   const node = el('div', 'gr-which'), say = el('label', '', name), one = (tail) => { const x = el('select', 'gr-input'); x.id = `${id}-${tail}`; return x; };
@@ -138,7 +138,7 @@ export function twoPick(pack, name, id, onPick, { original = true, more = false,
   let now = '', last = pack.level, others = false; // others＝正在看還沒打開的
   const fill = () => {
     all = choices(pack);
-    const list = others ? pack.more.map((x) => new Option(langName(x.code, x.own), MORE + x.code)) : [...(original ? [new Option(tr`原文`, 'original')] : []), ...all.map(([tag, text]) => new Option(text, tag || 'own')), ...(more && pack.more?.length ? [new Option(tr`其他語言`, MORE)] : [])];
+    const list = others ? pack.more.map((x) => new Option(langName(x.code, x.own), MORE + x.code)) : [...(original ? [new Option(tr`原文`, 'original')] : []), ...all.map(([tag, text]) => new Option(text, tag || 'own')), ...((typeof more === 'function' ? more() : more) && pack.more?.length ? [new Option(tr`其他語言`, MORE)] : [])];
     if (others) { const back = new Option(tr`選一種語言`, ''); back.hidden = true; list.unshift(back); }
     lang.replaceChildren(...list);
   };
@@ -173,7 +173,7 @@ export function twoPick(pack, name, id, onPick, { original = true, more = false,
     level.disabled = none;
   } };
 }
-/** 單頁、左頁、右頁三列：通用設定、第一次使用、要處理什麼共用。onChange(新的, 剛選的代碼)。回傳 { node, set(現在的) }。 */
+/** 單頁、左頁、右頁三列：通用設定、第一次使用、要處理什麼、閱讀設定共用。onChange(新的, 剛選的代碼)。回傳 { node, set(現在的) }。 */
 export function threePick(pack, id, now, onChange, more) {
   const node = el('div', 'gr-views'), rows = [tr`單頁`, tr`左頁`, tr`右頁`].map((name, i) => twoPick(pack, name, `${id}-${i}`, (code) => { now = changeOf(now, i, code); draw(); onChange(now, code); }, more));
   const draw = () => { const codes = codesOf(now); rows.forEach((r, i) => r.set(codes[i], now.level)); };

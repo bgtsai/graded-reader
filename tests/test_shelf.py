@@ -575,9 +575,18 @@ def group(c):
     pg.keyboard.press("h")
     ok("換好快速鍵", saved("key_harder", "h") and key("key_harder").inner_text() == "h")
     section("gr_simple")
-    level = pg.locator(".gr-side .gr-sides-pane:not([hidden])").get_by_role("button", name="A2", exact=True)
-    level.click()
-    ok("在面板改難度", js("F.level") == "A2" and "英檢初級" in js("document.querySelector('.gr-side .gr-sides-pane:not([hidden])').innerText"), js("F.level"))
+    own = lambda k: c.app.books.state(js("F.bookId")).get(k)
+    pg.locator("#read-view-0-level").select_option("A2")
+    ok("在面板改難度", js("F.level") == "A2" and js("F.codes.join()") == "A2", js("[F.level, F.codes]"))
+    was = js("F.codes.join()")
+    pg.locator("#read-view-1-level").select_option("C1")
+    ok("單頁時改左頁：畫面不動，別列也不動", fx_until(lambda: (own("versions") or [""])[0] == "C1") and js("F.codes.join()") == was and pg.locator("#read-view-0-level").input_value() == "A2", [own("versions"), js("F.codes")])
+    pg.locator("#read-view-1-level").select_option("A2")
+    pg.locator("#read-view-0-lang").select_option("ZH")
+    ok("單頁換成中文：畫面馬上換", until("F.mode === 'zh' && F.codes.join() === 'ZH'") and fx_until(lambda: own("alone") == "ZH"), [js("[F.mode, F.codes]"), own("alone")])
+    pg.locator("#read-view-0-lang").select_option("own")
+    pg.locator("#read-view-0-level").select_option("A2")
+    ok("換回改寫", until("F.mode === 'rewrite' && F.codes.join() === 'A2'"), js("[F.mode, F.codes]"))
     # 分組與工具列互相對得上
     pg.keyboard.press("Escape")
     c.rest(300)
@@ -596,7 +605,11 @@ def group(c):
     left = "F.cmp.doc.querySelector('gr-cell').getBoundingClientRect().width"
     was = js(left)
     panel()
-    ok("打開時是現在的難度", js("document.querySelector('.gr-side .gr-sides-pane:not([hidden]) [aria-label=難度] [aria-pressed=true]').textContent") == "B1")
+    ok("打開時是現在的難度", pg.locator("#read-view-0-level").input_value() == "B1" and pg.locator("#read-view-1-level").input_value() == js("F.codes[0]"), js("[F.level, F.codes]"))
+    pg.locator("#read-view-0-lang").select_option("original")
+    ok("對照時改單頁：還是對照，左右不動", fx_until(lambda: own("alone") == "original") and js("F.mode") == "compare" and js("F.codes.length") == 2, js("[F.mode, F.codes]"))
+    pg.locator("#read-view-0-lang").select_option("own")
+    pg.locator("#read-view-0-level").select_option("B1")
     section("gr_layout")
     for _ in range(2):
         plus("左邊佔幾 %").click()
@@ -618,7 +631,8 @@ def group(c):
     c.rest(500)
     ok("放開：數字、畫面、存檔一起變", get("compare_ratio") == int(bar.input_value()) < 60 and pg.get_by_label("左邊佔幾 %", exact=True).last.input_value() == bar.input_value() and c.until(f"({left}) < {wide}", 5), [get("compare_ratio"), bar.input_value()])
     ok("刻度尺收起來了", until("!document.querySelector('.gr-mag')", 2))
-    pg.locator(".gr-side .gr-sides-pane:not([hidden])").locator("#read-side-1-lang").select_option("ZH")
+    section("gr_simple")
+    pg.locator("#read-view-2-lang").select_option("ZH")
     c.rest(200)
     ok("右邊改中文", fx_until(lambda: c.app.books.state(js("F.bookId"))["sides"][-1] == "zh") and js("F.kinds.join()") == "simple,zh")
     c.shot("5_compare")
@@ -665,6 +679,9 @@ def run(pw, name, tmp, mutant=None):
 SHELF, SETUP = "web/shelf.js", "web/reader/setup.js"
 MUTANTS = [
     (SHELF, "const MOST_ROWS = 10;", "const MOST_ROWS = 10 ;", None),
+    ("web/reader/flow.js", "    this.two = this.placed();\n    for (const [n, kind", "    this.two = two;\n    for (const [n, kind", "單頁時改左頁"),
+    ("web/reader/flow.js", "if (this.want === 'compare') this.fit(); else this.setMode(this.other);\n  }\n  /** 每一頁", "this.setMode(this.other);\n  }\n  /** 每一頁", "對照時改單頁"),
+    ("web/reader/flow.js", "if (this.want === 'compare') this.fit(); else this.setMode(this.other);\n  }\n  /** 每一頁", "}\n  /** 每一頁", "單頁換成中文"),
     (SHELF, "if (!stay) me.first = 0; ", "", "回第一頁"),
     (SHELF, "new ResizeObserver(() => { mine.fit(); rest.fit(); }).observe(app);", "", "視窗變窄"),
     (SHELF, "me.first = page * per;", "me.first = 0;", "翻到最後"),

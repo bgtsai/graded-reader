@@ -150,7 +150,8 @@ def run(tmp, schema):
     # 讀到一半的狀態
     c("PUT", f"/api/books/{k['id']}/state", {"position": {"cfi": "epubcfi(/6/2!/4)", "percent": 0.4}, "bookmarks": [1]})
     c("PUT", f"/api/books/{k['id']}/state", {"bookmarks": None})
-    check("狀態存取", c("GET", f"/api/books/{k['id']}")[1]["state"] == {"position": {"cfi": "epubcfi(/6/2!/4)", "percent": 0.4}})
+    state = c("GET", f"/api/books/{k['id']}")[1]["state"]  # 其他的是加入書架時抄的通用設定
+    check("狀態存取", state.pop("position", None) == {"cfi": "epubcfi(/6/2!/4)", "percent": 0.4} and state.keys() == {"kept", "level", "versions", "sides", "alone"}, state)
 
     # ---- 閱讀器的書籤（網址格式是 mod 定的）----
     rb = f"/api/reader/book/{k['id']}"

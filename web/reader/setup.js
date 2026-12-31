@@ -1,13 +1,13 @@
 // 設定面板裡我們自己的設定：改寫與翻譯、查字、對照的版面、快速鍵。放在哪一類由 panel.js 決定。改了馬上生效：數值寫進 flow.settings（大家讀同一個物件），再存進小程式。
 import { NARROWEST } from './bridge.js';
 import { HOME } from '../hanzi.js';
-import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
+import { btn, el, seg, stepper, toggle } from '/ui/gr-ui.js';
 import { slider } from '/ui/gr-form.js';
 import { joined, tr } from '/ui/text.js';
 import { about } from '../about.js';
 import { namesRow } from '../names.js';
 import { prepRows } from '../prep.js';
-import { seen, twoPick } from '../two.js';
+import { threePick } from '../two.js';
 import { api } from './store.js';
 import { showTips } from '../tips.js';
 import { KEYS, NUMBERS, keyName } from './labels.js';
@@ -72,12 +72,11 @@ export function setupGroup(panel, flow, spec) {
   };
 
   // ---- 改寫與翻譯 ----
-  const { simple } = boxes, first = el('div'), levelName = el('span', 'gr-sm'), stats = el('div', 'gr-sm read-stats');
-  const level = seg(flow.pack.levels.map((l) => [l, l]), flow.level, (l) => { flow.setLevel(l); show(); });
-  level.node.classList.add('gr-full');
-  level.node.setAttribute('aria-label', tr`難度`);
-  row(first, tr`難度`, levelName);
-  first.append(level.node, stats);
+  const { simple } = boxes, first = el('div'), stats = el('div', 'gr-sm read-stats');
+  let here = false; // 能不能打開別的語言：下面問到狀態才知道
+  const views = threePick(flow.pack, 'read-view', flow.three, (next) => { flow.setThree(next); show(); }, { more: () => here, onFail: trouble });
+  views.node.dataset.setting = 'three';
+  first.append(el('h4', 'gr-t-sec', tr`書用什麼打開`), views.node, el('div', 'gr-sm', tr`只改這一本。新加入的書要放什麼，在書架的〔通用設定〕選。`), stats);
   onOff(first, 'redo_on_back', tr`往回翻也換成現在的難度`);
   simple.append(first);
   const ahead = part(simple, tr`事先處理`);
@@ -95,8 +94,7 @@ export function setupGroup(panel, flow, spec) {
 
   // ---- 對照的版面 ----
   const { compare } = boxes, sides = el('div');
-  const pages = [tr`左邊`, tr`右邊`].map((name, i) => twoPick(flow.pack, name, `read-side-${i}`, (code) => { flow.setPage(i, code); show(); }));
-  sides.append(...pages.map((p) => p.node), el('div', 'gr-sm', tr`只改這一本。新加入的書要放什麼，在書架的〔通用設定〕選。`));
+  sides.append(panel.link(tr`左頁、右頁放什麼`, tr`改寫與翻譯`, 'gr_simple', 'three'));
   row(sides, tr`左右對調`, btn(tr`對調`, () => { flow.flip(); show(); }));
   compare.append(sides);
   const room = part(compare, tr`寬度與留白`);
@@ -211,7 +209,9 @@ export function setupGroup(panel, flow, spec) {
   const script = seg([['as', tr`原樣`], ...(HOME === 'hans' ? ['hans', 'hant'] : ['hant', 'hans']).map((k) => [k, { hant: tr`繁體`, hans: tr`簡體` }[k]])], settings.script, (v) => flow.setScript(v).catch(trouble));
   controls.script = script;
   script.node.setAttribute('aria-label', tr`簡體或繁體`);
-  row(boxes.convert, tr`簡體或繁體`, script.node);
+  row(boxes.convert, tr`簡體或繁體`, '');
+  script.node.classList.add('gr-full'); // 三格放在半列裡，手機上字兩側不到 10
+  boxes.convert.append(script.node);
   boxes.convert.append(el('div', 'gr-sm', tr`書、改寫、翻譯裡的中文都照這個顯示，存起來的不變。`));
 
   // ---- 文字：這一頁用哪一套 ----
@@ -235,14 +235,12 @@ export function setupGroup(panel, flow, spec) {
   const more = el('div');
   more.append(outside(tr`模型、書庫、匯出`));
   boxes.moreTop.append(more);
-  api('GET', '/api/status').then((status) => about((title) => part(boxes.about, title), status, () => showTips(settings))).catch((e) => { if (!flow.leaving) console.error('[gr]', e); });
+  api('GET', '/api/status').then((status) => { here = status.here; show(); return status; }).then((status) => about((title) => part(boxes.about, title), status, () => showTips(settings))).catch((e) => { if (!flow.leaving) console.error('[gr]', e); });
 
   /** 工具列與面板也能改難度和左右，打開時照現在的畫。 */
   function show() {
-    seen({ two: flow.face, sides: [settings.compare_left, settings.compare_right] }).forEach((code, i) => pages[i].set(code, flow.level));
-    level.set(flow.level);
-    levelName.textContent = flow.pack.notes[flow.level] ?? '';
-    for (const l of flow.pack.levels) setOff(level.button(l), flow.blocked, flow.blocked);
+    views.set(flow.three);
+    if (flow.blocked) for (const x of views.node.querySelectorAll('select')) x.disabled = true;
     for (const [k, c] of Object.entries(controls)) if (k !== listening) c.set(settings[k]);
   }
   async function measure() {
@@ -257,6 +255,7 @@ export function setupGroup(panel, flow, spec) {
   let timer = 0;
   watch(simple, () => { clearInterval(timer); measure(); timer = setInterval(measure, STATS_MS); }, () => clearInterval(timer));
   watch(boxes.keys, () => {}, stop);
+  for (const x of panel.panel.querySelectorAll('.gr-sides-pane')) { x.classList.toggle('gr-even', !!x.querySelector('.gr-slide .gr-step')); x.classList.toggle('gr-under', !!x.querySelector('.gr-views')); }
   panel.flow = flow;
   panel.onOpen.push(show);
   for (const b of Object.values(boxes)) { const n = el('div', 'gr-sm gr-is-bad'); n.setAttribute('role', 'status'); n.hidden = true; b.append(n); said.push(n); }

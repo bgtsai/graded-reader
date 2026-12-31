@@ -98,11 +98,12 @@ export class Letters {
     this.font.addEventListener('change', () => this.set('fontFamily', this.font.value));
     this.size = stepper(SIZE, 100, (v) => this.set('fontSize', v), tr`大小(%)`);
     this.line = stepper(LINE, 150, (v) => this.set('lineSpacing', v / LINE.unit), tr`行距(倍)`);
+    for (const x of [which, this.size, this.line]) x.node.classList.add('gr-w3'); // 字型的名稱長，要三格；別的跟它一樣寬，左右才都切齊
     this.said = el('div', 'gr-sm');
     this.said.setAttribute('role', 'status');
     this.back = btn(tr`跟閱讀一樣`, () => { this.own = {}; this.fill(); this.apply(); this.save(this.own); }, { wide: true });
     const row = (...x) => { const r = el('div', 'gr-row'); r.append(...x); return r; };
-    this.node.append(row(el('h2', 'gr-t-sec', tr`複習用的文字`), which.node), this.sample, row(el('span', '', tr`字型`), this.font), row(el('span', '', tr`大小(%)`), this.size.node), row(el('span', '', tr`行距(倍)`), this.line.node), row(this.said, this.back));
+    this.node.append(el('h2', 'gr-t-sec', tr`複習用的文字`), row(el('span', '', tr`哪一種文字`), which.node), this.sample, row(el('span', '', tr`字型`), this.font), row(el('span', '', tr`大小(%)`), this.size.node), row(el('span', '', tr`行距(倍)`), this.line.node), row(this.said, this.back));
   }
   fill() {
     const t = this.look(this.at), names = [...new Set([...BUILTIN, ...this.fonts].map((f) => f.name).concat(t.fontFamily || []))];

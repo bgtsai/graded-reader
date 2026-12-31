@@ -886,6 +886,24 @@ export class Flow {
     this.record();
     this.setMode(this.other);
   }
+  /** 單頁、左頁、右頁現在各是哪一份。 */
+  get three() { return { level: this.level, two: this.face, sides: [this.settings.compare_left, this.settings.compare_right], alone: this.solo }; }
+  /** 設定面板的三列（two.js 的 threePick）：各改各的；改的是現在沒在看的那一頁，畫面不動。 */
+  setThree({ level, two, sides, alone }) {
+    if (this.blocked) return;
+    const old = this.two, [a, b] = this.three.sides, turned = sides[0] !== a || sides[1] !== b;
+    Object.assign(this, { level, face: two, solo: alone });
+    this.two = this.placed();
+    for (const [n, kind, codes, late] of [[0, 'simple', this.shown, this.stale], [1, 'zh', this.zhCode, this.zhStale]]) {
+      const code = this.two[n];
+      if (code === old[n]) continue;
+      this.told = false;
+      if (!code || !old[n] || localeOf(this.pack, code) !== localeOf(this.pack, old[n])) this.clear(kind);
+      else for (const p of (this.ch?.els ?? []).slice(this.pages[0][0] ?? 0)) if (codes.get(p) !== code) late.add(p);
+    }
+    if (turned) this.setSides(...sides); else { this.update(); this.record(); }
+    if (this.want === 'compare') this.fit(); else this.setMode(this.other);
+  }
   /** 每一頁現在是哪一份（單頁只有一個）；'original'＝原文。 */
   get codes() { return this.mode === 'compare' ? seen({ two: this.two, sides: [this.settings.compare_left, this.settings.compare_right] }) : [this.mode === 'original' ? 'original' : this.two[this.mode === 'zh' ? 1 : 0]]; }
   /** 對照左右對調。 */

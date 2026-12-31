@@ -77,6 +77,9 @@ show('gr-area、gr-fixed', wrap('p-w4', Object.assign(put(el('textarea', 'gr-are
 show('gr-big：整頁只有一格', wrap('p-row', text('gr-big gr-w3', tr`配對碼`)));
 show('stepper', wrap('p-row', U.stepper({ min: 1, max: 10 }, 2, none, tr`每頁`).node, (() => { const s = U.stepper({ min: 0, max: 9 }, 0, none, tr`每頁`); s.off(true); return s.node; })(), (() => { const s = U.stepper({ min: 0, max: 9 }, 3, none, tr`每頁`).node; s.classList.add('gr-slim'); return s; })(), btn(tr`儲存`)));
 const slide = (t, on = true) => { const s = F.slider({ min: 50, max: 300, usual: 100 }, 140, none, t), r = wrap('gr-row gr-slide', el('span', '', t), ...s.nodes); if (!on) s.off(true); return r; };
+show('gr-under：上面是語言、難度兩格，數字框跟難度那一格一樣寬', wrap('p-w4 gr-under', wrap('gr-which', el('span', '', tr`左頁`), select([tr`改寫`]), select(['B1'])), wrap('gr-row', el('span', '', tr`最多備幾頁`), U.stepper({ min: 1, max: 9 }, 6, none, tr`最多備幾頁`).node)));
+show('gr-seg.gr-w3：跟三格的選單一樣寬', wrap('p-w6', wrap('gr-row', el('span', '', tr`字型`), (() => { const s = U.seg([['a', tr`單頁`], ['b', tr`對照`]], 'a', none); s.node.classList.add('gr-w3'); return s.node; })())));
+show('gr-even：有拉霸的那一類，數字框一樣寬', wrap('p-w4 gr-even', slide(tr`大小(%)`), wrap('gr-row', el('span', '', tr`最多幾欄`), U.stepper({ min: 1, max: 9 }, 1, none, tr`最多幾欄`).node), wrap('gr-row', el('span', '', tr`左頁`), U.seg([['a', tr`單頁`], ['b', tr`對照`]], 'a', none).node)));
 show('slider（gr-slide）', wrap('p-w4', slide(tr`大小(%)`), slide(tr`大小(%)`, false)));
 { const o = show('按住滑桿時的刻度尺（gr-mag）'), bar = F.slider({ min: 50, max: 300, usual: 100 }, 140, none, tr`行距(倍)`).nodes[0], host = wrap('p-w6 gr-row', bar); o.append(host);
   bar.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 300, bubbles: true })); const mag = document.querySelector('body>.gr-mag'); dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 })); if (mag) { mag.style.width = `${mag.firstChild.getAttribute('width')}px`; o.append(wrap('p-mag', mag)); } }

@@ -57,11 +57,14 @@ const phone = matchMedia('(max-width:480px)'), widen = () => { const full = phon
 phone.addEventListener('change', widen);
 widen();
 const fresh = el('div', 'v-new');
-const tongue = el('select', 'gr-input gr-w2'); // 單詞本裡有兩種以上的語言才需要
+const tongue = el('select', 'gr-input'); // 單詞本裡有兩種以上的語言才需要
 tongue.setAttribute('aria-label', tr`依語言篩選`);
-tongue.hidden = true;
+const spoken = el('div', 'v-tongue'); // 外面包一層：靠左、手機上滿寬是這一格的事，選單的樣子不動
+spoken.append(tongue);
+spoken.hidden = true;
 tongue.addEventListener('change', () => { now = null; begin(); });
-tools.append(how, tongue, fresh);
+fresh.append(spoken); // 跟〔每天總共〕同一列、靠左；放在練習方式旁邊會把它往左擠，跟上下都對不齊
+tools.append(how, fresh);
 head.append(top, tools);
 const letters = new Letters(document.body, (own) => api('PUT', '/api/settings', { review_type: own }).catch(sorry));
 fresh.append(letters.button); // 跟〔每天總共〕同一組，放不下時一起換到下一列；跟上面的〔單詞本〕同一格，〔每天總共〕的右緣就跟〔書架〕切齊
@@ -82,7 +85,7 @@ function speaks(langs) {
     tongue.replaceChildren(new Option(tr`全部語言`, ''), ...langs.map((c) => new Option(langName(c), c)));
     tongue.value = langs.includes(was) ? was : '';
   }
-  tongue.hidden = langs.length < 2;
+  spoken.hidden = langs.length < 2;
 }
 const story = new StoryPage({ body, toast, sorry, say, finish, speaks, lang: () => tongue.value, count: (n) => { queue = []; later = []; count(n); }, cards: () => { aside = true; answered = 0; load(); } });
 const reading = new SentenceReader({ body, toast, sorry, say, speaks, lang: () => tongue.value, count: (n, can) => { left.textContent = n ? tr`還有 ${n} 句` : ''; back.hidden = !can; } });
@@ -308,7 +311,7 @@ async function start() {
     step.node.classList.add('gr-slim');
     const row = [el('span', '', tr`每天總共`), step.node];
     daily = { spec: spec.review_day, step, now: values.review_day, row };
-    fresh.prepend(...row);
+    spoken.after(...row);
     suit();
   } catch (e) { console.error('[gr]', e); }
   await begin();

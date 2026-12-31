@@ -355,9 +355,10 @@ def pages(c, book):
 
     def two_langs(on=True):
         """單詞本有兩種語言的字：多一個篩選。"""
-        c.app.db.run("DELETE FROM word WHERE key='fr|maison'")
+        for t, k in (("review_log", "word_id"), ("review", "word_id"), ("click", "word_id"), ("word", "id")):
+            c.app.db.run(f"DELETE FROM {t} WHERE {k} IN (SELECT id FROM word WHERE key='fr|maison')")
         if on:
-            c.app.db.run("INSERT INTO word(key,word,ipa,zh,added_at,lang,native) VALUES('fr|maison','maison','','房子',1.0,'fr',?)", (c.app.settings.get("native"),))
+            c.app.words.add({"word": "maison", "title": "Contes", "sentence": "La maison est grande.", "lang": "fr"})  # 走正式的加入：只寫 word 那一列，單詞本不會列出來
 
     def drill(what):
         """練單字：這本左邊換成翻成某一級的（工具列的字最長）、右邊練單字；shelf 看書架、sets 看要處理什麼、level 打開難度那顆。"""
@@ -365,10 +366,10 @@ def pages(c, book):
         pair = c.app.books.pair(book)
         lang, to = pair.practice()[0], next(n for n in ("fr", "ja") if n not in (pair.book.code, pair.native.code))
         kind = f"{'' if pair.same else pair.tag}~{lang.code}@{lang.levels[1]}"
-        wide = c.pg.viewport_size["width"] >= 900
-        was = {k: c.app.settings.get(k) for k in ("mode", "sides", "single")}
-        c.app.settings.update({"mode": "compare" if wide else "zh", "single": "zh", "sides": {pair.book.code: ["simple", "zh"]}})
-        c.app.books.set_state(book, {"versions": [f"T-{to}@B1", kind], "view": None})
+        wide = c.pg.viewport_size["width"] >= 900 and what != "single"
+        was, own = c.app.settings.get("mode"), c.app.books.state(book)
+        c.app.settings.update({"mode": "compare" if wide else "rewrite"})
+        c.app.books.set_state(book, {"versions": [f"T-{to}@B1", kind], "sides": ["simple", "zh"], "alone": kind, "view": None})  # 每本書各記自己的，改通用設定沒有用
         try:
             if what in ("shelf", "sets"):
                 go("/")
@@ -384,8 +385,8 @@ def pages(c, book):
                 c.pg.locator(".read-center .gr-pill:visible").first.click()
                 c.rest(300)
         finally:
-            c.app.settings.update(was)
-            c.app.books.set_state(book, {"versions": None})
+            c.app.settings.update({"mode": was})
+            c.app.books.set_state(book, {k: own.get(k) for k in ("versions", "sides", "alone", "view")})
     return {
         "書架": lambda: go("/"),
         "書架 好幾頁": lambda: (many(), go("/"), c.pg.locator(".s-foot .gr-btn").last.wait_for(), c.rest(300), c.js("document.querySelectorAll('.s-part')[1].scrollIntoView()"), c.rest(100), c.app.settings.update({"folder_path": "", "library_rows": 3})),
@@ -430,8 +431,8 @@ def pages(c, book):
         "要處理什麼 只有你看得到的": lambda: (home(), mine(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("[...document.querySelectorAll('.r-set h3')].at(-2).scrollIntoView()"), c.rest(200)),  # 下一頁才收回來，量的時候要還在
         "要處理什麼 只有你看得到的 刪了": lambda: (home(), mine(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.pg.get_by_role("button", name=tr("刪掉你自己那一份{0}", tr("改寫 {0}", "B1")), exact=True).click(), c.rest(400)),
         "要處理什麼 另存": lambda: (mine(False), home(False), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
-        "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator("#r-add-level").select_option("A2"), c.pg.get_by_role("button", name=tr("加入"), exact=True).last.click(), c.pg.get_by_role("button", name=tr("開始處理"), exact=True).wait_for(), source(0)),
-        "要處理什麼 暫停著": lambda: (paused(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.pg.get_by_role("button", name=tr("開始"), exact=True).wait_for(), c.rest(300)),  # 下一頁才放開，量的時候要還停著
+        "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator("#r-add-lang").select_option("own"), c.pg.locator("#r-add-level").select_option(index=0), c.pg.get_by_role("button", name=tr("加入"), exact=True).last.click(), c.pg.get_by_role("button", name=tr("開始處理"), exact=True).wait_for(), source(0)),
+        "要處理什麼 暫停著": lambda: (paused(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.pg.get_by_role("button", name=tr("開始"), exact=True).first.wait_for(), c.rest(300)),  # 下一頁才放開，量的時候要還停著
         "人名 好幾種語言": lambda: (paused(False), crowd(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator(".gr-dialog .gr-row", has_text=tr("人名")).last.get_by_role("button", name=tr("打開"), exact=True).click(), c.pg.locator("#names-lang").wait_for(), c.rest(200), crowd(False)),
         "新增外部 API": lambda: (sets("model"), click(tr("新增"), True)),
         "新增外部 API 問不到": lambda: (sets("model"), click(tr("新增"), True), c.pg.route("**/api/sources/models", lambda r: r.fulfill(status=400, json={"error": "bad", "message": tr("金鑰不對")})), c.pg.locator("#m-url").fill("https://api.example.com/v1"), c.pg.locator("#m-key").fill("sk-x"), c.pg.locator("#m-key").press("Tab"), c.pg.get_by_role("button", name=tr("再問一次"), exact=True).wait_for(), c.pg.unroute("**/api/sources/models")),
@@ -449,11 +450,14 @@ def pages(c, book):
         "其他裝置 家裡的人": lambda: (home(), c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for()),
         "其他裝置 改名": lambda: (c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for(), c.pg.get_by_role("button", name=tr("改名"), exact=True).last.click(), c.js("document.querySelector('dialog[open]').scrollTo(0, 9999)")),
         "單詞本": lambda: go("/words"),
+        "單詞本 兩種語言": lambda: (two_langs(), go("/words"), c.rest(200), two_langs(False)),
         "單詞本 選取": lambda: (two_langs(), go("/words"), click(tr("選取")), c.pg.locator(".w-list button,.w-list input,.gr-list [role=checkbox]").first.click(), c.rest(200), two_langs(False)),
         "單詞本 句子": lambda: (kept(), go("/"), go("/words#sentences"), c.pg.locator(".w-say").first.click(), c.rest(300)),
         "單詞本 匯出": lambda: (kept(), go("/"), go("/words"), click(tr("匯出")), c.rest(600)),
         "單詞本 選取句子": lambda: (kept(), go("/"), go("/words#sentences"), click(tr("選取")), c.rest(200)),
         "複習 句子": lambda: (kept(), go("/"), go("/review#sentences"), c.pg.keyboard.press("Space"), c.rest(300)),
+        "複習 句子 讀過一句": lambda: ([c.app.db.run(f"DELETE FROM {t}") for t in ("saved_log", "saved")], kept(), go("/"), go("/review#sentences"), c.pg.keyboard.press("Space"), c.rest(300), c.pg.keyboard.press("Space"), c.pg.get_by_role("button", name=tr("上一句"), exact=True).wait_for(), c.rest(200)),
+        "複習 考過一題": lambda: (undone(), two_langs(), c.app.settings.update({"review_way": "read"}), go("/review"), c.rest(300), c.pg.keyboard.press("Space"), c.rest(300), c.pg.keyboard.press("Space"), c.pg.get_by_role("button", name=tr("上一題"), exact=True).wait_for(), c.rest(200), two_langs(False), undone()),
         "複習": lambda: (c.app.settings.update({"review_way": "read"}), go("/review")),
         "複習 文字": lambda: (c.app.settings.update({"review_way": "read"}), go("/review"), click(tr("文字")), c.rest(200)),
         "單字表 沒有": lambda: (lists(0), go("/review"), click(tr("單字表")), c.rest(300)),
@@ -489,6 +493,7 @@ def pages(c, book):
         "練單字 書架": lambda: drill("shelf"),
         "練單字 要處理什麼": lambda: drill("sets"),
         "練單字 閱讀": lambda: drill(""),
+        "練單字 單頁": lambda: drill("single"),
         "練單字 難度那顆": lambda: drill("level"),
         "選單 單頁看哪一種": lambda: tongues("rewrite") if c.pg.viewport_size["width"] >= 700 else reading(),
         "選單 左右放什麼": lambda: tongues("compare") if c.pg.viewport_size["width"] >= 900 else reading(),
@@ -625,8 +630,13 @@ UNSEEN = {
     "/ button「#：看其他資訊」": "只有手指操作的裝置才出現，test_peek.py 用觸控的視窗看",
     "/ button「下載」": "模型檔與 llama.cpp 都有了就收起來；測試用的假模型一直都在，還沒有的樣子由 test_setup.py 看",
     "/read button.gr-btn.gr-btn-fit": "一句沒做好時，那一句旁邊跳出來的提示，test_flow.py 看",
+    "/read button「重試」": "這一頁有一句沒做好才出現，test_flow.py 看",
+    "/read input.cwfm-progress-wrap": "閱讀器自己的滑桿，一直藏著：看得到的是刻度尺那一支",
+    "/setup #s-download": "同上面的〔下載〕：測試用的假模型一直都在",
+    "/setup button「下載」": "同上",
     "/read #set-open": "匯入時檔案裡有鎖起來的金鑰才問密碼；同一個視窗在書架那邊看過（設定 匯入設定）",
     "/read button「前往下一個位置」": "閱讀器自己的：跳到註腳再回來才出現",
+    "/read button「返回上一個位置」": "閱讀器自己的：跟上面同一塊",
     "/read button「收起（紀錄保留，工具列上也能用）」": "閱讀器自己的：跟上面同一塊",
 }
 
