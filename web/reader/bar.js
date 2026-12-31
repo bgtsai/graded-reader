@@ -1,5 +1,5 @@
 // 閱讀頁自己的介面：工具列中間那一組、狀態面板、光圈、提示。只負責畫，事情交給 Flow。
-import { btn, el, icon, pill, ring, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
+import { btn, el, icon, pill, ring, seg, setOff, stepper, toggle, tool } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { rememberScheme } from '../theme.js';
 import { aim, choices, kinOf, mixed, nameOf, startOf, stepsOf, translated, twoPick } from '../two.js';
@@ -90,7 +90,7 @@ export class Bar {
     flip.addEventListener('click', () => { this.closePops(); this.flow.flip(); });
     this.pages.append(this.page.one.node, this.page.left.node, flip, this.page.right.node);
     this.menu.addEventListener('keydown', (e) => {
-      const all = [...this.menu.querySelectorAll('.read-item')], at = all.indexOf(document.activeElement), d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      const all = [...this.menu.querySelectorAll('.gr-menu-item')], at = all.indexOf(document.activeElement), d = { ArrowDown: 1, ArrowUp: -1 }[e.key];
       if (d) all[(at + d + all.length) % all.length].focus();
       else if (e.key === 'Escape') { const b = this.page[this.menuFor].node; this.closePops(); b.focus(); } else return;
       e.preventDefault();
@@ -109,11 +109,11 @@ export class Bar {
     /** 一種語言一列：按名稱＝換成那種語言，按級數＝連難度一起選。 */
     this.menu.replaceChildren(el('div', 'gr-sm gr-pad', title), ...[...choices(last.pack), ['original', tr`原文`, []]].map(([tag, text, levels]) => {
       const code = levels.length ? last.two.find((x) => x && kin(x, levels[0][0])) ?? (tag ? startOf(last.pack, tag, last.level) : last.level) : 'original', on = kin(now, code);
-      const line = el('div', 'read-line'), b = el('button', 'read-item');
+      const line = el('div', 'read-line'), b = el('button', 'gr-menu-item gr-w2');
       b.type = 'button';
       b.setAttribute('role', 'menuitemradio');
       b.setAttribute('aria-checked', String(on));
-      b.append(el('span', '', text), el('span', 'gr-sm', on ? tr`現在` : code === other ? tr`兩邊對調` : ''));
+      b.append(el('span', '', text), el('span', 'gr-sm', !on && code === other ? tr`兩邊對調` : ''));
       b.addEventListener('click', () => (on ? this.closePops() : pick(code)));
       line.append(b);
       if (levels.length > 1) {
@@ -128,7 +128,7 @@ export class Bar {
     node.setAttribute('aria-expanded', 'true');
     const r = node.getBoundingClientRect();
     this.place(this.menu, r.left + r.width / 2, r.bottom + GAP_PX);
-    this.menu.querySelector('.read-item[aria-checked="true"]').focus({ preventScroll: true });
+    this.menu.querySelector('.gr-menu-item[aria-checked="true"]').focus({ preventScroll: true });
   }
 
   /** 練單字：換多少、要不要底線。跟閱讀設定裡的是同一個，改了馬上看得到。 */
@@ -177,19 +177,13 @@ export class Bar {
 
   /** 閱讀器做好工具列時呼叫。 */
   toolbar(bar, spacer) {
-    const icon = (svg, name, go) => {
-      const b = el('button', 'read-tool');
-      b.type = 'button';
-      b.innerHTML = svg;
-      b.title = name;
-      b.setAttribute('aria-label', name);
-      b.addEventListener('click', go);
-      return b;
-    };
-    bar.prepend(icon(SHELF, tr`書架`, () => { location.href = '/'; }));
+    this.bar = bar;
+    bar.classList.add('gr');
+    bar.prepend(tool(SHELF, tr`書架`, () => { location.href = '/'; }));
     // 右邊的順序：返回前進、書籤、單詞本、設定、全螢幕
-    this.words = icon(WORDS, tr`單詞本`, () => { location.href = `/words?book=${this.flow?.bookId ?? ''}`; });
+    this.words = tool(WORDS, tr`單詞本`, () => { location.href = `/words?book=${this.flow?.bookId ?? ''}`; });
     bar.children[bar.children.length - 2].before(this.words);
+    for (const b of bar.querySelectorAll('.gr-tool')) b.title ||= b.getAttribute('aria-label'); // 閱讀器自己的那幾顆只寫了給讀螢幕軟體的名稱
     spacer.after(this.center);
     this.spacer = spacer;
     const sized = new ResizeObserver(() => this.fit());   // 名稱換了、字型晚到，寬度會變：不重排，法文的〔Réécriture〕就壓在〔−〕上
@@ -255,7 +249,7 @@ export class Bar {
     const html = document.documentElement;
     const set = this.applyTheme = () => {
       const dark = html.dataset.cwfmScheme === 'dark';
-      for (const n of [this.center, this.panel, this.gap, this.menu, this.notice, this.card?.node, this.card?.peek, ...counter.nodes, ...(this.group?.nodes ?? [])]) n?.classList.toggle('gr-dark', dark);
+      for (const n of [this.bar, this.center, this.panel, this.gap, this.menu, this.notice, this.card?.node, this.card?.peek, ...counter.nodes, ...(this.group?.nodes ?? [])]) n?.classList.toggle('gr-dark', dark);
       if (html.dataset.cwfmScheme) rememberScheme(dark);
       if (this.doc) this.paint(this.doc);
     };

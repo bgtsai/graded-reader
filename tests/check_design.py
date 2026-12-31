@@ -29,7 +29,6 @@ ALLOW = {
 }
 JS_OK = {"web/reader/compare.js": "排的是書的內文，數字來自書與使用者的設定", "web/reader/marks.js": "書的內文：照抄原文的斜體",
          "web/boot.js": "程式載不進來時的說明，那時樣式也可能沒有"}
-OWN_CONTROL = {"read-item", "read-hit", "w-row", "read-tool"}  # 整列可以按的選項；閱讀器工具列上的圖示（外觀是閱讀器的）
 
 
 def rules(css):
@@ -96,7 +95,7 @@ def look(files):
                 bad.append(("程式直接寫樣式", f"{path}:{code[:m.start()].count(chr(10)) + 1}", m[0]))
             for m in re.finditer(r"el\('(button|input|select|textarea)'(?:, ([^)\n]*))?\)", code):
                 names = set(re.findall(r"[\w-]+", m[2] or ""))
-                if any(n.startswith("gr-") for n in names) or names & OWN_CONTROL or "type = 'file'" in code[m.end():m.end() + 60]:
+                if any(n.startswith("gr-") for n in names) or "type = 'file'" in code[m.end():m.end() + 60]:
                     continue
                 bad.append(("沒有用元件", f"{path}:{code[:m.start()].count(chr(10)) + 1}", m[0]))
     return bad

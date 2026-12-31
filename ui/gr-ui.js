@@ -424,6 +424,15 @@ export function icon(name, label, onClick, cls = 'gr-raised') {
   b.addEventListener('click', (e) => { if (!off(b)) onClick?.(e); });
   return b;
 }
+/** 閱讀頁工具列上的圖示鈕：沒有框，滑鼠移上去才有淺底。svg＝整張圖（20×20）；閱讀器自己的那幾顆先拿空的（圖示、名稱、做什麼由它填）。 */
+export function tool(svg = '', label = '', onClick) {
+  const b = el('button', 'gr-tool');
+  b.type = 'button';
+  b.innerHTML = svg;
+  if (label) { b.setAttribute('aria-label', label); b.title = label; }
+  if (onClick) b.addEventListener('click', onClick);
+  return b;
+}
 /** 圖示鈕換一張圖（▶ ⇄ ⏸）。元素留著只改內容，按下去到放開之間換掉的話不算按到。 */
 export function reicon(b, name, label) {
   const path = b.querySelector('path');

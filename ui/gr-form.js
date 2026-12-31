@@ -328,8 +328,8 @@ export function settingsIn(pane) {
 export function pointOut(e) {
   if (!e) return;
   e.scrollIntoView({ block: 'center' });
-  e.classList.remove('gr-found');
+  e.classList.remove('gr-flash');
   void e.offsetWidth; // 連點兩次也要再閃一次
-  e.classList.add('gr-found');
-  e.addEventListener('animationend', () => e.classList.remove('gr-found'), { once: true });
+  e.classList.add('gr-flash');
+  e.addEventListener('animationend', () => e.classList.remove('gr-flash'), { once: true });
 }

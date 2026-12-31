@@ -1,39 +1,157 @@
-<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>graded-reader 元件預覽</title>
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>graded-reader 元件展示</title>
 <link rel="stylesheet" href="gr-ui.css">
-<style>body{margin:0}#app{min-height:100vh;padding:24px;background:var(--gr-page)}.g{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;margin:12px 0 24px}
-.paper{padding:16px;font:20px/1.8 Georgia,serif;width:700px}.l{background:#fbf7ec;color:#222}.d{background:#1b1b1b;color:#ddd}</style>
+<style>body{margin:0}#app{min-height:100vh;padding:24px 24px 96px;background:var(--gr-page)}.p-part{margin:0 0 32px}.p-part>h2{margin:0 0 12px;padding-top:12px;border-top:1px solid var(--gr-line)}
+.p-set{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}.p-one{max-width:100%;min-width:0;isolation:isolate}.p-one>.p-name{margin:0 0 8px;font-size:12px;line-height:16px;color:var(--gr-dim)}
+.p-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.p-w6{width:478px;max-width:100%}.p-w4{width:316px;max-width:100%}.p-book{width:var(--gr-book)}.p-one .gr-item-press{display:flex;gap:12px}.p-wide{width:1180px;max-width:calc(100vw - 48px)}
+/* 平常固定在視窗上的東西，在這裡排進頁面 */
+.p-one .gr-dialog,.p-one .gr-toast,.p-one .gr-menu,.p-one .gr-hint,.p-one .gr.gr-side,.p-one .gr.gr-markcard,.p-one .gr-mag{position:relative!important;inset:auto!important;transform:none!important;margin:0!important;z-index:auto!important}
+.p-one .gr.gr-side{height:520px;clip-path:none!important}.p-one .gr-dialog.gr-sided{height:420px}.p-mag{padding-top:48px}.p-one>*+*{margin-top:12px!important}.p-one .gr-card{overflow:auto}
+.p-one .gr-toc [role=treeitem]{padding-left:24px}.p-one .gr-toc:not(.gr-flat) [role=treeitem]:has(svg){padding-left:0}.p-one .gr-toc ol [role=treeitem]{padding-left:48px}.p-one .gr-flat [role=treeitem]{padding-left:24px}
+.paper{padding:16px;font:20px/1.8 Georgia,serif;width:560px;max-width:100%;box-sizing:border-box}.l{background:#fbf7ec;color:#222}.d{background:#1b1b1b;color:#ddd}</style>
 <body><div id="app" class="gr"></div><script type="module">
-import {el,btn,setOff,pill,seg,several,ticks,tree,toggle,ring,stepper,icon,level,ruler,fold,hint,rungs} from './gr-ui.js';
-const q=new URLSearchParams(location.search),dark=q.has('dark'),app=document.getElementById('app');
-app.classList.toggle('gr-dark',dark);document.documentElement.classList.add('gr-paper');document.documentElement.classList.toggle('gr-paper-dark',dark);
-const sec=(t,...n)=>{app.append(el('h2','gr-t-sec',t));const g=el('div','g');g.append(...n);app.append(g)};
-app.append(el('h1','gr-t-page','元件預覽'));
-const easier=btn('更簡單'),harder=btn('更難'),p=pill(()=>{});p.set('busy','B1');setOff(harder,q.has('c1'),'已經是最難的一級');
-const s=seg([['r','改寫'],['b','對照'],['o','原文']],'r',()=>{});setOff(s.button('b'),true,'視窗太窄');
-sec('1 工具列',easier,p.node,harder,s.node);
-sec('2 狀態標籤',...['ok','busy','warn','bad','idle'].map(k=>{const x=pill(()=>{});x.set(k,'B1');return x.node}));
-const panel=el('div','gr-panel');const row=el('div','gr-row');row.append(el('span','','改寫中，約 12 秒'));panel.append(row,el('div','gr-sm','往後備好 4 頁'),el('div','gr-sm gr-is-warn','這頁有 2 句是原文'));
-const a=el('div','gr-acts');a.append(btn('重新改寫'),btn('重試'));panel.append(a);
-const st=el('div','gr-sec gr-row');st.append(el('span','','模型準備好時通知'),toggle(true,()=>{},'通知').node);panel.append(st);
-const sv=el('div','gr-sec');sv.append(several([['a','懸疑偵探'],['b','奇幻'],['c','科幻'],['d','日常幽默']],['b','d'],()=>{},'類型').node);panel.append(sv);
-const tk=el('div','gr-sec');tk.append(ticks([{name:'文字',items:[{key:'a',name:'單頁・西文',notes:['大小 120 → 150','行距 1.4 → 1.8']},{key:'b',name:'單頁・中日韓',notes:['字型 不指定 → 霞鶩文楷']}]},{name:'顏色',items:[{key:'c',name:'顏色',off:'跟現在一樣'}]}],['a'],()=>{},'要匯入哪幾樣').node);panel.append(tk);
-const say=['大小 120 → 150'],tw=[{name:'閱讀的樣子',items:[{key:'a',name:'文字',state:'c',say},{key:'b',name:'字型',state:'a',say},{key:'c',name:'顏色',state:'s',say:[],off:'跟這台一樣'}]},{name:'書架',items:[{key:'d',name:'排序',state:'c',say}]}],tr2=tree('全部設定',tw,()=>{},'要匯入哪幾樣',{words:{c:['換掉','會換掉'],a:['補入','會補入'],s:['不變','不變'],x:['忽略','你選了忽略']}}),tb=el('div','gr-sec');
-tb.append(tr2.key,tr2.node,tree('全部設定',[{name:'書架',items:[{key:'d',name:'排序'},{key:'e',name:'書卡',off:'這台沒改過'}]}],()=>{},'要匯出哪幾樣').node);panel.append(tb);
-const card=el('div','gr-panel gr-card');const h=el('div','gr-row');h.append(el('span','gr-head','reluctant'),btn('移除'));
-const c=el('div','gr-ctx','查詢中');c.dataset.wait='';const u=el('ul','gr-def');u.append(el('li','','adj. 不情願的，勉強的'));const w=el('div','gr-sec');w.append(u);
-card.append(h,el('span','gr-ipa','[rɪˈlʌktənt]'),c,w,el('div','gr-sm','簡單說法：not willing'));
-sec('3 狀態面板、查字卡片',panel,card);
-const mk=(cls)=>{const d=el('div','paper gr-paper '+cls);d.innerHTML='She was <span class="gr-word">reluctant</span> to go. <span class="gr-mark">He waited by the door for an hour.</span> <span class="gr-gap">The carriage had long since departed.</span>';return d};
-sec('4 書頁上的標記',mk('l'),mk('d gr-paper-dark'));
-const b=el('div','gr-book');b.append(el('div','gr-cover','Pride and Prejudice'),el('div','gr-name','Pride and Prejudice'),el('div','gr-sm','Jane Austen'));const bar=el('div','gr-bar'),f=el('span');f.style.width='42%';bar.append(f);b.append(bar);const pk=icon('plus','加入書架',()=>{},'gr-pick');b.append(pk);
-sec('5 書本',b);
-sec('6 數字',stepper({min:1,max:10},2,()=>{},'頁數').node,stepper({min:0,max:10000,step:500,unit:1000},1000,()=>{},'秒數').node);
-const li=el('ul','gr-box gr-list');li.style.width='480px';for(const [w,n,k] of [['reluctant',5],['other',3],['make',0],['and',5,true]]){const x=el('li'),i=el('div','gr-item'),t=el('div','gr-row');t.style.padding='0 16px';t.append(el('span','',w),level(n,k));i.append(t,icon('trash','移除',()=>{}));x.append(i);li.append(x)}
-sec('7 清單、熟練程度',li);
-const lane=(at,on,...x)=>{const t=el('div','gr-tile'),n=el('div','gr-lang'),r=rungs(['A2','B1','B2','C1'],'英文',(k)=>go(k));t.style.width='154px';n.append(el('span','','英文'),el('span','',at===null?'':'自動'));t.append(n,r.node);const go=(k)=>r.set(x.map(([state,num],i)=>({state,n:num,say:num||'還沒做',on:i===k})),at);go(on);return t};
-sec('8 一種語言一條（rungs）',lane(null,1,['ok','✓'],['busy','43%'],['ok','原文'],['wait','12%']),lane(2.6,2,['none',''],['none',''],['busy','67%'],['none','']));{const b=el('div','gr-book'),c=el('div','gr-cover');b.append(c,el('span','gr-read','38'));c.dataset.busy='';sec('8b 讀到哪裡（gr-read）',b)}
-const rl=el('div','gr gr-ruler'),rr=el('div','gr-ruler-room'),ri=el('input'),ra=el('div','gr-ruler-at');rl.classList.toggle('gr-dark',dark);Object.assign(ri,{type:'range',min:1,max:571,step:1,value:246});ri.setAttribute('aria-label','第幾頁');rr.append(ri);rl.append(Object.assign(el('button','gr-ruler-turn','‹'),{type:'button'}),rr,Object.assign(el('button','gr-ruler-turn','›'),{type:'button'}),ra);ra.append(el('span','','43%'),el('span','','246/571'));
-const rb=el('div','gr-row');rb.style.cssText='width:900px;padding:8px 14px';rb.append(rl);sec('9 刻度尺（閱讀進度）',rb);ruler(rl,rr,ri)();const hs=el('span','gr-line1','/ 1,200…');hint(hs)('共 1,200 頁');sec('10 提示（滑鼠移上去、手指點一下）',hs);
-const fa=el('h2','gr-t-sec'),fb=el('h2','gr-t-sec');fa.append(fold('我的書架',true,()=>{}).node);fb.append(fold('全部書籍',false,()=>{}).node);sec('10 可以折疊的標題',fa,fb);
-const r=ring();document.body.append(r.node);r.set(q.get('ring')||'busy',Number(q.get('p')||.4));window.__ring=r;
+// 每一種元件 × 狀態 × 大小。網址：?dark 深色、?lang=en｜fr｜ja｜widest 換語言（widest＝每一句拿最寬的那一種）、?ring=ok 光圈。
+// gr-ui.css 每一條樣式在這裡都要有東西用到，漏了 tests/check_ui.py 會擋；所以加了元件或狀態，就在這裡加一格。
+const q = new URLSearchParams(location.search), lang = q.get('lang'), dark = q.has('dark'), html = document.documentElement;
+if (lang && !globalThis.grText) {
+  const get = async (code) => ({ pack: await (await fetch(`/packs/${code}/pack.json`)).json(), words: await (await fetch(`/packs/${code}/ui.json`)).json() });
+  const all = await Promise.all((lang === 'widest' ? ['en', 'fr'] : [lang]).map(get)), words = {};
+  for (const { words: w } of all) for (const k in w) if (!(k in words) || w[k].length > words[k].length) words[k] = w[k];
+  globalThis.grText = { lang: lang === 'widest' ? 'en' : lang, words };
+}
+if (globalThis.grText && lang !== 'ja') html.dataset.wide = '';
+if (globalThis.grText) html.lang = grText.lang;
+html.dataset.cwfmScheme = dark ? 'dark' : 'light';
+html.classList.add('gr-paper'); html.classList.toggle('gr-paper-dark', dark);
+HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); }; // 對話框直接排在頁面上
+const U = await import('/ui/gr-ui.js'), F = await import('/ui/gr-form.js'), { tr } = await import('/ui/text.js'), { places } = await import('/web/places.js');
+const { said } = await import('/web/reader/said.js'); globalThis.__gr = { said };
+const A = await import('/web/reader/aside.js');
+const { el, btn, icon, setOff, seg } = U, app = document.getElementById('app'), none = () => {};
+app.classList.toggle('gr-dark', dark); document.body.classList.toggle('gr-dark', dark);
+app.append(el('h1', 'gr-t-page', '元件展示'));
+let set;
+const part = (t) => { const p = el('section', 'p-part'), h = el('h2', 'gr-t-sec', t); h.dataset.user = ''; set = el('div', 'p-set'); p.append(h, set); app.append(p); };
+const show = (name, ...n) => { const o = el('div', 'p-one'), t = el('div', 'p-name', name); t.dataset.user = ''; o.append(t, ...n); set.append(o); return o; };
+const wrap = (cls, ...n) => { const e = el('div', cls); e.append(...n); return e; }, row = (...n) => wrap('gr-row', ...n), book = (t, tag = 'span', cls = '') => { const e = el(tag, cls, t); e.dataset.user = ''; return e; }; // book＝書裡的字、使用者自己取的名稱，不跟著語言換
+const offed = (b, why = '') => { setOff(b, true, why); return b; }, put = (n, k, v = '') => { n.setAttribute(k, v); return n; };
+/** 自己會打開的對話框：打開之後搬進這一格。 */
+const opened = (go) => { go(); html.style.overflow = document.body.style.paddingRight = ''; return [...document.body.children].filter((x) => x.localName === 'dialog').at(-1); };
+const select = (list, cls = '') => { const s = el('select', `gr-input ${cls}`); s.setAttribute('aria-label', tr`排序`); s.append(...list.map((t) => el('option', '', t))); return s; };
+const text = (cls = '', hint = '', v = '') => { const i = el('input', `gr-input ${cls}`); i.type = 'text'; i.placeholder = hint; i.value = v; i.setAttribute('aria-label', hint || tr`名稱`); return i; };
+const labelled = (t, ...n) => wrap('gr-field', el('label', '', t), ...n);
+const TITLE = 'A rather long title for a small book', LINE = 'She was not in the least inclined to go, and she said so.';
+
+part('1 按鈕');
+show('btn：一格、兩格、停用', wrap('p-row', btn(tr`加入`), btn(tr`重新改寫`), btn(tr`到書架設定`, none, { wide: true }), offed(btn(tr`復原`))));
+show('gr-btn-fit：字會變、至少一格', (() => { const b = btn('English B1'); b.dataset.user = ''; b.classList.add('gr-btn-fit'); return b; })());
+show('icon', wrap('p-row', ...['plus', 'minus', 'close', 'trash', 'undo', 'tune', 'play', 'pause', 'left', 'right', 'check', 'bang'].map((k) => icon(k, k, none)), offed(icon('plus', 'plus', none))));
+const PIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+show('tool：閱讀頁工具列上的', wrap('p-row', U.tool(PIC, tr`目錄`), offed(U.tool(PIC, tr`全螢幕`)), Object.assign(U.tool(PIC, tr`上一步`), { disabled: true })));
+show('gr-tools gr-float：工具列收起來時', wrap('gr-tools gr-float', U.tool(PIC, tr`上一步`), U.tool(PIC, tr`下一步`)));
+show('places：三頁最右邊', wrap('p-row', ...places('words').all));
+show('gr-link', Object.assign(el('button', 'gr-link', tr`詳細說明`), { type: 'button' }));
+show('trio', ...[['ok', tr`已完成`], ['off', tr`不處理`]].map(([k, t]) => { const x = U.trio(icon('tune', tr`要處理什麼`, none), icon('play', tr`開始處理`, none), none); x.text.textContent = t; if (k === 'off') { offed(x.now); offed(x.node.lastChild); } return wrap('p-book', wrap('gr-row', x.node)); }));
+
+part('2 選擇');
+{ const a = seg([['a', tr`改寫`], ['b', tr`對照`], ['c', tr`原文`]], 'a', none); setOff(a.button('b'), true); show('seg：一格一個', a.node); }
+const segs = (...cls) => { const a = seg([['a', tr`淺色`], ['b', tr`深色`]], 'a', none); a.node.classList.add(...cls); return a.node; };
+show('seg gr-slim：跟按鈕並排', wrap('p-row', segs('gr-slim'), btn(tr`匯出`)));
+show('seg gr-seg-s：工具列上', wrap('p-row', segs('gr-seg-s'), segs('gr-seg-s', 'gr-slim')));
+show('seg gr-full：占滿', wrap('p-w4', segs('gr-full')));
+show('several（gr-picks）', wrap('p-w4', U.several([['a', tr`懸疑偵探`], ['b', tr`奇幻`], ['c', tr`科幻`], ['d', tr`日常幽默`]], ['b', 'd'], none, tr`類型`).node));
+{ const x = U.several([['a', tr`短`], ['b', tr`中`], ['c', tr`長`]], ['b'], none, tr`長度`).node; x.classList.add('gr-three'); show('gr-picks gr-three＋gr-two3：欄位占右邊兩格', wrap('p-w4', x, row(el('span', '', tr`長度`), text('gr-two3', tr`長度`)))); }
+show('toggle', wrap('p-row', ...[true, false].map((v) => U.toggle(v, none, tr`顯示`).node), ...[true, false].map((v) => offed(U.toggle(v, none, tr`顯示`).node))));
+show('ticks', wrap('p-w4', U.ticks([{ name: tr`文字`, items: [{ key: 'a', name: tr`單頁`, notes: ['120 → 150', '1.4 → 1.8'] }, { key: 'b', name: tr`對照` }] }, { name: tr`顏色`, items: [{ key: 'c', name: tr`顏色`, off: tr`沒有改過` }] }], ['a'], none, tr`匯入設定`).node));
+const kinds = () => ['a', 'b'].map((k, i) => { const b = el('button', `gr-choice gr-raised`); b.type = 'button'; const n = wrap('gr-choice-name', el('span', '', [tr`現在的`, tr`改過的`][i])); b.append(n, book(LINE)); b.setAttribute('aria-pressed', String(!i)); return b; });
+show('gr-choice', wrap('p-w6', ...kinds()));
+show('select：平常、gr-small、停用的項目', wrap('p-row', select([tr`最近讀過`, tr`書名順序`], 'gr-w2'), select([tr`最近讀過`], 'gr-small gr-w1')));
+{ const m = wrap('gr gr-menu' + (dark ? ' gr-dark' : ''), el('div', 'gr-menu-name', tr`字型`), ...[tr`不指定`, tr`跟閱讀一樣`, tr`使用中`].map((t, i) => { const e = el('div', 'gr-menu-item' + (i === 1 ? ' gr-at' : ''), t); e.setAttribute('role', 'option'); e.setAttribute('aria-selected', String(!i)); if (i === 2) e.setAttribute('aria-disabled', 'true'); return e; })); show('展開的清單（gr-menu）', m); }
+show('gr-menu-item 是按鈕的', wrap('gr-panel', el('div', 'gr-sm gr-pad', tr`看哪一種`), ...[tr`改寫`, tr`原文`].map((t, i) => { const b = el('button', 'gr-menu-item gr-w2'); b.type = 'button'; b.setAttribute('role', 'menuitemradio'); b.setAttribute('aria-checked', String(!i)); b.append(el('span', '', t), el('span', 'gr-sm', i ? tr`兩邊對調` : '')); return b; })));
+const say = ['120 → 150'], groups = [{ name: tr`文字`, items: [{ key: 'a', name: tr`單頁`, state: 'c', say }, { key: 'b', name: tr`字型`, state: 'a', say }, { key: 'c', name: tr`顏色`, state: 's', say: [], off: tr`沒有改過` }] }, { name: tr`書庫`, items: [{ key: 'd', name: tr`排序`, state: 'c', say }] }, { name: tr`翻頁`, items: [{ key: 'e', name: tr`留白`, state: 's', say: [], off: tr`沒有改過` }] }];
+{ const t = U.tree(tr`全部`, groups, none, tr`匯入設定`, { words: { c: [tr`換掉`, tr`換掉`], a: [tr`補入`, tr`補入`], s: [tr`不變`, tr`不變`], x: [tr`忽略`, tr`忽略`] } }); t.node.querySelector('[data-key=d]').click(); show('tree：匯入（換掉、補入、不變、忽略）', wrap('p-w6', t.key, t.node, el('div', 'gr-note', '120 → 150'))); }
+{ const plain = groups.map(({ name, items }) => ({ name, items: items.map(({ key, name: n, off }) => ({ key, name: n, off })) })), t = U.tree(tr`全部`, plain, none, tr`匯出設定`); t.node.querySelector('[data-key=a]').click(); show('tree：匯出', wrap('p-w6', t.node)); }
+
+part('3 輸入');
+show('gr-input：gr-w1、w2、w3、w5', ...['gr-w1', 'gr-w2', 'gr-w3', 'gr-w5'].map((w) => wrap('p-w6 gr-field', text(w, tr`名稱`))));
+show('gr-area、gr-fixed', wrap('p-w4', Object.assign(put(el('textarea', 'gr-area'), 'aria-label', tr`備註`), { placeholder: tr`可留空` }), book(LINE, 'div', 'gr-fixed')));
+show('gr-big：整頁只有一格', wrap('p-row', text('gr-big gr-w3', tr`配對碼`)));
+show('stepper', wrap('p-row', U.stepper({ min: 1, max: 10 }, 2, none, tr`每頁`).node, (() => { const s = U.stepper({ min: 0, max: 9 }, 0, none, tr`每頁`); s.off(true); return s.node; })(), (() => { const s = U.stepper({ min: 0, max: 9 }, 3, none, tr`每頁`).node; s.classList.add('gr-slim'); return s; })(), btn(tr`儲存`)));
+const slide = (t, on = true) => { const s = F.slider({ min: 50, max: 300, usual: 100 }, 140, none, t), r = wrap('gr-row gr-slide', el('span', '', t), ...s.nodes); if (!on) s.off(true); return r; };
+show('slider（gr-slide）', wrap('p-w4', slide(tr`大小(%)`), slide(tr`大小(%)`, false)));
+{ const o = show('按住滑桿時的刻度尺（gr-mag）'), bar = F.slider({ min: 50, max: 300, usual: 100 }, 140, none, tr`行距(倍)`).nodes[0], host = wrap('p-w6 gr-row', bar); o.append(host);
+  bar.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 300, bubbles: true })); const mag = document.querySelector('body>.gr-mag'); dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 })); if (mag) { mag.style.width = `${mag.firstChild.getAttribute('width')}px`; o.append(wrap('p-mag', mag)); } }
+{ let on = 'a'; const all = [['a', tr`使用中`], ['b', 'Kindle'], ['c', tr`最多備幾頁`]].map(([id, name]) => ({ id, name, sample: 'Aa' })); show('kits（gr-sets、gr-set）', wrap('p-w4', F.kits({ all: () => all, used: () => on, choose: (k) => { on = k; }, rename: none, remove: () => none, more: [[tr`新增`, none]], label: tr`字型`, note: tr`沒有改過` }).node));
+  show('kits：配色、一列兩格', wrap('p-w4', F.kits({ two: true, all: () => all.map((x) => ({ ...x, dress: (e) => e.classList.add('gr-set-paint') })), used: () => on, choose: none, rename: none, remove: () => none, label: tr`配色` }).node)); }
+show('tags', wrap('p-w4', F.tags(['Ctrl+B', '='], none, tr`+ 新增`, none)));
+{ const k = F.ink('#5b4636', none, tr`文字顏色`, { mode: { now: 'HEX' }, auto: () => '#222222' }), off = F.ink('#5b4636', none, tr`文字顏色`, { mode: { now: 'HEX' }, auto: () => '#222222' }); off.off?.(true); show('ink', wrap('p-w4', k.node ?? k, el('div', 'gr-sm', tr`沒有改過`), off.node ?? off)); const sw = (k.node ?? k).querySelector('.gr-swatch'), d = sw && opened(() => sw.click()); if (d) show('ink：選色盤（gr-hue、gr-rainbow、gr-was）', d); }
+show('gr-field、gr-pair', wrap('p-w6', labelled(tr`名稱`, text('', tr`沒有就空著`), el('div', 'gr-sm', tr`沒有就空著`)), wrap('gr-pair', labelled(tr`左頁`, select([tr`原文`])), labelled(tr`右頁`, select([tr`改寫`])))));
+show('gr-which：哪種語言、哪一級', wrap('p-w4', ...[tr`左頁`, tr`右頁`].map((t) => wrap('gr-which', el('span', '', t), select([tr`改寫`]), select(['B1'])))));
+
+part('4 字與狀態');
+show('字級四階', wrap('', el('div', 'gr-t-page', tr`我的書架`), el('div', 'gr-t-sec', tr`最近讀過`), el('div', '', tr`最近讀過`), el('div', 'gr-sm', tr`最近讀過`)));
+show('gr-is-on、gr-is-warn、gr-is-bad', wrap('', el('div', 'gr-is-on', tr`使用中`), el('div', 'gr-is-warn', tr`沒有啟動`), el('div', 'gr-is-bad', tr`模型出錯`), book('', 'div')));
+{ const o = wrap('', put(book(LINE, 'div', 'gr-text'), 'lang', 'en'), book('她一點也不想去。', 'div', 'gr-text gr-text-zh'), book('reluctant', 'div', 'gr-text gr-text-big'), book('不情願的', 'div', 'gr-text gr-text-zh gr-text-big'), U.ipa('rɪˈlʌktənt')); const m = book('', 'div'); m.innerHTML = 'She was <mark>reluctant</mark> to <span class="gr-own">go</span>.'; o.append(m); show('gr-text、gr-ipa、mark、gr-own', o); }
+show('pill：五種狀態', wrap('p-row', ...['ok', 'busy', 'warn', 'bad', 'idle'].map((k) => { const x = U.pill(none); x.set(k, 'B1'); return x.node; })));
+{ const t = U.teller(tr`模型`); t.set('busy', tr`正在處理`, '43%'); const l = el('dl', 'gr-pairs'); l.append(el('dt', '', tr`現在：`), book(TITLE, 'dd'), el('dt', '', tr`接著：`), book(TITLE, 'dd')); t.box.append(el('div', 'gr-sm', tr`背景處理`), l); t.box.hidden = false; const o = wrap('p-book', t.node); o.style.cssText = 'height:240px;margin-right:200px'; show('teller、gr-pairs', o); }
+show('level', wrap('', ...[[5], [3], [0], [2, true]].map(([n, k]) => wrap('', U.level(n, k)))));
+show('flag、named', wrap('', U.named(U.flag('gb', 'en'), 'English'), U.named(U.flag('', 'eo'), 'Esperanto')));
+show('gr-bar', ...['ok', 'busy', 'idle'].map((k) => { const b = wrap('gr-bar', el('span')); b.firstChild.style.width = '42%'; return put(wrap('p-w4', b), 'data-state', k); }));
+show('scale、rungs', ...[2.4, null].map((at) => wrap('p-book', U.scale(['A2', 'B1', 'B2', 'C1'], at, tr`原文難度`))), ...[[null, 1, ['ok', '✓'], ['busy', '43%'], ['none', ''], ['wait', '12%']], [2.6, 2, ['none', ''], ['none', ''], ['busy', '67%'], ['none', '']]].map(([at, on, ...x]) => { const t = wrap('gr-tile p-book', wrap('gr-lang', el('span', '', tr`改寫`), el('span', '', tr`自動`))), r = U.rungs(['A2', 'B1', 'B2', 'C1'], tr`改寫`, none); r.set(x.map(([state, n], i) => ({ state, n, say: n, on: i === on })), at); t.append(r.node); return t; }), (() => { const r = U.rungs(['A2', 'B1'], tr`改寫`); r.set([{ state: 'ok', n: '✓' }, { state: 'none', n: '' }]); r.node.dataset.whole = ''; return wrap('p-book', r.node, wrap('gr-lang', el('span', '', tr`翻譯`))); })());
+{ const h = el('span', 'gr-line1', '/ 1,200…'), tell = U.hint(h); show('hint', h); tell(tr`最近讀過`); h.focus(); const b = document.querySelector('.gr-hint'); if (b) show('gr-hint 跳出來的樣子', b.cloneNode(true)); } // 焦點移走，原本那一個就收起來
+
+part('5 版面');
+show('seg 在一列的右邊', wrap('p-w4', row(el('span', '', tr`書架的顏色`), segs())));
+show('gr-row、gr-start、gr-acts、gr-end', wrap('p-w6', row(el('span', '', tr`顯示`), btn(tr`更換`)), wrap('gr-row gr-start', btn(tr`匯出`), btn(tr`匯入`)), wrap('gr-acts', icon('bang', tr`回報`, none), btn(tr`看答案`), wrap('gr-end', btn(tr`加入`))), wrap('gr-acts gr-far', btn(tr`下一步`), btn(tr`取消`))));
+show('gr-acts gr-thirds', wrap('p-w4', wrap('gr-acts gr-thirds', btn(tr`忘了`), btn(tr`有點難`), btn(tr`記得`))), wrap('p-w4', wrap('gr-acts', btn(tr`忘了`), btn(tr`有點難`), btn(tr`記得`), btn(tr`提示`))));
+show('gr-sec、gr-inset、gr-alert、gr-care', wrap('p-w6', wrap('gr-inset', el('div', '', tr`準備下載`), el('div', 'gr-sm gr-two', tr`連線斷了`)), wrap('gr-sec', el('div', 'gr-t-sec', tr`資料`), row(el('span', '', tr`書放在哪裡`), btn(tr`更換`))), wrap('gr-alert', el('div', '', tr`左右點擊區`), btn(tr`自動修正`)), (() => { const c = wrap('gr-care', el('b', '', tr`換掉`)); c.append(' ', tr`沒有改過`); return c; })(), btn(tr`匯入`)), wrap('p-w4', el('div', 'gr-sec')));
+{ const gap = (...n) => wrap('p-w4', ...n), hid = () => Object.assign(el('div', 'gr-sm'), { hidden: true }); show('中間夾著藏起來的', gap(el('div', 'gr-sm', tr`版本`), hid(), row(el('span', '', tr`版本`), btn(tr`更新`)), hid(), el('div', 'gr-sm', tr`版本`)), gap(row(btn(tr`更新`)), hid(), hid(), el('div', 'gr-sm', tr`版本`)), wrap('gr-sec p-w4', el('div', 'gr-t-sec', tr`版本`), wrap('', btn(tr`更新`)))); }
+show('gr-tips、gr-notes', wrap('p-w6', (() => { const l = el('dl', 'gr-tips'); l.append(el('dt', '', tr`查單字`), el('dd', '', tr`點單字`), el('dt', '', tr`查整句`), el('dd', '', tr`句子標記`)); return l; })(), (() => { const l = el('ul', 'gr-notes'); l.append(el('li', '', tr`提示詞`), el('li', '', tr`改寫紀錄`)); return l; })(), el('div', 'gr-sm', tr`版本`), row(btn(tr`更新`)), (() => { const l = el('dl', 'gr-tips'); l.append(el('dt', '', tr`版本`), el('dd', '', '1.3.0')); return l; })(), el('div', 'gr-sm', tr`版本`)));
+show('gr-versus', wrap('p-w6', el('div', 'gr-sm', tr`改寫`), wrap('gr-versus', el('div', 'gr-sm gr-versus-head', tr`現在的`), el('div', 'gr-sm gr-versus-head', tr`改過的`), put(book(LINE, 'div'), 'data-side', '1'), put(book(LINE, 'div'), 'data-side', '2'), book(LINE, 'div', 'gr-all'))));
+show('fold', ...[true, false].map((v) => { const h = el('h2', 'gr-t-sec'); h.append(U.fold(tr`我的書架`, v, none).node); return h; }));
+show('gr-cells：沒有書的頁面', wrap('p-wide', wrap('gr-cells', text('', tr`搜尋`), btn(tr`匯出`), select([tr`全部`])), wrap('gr-cells', btn(tr`選取`))));
+{ const one = (...n) => wrap('gr-half', ...n); show('gr-cols、gr-half、gr-four：有書的頁面', wrap('p-wide', wrap('gr-cols gr-four', one(btn(tr`設定`), select([tr`全部語言`])), one(btn(tr`加入書籍`))), wrap('gr-cols gr-books', wrap('gr-book', el('div', 'gr-cover'))))); }
+
+part('6 清單');
+const press = (t, cls = '') => { const b = el('button', `gr-item-press ${cls}`); b.type = 'button'; b.append(book(t)); return b; };
+{ const li = el('ul', 'gr-box gr-list p-w6'); [['reluctant', 5], ['acknowledge', 3], ['walk', 0]].forEach(([w, n], i) => { const x = el('li'), b = press(w, i === 1 ? 'gr-loose' : ''); b.append(' ', U.level(n)); x.append(wrap('gr-item', b, icon(i ? 'trash' : 'plus', tr`移除`, none, i ? 'gr-raised' : 'gr-raised gr-good'))); if (!n) x.dataset.quiet = ''; li.append(x); }); show('gr-box gr-list：單詞本', li); }
+{ const li = el('ul', 'gr-list gr-open'), a = el('li'), b = el('li'), c = el('li', 'gr-block'), d = el('li', 'gr-block'), tell = wrap('gr-tell', U.named(U.flag('fr', 'fr'), 'Français'), el('div', 'gr-sm', tr`使用中`)); a.append(wrap('gr-item', tell, btn(tr`移除`), U.toggle(true, none, 'Français').node)); b.append(wrap('gr-item', wrap('gr-tell', book('Gemini', 'div'), wrap('gr-bar', el('span'))), icon('trash', tr`移除`, none))); c.append(U.named(U.flag('gb', 'en'), 'English'), wrap('', wrap('gr-which', el('span', '', tr`左頁`), select([tr`改寫`]), select(['B1'])))); d.append(el('div', 'gr-sm', tr`最近讀過`)); li.append(a, b, c, d); show('gr-list gr-open：每一列是一個設定', wrap('p-w6', el('div', 'gr-sm', tr`要用的語言`), li, btn(tr`新增`))); }
+{ const li = el('ul', 'gr-list gr-scroll'); for (const w of ['walk', 'river', 'slowly', 'impatiently', 'neighbourhood', 'child', 'stopped']) { const x = el('li'); x.append(wrap('gr-item', book(w))); li.append(x); } show('gr-scroll：很長的清單自己捲', wrap('p-w4', li)); }
+
+part('7 書');
+const cover = (t = TITLE) => { const c = book(t, 'button', 'gr-cover'); c.type = 'button'; return c; }, facts = () => { const f = el('div', 'gr-facts'); f.append(wrap('gr-fact', el('span', '', tr`語言`), select(['English'], 'gr-small')), wrap('gr-fact gr-band', el('span', '', tr`原文`), U.scale(['A2', 'B1', 'B2', 'C1'], 1.5, tr`原文難度`)), wrap('gr-fact', el('span', '', tr`最近讀過`))); return f; };
+{ const b = el('div', 'gr-book'), name = book(TITLE, 'div', 'gr-name'), lamp = put(el('i', 'gr-lamp'), 'data-busy'); name.prepend(lamp); const c = cover(); c.append(U.readBand(42)); const t = U.trio(icon('tune', tr`要處理什麼`, none), icon('pause', tr`暫停`, none), none); t.text.textContent = tr`處理中`; b.append(c, icon('trash', tr`從書架移除`, none, 'gr-pick gr-pick-out'), name, book('Jane Austen', 'div', 'gr-sm gr-line1'), wrap('gr-tile', row(t.node), wrap('gr-lang', el('span', '', tr`改寫`), el('span', '', ''))), wrap('gr-tile', facts())); show('gr-book：我的書架', b); }
+{ const b = el('div', 'gr-book'), name = book(TITLE, 'div', 'gr-name'), c = cover(''), i = el('img'); i.alt = ''; i.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='154' height='224'%3E%3Crect width='154' height='224' fill='%23486'/%3E%3C/svg%3E"; c.append(i); name.prepend(el('i', 'gr-lamp')); b.append(c, offed(icon('check', tr`加入書架`, none, 'gr-pick')), put(Object.assign(el('button', 'gr-read', '⋯'), { type: 'button' }), 'data-more'), name); show('全部書籍、gr-read（觸控才有）', b); }
+{ const peeks = [false, true].map((left) => { const p = el('div', 'gr-peek'), i = el('i'), b = el('div', 'gr-peek-in'), h = wrap('p-book', p); p.toggleAttribute('data-left', left); i.style.top = '80px'; b.append(wrap('gr-tile', facts()), wrap('gr-tile', wrap('gr-lang', el('span', '', tr`改寫`), el('span', '', tr`自動`))), wrap('gr-tile gr-join', wrap('gr-lang', el('span', '', tr`翻譯`), el('span', '', tr`自動`)))); p.append(i, b); h.style.cssText = `position:relative;height:210px;margin-${left ? 'left' : 'right'}:178px`; return h; }); show('peek：浮出的卡片', wrap('p-row', ...peeks)); }
+
+part('8 書頁上');
+show('句子的標記', ...['l', 'd gr-paper-dark'].map((k) => { const d = book('', 'div', `paper gr-paper ${k}`); d.innerHTML = 'She was <span class="gr-word">reluctant</span> to go. <span class="gr-mark">He waited by the door.</span> <span class="gr-mark gr-fade">An hour passed.</span> <span class="gr-gap">The carriage had departed.</span>'; return d; }));
+{ const d = book('', 'div', 'gr-text p-w4'); d.innerHTML = 'He <span class="gr-due" role="button" tabindex="0">walked</span> to the <span class="gr-due" role="button" tabindex="0" data-done>river</span> and <span class="gr-due" role="button" tabindex="0" data-on>waited</span>.'; show('gr-due：短文裡要複習的字', d); }
+{ const c = wrap('gr-panel gr-card', icon('close', tr`關閉`, none)), wait = el('div', 'gr-ctx', tr`查詢中`), u = el('ul', 'gr-def'); wait.dataset.wait = ''; u.append(book('adj. 不情願的，勉強的', 'li')); c.append(book('不情願的', 'div', 'gr-ctx'), book('reluctant', 'span', 'gr-head'), ' ', U.ipa('rɪˈlʌktənt'), wait, wrap('gr-sec', u), el('div', 'gr-sm', tr`模型解釋`), wrap('gr-acts', icon('bang', tr`回報`, none), el('span', 'gr-sm', tr`已移除`), (() => { const b = btn(tr`加入`); b.classList.add('gr-end'); return b; })())); show('gr-card：查字卡片', c); const s = wrap('gr gr-panel gr-card' + (dark ? ' gr-dark' : ''), book('他一點也不想去。', 'div', 'gr-ctx'), wrap('gr-acts', icon('bang', tr`回報`, none))); const gone = el('div', 'gr'); gone.hidden = true; show('整句卡片', s, gone); }
+
+part('9 刻度尺');
+const bar = (max, v, told) => { const b = el('div', 'gr gr-ruler' + (dark ? ' gr-dark' : '')), r = el('div', 'gr-ruler-room'), i = el('input'), at = el('div', 'gr-ruler-at'); Object.assign(i, { type: 'range', min: 1, max, step: 1, value: v }); i.setAttribute('aria-label', tr`第幾頁`); r.append(i); at.append(el('span', '', '43%'), el('span', '', `${v}/${max}`)); const turn = (k) => { const x = icon(k, k, none); x.className = 'gr-ruler-turn'; return x; }; b.append(turn('left'), r, turn('right'), at); const o = wrap('gr-row p-wide', b); o.style.cssText = 'padding:32px 14px 8px;box-sizing:border-box'; const draw = U.ruler(b, r, i); requestAnimationFrame(() => { draw(); b.toggleAttribute('data-told', told); }); return o; };
+show('ruler：閱讀進度', bar(571, 246, true), bar(24, 3, false));
+show('lineup：排第幾', opened(() => U.lineup(TITLE, { zero: tr`現在`, slider: tr`調整排第幾`, prev: tr`往前一本`, next: tr`往後一本`, at: (n) => String(n), top: tr`現在就做這本`, end: tr`這是最後一本` }, () => [1, ['Emma', TITLE, 'Persuasion', 'Middlemarch']], none)), opened(() => U.lineup(TITLE, { zero: tr`現在`, slider: tr`調整排第幾`, prev: tr`往前一本`, next: tr`往後一本`, at: (n) => String(n), top: tr`現在就做這本`, end: tr`這是最後一本` }, () => [0, [TITLE, 'Emma']], none)));
+
+part('10 框');
+const box = (t, cls, ...n) => { const d = U.dialog(t); if (cls) d.node.classList.add(cls); d.node.append(...n); return opened(() => d.open()); };
+show('dialog、gr-wide、gr-wider', box(tr`設定`, '', wrap('gr-field', el('label', '', tr`名稱`), text('gr-w3')), wrap('gr-acts', btn(tr`儲存`), btn(tr`取消`))), box(tr`匯入設定`, 'gr-wide', el('div', 'gr-sm', tr`沒有改過`)), box(tr`匯出設定`, 'gr-wider', el('div', 'gr-sm', tr`沒有改過`)));
+show('小對話框（gr-slim4、gr-clear）：sure、askName、tell、markForm', opened(() => F.sure(tr`清空`, tr`先不要`, tr`清空`)), opened(() => F.askName(tr`名稱`, 'Kindle')), opened(() => A.tell(tr`關於`, tr`沒有改過`)), opened(() => A.markForm(tr`加入書籤`, { excerpt: LINE }, () => tr`目前位置`)));
+const cut = (d, inside) => { const s = U.sides(d, [['a', tr`文字`], ['b', tr`版面`], null, ['c', tr`設定檔`]], 'a'); s.pane('a').append(wrap('gr-sec', el('div', 'gr-t-sec', tr`文字`), slide(tr`大小(%)`)), wrap('gr-sec', row(el('span', '', tr`左右對齊`), U.toggle(true, none, tr`左右對齊`).node))); s.pane('a').firstChild.classList.add('gr-flash'); if (!inside) s.top(); return s; };
+{ const d = U.dialog(tr`設定`); cut({ node: d.node }, false); show('sides：窄的時候先列分類', opened(() => d.open())); }
+{ const d = U.dialog(tr`設定`); cut({ node: d.node }, true); show('sides：分類的對話框', opened(() => d.open())); }
+{ const a = F.side(tr`閱讀設定`, 'right', none), s = cut(a, true), f = F.finder(s.nav, tr`找設定`, () => [{ name: tr`行距(倍)`, where: tr`文字`, words: '', open: none }]); a.node.classList.toggle('gr-dark', dark); show('side＋sides：閱讀設定', a.node);
+  const b = F.side(tr`閱讀設定`, 'right', none), t = cut(b, true), g = F.finder(t.nav, tr`找設定`, () => [{ name: tr`行距(倍)`, where: tr`文字`, words: 'x', open: none }]); b.node.classList.toggle('gr-dark', dark); g.node.firstChild.value = 'x'; g.node.firstChild.dispatchEvent(new Event('input')); show('finder：打了字', b.node); void f; const p = F.side(tr`閱讀設定`, 'left', none); p.node.style.height = '80px'; p.node.dataset.peek = ''; p.node.classList.toggle('gr-dark', dark); show('按住滑桿時變淡', p.node); }
+{ const tree = el('ol', 'gr-toc'), leaf = (t, k = {}, ...kids) => { const li = el('li'), a = book('', 'a'); a.href = '#'; a.setAttribute('role', 'treeitem'); if (kids.length) a.innerHTML = '<svg viewBox="0 0 13 10"><path d="M2 4l4.5 5L11 4z"/></svg>'; a.append(t); for (const x in k) a.setAttribute(x, k[x]); li.append(a); if (kids.length) { const o = el('ol'); o.append(...kids); li.append(o); } return li; };
+  tree.append(leaf('Volume I', { 'aria-expanded': 'true' }, leaf('Chapter 1', { 'aria-current': 'page' }), leaf('Chapter 2')), leaf('Volume II', { 'aria-expanded': 'false' }, leaf('Chapter 3')));
+  const mark = (type, on) => A.markRow({ id: type, type, name: LINE, when: '12/31 14:20', svg: PIC, on }, none, none); tree.append(mark('note', true), mark('pos', false)); const shut = mark('excerpt', false); shut.classList.add('cwfm-bm-flash'); tree.append(shut);
+  const picks = A.filter([['chapters', tr`章節`, PIC], ['pos', tr`位置`, PIC], ['excerpt', tr`摘錄`, PIC], ['note', tr`備註`, PIC]], none, tr`匯出`, none), c = A.contents(none, tree); picks.firstChild.setAttribute('aria-pressed', 'true'); picks.querySelector('.cwfm-chip-count').textContent = '12'; c.querySelector('.gr-side-head').after(picks); show('目錄（gr-toc、gr-toc-picks、gr-markrow）', c);
+  const flat = A.contents(none, (() => { const o = el('ol', 'gr-toc gr-flat'); o.append(leaf('Chapter 1')); return o; })()); flat.style.height = '160px'; show('沒有層次的目錄', flat); const empty = A.contents(none, null); empty.append(el('div', 'cwfm-toc-empty', tr`沒有找到`)); empty.style.height = '120px'; show('沒有目錄', empty); }
+{ const s = A.search(none, { onType: none, onEnter: none, onStep: none, onScope: none }); s.input.value = 'river'; s.count.textContent = '2/24'; s.prev.disabled = true; s.status.textContent = tr`搜尋中…`; const group = book('Chapter 1', 'div', 'cwfm-search-group'), one = A.hit('cwfm-current', 'by the <mark>river</mark>', 'Chapter 1', none), two = A.hit('', `<i class="cwfm-hit-icon">${PIC}</i>the <mark>river</mark>`, '', none); s.results.append(group, one, two, Object.assign(s.emptyEl, { textContent: tr`沒有找到` })); for (const x of [one, two]) x.dataset.user = ''; for (const n of s.panel.querySelectorAll('.cwfm-chip-count')) n.textContent = '24'; show('搜尋（gr-find-top、gr-found、gr-hit）', s.panel); }
+{ const cards = ['left', 'top', 'bottom'].map((edge) => { const c = A.markCard({ type: 'note', svg: PIC, name: LINE, about: '12%', excerpt: LINE, note: 'Ask about this.', when: '12/31 14:20' }, none, { go: none, edit: none, link: none, drop: none }); A.arrow(c, { edge, pos: 60 }); for (const x of c.querySelectorAll('.gr-markcard-name,.cwfm-card-body')) x.dataset.user = ''; return c; }); show('書籤卡片（gr-markcard）', wrap('p-row', ...cards)); }
+{ const t = U.toaster(); t.say(tr`已移除書籤`, { button: btn(tr`復原`), ms: 0 }); const u = A.preview(tr`目前位置`, tr`回到書裡`, none); show('短訊息', t.node, el('br'), u); }
+
+const r = U.ring(); document.body.append(r.node); r.set(q.get('ring') || 'busy', Number(q.get('p') || .4)); window.__ring = r;
+for (const n of document.querySelectorAll('.p-one .cwfm-panel')) n.classList.add('cwfm-open');
+window.__ready = true;
 </script></body></html>

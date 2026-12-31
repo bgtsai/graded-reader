@@ -154,7 +154,7 @@ export class SentenceTab {
   }
 
   row(s) {
-    const li = el('li'), item = el('div', 'gr-item'), b = el('button', 'w-row w-say'), text = el('span', 'w-full', s.text), meta = el('span', 'w-meta'), known = s.state === 'known';
+    const li = el('li'), item = el('div', 'gr-item'), b = el('button', 'gr-item-press gr-loose w-row w-say'), text = el('span', 'w-full', s.text), meta = el('span', 'w-meta'), known = s.state === 'known';
     b.type = 'button';
     text.lang = s.lang;
     const left = level(s.left, known);
@@ -166,6 +166,7 @@ export class SentenceTab {
     item.append(b);
     li.append(item);
     li.classList.toggle('w-known', known);
+    li.toggleAttribute('data-quiet', known);
     if (this.picked) { b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(this.picked.has(s.id))); b.addEventListener('click', (e) => this.tick(s, e.shiftKey)); return li; }
     b.setAttribute('aria-expanded', 'false');
     b.addEventListener('click', () => this.toggle(s, li, b));

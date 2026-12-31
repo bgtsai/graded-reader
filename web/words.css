@@ -38,11 +38,9 @@ html,body{margin:0;min-height:100%}
  .w-batch>span{grid-column:1/-1}
 }
 /* 一列六欄：單字、中文、出處、日期、查過幾次、熟練程度。後三欄固定寬，才會上下對齊 */
-.words .w-row{display:grid;grid-template-columns:154px minmax(0,1.4fr) minmax(0,1fr) 57px var(--gr-col) 118px;gap:var(--gr-s3);align-items:center;width:100%;min-height:44px;padding:var(--gr-s2) var(--gr-s4);border:0;background:none;text-align:left;cursor:pointer}
-.words .w-row:focus-visible{outline-offset:-2px}
+.words .w-row{display:grid;grid-template-columns:154px minmax(0,1.4fr) minmax(0,1fr) 57px var(--gr-col) 118px;gap:var(--gr-s3)}
 .w-row>:not(.gr-level){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .w-list [role="checkbox"][aria-checked="true"]{background:var(--gr-mark)}
-.w-known .w-row{color:var(--gr-dim)}
 .w-more .w-grow{flex:1 1 auto}
 .w-word{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}
 .w-num{text-align:right;font-variant-numeric:tabular-nums}
@@ -51,7 +49,7 @@ html,body{margin:0;min-height:100%}
 .w-seen .w-en{font-size:var(--gr-fs-sec);margin-bottom:var(--gr-s1);line-height:var(--gr-lh-sec);overflow-wrap:anywhere}
 .w-seen .w-zh{overflow-wrap:anywhere}
 /* 句子：原文整句都看得到，書名、日期、還要幾次在下面一列 */
-.words .w-say{display:block;padding-block:var(--gr-s3)}
+.words .w-say{display:block}
 .words .w-say>*{overflow:visible;white-space:normal}
 .w-full{display:block;font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec);overflow-wrap:anywhere}
 .w-meta{display:flex;align-items:baseline;gap:var(--gr-s3);margin-top:var(--gr-s1)}

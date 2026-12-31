@@ -51,7 +51,7 @@ export const titleOf = (key) => RENAME[key][0].replace(/\s*\([^)]*\)$/, '');
 const FONT_KINDS = ['ttf', 'otf', 'woff'], FONT_MAX = 200 * 1024 * 1024;
 
 /** 閱讀器替它自己的控制項寫的樣子（輸入框加框線、名稱變小字）會蓋到我們的元件，整條拿掉。 */
-const OLD = /\.cwfm-(?:panel (?:input|select|label|textarea|button|\.)|settings-panel|panel-body|panel-header|sec-|group|field|keychip|keylist|stepper|slider|color-|switch|checkbox|row|value-input|mag|cp-|newbook|prof|subhead|about|errlog|tut|toc|bm-|card|search|hit|hide|empty|chip|confirm|prompt|toast|preview)|^\s*\.cwfm-ok/;
+const OLD = /\.cwfm-(?:panel (?:input|select|label|textarea|button|\.)|settings-panel|panel-body|panel-header|sec-|group|field|keychip|keylist|stepper|slider|color-|switch|checkbox|row|value-input|mag|cp-|newbook|prof|subhead|about|errlog|tut|toc|bm-|card|search|hit|hide|empty|chip|confirm|prompt|toast|preview|toolbar(?:-top)? button|nav-(?:group|btn|float))|^\s*\.cwfm-ok/;
 export function dropOld() {
   for (const sheet of document.styleSheets) {
     if (sheet.href) continue;

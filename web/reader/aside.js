@@ -12,6 +12,9 @@ const dark = () => { for (const n of worn) n.classList.toggle('gr-dark', html.da
 const wear = (n) => { worn.add(n); dark(); return n; };
 new MutationObserver(dark).observe(html, { attributes: true, attributeFilter: ['data-cwfm-scheme'] });
 
+/** 閱讀器工具列上的圖示鈕與一組圖示鈕，用我們的元件。 */
+export { tool } from '/ui/gr-ui.js';
+export const tools = (node, float) => { node.classList.add('gr-tools'); if (float) { node.classList.add('gr', 'gr-float'); wear(node); } };
 const picture = (node, svg) => { node.innerHTML = svg; return node; };
 const button = (text, on) => btn(text, on, { wide: text.length > LONG && !html.hasAttribute('data-wide') });
 const acts = (...list) => { const row = el('div', 'gr-acts'); row.append(...list); return row; };

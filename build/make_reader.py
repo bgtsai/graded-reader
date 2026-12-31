@@ -212,6 +212,12 @@ SWAPS = {
     "cwfmHitEl": f"""    function cwfmHitEl(cls, html, meta, onClick) {{ return {A}.hit(cls, html, meta, onClick); }}\n""",
 }
 
+# 上面那一排與「上一步、下一步」的按鈕：做什麼照閱讀器的，按鈕換成設計系統的 tool()
+TOOLS = {
+    "cwfmBuildNavGroup": [("document.createElement('button')", f"{A}.tool()", 1), ("            b.type = 'button';\n            b.className = 'cwfm-nav-btn';\n", "", 1), ("group.dataset.navKind = kind;", f"group.dataset.navKind = kind;\n        {A}.tools(group, float);", 1)],
+    "buildTopToolbar": [("document.createElement('button')", f"{A}.tool()", 5), ("            fullscreenBtn.style.opacity = '0.35';\n            fullscreenBtn.style.cursor = 'not-allowed';\n", "", 1)],
+}
+
 FILTER = f"""            cwfmTocFilterBar = {A}.filter([['chapters', t('toc_filter_chapters'), ICONS.list], ['pos', t('bm_type_pos'), ICONS.pin], ['excerpt', t('bm_type_excerpt'), ICONS.quote], ['note', t('bm_type_note'), ICONS.pencil]],
                 (key, label) => {{ const on = !cwfmTocFilter()[key]; cwfmSetTocFilter(key, on); cwfmToast(t(on ? 'toast_filter_shown' : 'toast_filter_hidden').replace('{{x}}', label)); }}, t('export_btn'), () => window.__gr.exportStudy());\n"""
 
@@ -223,6 +229,18 @@ def swap(text, name, new):
         sys.exit(f"閱讀器的 {name} 應該剛好 1 個，現在是 {len(found)} 個")
     end = text.index("\n    }\n", found[0].start()) + len("\n    }\n")
     return text[:found[0].start()] + new + text[end:]
+
+
+def touch(text, name, changes):
+    """一個函式裡面換幾個地方，每一處出現幾次要跟寫的一樣。"""
+    a = text.index(f"\n    function {name}(")
+    b = text.index("\n    }\n", a)
+    part = text[a:b]
+    for old, new, n in changes:
+        if part.count(old) != n:
+            sys.exit(f"閱讀器的 {name} 裡「{old[:50]}」應該 {n} 處，現在是 {part.count(old)} 處")
+        part = part.replace(old, new)
+    return text[:a] + part + text[b:]
 
 
 def replace_function(text, name, following, new):
@@ -250,6 +268,8 @@ def build(mod, out=OUT):
     app = replace_function(app, "buildSettingsPanel", "buildTOCPanel", PANEL)
     for name, new in SWAPS.items():
         app = swap(app, name, new)
+    for name, changes in TOOLS.items():
+        app = touch(app, name, changes)
     # 卡片、快速鍵看有沒有對話框開著：對話框換成瀏覽器內建的
     app = app.replace(".cwfm-confirm-overlay')", "dialog[open]')").replace(".cwfm-confirm-overlay, .cwfm-cp'", "dialog'")
     a, b = app.index("            cwfmTocFilterBar = document.createElement('div');"), app.index("            header.insertAdjacentElement('afterend', cwfmTocFilterBar);")

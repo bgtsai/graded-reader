@@ -58,9 +58,8 @@
 /* 連續圓角：所有元件自動套用，頁面不用寫。同樣的半徑，連續圓角看起來比較小，所以放大；全圓的（圓點、開關）維持圓。
    不支援的瀏覽器（目前的 Firefox）整段略過，就是一般圓角。套中間那格＝外框減內距 4，兩條邊才平行 */
 @supports (corner-shape:squircle){
- .gr,.gr-dress{--gr-r:13px;--gr-r-box:17px;--gr-r-panel:24px}
+ .gr{--gr-r:13px;--gr-r-box:17px;--gr-r-panel:24px}
  .gr,.gr *,.gr *::before,.gr *::after{corner-shape:squircle}
- .gr-dress :is(.cwfm-stepper,.cwfm-stepper-btn,select,.cwfm-color-input-group,.cwfm-color-mode-tab,.cwfm-keychip,.cwfm-keychip-add,.cwfm-confirm-cancel,.cwfm-btn-danger-outline,.cwfm-close-btn,.cwfm-sec-back,.cwfm-prof-restore,.cwfm-prof-status,.cwfm-color-swatch-btn){corner-shape:squircle}
  .gr .gr-dot,.gr .gr-read,.gr .gr-lamp,.gr .gr-sw,.gr .gr-sw>span,.gr .gr-level>i,.gr .gr-bar{corner-shape:round}
 }
 .gr{color:var(--gr-fg);font-family:var(--gr-face);font-size:var(--gr-fs);line-height:var(--gr-lh)}
@@ -100,6 +99,14 @@
 .gr .gr-btn[aria-disabled="true"]{opacity:.45;cursor:default;box-shadow:inset 0 0 0 1px var(--gr-line);background:none}
 .gr .gr-icon{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:var(--gr-h);height:var(--gr-h);padding:0;border-radius:var(--gr-r);cursor:pointer}
 .gr .gr-icon.gr-raised[aria-disabled="true"]{opacity:.45;cursor:default;box-shadow:inset 0 0 0 1px var(--gr-line);background:none} /* 跟停用的文字鈕一樣 */
+/* 閱讀頁工具列上的圖示鈕：無框，滑鼠移上去才有淺底；一組的（上一步、下一步）排緊一點，工具列收起來時自己浮在右上角 */
+.gr .gr-tool{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:32px;height:32px;padding:0;border:0;border-radius:var(--gr-r);background:none;cursor:pointer}
+.gr .gr-tool>svg{display:block;width:20px;height:20px}
+.gr .gr-tool:is(:disabled,[aria-disabled="true"]){opacity:.45;cursor:default}
+@media (hover:hover){.gr .gr-tool:not(:disabled,[aria-disabled="true"]):hover{background:var(--gr-tile-hov)}}
+@media (pointer:coarse){.gr .gr-tool::after{content:"";position:absolute;inset:-6px}} /* 點得到的範圍 44 */
+.gr-tools{display:inline-flex;align-items:center;flex:0 0 auto;gap:2px}
+.gr-tools.gr-float{padding:2px;border-radius:var(--gr-r-box);background:var(--gr-bg);box-shadow:var(--gr-panel-sh)}
 .gr .gr-input{flex:1 1 0;min-width:0;height:var(--gr-h);padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line)}
 /* 系統自己畫的下拉清單：淺色用系統的，深色要指定，不然白底白字 */
 .gr select.gr-input{cursor:pointer}
@@ -111,8 +118,11 @@
 .gr-menu-item{position:relative;display:flex;align-items:center;min-height:32px;padding:var(--gr-s1) 28px var(--gr-s1) var(--gr-s1);border-radius:var(--gr-r);cursor:pointer} /* 字跟選單上的字在同一條線：清單的 4 加這裡的 4＝選單的 8 */
 .gr-menu-item.gr-at{background:var(--gr-tile-hov)}
 .gr-menu-item[aria-disabled=true]{color:var(--gr-off);cursor:default}
-.gr-menu-item[aria-selected=true]::before{content:"";position:absolute;right:11px;top:50%;width:5px;height:10px;margin-top:-7px;border:solid var(--gr-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.gr-menu-item:is([aria-selected=true],[aria-checked=true])::before{content:"";position:absolute;right:11px;top:50%;width:5px;height:10px;margin-top:-7px;border:solid var(--gr-accent);border-width:0 2px 2px 0;transform:rotate(45deg)}
 .gr-menu-name{padding:var(--gr-s2) var(--gr-s1) var(--gr-s1);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
+/* 清單的一列本身是按鈕（閱讀頁「這一頁放什麼」）：跟展開的下拉清單同一個樣子，右邊的勾是現在的 */
+.gr button.gr-menu-item{justify-content:space-between;border:0;background:none;text-align:left}
+@media (hover:hover){.gr button.gr-menu-item:hover{background:var(--gr-tile-hov)}}
 @media (pointer:coarse){.gr-menu-item{min-height:44px;font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}}
 .gr .gr-input::placeholder{color:var(--gr-dim);opacity:1}
 /* 好幾行的輸入框；gr-fixed＝同樣的框，只能看 */
@@ -182,6 +192,7 @@
 [data-wide] .gr .gr-seg.gr-seg-s>button{width:auto;min-width:48px}
 [data-wide] .gr .gr-seg>button::after{inset:-4px -2px}
 [data-wide] .gr-acts,[data-wide] .gr-row.gr-start{flex-wrap:wrap}
+[data-wide] .gr .gr-kit>.gr-btn{grid-column:3/5;justify-self:end;width:auto;min-width:var(--gr-col)}
 [data-wide] .gr-row:has(>.gr-seg){flex-wrap:wrap}[data-wide] .gr-row>.gr-seg{max-width:100%}[data-wide] .gr-row>:not(:first-child).gr-seg:last-child{margin-left:auto} /* 名稱加選項放不下：選項換到下一列，不把名稱擠掉 */
 [data-wide] .gr-level{width:148px} /* 法文「Encore 5 fois」 */
 [data-wide] .gr{--gr-name:52px}
@@ -296,6 +307,11 @@
 .gr-list>li+li{border-top:1px solid var(--gr-line)}
 .gr-item{display:flex;align-items:center;min-height:44px}
 .gr-item>:first-child{flex:1 1 0;min-width:0}
+/* 整列可以按的清單（單詞本）：按了展開；裡面怎麼分欄由頁面決定 */
+.gr .gr-item-press{align-items:center;width:100%;min-height:44px;padding:var(--gr-s2) var(--gr-s4);border:0;background:none;text-align:left;cursor:pointer}
+.gr .gr-item-press:focus-visible{outline-offset:-2px}
+.gr .gr-item-press.gr-loose{padding-block:var(--gr-s3)} /* 一列好幾行字的（句子） */
+.gr li[data-quiet]>.gr-item>.gr-item-press{color:var(--gr-dim)} /* 不用再管的（已經會了） */
 .gr .gr-item>.gr-icon,.gr .gr-item>.gr-btn{position:relative;margin-right:var(--gr-s4)}
 .gr .gr-item>.gr-icon::after{content:"";position:absolute;inset:-8px} /* 點得到的範圍 44 */
 .gr .gr-item>.gr-icon{color:var(--gr-dim)}
@@ -392,8 +408,6 @@
 .gr .gr-w3{flex:0 1 calc(var(--gr-col)*3 + var(--gr-s2)*2);width:calc(var(--gr-col)*3 + var(--gr-s2)*2);max-width:100%}
 .gr .gr-two3{flex:0 0 calc((100% - var(--gr-s2)*2)*2/3 + var(--gr-s2));width:calc((100% - var(--gr-s2)*2)*2/3 + var(--gr-s2))} /* 上面是一列三格（gr-three）：欄位占右邊兩格 */
 .gr .gr-w5{flex:0 1 calc(var(--gr-col)*5 + var(--gr-s2)*4);width:calc(var(--gr-col)*5 + var(--gr-s2)*4);max-width:100%}
-/* 跟按鈕排在同一列的頁標題，兩側多留一點 */
-.gr-t-page.gr-side{margin:0 var(--gr-s2)}
 /* 這一列裡要推到最右邊的那一個 */
 .gr .gr-end{margin-left:auto}
 /* 小一號的選單，放在封面下面這種窄的地方 */
@@ -626,16 +640,14 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr .gr-hit{display:block;width:100%;margin-top:var(--gr-s1);padding:var(--gr-s2) var(--gr-s3);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
 .gr-hit>span{display:block}
 @media (hover:hover){.gr .gr-hit:hover{background:var(--gr-tile-hov)}}
-@keyframes gr-found{0%,60%{outline-color:var(--gr-accent)}100%{outline-color:transparent}}
-.gr-found{outline:2px solid transparent;outline-offset:6px;border-radius:var(--gr-s1);animation:gr-found 1.8s}
+@keyframes gr-flash{0%,60%{outline-color:var(--gr-accent)}100%{outline-color:transparent}}
+.gr-flash{outline:2px solid transparent;outline-offset:6px;border-radius:var(--gr-s1);animation:gr-flash 1.8s}
 /* 排版的每一套一格（web/reader/sets.js）：上面用那一套的字寫幾個字，下面是名稱；沒選的是平的，跟 gr-picks 一樣 */
 .gr-sets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gr-s2);margin-top:var(--gr-s1)}
 .gr .gr-set{display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-width:0;height:64px;padding:var(--gr-s2) var(--gr-s1) var(--gr-s1);border-radius:var(--gr-r);cursor:pointer}
 .gr-set>*{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .gr-set-show{display:flex;align-items:center;height:28px;font-family:var(--gr-set-font,inherit);font-size:var(--gr-set-size,20px);letter-spacing:var(--gr-set-space,0);line-height:28px}
 .gr-set-name{font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
-.gr .gr-seg.gr-live>button{border:0;background:none;font-size:var(--gr-fs)}
-.gr .gr-seg.gr-live>button[aria-pressed="true"]{background:var(--gr-raise);box-shadow:var(--gr-raise-sh)}
 /* 現在這一頁（書架、單詞本、複習的那三格）：按下去的樣子 */
 .gr .gr-btn[aria-current="page"]{background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line);cursor:default}
 /* 閱讀頁的側邊面板：目錄與搜尋（web/reader/aside.js）。樹與書籤的位置是閱讀器排的，一層縮進 24 */
@@ -660,7 +672,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr .cwfm-toc-empty{padding:var(--gr-s3) var(--gr-s4);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 /* 書籤：清單裡一列、旁邊的卡片。圓徽章是哪一種書籤 */
 .gr-markrow{display:flex;align-items:center;gap:var(--gr-s1);margin:var(--gr-s1) 0;border-radius:var(--gr-r);background:var(--gr-tile);box-shadow:inset 0 0 0 1px var(--gr-line)}
-.gr-markrow.cwfm-bm-active{background:var(--gr-tile-hov)}.gr-markrow.cwfm-bm-flash{animation:gr-found 1.2s;outline:2px solid transparent}
+.gr-markrow.cwfm-bm-active{background:var(--gr-tile-hov)}.gr-markrow.cwfm-bm-flash{animation:gr-flash 1.2s;outline:2px solid transparent}
 .gr .gr-markrow>.gr-hit{flex:1 1 0;display:grid;grid-template-columns:24px minmax(0,1fr);column-gap:var(--gr-s2);min-width:0;margin:0;padding:var(--gr-s1) 0 var(--gr-s1) var(--gr-s2)}
 .gr-markrow .gr-badge{grid-row:1/3;align-self:center}
 .gr-badge{display:inline-flex;align-items:center;justify-content:center;flex:0 0 24px;width:24px;height:24px;border-radius:50%;corner-shape:round;color:var(--gr-dim);background:var(--gr-line)}.gr-badge svg{width:13px;height:13px}

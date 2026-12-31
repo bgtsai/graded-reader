@@ -137,7 +137,7 @@ function more() {
 }
 
 function row(w) {
-  const li = el('li'), item = el('div', 'gr-item'), b = el('button', 'w-row');
+  const li = el('li'), item = el('div', 'gr-item'), b = el('button', 'gr-item-press w-row');
   b.type = 'button';
   const book = w.books[0]?.title ?? w.list ?? '';
   b.append(el('span', 'w-word', w.word), el('span', '', w.zh || tr`等模型解釋`), el('span', 'gr-sm w-book', w.books.length > 1 ? tr`${book} 等 ${w.books.length} 本` : book),
@@ -145,6 +145,7 @@ function row(w) {
   item.append(b);
   li.append(item);
   li.classList.toggle('w-known', w.state === 'known');
+  li.toggleAttribute('data-quiet', w.state === 'known');
   if (picked) { b.setAttribute('role', 'checkbox'); b.setAttribute('aria-checked', String(picked.has(w.id))); b.addEventListener('click', (e) => tick(w, e.shiftKey)); return li; }
   b.setAttribute('aria-expanded', 'false');
   b.addEventListener('click', () => toggle(w, li, b));

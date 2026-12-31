@@ -12,9 +12,6 @@ body{background:#1a1a1a}
 .read-menu{padding:var(--gr-s2);max-width:calc(100vw - var(--gr-s4))}
 .read-line{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--gr-s2)}
 .read-line+.read-line{margin-top:var(--gr-s1)}
-.gr .read-item,.gr.read-menu .read-item{display:flex;align-items:center;justify-content:space-between;width:calc(var(--gr-col)*2 + var(--gr-s2));height:36px;padding:0 var(--gr-s2);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
-.gr.read-menu .read-item[aria-checked="true"]{background:var(--gr-track)}
-@media (hover:hover){.gr.read-menu .read-item:hover{background:var(--gr-track)}}
 .read-pop,.read-notice{box-sizing:border-box}
 .read-pop{position:fixed;z-index:1000001}
 .read-card{overflow-y:auto;overscroll-behavior:contain}
@@ -29,7 +26,9 @@ body{background:#1a1a1a}
 .read-notice[data-off]{opacity:0;visibility:hidden}
 .read-loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;--gr-fg:#8a8a86}
 .read-failed{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--gr-s4);padding:var(--gr-s6);background:var(--gr-page);text-align:center}
-.cwfm-toolbar-top>button[hidden]{display:none!important}
+/* 上一步、下一步：有紀錄才出現；工具列收起來時換右上角浮著的那一組 */
+.cwfm-nav-group:not(.cwfm-nav-visible),html:not(.cwfm-bars-hidden) .cwfm-nav-float,.cwfm-nav-float:not(.cwfm-nav-armed){display:none}
+.cwfm-nav-float{position:fixed;z-index:999999;top:56px;right:calc(var(--cwfm-scrollbar-w-fixed,0px) + 14px)}
 /* iPad 全螢幕：系統的時間、電量、三個小圓點疊在最上面，整排往下讓開。高度跟 bridge.js 的 STATUS_PX 一樣 */
 html.cwfm-ipad-fs{--gr-status:24px}
 html.cwfm-ipad-fs .cwfm-toolbar-top{padding-top:calc(8px + var(--gr-status))}
