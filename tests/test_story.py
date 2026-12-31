@@ -725,7 +725,7 @@ def reading(c):
     due(0).click()
     a = js("[document.querySelector('.read-card').getBoundingClientRect().top - document.querySelector('.gr-due').getBoundingClientRect().top, scrollY]")
     js("scrollBy(0, 40)")
-    c.rest(200)
+    c.until(f"Math.abs(document.querySelector('.read-card').getBoundingClientRect().top - document.querySelector('.gr-due').getBoundingClientRect().top - ({a[0]})) < 1.5", 4)   # 機器忙的時候 WebKit 晚一點才發捲動事件
     b = js("[document.querySelector('.read-card').getBoundingClientRect().top - document.querySelector('.gr-due').getBoundingClientRect().top, scrollY]")
     ok("捲動時卡片跟著那個字", b[1] > a[1] and abs(a[0] - b[0]) < 1.5, (y, a, b))
     pg.keyboard.press("Escape")
