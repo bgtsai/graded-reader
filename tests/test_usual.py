@@ -191,6 +191,7 @@ def pages(c):
     box(b)
     pg.locator("#r-view-2-lang").select_option("T-ja")
     ok("要處理什麼：右頁換成別種語言，那一種跟著打開，另外加的留著", until(lambda: set(kinds(b)) == {"B1", "C1", "T-ja"}) and state(b)["versions"] == ["*", "T-ja"], (kinds(b), state(b)))
+    ok("左頁照樣寫 B1", pg.locator("#r-view-1-level").input_value() == "B1", js("[...document.querySelectorAll('dialog[open] .gr-which select')].map((x) => x.value)"))
     pg.locator("#r-view-2-lang").select_option("own")
     ok("右頁換回英文：左頁已經是 B1，停在原文、不對調，不再看的關掉", until(lambda: set(kinds(b)) == {"B1", "C1"}) and pg.locator("#r-view-2-level").input_value() == "original" and state(b)["sides"] == ["simple", "original"], (kinds(b), state(b)))
     ok("加了新的一種也列出來", js("[...document.querySelectorAll('.r-list li')].filter((e) => e.checkVisibility()).map((e) => e.querySelector('.gr-item div div').firstChild.textContent)") == ["改寫 B1", "改寫 C1"], js("document.querySelector('.r-list').innerText"))
@@ -210,6 +211,7 @@ def pages(c):
 MUTANTS = [
     ("web/shelf.js", "const MOST_ROWS = 10;", "const MOST_ROWS = 10 ;", None),
     ("web/two.js", "(i && codesOf(now)[3 - i] === level ? 'original' : level)", "level", "停在原文"),
+    ("web/two.js", "x === '*' ? level : x; };", "x; };", "左頁照樣寫 B1"),
     ("graded_reader/books.py", " and old != self.packs.level(self.packs.books[code])", "", "當成沒改過"),
     ("graded_reader/books.py", '**({"level": old} if keep else {}), ', "", "不一樣的：留著"),
     ("graded_reader/books.py", "if code and (not r[\"kept\"] or json.loads(r[\"kept\"]) != code):", "if False:", "更新時就固定下來"),
@@ -223,7 +225,7 @@ MUTANTS = [
     ("graded_reader/books.py", 'if k.split("@")[0] in changes and "@" in k', "if False", "這本改過一次之後"),
     ("graded_reader/books.py", "for k, x in theirs.items() if x != out[k]", "for k, x in theirs.items() if False", "更新：平板自己選過的"),
     ("web/ready.js", "views.set(three()); moved(was, code);", "views.set(three());", "要處理什麼：右頁換成別種語言"),
-    ("web/ready.js", "left = [...picked].filter((k) => codes.includes(k) || !was.includes(k))", "left = [...picked]", "右頁換回原文"),
+    ("web/ready.js", "left = [...picked].filter((k) => codes.includes(k) || !was.includes(k))", "left = [...picked]", "右頁換回英文"),
 ]
 
 def mutate():

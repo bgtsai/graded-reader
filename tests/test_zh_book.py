@@ -119,7 +119,7 @@ def pages(c):
     ok("翻成英文 B1：只記在這一本", js("F.codes") == ["T-en@B1"] and until(lambda: app.books.state(old).get("alone") == "T-en@B1") and app.books.state(old)["versions"] == ["*", "-"] and app.settings.get("alone") == {}, (js("F.codes"), app.books.state(old)))
     ok("狀態寫翻好了", "翻好" in js("S().text"), js("S()"))
     ok("工具列的「English B1」放得下", all(min(a, b) >= 6 for _, a, b in fits()) and "English B1" in str(fits()), fits())
-    pick("練單字 English", "B1")
+    pick("English 單字練習", "B1")
     ok("練單字：直接換在中文上", c.until(f"{MIXED}.length > 0", 5) and js(MIXED)[0][1] in OLD, js(MIXED)[:3])
     ok("狀態寫換好了", "換好" in js("S().text"), js("S()"))
 
@@ -165,7 +165,7 @@ def pages(c):
     pg.goto(c.base + "/")
     c.until(f"document.querySelectorAll('[data-book=\"{old}\"] .gr-rung').length > 5", 10)
     lanes = lambda b: js(f"[...document.querySelectorAll('[data-book=\"{b}\"] .gr-ready .gr-lang')].filter((e) => e.checkVisibility() && e.firstElementChild.textContent !== '原文').map((e) => e.firstElementChild.textContent)")
-    ok("書架：選了的才多一條，練單字自己一條", c.until(f"[...document.querySelectorAll('[data-book=\"{old}\"] .gr-lang')].some((e) => e.checkVisibility() && /練單字/.test(e.textContent))", 8) and lanes(old) == ["繁體中文", "English", "練單字 English"] and lanes(simple) == ["繁體中文"], (lanes(old), lanes(simple)))
+    ok("書架：選了的才多一條，練單字自己一條", c.until(f"[...document.querySelectorAll('[data-book=\"{old}\"] .gr-lang')].some((e) => e.checkVisibility() && /單字練習/.test(e.textContent))", 8) and lanes(old) == ["繁體中文", "English", "English 單字練習"] and lanes(simple) == ["繁體中文"], (lanes(old), lanes(simple)))
     pg.locator(f'[data-book="{old}"] .gr-rungs:visible').last.locator(".gr-rung:visible").filter(has_text="B2").first.click()
     ok("書架：練單字按得到別級", until(lambda: app.books.state(old).get("versions") == ["~en@B2", "T-en@B1"]), app.books.state(old))
     if tf.SHOTS:
@@ -174,7 +174,7 @@ def pages(c):
     box = lambda: js("[...document.querySelectorAll('dialog')].at(-1).innerText")
     c.until("/另存成/.test([...document.querySelectorAll('dialog')].at(-1)?.innerText)", 5)
     c.rest(400)
-    ok("要處理什麼：說法合這本書", "打開的會先把整本做好" in box() and "練單字 English B2" in box() and "~" not in box() and "中文的時候" not in box(), box()[:400])
+    ok("要處理什麼：說法合這本書", "打開的會先把整本做好" in box() and "English 單字練習 B2" in box() and "~" not in box() and "中文的時候" not in box(), box()[:400])
     ok("另存的選單沒有練單字", not any("~" in x or "練單字" in x for x in js("[...document.querySelector('dialog .r-kind').options].map((o) => o.text)")), js("[...document.querySelector('dialog .r-kind').options].map((o) => o.text)"))
 
 

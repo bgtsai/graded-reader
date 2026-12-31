@@ -287,7 +287,7 @@ def steps(c):
     pg.get_by_role("button", name="右邊：原文").click()
     c.rest(150)
     menu = pg.locator(".read-menu")
-    ok("按右邊：一種語言一列，原文是英文那一列的第一格；另一邊的寫會對調", menu.is_visible() and menu.locator(".gr-menu-item").all_inner_texts() == ["English", "中文", "練單字 English"] and menu.locator(".gr-menu-item[aria-checked=true]").inner_text() == "English" and menu.locator(".gr-seg").first.locator("button").all_inner_texts() == ["原文", "A2", "B1", "B2", "C1"] and menu.locator("[aria-pressed=true]").inner_text() == "原文" and menu.locator("[title=兩邊對調]").inner_text() == js("F.level"), menu.inner_text())
+    ok("按右邊：一種語言一列，原文是英文那一列的第一格；另一邊的寫會對調", menu.is_visible() and menu.locator(".gr-menu-item").all_inner_texts() == ["English", "中文", "English 單字練習"] and menu.locator(".gr-menu-item[aria-checked=true]").inner_text() == "English" and menu.locator(".gr-seg").first.locator("button").all_inner_texts() == ["原文", "A2", "B1", "B2", "C1"] and menu.locator("[aria-pressed=true]").inner_text() == "原文" and menu.locator("[title=兩邊對調]").inner_text() == js("F.level"), menu.inner_text())
     ok("選單在那顆按鈕下面", js("(() => { const m = document.querySelector('.read-menu').getBoundingClientRect(), b = document.querySelector('.read-pages [data-side=right]').getBoundingClientRect(); return Math.abs((m.left + m.right) / 2 - (b.left + b.right) / 2) < 2 && m.top > b.bottom })()"))
     c.shot("7_menu")
     pg.keyboard.press("Escape")

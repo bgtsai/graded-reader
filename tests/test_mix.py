@@ -137,7 +137,7 @@ def pages(c):
     pg.mouse.move(400, 3)
     c.rest(350)
     pg.locator(".read-pages [data-side=one]").click()
-    pg.get_by_role("menuitemradio", name="練單字 English").click()
+    pg.get_by_role("menuitemradio", name="English 單字練習").click()
     ok("選了練單字：翻譯裡換進英文字", c.until(f"F.codes[0] === 'ZH~en@B1' && ({mixes}.length > 0 || S().green)", 20), js("S()"))
     settle(f"{mixes}.length > 0")
     ok("換進去的字標得出原本的詞", c.until(f"{mixes}.length > 0", 5) and js(mixes)[0] == ["vast", "中文字"], js(mixes)[:3])

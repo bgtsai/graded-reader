@@ -11,7 +11,7 @@ import { aim, alike, codesOf, kinOf, langName, mixed, nameOf, rewritten, threePi
 /** d＝小程式回報的這一本：多了別種語言、指定難度的翻譯。 */
 export const kindsOf = (pack, d) => (d ? Object.keys(d.share) : [...pack.levels, ...(pack.same ? [] : [pack.tag])]);
 export { langName };
-const long = (k, pack) => (mixed(k) ? `${tr`練單字 ${langName(mixed(k).lang)}`} ${mixed(k).level}` : translated(k) ? tr`${nameOf(pack, k).replace(/[A-Za-zÀ-ÿ0-9]$/, '$& ')}翻譯`.replace(/ {2,}/, ' ') : tr`改寫 ${k}`); // 前面是西文才空一格：「English B1 翻譯」「中文翻譯」
+const long = (k, pack) => (mixed(k) ? `${tr`${langName(mixed(k).lang)} 單字練習`} ${mixed(k).level}` : translated(k) ? tr`${nameOf(pack, k).replace(/[A-Za-zÀ-ÿ0-9]$/, '$& ')}翻譯`.replace(/ {2,}/, ' ') : tr`改寫 ${k}`); // 前面是西文才空一格：「English B1 翻譯」「中文翻譯」
 /** 做了百分之幾；沒有全部做完就不寫 100。 */
 const percent = ([have, all]) => (have >= all ? 100 : have ? Math.max(1, Math.min(99, Math.floor((100 * have) / all))) : 0);
 
@@ -60,7 +60,7 @@ export function readyBox(title, pack, on, away = new Set()) {
   });
   // 練單字也是一種一條，看的時候才有；換進去的是別種語言的字，級數照那種語言的
   const drills = (pack.mix ?? []).map((m) => {
-    const kin = `${pack.same ? '' : pack.tag}~${m.code}`, name = tr`練單字 ${langName(m.code, m.own)}`;
+    const kin = `${pack.same ? '' : pack.tag}~${m.code}`, name = tr`${langName(m.code, m.own)} 單字練習`;
     return { kin, name, steps: m.levels, ...lane('zh', name, [], rungs(m.levels, tr`${name}的難度`, (i) => on.level(`${kin}@${m.levels[i]}`))) };
   });
   return { node, more, show(r, entry, grade, two = []) {

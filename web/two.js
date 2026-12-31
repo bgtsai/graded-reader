@@ -48,7 +48,7 @@ export const stepsOf = (pack, code) => { const [tag, level] = aim(code), x = mix
 /** 可以選的語言：[翻譯的代碼（書自己的語言是空的）, 名稱, 每一級的 [代碼, 名稱]]。書自己的語言第一格是原文，跟翻譯的〔自動〕同一個位置。 */
 export const choices = (pack) => [['', langName(pack.code, pack.own), [['original', tr`原文`], ...pack.levels.map((l) => [l, l])]],
   ...(pack.into ?? []).map((x) => [x.tag, tongueOf(pack, x.tag), [[x.tag, tr`自動`], ...x.levels.map((l) => [`${x.tag}@${l}`, l])]]),
-  ...(pack.mix ?? []).map((m) => { const kin = `${pack.same ? '' : pack.tag}~${m.code}`; return [kin, tr`練單字 ${langName(m.code, m.own)}`, m.levels.map((l) => [`${kin}@${l}`, l])]; })];
+  ...(pack.mix ?? []).map((m) => { const kin = `${pack.same ? '' : pack.tag}~${m.code}`; return [kin, tr`${langName(m.code, m.own)} 單字練習`, m.levels.map((l) => [`${kin}@${l}`, l])]; })];
 /** 選了一種還沒選難度：練單字從這本書平常的難度開始，沒有那一級就從中間。 */
 export const startOf = (pack, kin, level) => { const all = kin.includes('~') ? choices(pack).find(([t]) => t === kin)[2] : null; return all ? (all.find(([, l]) => l === level) ?? all[all.length >> 1])[0] : kin; };
 const can = (pack, code) => choices(pack).some(([, , all]) => all.some(([v]) => v === code));

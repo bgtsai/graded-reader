@@ -114,7 +114,7 @@ def pages(c):
     pg.get_by_role("button", name="通用設定", exact=True).click()
     pg.locator(".s-usual").first.wait_for()
     names = pg.locator("#s-usual-en-1-lang option").all_inner_texts()
-    ok("可以選的語言：書自己的、勾選的語言", sorted(names) == sorted(["English", "中文", "日本語", "Français", "練單字 English", "練單字 日本語", "練單字 Français"]), names)
+    ok("可以選的語言：書自己的、勾選的語言", sorted(names) == sorted(["English", "中文", "日本語", "Français", "English 單字練習", "日本語 單字練習", "Français 單字練習"]), names)
     pg.locator("#s-usual-en-2-lang").select_option("T-ja")
     pg.locator("#s-usual-en-2-level").select_option("T-ja@N3")
     ok("右頁選日文 N3", until(lambda: app.settings.get("versions") == {"en": ["", "T-ja@N3"]}), (app.settings.get("versions"), app.settings.get("sides")))
@@ -188,7 +188,6 @@ MUTANTS = [
     ("graded_reader/books.py", 'if x and (x == "*" or pair.can(x))', "if x", "語言包沒有的當成沒選"),
     ("graded_reader/prep.py", "pair.family(one) if mixed(one) or translated(one)", "[one] if mixed(one) or translated(one)", "數得到同一種語言的每一級"),
     ("graded_reader/prep.py", "for k in order if k in kinds", "for k in kinds if k in order", "由簡到難"),
-    ("web/two.js", "x === '*' ? level : x; };", "x; };", "測試中斷"),
     ("web/two.js", "usual === SLOTS.indexOf(sides[1 - i]) ? 1 - usual : usual", "usual", "左頁再選中文"),
     ("web/reader/flow.js", "if (tongue) this.clear(kind);", "if (false) this.clear(kind);", "舊的先拿掉"),
     ("web/reader/type.js", "return lang ? baseOf(lang) : this.book;", "return lang ? this.home : this.book;", "照法文自己那一組排"),
