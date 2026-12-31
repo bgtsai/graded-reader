@@ -1,4 +1,4 @@
-// 複習：一次一張。〔認字〕看書裡那一句想意思，〔拼字〕看中文把字打出來；答完自己評忘了、有點難、記得。〔短文〕在 story.js。
+// 複習：一次一張。〔認字〕看書裡那一句想意思，〔拼字〕看中文把字打出來；答完自己評忘了、有點難、記得。〔短文〕在 story.js，〔句子〕在 read-sentences.js。
 import { btn, el, ipa, seg, setOff, stepper, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
@@ -10,10 +10,12 @@ import { followScheme } from './theme.js';
 import { openStorySettings, StoryPage } from './story.js';
 import { Letters, worded } from './letters.js';
 import { openLists } from './lists.js';
+import { SentenceReader } from './read-sentences.js';
 
 const MORE = 10; // 〔今天多學〕一次加幾個
 const GRADES = [tr`忘了`, tr`有點難`, tr`記得`];
 const app = document.getElementById('app'), toast = toaster();
+let daily = null; // 〔每天總共〕那一格：{ spec, step, now 幾個, row 畫面上的那幾樣 }，讀到設定才有
 let way = 'read', queue = [], later = [], now = null, open = false, busy = false, answered = 0, last = null, typed = '', hinted = false, rest = {}, chosen = false, aside = false; // rest：今天排不下的有幾個。aside：短文讀完了，正在用單字卡考剩下的。 chosen：設定還沒讀到就先按了一種
 
 const flat = (s) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim();
@@ -26,18 +28,20 @@ voice();
 // ---- 上方 ----
 const head = el('header'), top = el('div', 'v-line'), tools = el('div', 'v-line'), left = el('span', 'gr-sm'), places = el('div', 'v-places'), body = el('div');
 left.setAttribute('role', 'status');
-const back = btn(tr`上一題`, undo);
+const back = btn(tr`上一題`, () => (way === 'sentences' ? reading.undo() : undo()));
 left.classList.add('v-count');
 top.append(el('h1', 'gr-t-page', tr`複習`), left, back, places);
 const plan = btn(tr`短文設定`, () => openStorySettings({ sorry, onClose: (changed) => { if (changed && way === 'story' && !aside) story.look(true); } })); // 只有短文才有，放在最裡面
-const suit = () => { plan.hidden = way !== 'story'; };
-suit();
-places.append(plan, btn(tr`單字表`, () => lists()), btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = '/words'; })); // 〔上一題〕會藏起來，放在最裡面，右邊幾顆才不會動
-const ways = seg([['read', tr`認字`], ['type', tr`拼字`], ['story', tr`短文`]], way, (v) => {
-  const other = (way === 'story') !== (v === 'story');
+const listed = btn(tr`單字表`, () => lists());
+// 單字表、每天總共幾個字：跟句子無關
+const suit = () => { plan.hidden = way !== 'story'; listed.hidden = way === 'sentences'; for (const n of daily?.row ?? []) n.hidden = listed.hidden; back.textContent = listed.hidden ? tr`上一句` : tr`上一題`; };
+places.append(plan, listed, btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = way === 'sentences' ? '/words#sentences' : '/words'; })); // 〔上一題〕會藏起來，放在最裡面，右邊幾顆才不會動
+const ways = seg([['read', tr`認字`], ['type', tr`拼字`], ['story', tr`短文`], ['sentences', tr`句子`]], way, (v) => {
+  const other = ['story', 'sentences'].some((x) => (way === x) !== (v === x));
   way = v;
   chosen = true;
   suit();
+  history.replaceState(null, '', location.pathname);
   api('PUT', '/api/settings', { review_way: v }).catch(sorry);
   aside = false;
   if (other) { now = last = null; answered = 0; begin(); } else if (now) { open = false; draw(); }
@@ -61,6 +65,7 @@ head.append(letters.node);
 app.append(head, body);
 document.body.append(toast.node);
 
+suit();
 function count(n = queue.length + later.length + (now ? 1 : 0)) {
   left.textContent = n ? tr`還有 ${n} 個` : '';
   back.hidden = !last;
@@ -76,10 +81,15 @@ function speaks(langs) {
   tongue.hidden = langs.length < 2;
 }
 const story = new StoryPage({ body, toast, sorry, say, finish, speaks, lang: () => tongue.value, count: (n) => { queue = []; later = []; count(n); }, cards: () => { aside = true; answered = 0; load(); } });
-const begin = () => { aside = false; if (way === 'story') story.look(); else { story.leave(); load(); } };
+const reading = new SentenceReader({ body, toast, sorry, say, speaks, lang: () => tongue.value, count: (n, can) => { left.textContent = n ? tr`還有 ${n} 句` : ''; back.hidden = !can; } });
+const begin = () => {
+  aside = false;
+  if (way !== 'story') story.leave();
+  reading.leave();
+  if (way === 'story') story.look(); else if (way === 'sentences') reading.load(); else load();
+};
 
 /** 單字表的對話框。改過東西，今天要考的就可能不一樣：還沒看答案的才換，看到一半的先答完。 */
-let daily = null; // 〔每天總共〕那一格：{ spec, step, now 幾個 }，讀到設定才有
 const lists = (start = '') => daily && openLists({ day: daily.now, spec: daily.spec, lang: tongue.value, start, onDay: (v) => { daily.now = v; daily.step.set(v); }, onClose: (changed) => { if (!changed || (now && open)) return; if (way === 'story' && !aside) story.look(true); else load(); } });
 
 // ---- 排隊 ----
@@ -90,7 +100,7 @@ async function load() {
     say(tr`讀不到單字`, e.code ? e.message : tr`小程式沒有在執行，開啟後重新整理。`);
     return;
   }
-  if (way === 'story' && !aside) return; // 等回應時換成短文了
+  if ((way === 'story' && !aside) || way === 'sentences') return; // 等回應時換成短文、句子了
   speaks(got.langs);
   queue = got.cards.map((c) => ({ ...c, zh: c.from_model ? homeText(c.zh) : dictText(c.zh), seen: c.seen && { ...c.seen, zh: homeText(c.seen.zh), sense: homeText(c.seen.sense) } }));
   later = [];
@@ -235,7 +245,7 @@ function ask(c) {
 }
 
 function say(title, ...lines) {
-  if (way !== 'story' || aside) count();
+  if (way !== 'sentences' && (way !== 'story' || aside)) count();
   const box = el('section', 'gr-box v-card v-done');
   box.append(el('p', 'gr-t-sec', title), ...lines.map((x) => (typeof x === 'string' ? el('p', 'gr-sm', x) : x)));
   body.replaceChildren(box);
@@ -262,7 +272,13 @@ function finish(got, did = null) {
 
 // 數字鍵在哪裡都能按；空白鍵與 Enter 交給有焦點的按鈕，焦點不在按鈕上時才自己處理
 addEventListener('keydown', (e) => {
-  if (!now || e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.target.closest('input,select')) return;
+  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.target.closest('input,select')) return;
+  if (way === 'sentences') {
+    if (reading.key(e.key)) e.preventDefault();
+    else if (reading.now && (e.key === ' ' || e.key === 'Enter') && !e.target.closest('button')) { e.preventDefault(); if (reading.open) app.querySelector('[data-main]').click(); else reading.show(); }
+    return;
+  }
+  if (!now) return;
   if (open && '123'.includes(e.key)) { e.preventDefault(); grade(Number(e.key) - 1); return; }
   if ((e.key === ' ' || e.key === 'Enter') && !e.target.closest('button')) { e.preventDefault(); if (open) app.querySelector('[data-main]').click(); else show(); }
 });
@@ -272,23 +288,24 @@ live((e) => story.heard(e), (text) => toast.say(text));
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && letters.reading) api('GET', '/api/settings').then((got) => got && letters.use(got.values, got.last)).catch((e) => console.error('[gr]', e));
 });
-addEventListener('pageshow', (e) => { if (e.persisted && !now) begin(); });
+addEventListener('pageshow', (e) => { if (e.persisted && !now && !reading.now) begin(); });
 
 async function start() {
   try {
     const { values, spec, last } = await api('GET', '/api/settings');
-    if (!chosen) way = values.review_way;
+    if (!chosen) way = location.hash === '#sentences' ? 'sentences' : values.review_way; // 從單詞本的〔句子〕過來：這次就讀句子，不改平常的練習方式
     await useScript(values.script);
     story.settings = values;
     await letters.use(values, last);
     ways.set(way);
-    suit();
     const step = stepper({ ...spec.review_day, step: 5 }, values.review_day, async (v) => {
-      try { await api('PUT', '/api/settings', { review_day: v }); daily.now = v; if (way === 'story' && !aside) story.look(true); else if (!open) load(); } catch (e) { sorry(e); }
+      try { await api('PUT', '/api/settings', { review_day: v }); daily.now = v; if (way === 'story' && !aside) story.look(true); else if (way !== 'sentences' && !open) load(); } catch (e) { sorry(e); }
     }, tr`每天總共幾個字`);
     step.node.classList.add('gr-slim');
-    daily = { spec: spec.review_day, step, now: values.review_day };
-    fresh.prepend(el('span', '', tr`每天總共`), step.node);
+    const row = [el('span', '', tr`每天總共`), step.node];
+    daily = { spec: spec.review_day, step, now: values.review_day, row };
+    fresh.prepend(...row);
+    suit();
   } catch (e) { console.error('[gr]', e); }
   await begin();
 }

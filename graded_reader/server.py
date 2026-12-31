@@ -44,7 +44,7 @@ from .place import SETTINGS, Place, PlaceError
 from .names import BadName, Names
 from .people import BadPerson, People
 from .prep import BadChoice, Prep
-from .prompts import SENSE, SENTENCE, STORY, BadPrompt, Prompts
+from .prompts import SENSE, SENTENCE, STORY, WHY, BadPrompt, Prompts
 from .rewrite import BadPlan, NotReady, Rewriter, Superseded, seen_by
 from .settings import SIDES, SPEC, BadSetting, Settings, check
 from .llm import ModelError, Numbered
@@ -55,6 +55,7 @@ from .story import BadStory, Stories
 from .text import tr, use
 from .update import BadUpdate, Updater
 from .wordlist import BadList, WordLists
+from .sentences import Sentences
 from .words import TEXT_MAX, WORD_MAX, BadWord, Words
 
 DEFAULT_PORT = 43117
@@ -138,6 +139,7 @@ class App:
         self.words.pair_of = self.books.pair
         self.words.review = self.review = Review(self.db, self.settings, self.words)
         self.rewriter = Rewriter(self.db, self.settings, self.engine, self.hub, self.dict, self.prompts, self.books.pair)
+        self.words.saved = self.saved = Sentences(self.db, self.words, self.packs, self.rewriter.store)
         self.story = Stories(self.db, self.settings, self.words, self.review, self.books, self.prompts, self.dict, self.hub)
         self.story.rewriter = self.rewriter
         self.review.stories = self.story
@@ -858,6 +860,79 @@ def words_state(app, req):
     return {"count": len(ids)}
 
 
+# ---- 收藏的句子 ----
+@route("GET", r"/api/sentences")
+def sentences_all(app, req):
+    return {"sentences": app.saved.all()}
+
+
+@route("GET", r"/api/sentences/removed")
+def sentences_removed(app, req):
+    return {"sentences": app.saved.removed()}
+
+
+@route("GET", r"/api/sentences/review")
+def sentences_queue(app, req):
+    return app.saved.queue(req.query.get("lang", ""))
+
+
+@route("POST", r"/api/sentences/look")
+def sentences_look(app, req):
+    """這一句收藏過沒有。卡片打開時問。"""
+    [text] = texts(req, "text")
+    return {"id": app.saved.find(text, pair_of(app, req.book, req.lang)) if text else None}
+
+
+@route("POST", r"/api/sentences")
+def sentences_add(app, req):
+    out = app.saved.add(req.json_object())
+    app.rewriter.wake()
+    return out
+
+
+@route("POST", r"/api/sentences/state")
+def sentences_state(app, req):
+    """一次處理好幾句：移除、復原、從回收桶永久刪除、已經懂了、還要讀。"""
+    d = req.json_object()
+    ids, do = d.get("ids"), d.get("do")
+    if not isinstance(ids, list) or not all(type(i) is int for i in ids) or do not in ("remove", "restore", "purge", "known", "learn"):
+        raise HttpError(400, tr("ids、do 不對"))
+    if do == "restore":
+        return {"count": app.saved.restore(*ids)}
+    if do in ("known", "learn"):
+        app.saved.know(ids, do == "known")
+    else:
+        getattr(app.saved, do)(*ids)
+    return {"count": len(ids)}
+
+
+@route("POST", r"/api/sentences/grade")
+def sentences_grade(app, req):
+    d = req.json_object()
+    if type(d.get("id")) is not int or type(d.get("grade")) is not int or d["grade"] not in (0, 1):
+        raise HttpError(400, tr("id、grade 不對"))
+    out = app.saved.grade(d["id"], d["grade"])
+    if not out:
+        raise HttpError(404, tr("這一句已經移除了。"), "not_found")
+    return out
+
+
+@route("POST", r"/api/sentences/undo")
+def sentences_undo(app, req):
+    log = req.json_object().get("log")
+    if type(log) is not int:
+        raise HttpError(400, tr("log 不對"))
+    return {"card": app.saved.undo(log)}
+
+
+@route("POST", r"/api/sentences/(\d+)/why")
+def sentences_why(app, req, number):
+    out = app.saved.why(int(number), app.rewriter, req.json_object().get("again") is True)
+    if not out:
+        raise HttpError(404, tr("這一句已經移除了。"), "not_found")
+    return out
+
+
 @route("GET", r"/api/mix/words")
 def mix_words(app, req):
     """練單字先換哪些：first＝該複習的、收了還沒開始學的；known＝已經會了的。"""
@@ -1263,7 +1338,7 @@ def prompts_save(app, req):
             words, seconds = (sum(x) for x in zip(*(app.prep.seconds(keys, k) for k, keys in all_)))
             old = {"old": sum(len(keys) for _, keys in all_), "words": words, "seconds": seconds}
         else:
-            old = {"old": 0 if kind == STORY else app.words.old(kind, version, pair, mine)}     # 寫好的短文不重做
+            old = {"old": 0 if kind in (STORY, WHY) else app.words.old(kind, version, pair, mine)}     # 寫好的短文、問過的說明不重做
         if old["old"]:
             return {"ask": old}
     app.prompts.save(kind, pair, text, bool(redo), who.me() if mine else 0)
@@ -1281,7 +1356,7 @@ def prompts_try(app, req):
     kind, passage, word = d.get("kind"), d.get("passage"), d.get("word", "")
     pair = asked_pair(app, d.get("lang"))
     system = app.prompts.system(kind, pair, app.prompts.check(kind, pair, d.get("text")))
-    if kind == STORY or not isinstance(passage, str) or not isinstance(word, str) or not passage.strip():
+    if kind in (STORY, WHY) or not isinstance(passage, str) or not isinstance(word, str) or not passage.strip():
         raise HttpError(400, tr("還沒填要試的那一段。"))
     passage, word = segment.normal(passage), segment.normal(word)
     count = segment.words(passage, pair.book)

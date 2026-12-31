@@ -28,7 +28,7 @@ export const PLAIN = {
   prep: { prep: [tr`背景處理`, flip] },
   words: { auto_add: [tr`自動加入單詞本`, flip], hover_sentence: [tr`標出滑鼠移到的句子`, flip] },
   mix: { mix_ratio: count('mix_ratio'), mix_line: [tr`底線`, flip] },
-  daily: { review_day: [tr`一天幾個字`, text], review_way: [tr`複習方式`, one({ read: tr`認字`, type: tr`拼字`, story: tr`短文` })], review_type: [tr`複習的文字`, null, differ] },
+  daily: { review_day: [tr`一天幾個字`, text], review_way: [tr`複習方式`, one({ read: tr`認字`, type: tr`拼字`, story: tr`短文`, sentences: tr`句子` })], review_type: [tr`複習的文字`, null, differ] },
   story: { story_genres: [tr`短文的類型`, null, differ], story_size: [tr`長度`, one({ short: tr`短`, medium: tr`中`, long: tr`長` })], story_ahead: [tr`先寫好`, flip] },
   order: { shelf_sort: [tr`排序`, one({ added: tr`最近讀過`, title: tr`書名順序`, author: tr`作者順序` })], shelf_lang: [tr`語言`, (v) => (!v ? tr`全部語言` : v === 'none' ? tr`沒標語言` : langName(v))], shelf_rows: [tr`我的書架幾列`, text], library_rows: [tr`全部書籍幾列`, text], shelf_fold: [tr`折起我的書架`, flip], library_fold: [tr`折起全部書籍`, flip] },
   cards: { shelf_hide: [tr`書卡顯示哪些`, null, differ] },

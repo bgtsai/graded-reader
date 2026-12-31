@@ -15,7 +15,7 @@ from .books import NotFound
 from .bring import STAY
 from .lan import OWN
 from .packs import translated
-from .prompts import SENSE, SENTENCE, STORY, TEXT_MAX, kinds
+from .prompts import SENSE, SENTENCE, STORY, TEXT_MAX, WHY, kinds
 from .settings import SIDES, SPEC, BadSetting, check
 from .sources import BadSource
 from .text import tr, use
@@ -97,7 +97,7 @@ def _slots(app):
 
 
 def _slot_name(kind, code, app):
-    name = {SENSE: tr("單字"), SENTENCE: tr("整句"), STORY: tr("短文")}.get(kind) or (tr("翻譯") if translated(kind) else kind)
+    name = {SENSE: tr("單字"), SENTENCE: tr("整句"), STORY: tr("短文"), WHY: tr("難在哪裡")}.get(kind) or (tr("翻譯") if translated(kind) else kind)
     return f"{app.packs.all[code].own} {name}"
 
 

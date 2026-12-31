@@ -255,6 +255,24 @@ MIGRATIONS = [
     """
     ALTER TABLE batch ADD COLUMN person INTEGER NOT NULL DEFAULT 0;
     """,
+    # 21：收藏的句子。內容存收藏當時的樣子：書刪掉、改寫重做、換了翻譯都不會變
+    """
+    CREATE TABLE saved(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      person INTEGER NOT NULL, key TEXT NOT NULL,       -- key＝原文那一句，跟 answer 的 zh 同一個
+      book_id INTEGER, title TEXT NOT NULL, chapter TEXT NOT NULL, cfi TEXT NOT NULL, lang TEXT NOT NULL,
+      text TEXT NOT NULL,                               -- 原文
+      level TEXT NOT NULL, shown TEXT NOT NULL,         -- 改寫與它的難度；空的＝那時還沒有改寫
+      zh TEXT NOT NULL, native TEXT NOT NULL,           -- 翻譯；空的＝還沒翻，模型閒著時補
+      why TEXT NOT NULL DEFAULT '',                     -- 模型說明難在哪裡；空的＝沒問過
+      added_at REAL NOT NULL, removed_at REAL,
+      days REAL NOT NULL DEFAULT 0, due REAL, seen INTEGER NOT NULL DEFAULT 0, known INTEGER NOT NULL DEFAULT 0,  -- 跟 review 同一套；due 空的＝還沒讀過
+      UNIQUE(person, key));
+    CREATE TABLE saved_log(
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      saved_id INTEGER NOT NULL REFERENCES saved(id) ON DELETE CASCADE,
+      at REAL NOT NULL, grade INTEGER NOT NULL, before TEXT NOT NULL);
+    """,
 ]
 
 SHARED = ("lang",)   # book_state 裡全家共用的：書是哪種語言（有人改了就一起變）
@@ -272,6 +290,7 @@ CREATE TEMP VIEW our_book AS SELECT b.id, b.source, b.source_key, b.calibre_id, 
 CREATE TEMP VIEW my_word AS SELECT * FROM word WHERE person=me();
 CREATE TEMP VIEW my_list AS SELECT * FROM wordlist WHERE person=me();
 CREATE TEMP VIEW my_story AS SELECT * FROM story WHERE person=me();
+CREATE TEMP VIEW my_saved AS SELECT * FROM saved WHERE person=me();
 """
 
 # 設定自己一個檔，固定跟著程式；主資料庫裡的 setting 表是以前的，第一次開時抄過來（Settings.split），之後不再用

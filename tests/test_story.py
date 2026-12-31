@@ -1025,7 +1025,7 @@ PAGE_MUTANTS = [
     ("web/story.js", "['story', 'hello'].includes(e.type)) this.fresh();", "false) this.fresh();", "翻好自己出現"),
     ("web/story.js", "long.textContent = tr", "long.textContent ||= tr", "換長度：說明跟著變"),
     ("web/review.js", "plan.hidden = way !== 'story';", "", "只在短文出現"),
-    ("web/prompts.js", "sec.hidden = k === 'STORY';", "", "沒有拿一段試試"),
+    ("web/prompts.js", "sec.hidden = k === 'STORY' || k === 'WHY';", "", "沒有拿一段試試"),
     ("web/review.js", "live((e) => story.heard(e),", "live(() => {},", "自己變成可以按"),
 ]
 

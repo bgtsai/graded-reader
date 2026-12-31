@@ -145,8 +145,9 @@ export class Card {
     if (source.where) this.light('gr-sentence', source.range); else this.both({ hit }, null);
     this.zhText = source.zh;
     const acts = el('div', 'gr-acts');
-    acts.append(btn(tr`回報`, () => this.report(acts, where)));
+    acts.append(icon('bang', tr`回報`, () => this.report(acts, where)));
     this.node.append(el('div', 'gr-sm', tr`原文`), el('div', 'gr-ctx', bookText(source.text)), acts);
+    this.keep(acts, where);
     this.place();
   }
 
@@ -173,8 +174,9 @@ export class Card {
     this.zh = el('div', 'gr-ctx');
     this.zh.dataset.part = 'zh';
     const acts = el('div', 'gr-acts');
-    acts.append(btn(tr`回報`, () => this.report(acts, where)));
+    acts.append(icon('bang', tr`回報`, () => this.report(acts, where)));
     this.node.append(this.zh, acts);
+    this.keep(acts, where);
     this.askZh = () => this.ask(mine, this.zh, tr`翻譯中`, '/api/ask/sentence', { text: where.text, before: where.before });
     this.askZh();
     this.place();
@@ -298,6 +300,25 @@ export class Card {
     };
     row.dataset.part = 'name';
     row.replaceChildren(el('span', 'gr-sm', note || (who.said ? tr`人名 ${who.name}，譯名 ${who.said}` : tr`人名 ${who.name}，還沒有譯名`)), undo ? btn(tr`復原`, () => act({ do: 'undo', change: undo }, () => tr`已經換回來了`)) : btn(tr`改譯名`, edit));
+  }
+
+  /** 整句卡片的〔收藏〕：在右下角，跟單字卡的〔加入〕同一個位置；收藏過的同一格換成〔移除〕，左邊寫「已收藏」。 */
+  keep(acts, where) {
+    const mine = this.now, { flow } = this, say = el('span', 'gr-sm'), end = el('div', 'gr-end'), who = { text: where.text, book_id: flow.bookId, lang: flow.lang };
+    say.setAttribute('role', 'status');
+    const show = (text, b) => { if (this.now !== mine) return; say.textContent = text; end.replaceChildren(...(text ? [say] : []), b); this.place(); };
+    const add = btn(tr`收藏`, async () => {
+      try {
+        const { id } = await api('POST', '/api/sentences', { ...who, title: flow.title, chapter: this.chapter, cfi: where.cfi, level: where.level || flow.level || '', shown: where.level ? where.shown : '', key: where.key ?? '', n: where.hit?.n ?? null, zh: this.zhText ?? '' });
+        kept(id);
+      } catch (e) { console.error('[gr] 沒有收藏', e); show(tr`沒有存到`, add); }
+    });
+    const kept = (id) => show(tr`已收藏`, btn(tr`移除`, async () => {
+      try { await api('POST', '/api/sentences/state', { ids: [id], do: 'remove' }); show('', add); } catch (e) { show(e.message, add); }
+    }));
+    end.append(add);
+    acts.append(end);
+    api('POST', '/api/sentences/look', who).then(({ id }) => { if (id) kept(id); }).catch((e) => console.error('[gr] 查不到收藏過沒有', e));
   }
 
   bookRow(row, save, phrase) {

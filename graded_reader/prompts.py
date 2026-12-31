@@ -11,6 +11,7 @@ from .text import tr
 
 SENSE, SENTENCE = "SENSE", "SENTENCE"   # 查字、整句翻譯
 STORY = "STORY"                         # 複習短文（story.py）；原本的寫在這裡，不在語言包裡
+WHY = "WHY"                             # 收藏的句子難在哪裡（sentences.py）；跟短文一樣寫在這裡
 CONTEXT_WORDS = 80
 _LINES = ("\nOutput format: the source sentences are numbered like [1], [2]. For every source sentence, output one line that starts "
           "with the same number in brackets, followed by its {WHAT}. {MORE}Output every number, in order, and nothing else.")
@@ -29,6 +30,10 @@ Some words may not belong in this kind of piece. Do not leave them out and do no
 Apart from the listed words, use only words and grammar that suit the reader's level."""
 STORY_LINES = ("\nOutput format: the first line is Kind: and the name of the kind of piece you wrote. The second line is a short title. Then an empty line, then the piece, with an empty line between paragraphs. "
                "Put ** before and after every word from the list wherever you use it, like **this**. Output nothing else.")
+WHY_TEXT = """You help a reader whose native language is {NATIVE} and who is learning {BOOK}. They know every word in a sentence from a novel but cannot make sense of the whole.
+Say what makes this sentence hard, in two to four short points. Explain how it is built: what the real subject and verb are, what a pronoun points to, what was moved or left out, which part to read first. Explain any words used in a sense the reader would not expect. Quote the {BOOK} words you are talking about.
+Only say what you are sure of. A simpler version or a translation may be given: use it to check the meaning, and do not repeat it. Do not translate the whole sentence, and say nothing about the book or its author."""
+WHY_LINES = "\nOutput format: one point per line, each line starting with \"- \". Write everything in {NATIVE}, except the {BOOK} words you quote. Output nothing else."
 
 
 class BadPrompt(ValueError):
@@ -36,7 +41,7 @@ class BadPrompt(ValueError):
 
 
 def kinds(pair):
-    return [*pair.work, SENSE, SENTENCE, STORY]
+    return [*pair.work, SENSE, SENTENCE, STORY, WHY]
 
 
 def default(kind, pair):
@@ -47,6 +52,8 @@ def default(kind, pair):
         return pair.book.prompts[kind]
     if kind == STORY:
         return STORY_TEXT.replace("{BOOK}", pair.book.name)
+    if kind == WHY:
+        return WHY_TEXT.replace("{BOOK}", pair.book.name).replace("{NATIVE}", pair.native.name)
     if translated(kind):
         return pair.to(kind).native.prompts["translate"].replace("{BOOK}", pair.book.name) + pair.rules(kind)
     return pair.native.prompts[{SENSE: "sense", SENTENCE: "sentence"}[kind]].replace("{BOOK}", pair.book.name)
@@ -61,6 +68,8 @@ def locked(kind, pair):
         return TRANSLATE_LINES
     if kind == STORY:
         return STORY_LINES
+    if kind == WHY:
+        return WHY_LINES.replace("{BOOK}", pair.book.name).replace("{NATIVE}", pair.native.name)
     only = pair.native.only["sense" if kind == SENSE else "sentence"]
     if pair.same:   # 書就是母語寫的：用同一種語言解釋，不能說「不准寫那種語言」
         only = only.replace("no {BOOK}, ", "")
@@ -197,3 +206,9 @@ def translate(system, text, before="", names="", hints=""):
 # 暖機要超過 512 token：llama.cpp 一次最多處理 512 token，超過的那條路要另外編譯顯示卡程式，
 # 沒走過的話第一個正式請求要等兩分鐘
 WARM_UP = messages("B1", ["The old man walked slowly along the river and looked at the grey water for a long time."] * 30, PAIR)
+
+
+def why(system, text, shown="", zh=""):
+    """收藏的句子難在哪裡。"""
+    more = "".join(f"\n{name}: {v}" for name, v in (("Simpler version", shown), ("Translation", zh)) if v)
+    return [{"role": "system", "content": system}, {"role": "user", "content": f"Sentence: {text}{more}"}]

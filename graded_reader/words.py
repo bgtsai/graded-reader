@@ -59,6 +59,7 @@ class Words:
         self._fails, self._ranks = {}, {}
         self.review = None       # 由外面接上（review.py）
         self.names = None        # 由外面接上：人名表（names.py）
+        self.saved = None        # 由外面接上：收藏的句子（sentences.py）
         self.pair_of = lambda book_id: packs.pair()   # 由外面接上：這本書是哪種語言（books.pair）
 
     # ---- 模型的回答 ----
@@ -154,9 +155,11 @@ class Words:
                              f" WHERE {theirs} AND NOT EXISTS(SELECT 1 FROM answer a WHERE a.key=c.zh_key AND a.kind IN {mine_sql(kinds['zh'], 'w.person')}) AND c.sentence<>'' AND w.removed_at IS NULL ORDER BY c.id DESC"):
             pair = self._pair(r["lang"])
             if pair and not pair.same and self._fails.get(r["zh_key"], 0) < IDLE_FAILS:
-                names = self.names.of(r["book_id"], [r["sentence"]], pair) if self.names else {}
-                return self._job("zh", r["zh_key"], prompts.translate(self.prompts.system(prompts.SENTENCE, pair, whose=r["person"]), r["sentence"], names=self.names.note(names, pair) if names else "", hints=pair.book.hints), 600, model,
-                                 lambda zh, s=r["sentence"]: {"zh": self.names.fix(s, zh, names)[0] if names else zh}, pair, r["person"])
+                return self.sentence_job(r["zh_key"], r["sentence"], r["book_id"], pair, r["person"], model)
+        if self.saved:
+            job = self.saved.idle_job(model, people)
+            if job:
+                return job
         for r in self.db.all("SELECT c.surface, c.shown, c.sense_key, w.lang, w.person FROM click c JOIN word w ON w.id=c.word_id"
                              f" WHERE {theirs} AND NOT EXISTS(SELECT 1 FROM answer a WHERE a.key=c.sense_key AND a.kind IN {mine_sql(kinds['sense'], 'w.person')}) AND w.zh='' AND c.shown<>'' AND w.removed_at IS NULL ORDER BY c.id DESC"):
             pair = self._pair(r["lang"])
@@ -167,6 +170,12 @@ class Words:
             word, key, pair, person = bare
             return self._job("sense", key, prompts.sense(self.prompts.system(prompts.SENSE, pair, whose=person), word, ALONE, same=pair.same), 80, model, lambda zh: {"zh": zh, "simple": None}, pair, person)
         return None
+
+    def sentence_job(self, key, text, book_id, pair, person, model):
+        """補一句的翻譯：單詞本的例句、收藏的句子共用。"""
+        names = self.names.of(book_id, [text], pair) if self.names else {}
+        return self._job("zh", key, prompts.translate(self.prompts.system(prompts.SENTENCE, pair, whose=person), text, names=self.names.note(names, pair) if names else "", hints=pair.book.hints), 600, model,
+                         lambda zh: {"zh": self.names.fix(text, zh, names)[0] if names else zh}, pair, person)
 
     def _bare(self, name, theirs):
         """單字表裡沒有意思的下一個字：詞典沒有、使用者沒附、讀書時沒查過。沒有是 None。"""

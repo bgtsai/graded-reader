@@ -7,8 +7,8 @@ import { span } from './prep.js';
 import { langName, langSelect } from './ready.js';
 import { tell } from './sources.js';
 
-const ASKS = { SENSE: tr`查單字`, SENTENCE: tr`查整句`, STORY: tr`複習短文` };
-const ABOUT = { SENSE: tr`點一個字時，問它在這句話裡的意思。`, SENTENCE: tr`點兩下查整句時用的。對照頁已經翻好的句子會直接拿來用。`, STORY: tr`複習時把要複習的字寫成一篇短文用的。改了之後，下一篇開始用新的；寫好的不會重寫。` };
+const ASKS = { SENSE: tr`查單字`, SENTENCE: tr`查整句`, STORY: tr`複習短文`, WHY: tr`難在哪裡` };
+const ABOUT = { SENSE: tr`點一個字時，問它在這句話裡的意思。`, SENTENCE: tr`點兩下查整句時用的。對照頁已經翻好的句子會直接拿來用。`, STORY: tr`複習時把要複習的字寫成一篇短文用的。改了之後，下一篇開始用新的；寫好的不會重寫。`, WHY: tr`收藏的句子按〔難在哪裡〕用的。問過的不會變，要按〔再問一次〕才用新的。` };
 /** 改到一半關掉對話框，再打開還在；整頁重新整理才沒有。 */
 const drafts = {};
 
@@ -95,9 +95,9 @@ export async function openPrompts(lang = 'en', here = true) {
     whose.textContent = !got.owner ? tr`你改的只有你自己用，用它做出來的也只有你看得到。別人照樣用大家的。` : p.mine ? tr`這一種你現在用的是只有你自己用的，別人用大家的。` : tr`現在用的是大家的。存的時候可以選只有你自己用。`;
     about.textContent = ABOUT[k] ?? (k === pack.tag ? tr`對照、單頁看中文時用的。` : tr`這一級的改寫要多簡單、保留什麼。每個難度各有一份，改一份不影響別的。`);
     // 短文是拿要複習的字寫的，沒有一段原文可以試
-    sec.hidden = k === 'STORY';
+    sec.hidden = k === 'STORY' || k === 'WHY';
     how.textContent = sec.hidden ? tr`中文、英文都可以寫。` : tr`中文、英文都可以寫。改完先試一段，看起來對了再存。`;
-    why.textContent = sec.hidden ? tr`後面固定接這一段，不能改：程式靠它找出標題和要複習的字。` : tr`後面固定接這一段，不能改：程式靠它把每一句對回原文。`;
+    why.textContent = k === 'WHY' ? tr`後面固定接這一段，不能改：程式靠它分成一點一點。` : sec.hidden ? tr`後面固定接這一段，不能改：程式靠它找出標題和要複習的字。` : tr`後面固定接這一段，不能改：程式靠它把每一句對回原文。`;
     passage.value = isWord() ? sentence : para;
     sayRow.firstChild.textContent = isWord() ? tr`句子` : tr`原文（先放你最近讀的一段，可以換成別的）`;
     wordRow.hidden = k !== 'SENSE';

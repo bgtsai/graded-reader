@@ -412,9 +412,9 @@ export function toggle(value, onChange, label) {
   return { node: b, set };
 }
 
-const ICON = { left: 'm14 7-5 5 5 5', right: 'm10 7 5 5-5 5', minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9', tune: 'M4 8h8M18 8h2M4 16h2M12 16h8M15 5.5v5M9 13.5v5', play: 'M8 5.5v13l10.5-6.5z', pause: 'M8.5 6v12M15.5 6v12' };
-const FULL = new Set(['play']); // 實心的
-const picture = (name) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="${FULL.has(name) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name]}"/></svg>`;
+const ICON = { bang: 'M12 4.5V14M12 19v.01', left: 'm14 7-5 5 5 5', right: 'm10 7 5 5-5 5', minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9', tune: 'M4 8h8M18 8h2M4 16h2M12 16h8M15 5.5v5M9 13.5v5', play: 'M8 5.5v13l10.5-6.5z', pause: 'M8.5 6v12M15.5 6v12' };
+const FULL = new Set(['play']), BOLD = { bang: 2.6 }; // 實心的、線條要粗一點才看得清楚的
+const picture = (name) => `<svg viewBox="0 0 24 24" width="16" height="16" fill="${FULL.has(name) ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${BOLD[name] ?? 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[name]}"/></svg>`;
 export function icon(name, label, onClick, cls = 'gr-raised') {
   const b = el('button', `gr-icon ${cls}`);
   b.type = 'button';

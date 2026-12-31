@@ -119,6 +119,8 @@ class H(http.server.BaseHTTPRequestHandler):
                     out(mark + "这个的意思" + user.rsplit("Word: ", 1)[1])
                     if "simpler version" in system:
                         out("\n" + c.get("simple", "-"))
+                elif "Say what makes this sentence hard" in system:  # 收藏的句子難在哪裡：混進簡體字、項目符號
+                    out(mark + "- 主语先读\n\n- 說明" + user[:20])
                 elif "Translate the given" in system:
                     out(mark + "这句的中文" + user.rsplit("Sentence: ", 1)[1][:30])
                 else:

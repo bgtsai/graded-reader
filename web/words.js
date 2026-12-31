@@ -1,5 +1,5 @@
-// 單詞本：清單、搜尋、依書篩選、排序；點開看每次點的句子。
-import { btn, dialog, el, icon, ipa, level, setOff, toaster } from '/ui/gr-ui.js';
+// 單詞本：清單、搜尋、依書篩選、排序；點開看每次點的句子。〔句子〕那一頁在 sentences.js，上面那一排按鈕兩頁共用。
+import { btn, dialog, el, icon, ipa, level, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
 import { live } from './live.js';
@@ -7,6 +7,7 @@ import { langName } from './ready.js';
 import { dictText, homeText, useScript } from './hanzi.js';
 import { dressed } from './say.js';
 import { followScheme } from './theme.js';
+import { SentenceTab } from './sentences.js';
 
 const CHUNK = 200; // 一次畫這麼多列，捲到底再畫下一批
 const SORTS = {
@@ -29,7 +30,6 @@ const read = async (url) => { const [got] = await Promise.all([api('GET', url), 
 const from = Number(new URLSearchParams(location.search).get('book')) || null;
 let words = [], shown = [], sort = 'recent', drawn = 0, opened = null, picked = null, anchor = null; // picked＝選取中的字（沒在選取時是 null）
 
-const day = (t) => { const d = new Date(t * 1000); return `${d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}/`}${d.getMonth() + 1}/${d.getDate()}`; };
 const moment = (t) => new Date(t * 1000).toLocaleString(locale, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 
 followScheme(document.body);
@@ -37,16 +37,19 @@ followScheme(document.body);
 // ---- 上方 ----
 const head = el('header', 'w-head'), top = el('div', 'gr-cells'), tools = el('div', 'gr-cells w-tools');
 const total = el('span', 'gr-sm');
-const review = btn(tr`複習`, () => { location.href = '/review'; }), choose = btn(tr`選取`, () => pick(picked ? null : new Set()));
-const undoer = btn(tr`復原`, () => undo()), bin = btn(tr`回收桶`, () => openBin());
-const title = el('div', 'gr-row gr-start w-title'), shelf = btn(tr`書架`, () => { location.href = '/'; });
-title.append(el('h1', 'gr-t-page', tr`單詞本`), total);
-top.append(title, shelf, undoer, bin, review, choose);
+const review = btn(tr`複習`, () => { location.href = tab ? tab.review : '/review'; }), choose = btn(tr`選取`, () => choosing(!(tab ?? { picked }).picked));
+const undoer = btn(tr`復原`, () => (tab ? tab.undo() : undo())), bin = btn(tr`回收桶`, () => (tab ? tab.openBin() : openBin()));
+const title = el('h1', 'gr-t-page w-title', tr`單詞本`), shelf = btn(tr`書架`, () => { location.href = '/'; });
+const which = seg([['', tr`單字`], ['sentences', tr`句子`]], '', (v) => turn(v));
+which.node.classList.add('gr-slim', 'gr-full', 'w-which');
+total.classList.add('w-total');
+which.node.setAttribute('aria-label', tr`單字或句子`);
+top.append(title, which.node, total, shelf, undoer, bin, review, choose);
 [choose, review, bin, undoer, shelf].forEach((b, i) => b.classList.add(`w-r${i + 1}`)); // 從右邊數第幾格，藏起來一顆別的也不會動
 if (from) {
   const back = btn(tr`回到書裡`, () => { location.href = `/read/${from}`; });
   back.classList.add('w-r6');
-  title.classList.add('w-six');
+  top.classList.add('w-six');
   top.append(back);
 }
 const find = el('input', 'gr-input w-find');
@@ -77,14 +80,17 @@ const batch = el('div', 'gr-cells w-batch'), many = el('span', ''), acts = [
 many.setAttribute('role', 'status');
 batch.hidden = true;
 batch.append(many, ...acts);
-head.append(top, tools, batch);
 const list = el('ul', 'gr-box gr-list w-list'), empty = el('div', 'w-empty'), end = el('div'), toast = toaster();
+const day = (t) => { const d = new Date(t * 1000); return `${d.getFullYear() === new Date().getFullYear() ? '' : `${d.getFullYear()}/`}${d.getMonth() + 1}/${d.getDate()}`; };
+const kept = new SentenceTab({ total, undoer, toast, day, changed: () => { if (tab) buttons(); } });
+let tab = null; // 現在看的是〔句子〕時＝kept，看單字時是 null
+head.append(top);
 empty.hidden = true;
-app.append(head, list, empty, end);
+app.append(head, end);
 document.body.append(toast.node);
 find.addEventListener('input', () => draw());
 books.addEventListener('change', () => draw());
-new IntersectionObserver(([e]) => { if (e.isIntersecting) more(); }, { rootMargin: '600px' }).observe(end);
+new IntersectionObserver(([e]) => { if (e.isIntersecting) (tab ?? { more }).more(); }, { rootMargin: '600px' }).observe(end);
 
 // ---- 清單 ----
 function bookList() {
@@ -105,12 +111,13 @@ function tongueList() {
 function draw() {
   const q = find.value.trim().toLowerCase(), book = books.value, [, fits] = STATES[kind.value];
   shown = words.filter((w) => (!q || w.word.toLowerCase().includes(q) || w.zh.toLowerCase().includes(q)) && (!book || w.books.some((b) => String(b.id) === book)) && (!tongue.value || w.lang === tongue.value) && fits(w)).sort(SORTS[sort]);
-  total.textContent = shown.length === words.length ? tr`${words.length} 個` : tr`${words.length} 個裡的 ${shown.length} 個`;
+  if (!tab) total.textContent = shown.length === words.length ? tr`${words.length} 個` : tr`${words.length} 個裡的 ${shown.length} 個`;
   list.replaceChildren();
   drawn = 0;
   more();
   list.hidden = !shown.length;
-  tools.hidden = review.hidden = choose.hidden = !words.length;
+  tools.hidden = !words.length;
+  buttons();
   if (picked) mark();
   empty.hidden = !!shown.length;
   if (!shown.length) {
@@ -193,11 +200,33 @@ function when(w) {
 }
 
 // ---- 選取好幾個 ----
+/** 單字、句子換一頁：上面那一排按鈕不動，下面換掉。各自的搜尋、篩選、選取都留著。 */
+async function turn(v) {
+  const next = v ? kept : null;
+  if (next !== tab) document.querySelector('.gr-toast')?.isConnected && toast.hide();
+  tab = next;
+  which.set(v);
+  history.replaceState(null, '', `${location.pathname}${location.search}${v ? '#sentences' : ''}`);
+  for (const n of [tools, batch, list, empty, kept.tools, kept.batch, kept.list, kept.empty]) n.remove();
+  head.append(...(tab ? [kept.tools, kept.batch] : [tools, batch]));
+  end.before(...(tab ? [kept.list, kept.empty] : [list, empty]));
+  (tab ?? { remember }).remember();
+  if (tab) { await script; await kept.load(); } else await load();
+}
+/** 沒有東西就沒有〔複習〕〔選取〕。 */
+function buttons() {
+  review.hidden = choose.hidden = !(tab ? kept.items : words).length;
+  choose.textContent = (tab ? kept.picked : picked) ? tr`取消` : tr`選取`;
+}
+function choosing(on) {
+  const set = on ? new Set() : null;
+  tab ? kept.pick(set) : pick(set);
+  buttons();
+}
 function pick(set) {
   picked = set;
   anchor = null;
   opened = null;
-  choose.textContent = set ? tr`取消` : tr`選取`;
   batch.hidden = !set;
   keepScroll(draw);
 }
@@ -221,7 +250,6 @@ function remember() {
   setOff(undoer, !last, tr`還沒有可以復原的動作`);
   if (last) undoer.title = tr`復原：${last.text}（Ctrl+Z）`;
 }
-remember();
 async function undo() {
   const last = done.pop();
   if (!last) return;
@@ -236,7 +264,7 @@ addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'z') return;
   if (e.target.matches?.('input') || document.querySelector('dialog[open]')) return; // 正在打字時，Ctrl+Z 是復原打的字
   e.preventDefault();
-  undo();
+  tab ? tab.undo() : undo();
 });
 /** 移除一列。用鍵盤按的話，焦點移到下一列的同一顆，可以接著按。 */
 async function drop(w) {
@@ -328,8 +356,8 @@ async function load() {
     empty.replaceChildren(el('p', 'gr-t-sec', tr`讀不到單詞本`), el('p', 'gr-sm', e.code ? e.message : tr`小程式沒有在執行，開啟後重新整理。`));
   }
 }
-load();
-addEventListener('pageshow', (e) => { if (e.persisted) load(); }); // 從書裡按上一頁回來
+turn(location.hash === '#sentences' ? 'sentences' : '');
+addEventListener('pageshow', (e) => { if (e.persisted) (tab ?? { load }).load(); }); // 從書裡按上一頁回來
 
 // 開著這一頁，模型閒著時就會補句子的中文；補好一句就更新
 let again = 0;
@@ -337,6 +365,7 @@ live((e) => {
   if (e.type !== 'answer') return;
   clearTimeout(again);
   again = setTimeout(async () => {
+    if (tab) { if (kept.items.some((s) => !s.zh && !s.same)) kept.load(); return; }
     try { words = await read('/api/words'); } catch { return; }
     const w = words.find((x) => x.id === opened), box = list.querySelector('.w-more');
     if (w && box) fill(w, box);

@@ -42,6 +42,7 @@ WIDE = """() => { const out = [], han = __HAN__, top = [...document.querySelecto
 FREE = {
     ".gr-tree-cat>.gr-node": "分支圖的大類接在〔全部設定〕那條線的右邊；檔案裡只有一類時，沒有別的大類可以對齊",
     ".gr-tree-leaves>.gr-leaf": "底下平均分成幾欄，同一欄的左右緣一樣；只有一類、只有一列多時，中間那一欄沒有別列可以比",
+    ".w-which": "〔單字｜句子〕緊接在「單詞本」後面，標題有多寬由字決定；上下兩列沒有東西跟它同一欄。窄的時候換到自己的一列、靠左",
     ".gr-toast *": "短訊息浮在畫面下方正中央，寬度跟著字變",
     ".cwfm-toolbar-top *,.cwfm-toolbar *,.read-bar *": "閱讀器上下兩條工具列：上面中間那一組對齊書頁，下面整條就是刻度尺、從視窗最左到最右，都不是對齊別的按鈕",
     ".v-acts *,.v-grade *,.v-more *": "複習的答案按鈕置中，跟著卡片",
@@ -275,6 +276,25 @@ PANEL = {"文字": "gr_text", "版面": "gr_layout", "顏色": "gr_color", "翻�
 
 def pages(c, book):
     """每一頁怎麼打開。"""
+    def kept():
+        """收藏了三句：有長的、有問過難在哪裡的、還沒翻好的。"""
+        if c.app.saved.all():
+            return
+        long = "However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered as the rightful property of some one or other of their daughters."
+        for text, shown, zh in (("Nobody opened the green door.", "", ""), ("She was not in a mood to be reasoned with, nor was he in one to reason.", "She did not want to listen.", "這句的中文"),
+                                (long, "The families nearby think he already belongs to one of their daughters.", "這句的中文")):
+            i = c.app.saved.add({"text": text, "title": "A rather long title for a small book", "chapter": "Chapter 1", "lang": "en", "level": "B1", "shown": shown, "zh": zh})["id"]
+        c.app.db.run("UPDATE saved SET why=? WHERE id=?", ("The subject is “this truth”; read what comes after “that” first.\nHere “property” is said as a joke.", i))
+
+    def sentence_card():
+        c.pg.route("**/api/ask/sentence", lambda r: r.fulfill(json={"zh": "這句的中文"}))
+        box = c.js("""() => { const f = [...document.querySelectorAll('foliate-view')].flatMap((v) => [...(v.renderer?.getContents?.() ?? [])]).map((x) => x.doc)[0], o = f.defaultView.frameElement.getBoundingClientRect(), w = f.createTreeWalker(f.body, 4);
+          for (let n = w.nextNode(); n; n = w.nextNode()) { if (n.data.trim().length < 20) continue; const r = f.createRange(); r.setStart(n, 2); r.setEnd(n, 6); const b = r.getBoundingClientRect(), x = b.left + o.left, y = b.top + o.top;
+            if (b.width && x > 20 && x < innerWidth - 60 && y > 60 && y < innerHeight - 160) return [x + 5, y + b.height / 2]; } }""")
+        c.pg.mouse.dblclick(*box)
+        c.pg.locator(".read-card").first.wait_for()
+        c.rest(400)
+
     def go(path):
         c.pg.goto(c.base + path)
         c.rest(700)
@@ -604,6 +624,9 @@ def pages(c, book):
         "其他裝置 家裡的人": lambda: (home(), c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for()),
         "其他裝置 改名": lambda: (c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for(), c.pg.get_by_role("button", name=tr("改名"), exact=True).last.click(), c.js("document.querySelector('dialog[open]').scrollTo(0, 9999)")),
         "單詞本": lambda: go("/words"),
+        "單詞本 句子": lambda: (kept(), go("/"), go("/words#sentences"), c.pg.locator(".w-say").first.click(), c.rest(300)),
+        "單詞本 選取句子": lambda: (kept(), go("/"), go("/words#sentences"), click(tr("選取")), c.rest(200)),
+        "複習 句子": lambda: (kept(), go("/"), go("/review#sentences"), c.pg.keyboard.press("Space"), c.rest(300)),
         "複習": lambda: (c.app.settings.update({"review_way": "read"}), go("/review")),
         "複習 文字": lambda: (c.app.settings.update({"review_way": "read"}), go("/review"), click(tr("文字")), c.rest(200)),
         "單字表 沒有": lambda: (lists(0), go("/review"), click(tr("單字表")), c.rest(300)),
@@ -632,6 +655,7 @@ def pages(c, book):
         "閱讀 書籤卡片": lambda: marked("card"),
         "閱讀 刪除書籤": lambda: marked("delete"),
         "閱讀 匯出書籤": lambda: marked("export"),
+        "閱讀 整句的卡片": lambda: (reading(), LANG == "en" or sentence_card()),   # 母語是英文時，英文書沒有整句的卡片
         "閱讀 搜尋": lambda: search("the"),
         "閱讀 搜尋 找不到": lambda: search("zzyzx"),
         "練單字 書架": lambda: drill("shelf"),
