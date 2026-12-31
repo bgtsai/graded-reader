@@ -86,6 +86,8 @@ LOOK = r"""(FREE) => {
   }
   // 3. 按鈕：字的兩側至少留 6
   for (const b of all.filter((x) => x.matches('input.gr-input'))) if (css(b).borderTopLeftRadius === '0px' || css(b).borderTopWidth !== '0px') say('輸入框跟別的不一樣', b, `圓角 ${css(b).borderTopLeftRadius}、邊框 ${css(b).borderTopWidth}`);
+  // 2b. 按鈕被拉寬、字擠在一邊（書籤卡片的〔刪除〕真的發生過）：字要在正中間
+  for (const b of all.filter((x) => x.matches('.gr-btn') && x.textContent.trim() && !x.querySelector('*'))) { const t = document.createRange(); t.selectNodeContents(b); const r = t.getBoundingClientRect(), q = box(b), off = Math.abs(r.left + r.right - q.left - q.right) / 2; if (off > 4) say('字不在按鈕中間', b, `偏 ${off.toFixed(0)}`); }
   for (const b of all.filter((x) => x.matches('.gr-btn,.gr-pill') && !(document.documentElement.lang === 'eo' && (css(x).textOverflow === 'ellipsis' || x.querySelector(':scope>.gr-line1'))))) { const free = (box(b).width - width(b)) / 2; if (free < 6) say('按鈕太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
   // 4. 字被切掉：放不下又沒有「…」
   for (const e of all) {
@@ -847,6 +849,7 @@ def run(c):
         ("設定 語言", "國旗沒有跟名稱對齊", "() => document.querySelectorAll('.gr-flag').forEach((e) => { e.style.marginTop = '0'; })"),
         ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
+        ("閱讀 書籤卡片", "字不在按鈕中間", "() => { const e = document.querySelector('.cwfm-card-actions .gr-end'); e.style.flex = '1 1 0'; e.style.display = 'flex'; e.style.justifyContent = 'flex-end'; }"),
         ("單詞本", "被蓋住點不到", "() => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;z-index:99'; document.body.append(e); }"),
     ]:
         if ONLY and name not in opens:   # 只看幾頁時，別頁的反證跳過

@@ -403,7 +403,7 @@
 .gr-sm.gr-two{min-height:calc(var(--gr-lh-sm)*2)}
 .gr-acts{display:flex;gap:var(--gr-s2);margin-top:var(--gr-s3)}
 .gr .gr-acts>.gr-icon,.gr.gr-card .gr-acts>.gr-icon{color:var(--gr-dim)} /* 難得用到的（回報）：小圖示、灰色，不跟主要的那一顆搶 */
-.gr-acts>.gr-end{display:flex;align-items:center;justify-content:flex-end;gap:var(--gr-s2);flex:1 1 0;min-width:0} /* 存起來的那一顆固定在右下角，其他的在左邊 */
+.gr-acts>div.gr-end{display:flex;align-items:center;justify-content:flex-end;gap:var(--gr-s2);flex:1 1 0;min-width:0} /* 存起來的那一顆固定在右下角，其他的在左邊 */
 @media (max-width:560px){ /* 手機一列剛好四顆：平均分滿，左右都切齊 */
  html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4),html:not([data-wide]) .gr .gr-acts>.gr-btn:first-child:nth-last-child(4)~.gr-btn{flex:0 0 calc((100% - var(--gr-s2)*3)/4);width:auto} /* 其中一顆藏起來時其他的不變寬，才對得到上面的左右各半 */
 }
