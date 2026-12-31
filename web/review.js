@@ -1,4 +1,5 @@
 // 複習：一次一張。〔認字〕看書裡那一句想意思，〔拼字〕看中文把字打出來；答完自己評忘了、有點難、記得。〔短文〕在 story.js，〔句子〕在 read-sentences.js。
+import { places } from './places.js';
 import { btn, el, ipa, seg, setOff, stepper, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
@@ -26,16 +27,19 @@ followScheme(document.body);
 voice();
 
 // ---- 上方 ----
-const head = el('header'), top = el('div', 'v-line'), tools = el('div', 'v-line'), left = el('span', 'gr-sm'), places = el('div', 'v-places'), body = el('div');
+const head = el('header'), top = el('div', 'v-line v-top'), tools = el('div', 'v-line'), left = el('span', 'gr-sm'), there = el('div', 'v-places'), body = el('div');
 left.setAttribute('role', 'status');
 const back = btn(tr`上一題`, () => (way === 'sentences' ? reading.undo() : undo()));
 left.classList.add('v-count');
-top.append(el('h1', 'gr-t-page', tr`複習`), left, back, places);
 const plan = btn(tr`短文設定`, () => openStorySettings({ sorry, onClose: (changed) => { if (changed && way === 'story' && !aside) story.look(true); } })); // 只有短文才有，放在最裡面
 const listed = btn(tr`單字表`, () => lists());
 // 單字表、每天總共幾個字：跟句子無關
 const suit = () => { plan.hidden = way !== 'story'; listed.hidden = way === 'sentences'; for (const n of daily?.row ?? []) n.hidden = listed.hidden; back.textContent = listed.hidden ? tr`上一句` : tr`上一題`; };
-places.append(plan, listed, btn(tr`書架`, () => { location.href = '/'; }), btn(tr`單詞本`, () => { location.href = way === 'sentences' ? '/words#sentences' : '/words'; })); // 〔上一題〕會藏起來，放在最裡面，右邊幾顆才不會動
+back.classList.add('v-undo');
+plan.classList.add('v-plan');
+listed.classList.add('v-listed');
+top.append(el('h1', 'gr-t-page', tr`複習`), left, back, plan, listed, there); // 〔上一題〕〔短文設定〕會藏起來，放在最裡面，右邊幾顆不會動
+there.append(...places('review', { words: () => (way === 'sentences' ? '/words#sentences' : '/words') }).all);
 const ways = seg([['read', tr`認字`], ['type', tr`拼字`], ['story', tr`短文`], ['sentences', tr`句子`]], way, (v) => {
   const other = ['story', 'sentences'].some((x) => (way === x) !== (v === x));
   way = v;

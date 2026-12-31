@@ -814,7 +814,7 @@ def options(c):
     app.settings.update({"story_genres": [], "story_size": "medium", "story_ahead": True, "review_way": "read"})
     pg.reload()
     c.until("document.querySelector('.gr-seg [aria-pressed=true]')?.textContent === '認字'", 5)
-    ok("〔短文設定〕只在短文出現", js("[...document.querySelectorAll('.v-places button')].map((b) => [b.textContent, b.hidden])") == [["短文設定", True], ["單字表", False], ["書架", False], ["單詞本", False]], js("[...document.querySelectorAll('.v-places button')].map((b) => [b.textContent, b.hidden])"))
+    ok("〔短文設定〕只在短文出現", js("[...document.querySelectorAll('.v-plan,.v-listed')].map((b) => [b.textContent, b.hidden])") == [["短文設定", True], ["單字表", False]], js("[...document.querySelectorAll('.v-plan,.v-listed')].map((b) => [b.textContent, b.hidden])"))
     pg.get_by_role("button", name="短文", exact=True).click()
     pg.get_by_role("button", name="短文設定").click()
     box = pg.locator("dialog")

@@ -369,7 +369,7 @@ export class StoryPage {
       from.append(said, ...(w.seen.zh ? [el('div', 'gr-sm', homeText(w.seen.zh))] : []), el('div', 'gr-sm', [w.seen.title, w.seen.chapter].filter(Boolean).join('　')));
       card.node.append(from);
     }
-    const choose = el('div', 'gr-sec'), set = (v) => { this.mark(n, v); card.close(); }, says = (v) => (v === 'known' ? tr`不再考` : v === 'remove' ? tr`從單詞本拿掉` : wait(w.next[v]));
+    const choose = el('div', 'gr-sec'), set = (v) => { this.mark(n, v); card.close(); }, says = (v) => (v === 'known' ? tr`不再考` : v === 'remove' ? tr`從單詞本移除` : wait(w.next[v]));
     const one = seg(PICKS.slice(0, 3), now, set), two = el('div', 'gr-acts gr-thirds');
     one.node.classList.add('gr-full');
     for (const [v, text] of PICKS.slice(3)) { const b = btn(text, () => set(v)); b.setAttribute('aria-pressed', String(v === now)); two.append(b); }

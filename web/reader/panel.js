@@ -349,7 +349,7 @@ export class Panel {
     parent.append(el('div', 'gr-sm', tr`兩欄時封面自己一頁，後面跨頁的圖才對得起來。`));
     const go = btn('', () => Promise.resolve(window.__cwfm.toggleInsertHere?.()).then(look).catch((e) => console.error('[gr] 補空白頁', e)));
     this.row(parent, tr`這一頁前面補一頁`, go);
-    const look = () => { const x = window.__cwfm.insertState?.() ?? { can: false, has: false }; go.textContent = x.has ? tr`拿掉` : tr`補一頁`; setOff(go, !x.can, tr`這裡不能補`); };
+    const look = () => { const x = window.__cwfm.insertState?.() ?? { can: false, has: false }; go.textContent = x.has ? tr`移除` : tr`補一頁`; setOff(go, !x.can, tr`這裡不能補`); };
     mod.onMove(() => setTimeout(look));
     look();
     this.redraw.push(() => { front.set(mod.blank.front()); look(); });

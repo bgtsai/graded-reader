@@ -273,7 +273,7 @@ def shelf(c):
     ok("回收桶列出來，寫剩幾天", says("My Own File") and says("剩 30 天") and says("1 本，放 30 天後刪掉書檔"), js("document.querySelector('dialog')?.innerText"))
     c.rest(300)
     c.shot("1b_bin")
-    d.get_by_role("button", name="還原 My Own File", exact=True).click()
+    d.get_by_role("button", name="復原 My Own File", exact=True).click()
     ok("還原：回到書架、桶子空了", says("回收桶是空的") and until("/My Own File/.test(document.querySelector('.s-part').innerText)"))
     pg.keyboard.press("Escape")
     out("My Own File").click()
@@ -285,7 +285,7 @@ def shelf(c):
     d.get_by_role("button", name="取消", exact=True).click()
     ok("取消就不刪", says("1 本，放") and len(c.app.books.removed()) == 1)
     d.get_by_role("button", name="清空", exact=True).click()
-    d.get_by_role("button", name="刪除", exact=True).click()
+    d.get_by_role("button", name="永久刪除", exact=True).click()
     ok("清空：書檔刪掉", says("回收桶是空的") and not c.app.books._file(own).exists() and "My Own File" not in mine())
     pg.keyboard.press("Escape")
 

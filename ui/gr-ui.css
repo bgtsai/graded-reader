@@ -634,6 +634,8 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr-set-name{font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm)}
 .gr .gr-seg.gr-live>button{border:0;background:none;font-size:var(--gr-fs)}
 .gr .gr-seg.gr-live>button[aria-pressed="true"]{background:var(--gr-raise);box-shadow:var(--gr-raise-sh)}
+/* 現在這一頁（書架、單詞本、複習的那三格）：按下去的樣子 */
+.gr .gr-btn[aria-current="page"]{background:var(--gr-track);box-shadow:inset 0 0 0 1px var(--gr-line);cursor:default}
 /* 閱讀頁的側邊面板：目錄與搜尋（web/reader/aside.js）。樹與書籤的位置是閱讀器排的，一層縮進 24 */
 .gr .gr-seg .cwfm-chip-count{margin-left:var(--gr-s1);font-size:var(--gr-fs-sm);color:var(--gr-dim)}
 .gr .gr-none{padding:var(--gr-s3) var(--gr-s4)}.gr .gr-found-list .gr-none{padding:var(--gr-s3) 0}

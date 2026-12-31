@@ -586,7 +586,7 @@ def pages(c, book):
         "書架 收起來": lambda: (tucked("read", "grade", "own"), go("/"), c.rest(200), tucked()),
         "書架 浮出的卡片": lambda: (queued(), tucked("read", "grade", "state", "own", "zh"), go("/"), out(), tucked()),
         "書架 浮出的卡片 右邊": lambda: (queued(), tucked("grade", "state", "own", "zh"), go("/"), out(1), tucked()),
-        "書架 通用設定": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").first.click(), c.rest(400)),
+        "書架 通用設定": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").first.click(), c.pg.locator(".s-usual").first.wait_for(), c.rest(300)),
         "書架 顯示什麼": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").last.click(), c.rest(300)),
         "書架 排隊": lambda: (queued(), go("/"), c.until("document.querySelectorAll('.gr-trio-now[aria-disabled=\"false\"]').length > 1"), c.pg.locator('.gr-trio-now[aria-disabled="false"]').nth(1).click(), c.rest(300)),  # 下一頁才復原，量的時候要還在排
         "書架 模型狀態": lambda: (queued(), go("/"), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),

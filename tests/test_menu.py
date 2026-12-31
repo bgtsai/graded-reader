@@ -1,4 +1,4 @@
-"""自己做的下拉選單（gr-ui.js 的 openMenu）、〔設定〕六類、書架的深淺色。
+"""自己做的下拉選單（gr-ui.js 的 openMenu）、〔設定〕七類、書架的深淺色。
 python3 tests/test_menu.py [引擎…] [--shots 資料夾] [--mutants]"""
 import io
 import os
@@ -110,7 +110,7 @@ def settings(c):
     here = "[...document.querySelectorAll('.gr-sides-pane')].filter((e) => e.checkVisibility()).map((e) => e.querySelector('h3').textContent).join()"
     ok("網址直接打開那一類", until(f"{here} === '模型'"), js(here))
     names = js("[...document.querySelectorAll('.gr-sides-item')].map((e) => e.textContent)")
-    ok("六類", names == ["語言", "一般", "書庫", "模型", "資料", "關於"], names)
+    ok("七類", names == ["通用設定", "語言", "一般", "書庫", "模型", "資料", "關於"], names)
     size = js("(() => { const r = document.querySelector('dialog').getBoundingClientRect(); return [r.width, r.height]; })()")
     pick = lambda t: pg.locator(".gr-sides-item", has_text=t).click()
     for t in names:
@@ -119,7 +119,7 @@ def settings(c):
         c.shot(f"set_{t}")
     # 對話框裡的選單
     pick("語言")
-    pg.locator("dialog select").first.click()
+    pg.locator("dialog select:visible").first.click()
     ok("對話框裡的清單在對話框裡、看得到", js(f"!!{LIST}.closest('dialog') && {LIST}.contains(document.elementFromPoint({LIST}.getBoundingClientRect().left + 20, {LIST}.getBoundingClientRect().top + 20))"))
     pg.keyboard.press("Escape")
     c.rest(100)
@@ -131,7 +131,7 @@ def settings(c):
     press("深色")
     ok("深色：馬上換", js(dark))
     pick("語言")
-    pg.locator("dialog select").first.click()
+    pg.locator("dialog select:visible").first.click()
     ok("深色時清單也是深的", js(f"getComputedStyle({LIST}).backgroundColor === getComputedStyle(document.querySelector('dialog')).backgroundColor"))
     c.shot("menu_dark")
     pg.keyboard.press("Escape")
@@ -144,12 +144,19 @@ def settings(c):
     ok("記住選的是哪一個", until("document.querySelector('[aria-label=書架的顏色] [aria-pressed=true]')?.textContent === '深色'"))
     press("跟著書")
     ok("跟著書：回到上次讀書的", not js(dark) and js("localStorage.getItem('gr-shelf-scheme')") is None)
+    # 找設定：打字就列出在哪一類，按了到那一項
+    pg.goto(c.base + "/")
+    pg.locator(".s-head").get_by_role("button", name="設定", exact=True).click()
+    pg.get_by_label("找設定").fill("改寫紀錄")
+    ok("找設定：找得到在哪一類", js("[...document.querySelectorAll('.gr-hit')].map((e) => e.innerText.replace('\\n', '｜'))") == ["改寫紀錄｜資料"], js("[...document.querySelectorAll('.gr-hit')].map((e) => e.innerText)"))
+    pg.get_by_label("找設定").press("Enter")
+    ok("按了就到那一類", until("document.querySelector('.gr-sides-item[aria-current=true]').dataset.at === 'data'"))
     # 窄的：先列分類，點進去，再回來
     pg.set_viewport_size({"width": 390, "height": 760})
     pg.goto(c.base + "/")
     pg.locator(".s-head").get_by_role("button", name="設定", exact=True).click()
     pg.wait_for_selector("dialog[open]")
-    ok("窄的：先只有分類", until("document.querySelectorAll('.gr-sides-item').length === 6") and not js("document.querySelector('.gr-sides-room').checkVisibility()"))
+    ok("窄的：先只有分類", until("document.querySelectorAll('.gr-sides-item').length === 7") and not js("document.querySelector('.gr-sides-room').checkVisibility()"))
     c.shot("narrow_list")
     pick("書庫")
     ok("點進去看內容", js(here) == "書放在哪裡" and not js("document.querySelector('.gr-sides-nav').checkVisibility()"), js(here))

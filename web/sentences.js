@@ -279,7 +279,7 @@ export class SentenceTab {
       sure(false);
       rows.hidden = !gone.length;
       rows.replaceChildren(...gone.map((s) => {
-        const li = el('li'), item = el('div', 'gr-item'), what = el('div', 'w-gone'), days = Math.max(1, Math.ceil((s.until - Date.now() / 1000) / 86400)), again = btn(tr`還原`, () => act('restore', [s.id]));
+        const li = el('li'), item = el('div', 'gr-item'), what = el('div', 'w-gone'), days = Math.max(1, Math.ceil((s.until - Date.now() / 1000) / 86400)), again = btn(tr`復原`, () => act('restore', [s.id]));
         what.append(el('span', 'w-mean', s.text), el('span', 'gr-sm', tr`剩 ${days} 天`));
         item.append(what, again);
         li.append(item);

@@ -5,6 +5,7 @@ import { api } from './reader/store.js';
 import { live } from './live.js';
 import { openLan } from './lan.js';
 import { openProgram } from './program.js';
+import { places } from './places.js';
 import { saidBefore } from './setfile.js';
 import { prepAll } from './prep.js';
 import { opensPlain } from './plain.js';
@@ -42,9 +43,8 @@ file.hidden = true;
 const openBtn = btn(tr`加入書籍`, () => file.click());
 const others = btn(tr`其他裝置`, () => settings(openLan)); // 只有在電腦上才有
 others.hidden = true;
-const review = btn(tr`複習`, () => { location.href = '/review'; });
-const countReview = () => api('GET', '/api/review/count').then(({ due, new: fresh }) => { review.textContent = due + fresh ? tr`複習 ${due + fresh}` : tr`複習`; }).catch(() => {}); // 只是按鈕上的數字；換頁時會被瀏覽器切斷
-top.append(el('h1', 'gr-t-page', tr`書架`), half('s-c3', openBtn), half('s-c2', review, btn(tr`單詞本`, () => { location.href = '/words'; })), half('s-c1', others, btn(tr`設定`, () => settings())), file);
+const go = places('shelf'), countReview = go.count;
+top.append(el('h1', 'gr-t-page', tr`書架`), half('s-c3', others, openBtn), half('s-c2', btn(tr`設定`, () => settings()), go.all[0]), half('s-c1', go.all[1], go.all[2]), file); // 〔其他裝置〕會藏起來，放在最裡面
 openBtn.classList.add('s-add');
 others.classList.add('s-others');
 const find = el('input', 'gr-input s-find');
@@ -312,14 +312,13 @@ const choose = (b) => settings((o) => openReady(b, { ...o, prep: () => prep, her
 const whole = prepAll(took, (text) => toast.say(text));
 const bin = btn(tr`回收桶`, () => openBin());
 /** 通用設定：每種語言的書平常看哪一級、對照時左右放什麼。沒有單獨改過的書都照這裡。 */
-const usual = btn(tr`通用設定`, () => openUsual());
-async function openUsual() {
-  if (document.querySelector('dialog[open]')) return;
-  const box = dialog(tr`通用設定`), list = el('ul', 'gr-list gr-open'), said = el('div', 'gr-sm gr-is-bad');
+const usual = btn(tr`通用設定`, () => settings(openProgram, 'usual'));
+/** 〔設定〕裡的「通用設定」那一類。 */
+async function usualPart(box) {
+  const list = el('ul', 'gr-list gr-open'), said = el('div', 'gr-sm gr-is-bad');
   said.setAttribute('role', 'status');
   said.hidden = true;
-  let values;
-  try { ({ values } = await api('GET', '/api/settings')); } catch (e) { toast.say(e.message); return; }
+  const { values } = await api('GET', '/api/settings');
   const save = (d) => api('PUT', '/api/settings', d).then(() => { said.hidden = true; }).catch((e) => { said.textContent = e.message; said.hidden = false; });
   list.append(...packs.map((p) => {
     const li = el('li', 'gr-block'), row = el('div', 's-usual'), info = langs.find((l) => l.code === p.code);
@@ -353,8 +352,7 @@ async function openUsual() {
     li.append(named(flag(info?.flag ?? '', p.code), p.name), row);
     return li;
   }));
-  box.node.append(el('div', 'gr-sm', tr`沒有單獨改過的書都照這裡，改了就跟著變；做好的都留著。在書架上圈別的難度，或在書裡換難度，只改那一本。`), list, el('div', 'gr-sm', tr`左頁、右頁是對照的時候放什麼。在書裡換左右，也是改這裡。要多一種語言，到〔設定〕的「語言」勾選。`), said);
-  box.open();
+  box.append(el('div', 'gr-sm', tr`沒有單獨改過的書都照這裡，改了就跟著變；做好的都留著。在書架上圈別的難度，或在書裡換難度，只改那一本。`), list, el('div', 'gr-sm', tr`左頁、右頁是對照的時候放什麼。在書裡換左右，也是改這裡。要多一種語言，到〔設定〕的「語言」勾選。`), said);
 }
 const showing = btn(tr`顯示`, () => openShows());
 showing.setAttribute('aria-label', tr`書卡上要顯示什麼`);
@@ -488,7 +486,7 @@ async function openBin() {
     else if (!ask) line.replaceChildren(el('span', 'gr-sm', tr`${gone.length} 本，放 30 天後刪掉書檔`), ...(here ? [clear] : []));
     else {
       const acts = el('div', 'gr-row'), no = btn(tr`取消`, () => { sure(false); clear.focus(); });
-      acts.append(btn(tr`刪除`, () => act('DELETE', '/api/shelf/removed')), no);
+      acts.append(btn(tr`永久刪除`, () => act('DELETE', '/api/shelf/removed')), no);
       line.replaceChildren(el('span', '', tr`刪掉這 ${gone.length} 本的書檔？`), acts);
       no.focus();
     }
@@ -508,8 +506,8 @@ async function openBin() {
       img.src = `/api/books/${b.id}/cover`;
       text.append(el('div', 'gr-line1', b.title), el('div', 'gr-sm gr-line1', [authors(b.author), tr`剩 ${days} 天`].filter(Boolean).join('　')));
       what.append(img, text);
-      const again = btn(tr`還原`, () => act('POST', `/api/shelf/${b.id}/restore`));
-      again.setAttribute('aria-label', tr`還原 ${b.title}`);
+      const again = btn(tr`復原`, () => act('POST', `/api/shelf/${b.id}/restore`));
+      again.setAttribute('aria-label', tr`復原 ${b.title}`);
       item.append(what, again);
       li.append(item);
       return li;
@@ -585,7 +583,7 @@ async function settings(open = openProgram, at) {
   if (opening || document.querySelector('dialog[open]')) return;
   opening = true;
   const onClose = () => { program = null; };
-  try { program = open === openLan ? await openLan(onClose) : await open({ at, onLibrary: loadAll, engine: () => engine, prep: () => prep, onClose }); } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); }
+  try { program = open === openLan ? await openLan(onClose) : await open({ at, usual: usualPart, onLibrary: loadAll, engine: () => engine, prep: () => prep, onClose }); } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); }
   opening = false;
 }
 

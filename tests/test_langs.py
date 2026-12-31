@@ -233,7 +233,7 @@ def english(c, en, eo):
     got = js("(() => { const f = window.__gr.flow; return [f.want, f.settings.compare_right, f.pack.same, [...document.querySelectorAll('#read-pick-0-lang option')].some((b) => b.textContent === 'English')]; })()")
     ok("書就是母語寫的：不看翻譯，換成改寫，選單裡也沒有自己的語言", got == ["rewrite", "original", True, False], got)
     ok("原本的設定不動", app.settings.get("mode") == "zh" and app.settings.get("compare_right") == "zh", app.settings.get("mode"))
-    ok("畫面上沒有中文", not js("[...document.querySelectorAll('.gr,.cwfm-toolbar-top')].some((e) => /[\u4e00-\u9fff]/.test(e.textContent.replaceAll('繁體中文', '').replaceAll('日本語', '')))"))  # 語言的名稱一律用自己的寫法
+    ok("畫面上沒有中文", not js("[...document.querySelectorAll('.gr *,.cwfm-toolbar-top *')].filter((e) => !e.children.length && !e.closest('[data-user]') && !e.textContent.includes('霞鶩文楷')).some((e) => /[\u4e00-\u9fff]/.test(e.textContent.replaceAll('繁體中文', '').replaceAll('日本語', '')))"))  # 語言的名稱一律用自己的寫法
     c.open(eo)
     c.until("window.__gr.flow.zh && document.querySelector('.read-center')")
     got = js("(() => { const f = window.__gr.flow; return [f.want, f.pack.tag, f.pack.same]; })()")

@@ -1,5 +1,6 @@
-// 程式設定（在選書頁）：語言、一般、書庫、模型、資料、關於六類。
+// 程式設定（在選書頁）：通用設定、語言、一般、書庫、模型、資料、關於七類；打字可以找。
 import { btn, dialog, el, seg, sides, stepper, toggle } from '/ui/gr-ui.js';
+import { finder, pointOut, settingsIn } from '/ui/gr-form.js';
 import { tr } from '/ui/text.js';
 import { about } from './about.js';
 import { api } from './reader/store.js';
@@ -16,8 +17,10 @@ import { setShelfScheme, shelfScheme } from './theme.js';
 import { setfileRows } from './setfile.js';
 import { showTips } from './tips.js';
 
-/** at＝直接打開哪一類（網址 /#set=model）。onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
-export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
+const CATS = [['usual', tr`通用設定`], ['language', tr`語言`], ['general', tr`一般`], ['library', tr`書庫`], ['model', tr`模型`], ['data', tr`資料`], ['about', tr`關於`]];
+
+/** at＝直接打開哪一類（網址 /#set=model）。usual(元素)＝把通用設定畫進去；onLibrary()：書庫換了；engine()：現在的模型狀態。回傳 { event } 讓外面把小程式推來的事件交給它。 */
+export async function openProgram({ at, usual, onLibrary, engine, prep, onClose }) {
   const [from, { spec, here }] = await Promise.all([Sources.load(), api('GET', '/api/settings')]), { values, status } = from, { nas } = status; // nas＝跑在沒有螢幕的主機上：模型、更新、搬資料這些用不到
   const family = here ? (await api('GET', '/api/lan')).people.filter((p) => !p.until) : [];
   const live = {}, models = el('div');
@@ -25,7 +28,7 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   const box = dialog(tr`設定`, () => { live.event = null; onClose?.(); });
   box.node.classList.add('s-set');
   // 其他裝置只看得到兩三段，不分類，直接往下捲
-  const side = here && sides(box, [['language', tr`語言`], ['general', tr`一般`], ['library', tr`書庫`], ['model', tr`模型`], ['data', tr`資料`], ['about', tr`關於`]], at);
+  const side = here && sides(box, CATS, at);
   const part = (kind, title, note) => {
     const sec = el('div', 'gr-sec');
     sec.append(el('h3', 'gr-t-sec', title));
@@ -33,6 +36,9 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
     (side ? side.pane(kind) : box.node).append(sec);
     return sec;
   };
+
+  // ---- 通用設定 ----
+  if (usual) await usual(part('usual', tr`書用什麼打開`));
 
   // ---- 顏色 ----
   const look = part('general', tr`顏色`), scheme = seg([['book', tr`跟著書`], ['light', tr`淺色`], ['dark', tr`深色`]], shelfScheme(), setShelfScheme);
@@ -134,6 +140,10 @@ export async function openProgram({ at, onLibrary, engine, prep, onClose }) {
   about((title) => part('about', title), status, () => { box.close(); showTips(values); });
   if (status.dictionary_error) part('about', tr`詞典`).append(el('div', 'gr-sm gr-is-bad', status.dictionary_error));
 
+  if (side) {
+    const all = (pane) => [...[...pane.querySelectorAll('.gr-sec>h3')].map((node) => ({ name: node.textContent, node })), ...settingsIn(pane)]; // 段的標題、裡面的每一項
+    finder(side.nav, tr`找設定`, () => CATS.flatMap(([key, where]) => all(side.pane(key)).filter(({ node }) => !node.closest('[hidden]:not(.gr-sides-pane)')).map(({ name, node }) => ({ name, where, words: node.closest('.gr-sec')?.querySelector('h3')?.textContent ?? '', open: () => { side.go(key); pointOut(node); } }))));
+  }
   box.open();
   return live;
 }

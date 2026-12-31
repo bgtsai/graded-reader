@@ -1,4 +1,5 @@
 // 單詞本：清單、搜尋、依書篩選、排序；點開看每次點的句子。〔句子〕那一頁在 sentences.js，上面那一排按鈕兩頁共用。
+import { places } from './places.js';
 import { btn, dialog, el, icon, ipa, level, seg, setOff, toaster } from '/ui/gr-ui.js';
 import { locale, tr } from '/ui/text.js';
 import { api } from './reader/store.js';
@@ -38,20 +39,21 @@ followScheme(document.body);
 // ---- 上方 ----
 const head = el('header', 'w-head'), top = el('div', 'gr-cells'), tools = el('div', 'gr-cells w-tools');
 const total = el('span', 'gr-sm');
-const review = btn(tr`複習`, () => { location.href = tab ? tab.review : '/review'; }), choose = btn(tr`選取`, () => choosing(!(tab ?? { picked }).picked));
+const go = places('words', { review: () => tab?.review }), choose = btn(tr`選取`, () => choosing(!(tab ?? { picked }).picked));
 const undoer = btn(tr`復原`, () => (tab ? tab.undo() : undo())), bin = btn(tr`回收桶`, () => (tab ? tab.openBin() : openBin()));
-const title = el('h1', 'gr-t-page w-title', tr`單詞本`), shelf = btn(tr`書架`, () => { location.href = '/'; });
+const title = el('h1', 'gr-t-page w-title', tr`單詞本`);
 const which = seg([['', tr`單字`], ['sentences', tr`句子`]], '', (v) => turn(v));
 which.node.classList.add('gr-slim', 'gr-full', 'w-which');
 total.classList.add('w-total');
 which.node.setAttribute('aria-label', tr`單字或句子`);
 const out = btn(tr`匯出`, () => openExport({ what: ['words', 'sentences'] }));
-top.append(title, which.node, total, shelf, undoer, bin, out, review, choose);
-[choose, review, out, bin, undoer, shelf].forEach((b, i) => b.classList.add(`w-r${i + 1}`)); // 從右邊數第幾格，藏起來一顆別的也不會動
+top.append(title, which.node, total, undoer, bin, out, choose, ...go.all);
+go.count();
+[...[...go.all].reverse(), choose, out, bin, undoer].forEach((b, i) => b.classList.add(`w-r${i + 1}`)); // 從右邊數第幾格，藏起來一顆別的也不會動
 if (from) {
   const back = btn(tr`回到書裡`, () => { location.href = `/read/${from}`; });
-  back.classList.add('w-r7');
-  top.classList.add('w-seven');
+  back.classList.add('w-r8');
+  top.classList.add('w-eight');
   top.append(back);
 }
 const find = el('input', 'gr-input w-find');
@@ -217,7 +219,7 @@ async function turn(v) {
 }
 /** 沒有東西就沒有〔複習〕〔選取〕。 */
 function buttons() {
-  review.hidden = choose.hidden = !(tab ? kept.items : words).length;
+  choose.hidden = !(tab ? kept.items : words).length;
   choose.textContent = (tab ? kept.picked : picked) ? tr`取消` : tr`選取`;
 }
 function choosing(on) {
@@ -325,8 +327,8 @@ async function openBin() {
     rows.replaceChildren(...gone.map((w) => {
       const li = el('li'), item = el('div', 'gr-item'), what = el('div', 'w-gone'), days = Math.max(1, Math.ceil((w.until - Date.now() / 1000) / 86400));
       what.append(el('span', 'w-word', w.word), el('span', 'w-mean', w.zh), el('span', 'gr-sm', tr`剩 ${days} 天`));
-      const again = btn(tr`還原`, () => act('restore', [w.id]));
-      again.setAttribute('aria-label', tr`還原 ${w.word}`);
+      const again = btn(tr`復原`, () => act('restore', [w.id]));
+      again.setAttribute('aria-label', tr`復原 ${w.word}`);
       item.append(what, again);
       li.append(item);
       return li;

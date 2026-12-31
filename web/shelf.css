@@ -31,14 +31,15 @@ html,body{margin:0;min-height:100%}
  .shelf .s-mine>.s-said{grid-row:3;grid-column:1}
  .s-find{grid-column:1/-1}
 }
-/* 手機：兩本書寬、四格。設定與單詞本這些剛好一列，其他的兩格兩格放 */
+/* 手機：兩本書寬、四格。〔其他裝置〕與書架、單詞本、複習剛好一列，其他的兩格兩格放 */
 @media (max-width:560px){
  .shelf :is(.s-top,.s-heads,.s-turn,.s-foot) .gr-btn,.shelf :is(.s-top,.s-heads,.s-turn) .gr-input{width:100%;min-width:0}
- .s-top>h1{grid-row:1;grid-column:1/6}
- .s-top>.s-c1>:first-child{grid-area:1/7}
- .s-top>.s-c3>:only-child{grid-area:2/1}
- .s-top>.s-c2>:first-child{grid-area:2/3}
- .s-top>.s-c2>:last-child{grid-area:2/5}
+ .s-top>h1{grid-row:1;grid-column:1/5}
+ .s-top>.s-c3>:first-child{grid-area:2/1}
+ .s-top>.s-c3>:last-child{grid-area:1/5}
+ .s-top>.s-c2>:first-child{grid-area:1/7}
+ .s-top>.s-c2>:last-child{grid-area:2/3}
+ .s-top>.s-c1>:first-child{grid-area:2/5}
  .s-top>.s-c1>:last-child{grid-area:2/7}
  .shelf .s-mine>.s-said{grid-row:4;grid-column:1/4}
  .s-mine>.s-c3>:first-child{grid-area:2/1}

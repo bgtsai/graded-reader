@@ -601,7 +601,7 @@ def row_acts(c):
     box.wait_for()
     ok("回收桶：最近移除的在前、寫剩幾天", names()[-2:] == [all_[1], all_[0]] and "剩 30 天" in box.inner_text(), box.inner_text())
     c.shot("12_bin")
-    box.get_by_role("button", name=f"還原 {all_[0]}").click()
+    box.get_by_role("button", name=f"復原 {all_[0]}").click()
     ok("還原一個", c.until(f"document.querySelectorAll('.w-row').length === {len(all_) - 1} && document.querySelectorAll('dialog .w-word').length === 1", 3) and all_[0] in {w["word"] for w in app.words.all()})
     box.get_by_role("button", name="清空").click()
     ok("清空先問一次", "救不回來" in box.inner_text() and len(app.words.removed()) == 1, box.inner_text())

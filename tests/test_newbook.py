@@ -120,7 +120,7 @@ def steps(c):
     said = lambda: js("document.querySelector('.r-left')?.textContent")
     opened = lambda: (pg.locator(".gr-trio-set").first.click(), c.until("document.querySelector('.r-left')?.textContent"))
     opened()
-    ok("還沒有做好的：不能按、講原因", c.until("/還沒有做好的/.test(document.querySelector('.r-left').textContent)") and pg.locator("dialog").get_by_role("button", name="另存", exact=True).get_attribute("aria-disabled") == "true", said())
+    ok("還沒有做好的：不能按、講原因", c.until("/還沒有做好的/.test(document.querySelector('.r-left').textContent)") and pg.locator("dialog").get_by_role("button", name="匯出", exact=True).get_attribute("aria-disabled") == "true", said())
     pg.keyboard.press("Escape")
     model, version = app.engine.model, lambda k: app.prompts.version(k, PAIR)
     app.rewriter.store.save("x", "B1", model, version("B1"), ["x"])
@@ -140,7 +140,7 @@ def steps(c):
         out.write_bytes(pg.request.get(f"{c.base}/api/books/{book}/newbook/BOTH.epub").body())
     else:
         with pg.expect_download() as d:
-            pg.locator("dialog").get_by_role("button", name="另存", exact=True).click()
+            pg.locator("dialog").get_by_role("button", name="匯出", exact=True).click()
         ok("檔名是書名加種類", d.value.suggested_filename == "Rich（英中對照）.epub", d.value.suggested_filename)
         d.value.save_as(out)
     with nb.Epub(out) as e:

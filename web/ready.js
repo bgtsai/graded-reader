@@ -313,7 +313,7 @@ const LOOK_MS = 5000; // 對話框開著時，多久重數一次還有幾段沒�
 /** 另存成 EPUB：把做好的放回原本的書，存成新的一本。 */
 function saveAs(book, prep) {
   const node = el('section', 'gr-sec'), row = el('div', 'gr-row'), pick = el('select', 'gr-input gr-w3 r-kind'), note = el('div', 'gr-sm gr-two r-left');
-  const go = btn(tr`另存`, () => {
+  const go = btn(tr`匯出`, () => {
     const a = el('a');
     a.href = `/api/books/${book.id}/newbook/${pick.value}.epub`;
     a.download = '';
@@ -326,7 +326,7 @@ function saveAs(book, prep) {
   pick.setAttribute('aria-label', tr`要存哪一種`);
   pick.addEventListener('change', () => { own = true; busy = 0; say(); });
   row.append(pick, go);
-  node.append(el('h3', 'gr-t-sec', tr`另存成 EPUB`), row, note);
+  node.append(el('h3', 'gr-t-sec', tr`匯出 EPUB`), row, note);
   function say() {
     const has = !!pick.value;
     setOff(go, !has, tr`還沒有做好的可以存`);
