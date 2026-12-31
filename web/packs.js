@@ -1,4 +1,4 @@
-// 〔設定〕的「語言」：勾選要用的、選我的語言、每種平常看哪一級、裝別人做的語言包。第一次使用也用這裡的清單。
+// 〔設定〕的「語言」：勾選要用的、選我的語言、裝別人做的語言包。每種平常看哪一級在「通用設定」。第一次使用也用這裡的清單。
 import { btn, el, flag, icon, named, setOff, toggle } from '/ui/gr-ui.js';
 import { joined, tr } from '/ui/text.js';
 import { langName } from './ready.js';
@@ -17,7 +17,7 @@ export function nativeSelect(got, failed, all = false) {
   return pick;
 }
 
-/** 語言的清單：國旗、名稱、做得到什麼、平常看哪一級、要不要用。got＝/api/packs；books＝只列看得了書的（第一次使用）；onWrong(錯誤)。回傳 { node, draw(got) }。 */
+/** 語言的清單：國旗、名稱、做得到什麼、要不要用。got＝/api/packs；books＝只列看得了書的（第一次使用）；onWrong(錯誤)。回傳 { node, draw(got) }。 */
 export function langRows(got, { books = false, onChange, onWrong, onRemove }) {
   const list = el('ul', 'gr-list gr-open');
   const keep = (d) => api('PUT', '/api/settings', d).then(onChange).catch((e) => { onWrong(e); onChange(); });
@@ -28,14 +28,6 @@ export function langRows(got, { books = false, onChange, onWrong, onRemove }) {
     text.append(named(flag(l.flag, l.code), name), ...[can, untold, more].filter(Boolean).map((t) => el('div', 'gr-sm', t)));
     item.append(text);
     if (l.source !== null && onRemove) item.append(icon('trash', tr`移除 ${l.own}`, () => onRemove(l)));
-    if (!books && l.book && l.chosen) {
-      const pick = el('select', 'gr-input gr-w1');
-      pick.append(...l.book.levels.map((x) => new Option(x, x)));
-      pick.value = l.book.level;
-      pick.setAttribute('aria-label', tr`${name}書平常看哪個難度`);
-      pick.addEventListener('change', () => keep({ levels: { [l.code]: pick.value } }));
-      item.append(pick);
-    }
     const use = toggle(l.chosen, (v) => keep({ languages: v ? [...chosen(), l.code] : chosen().filter((c) => c !== l.code) }), tr`使用${name}`);
     if (l.code === got.native) setOff(use.node, true, tr`這是你現在的語言，要先換別的才能取消`);
     item.append(use.node);
@@ -168,6 +160,7 @@ export async function languages(sec) {
   ready();
   paint();
   sec.append(row, el('div', 'gr-sm', tr`介面、整句翻譯、單字的解釋都用這一種。要選清單裡別的語言，先把它打開。`),
-    el('h3', 'gr-t-sec', tr`要用的語言`), el('div', 'gr-sm', tr`打開的才會出現在書架的篩選、提示詞這些地方。右邊的級數是之後加入的書預設用哪個難度。`), rows.node, bad, undo,
+    el('h3', 'gr-t-sec', tr`要用的語言`), el('div', 'gr-sm', tr`打開的才會出現在書架的篩選、通用設定、提示詞這些地方。打開哪種語言的書要看什麼、哪一級，在「通用設定」選。`), rows.node, bad, undo,
     el('h3', 'gr-t-sec', tr`加入別的語言`), field, box, said, make);
+  return { again: () => again().catch(wrong) };
 }

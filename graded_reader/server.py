@@ -112,6 +112,7 @@ class App:
         if not self.settings.has("languages") and self.settings.get("setup_done"):  # 以前沒有勾選這回事：英文、書架上的書、自己裝的都算
             shelf = [r["pack"]["code"] for r in self.books.shelf() if r["pack"]]
             self.settings.update({"languages": self.packs.choose(["en", *shelf, *self.packs.mine])})
+        self.books.seed_everyone()
         self.dict, self.dict_error = None, ""
         try:
             self.dict = Dictionary(dictionary or dict_path())
@@ -368,7 +369,7 @@ def put_settings(app, req):
     use(app.packs.words)
     if "languages" in d:
         app.hub.send("packs")
-    elif d.keys() & {"levels", "versions"}:
+    elif d.keys() & {"levels", "versions", "alone"}:
         app.hub.send("packs", what="levels")
     app.rewriter.wake()  # 要備幾頁可能變了
     if "share_model" in d:
@@ -391,12 +392,21 @@ def own_values(values):
 
 def merged(d, now):
     """每種語言各記各的設定只送改到的那幾種，其他語言的留著。"""
-    return {**d, **{k: {**now[k], **check(k, d[k])} for k in ("levels", "sides", "versions") if k in d}}
+    return {**d, **{k: {**now[k], **check(k, d[k])} for k in ("levels", "sides", "versions", "alone") if k in d}}
 
 
 def two_ok(pair, two, blank=("",)):
     """一本書看哪兩份，寫得對不對。"""
-    return isinstance(two, list) and len(two) == 2 and all(x in blank[:2 - i] or pair.can(x) for i, x in enumerate(two))
+    return isinstance(two, list) and len(two) == 2 and all(x in blank[:2 - i] or i == 1 and len(blank) == 2 and x == "-" or pair.can(x) for i, x in enumerate(two))
+
+
+def alone_ok(pair, code):
+    """單頁看哪一份，寫得對不對。"""
+    return code in ("original", "*") or pair.can(code)
+
+
+def sides_ok(two):
+    return isinstance(two, list) and len(two) == 2 and all(isinstance(x, str) and x in SIDES for x in two) and two[0] != two[1]
 
 
 def fits(app, d):
@@ -412,8 +422,11 @@ def fits(app, d):
         if code not in app.packs.books or not two_ok(app.packs.pair(code), two):
             raise BadSetting(tr("沒有這個難度。"))
     for two in (check("sides", d["sides"]) if "sides" in d else {}).values():
-        if not isinstance(two, list) or len(two) != 2 or two[0] == two[1] or any(x not in SIDES for x in two):
+        if not sides_ok(two):
             raise BadSetting(tr("左右兩邊不對。"))
+    for code, one in (check("alone", d["alone"]) if "alone" in d else {}).items():
+        if code not in app.packs.books or not alone_ok(app.packs.pair(code), one):
+            raise BadSetting(tr("沒有這個難度。"))
 
 
 def device_settings(app, device, d):
@@ -534,7 +547,7 @@ def calibre_cover(app, req, calibre_id):
 
 @route("GET", r"/api/shelf")
 def shelf(app, req):
-    return {"books": app.books.shelf()}
+    return {"books": app.books.shelf(req.device)}
 
 
 @route("POST", r"/api/shelf")
@@ -592,7 +605,7 @@ def book(app, req, book_id):
 
 @route("POST", r"/api/books/(\d+)/open")
 def book_open(app, req, book_id):
-    out = {**app.books.open(int(book_id)), "state": app.books.state(int(book_id)), "grade": app.books.grade_of(app.books.get(int(book_id)))}
+    out = {**app.books.open(int(book_id)), "state": {**app.books.state(int(book_id)), **app.books._on(int(book_id), req.device)}, "grade": app.books.grade_of(app.books.get(int(book_id)))}
     app.prep.changed()
     return out
 
@@ -609,12 +622,16 @@ def book_state(app, req, book_id):
         app.prep.changed()
         app.grades.changed()
         app.names.changed()
-    if d.get("level") not in (None, *app.books.pair(int(book_id)).levels) or d.get("view") not in (None, "original", "rewrite"):
+    if d.get("level") not in (None, *app.books.pair(int(book_id)).levels) or d.get("view") not in (None, "original", "rewrite", "rows"):
         raise HttpError(400, tr("沒有這個難度。"))
     if d.get("versions") is not None and not two_ok(app.books.pair(int(book_id)), d["versions"], ("", "*")):
         raise HttpError(400, tr("沒有這個難度。"))
-    app.books.set_state(int(book_id), d)
-    if d.keys() & {"level", "view", "versions"}:
+    if d.get("alone") is not None and not alone_ok(app.books.pair(int(book_id)), d["alone"]):
+        raise HttpError(400, tr("沒有這個難度。"))
+    if d.get("sides") is not None and not sides_ok(d["sides"]):
+        raise HttpError(400, tr("左右兩邊不對。"))
+    app.books.open_with(int(book_id), d)
+    if d.keys() & {"level", "view", "versions", "sides", "alone"}:
         app.prep.changed()
     if d.get("position"):
         app.hub.send("place", person=who.me(), book_id=int(book_id), position=d["position"])
@@ -663,27 +680,27 @@ def own_do(app, req, book_id, kind, do):
 
 @route("GET", r"/api/books/(\d+)/names")
 def names_list(app, req, book_id):
-    return app.names.list(int(book_id))
+    return app.names.list(int(book_id), req.query.get("tag", ""))
 
 
 @route("POST", r"/api/books/(\d+)/names")
 def names_do(app, req, book_id):
-    """{do, name, said, change}：set 改譯名、add 加一個、remove／restore 不是人名、undo 復原剛才換掉的。回傳換了幾處與新的整份。"""
+    """{do, name, said, change, tag 翻成哪種語言}：set 改譯名、add 加一個、remove／restore 不是人名、undo 復原剛才換掉的。回傳換了幾處與新的整份。"""
     d, book_id, did = req.json_object(), int(book_id), {"n": 0, "change": None}
     app.books.get(book_id)
     do = d.get("do")
     if do == "add":
         name = app.names.add(book_id, d.get("name"))
-        did = app.names.set(book_id, name, d.get("said")) if d.get("said") else did
+        did = app.names.set(book_id, name, d.get("said"), d.get("tag")) if d.get("said") else did
     elif do == "set":
-        did = app.names.set(book_id, d.get("name"), d.get("said"))
+        did = app.names.set(book_id, d.get("name"), d.get("said"), d.get("tag"))
     elif do in ("remove", "restore"):
         app.names.remove(book_id, d.get("name"), back=do == "restore")
     elif do == "undo":
-        did = app.names.undo(book_id, d.get("change"))
+        did = app.names.undo(book_id, d.get("change"), d.get("tag"))
     else:
         raise HttpError(400, tr("{0} 不對", "do"))
-    return {**did, **app.names.list(book_id)}
+    return {**did, **app.names.list(book_id, d.get("tag") or "")}
 
 
 @route("GET", r"/api/books/(\d+)/cover")

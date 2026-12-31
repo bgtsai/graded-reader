@@ -189,7 +189,7 @@ def plain(c):
     pg.locator(f"{card} .gr-trio-set").click()
     top = pg.locator("dialog").last
     top.locator(".gr-own:visible").wait_for()
-    ok("對話框：標出那一級，寫明還是可以打開", top.locator(".gr-own:visible").count() == 1 and "原文大約就是 A2，通常不用改寫" in top.inner_text() and "原文比 B1 簡單" in top.inner_text() and "你要的難度是 A2，不用改寫" in top.inner_text(), top.inner_text())
+    ok("對話框：標出那一級，寫明還是可以打開", top.locator(".gr-own:visible").count() == 1 and "原文大約就是 A2，通常不用改寫" in top.inner_text() and "原文大約是 A2，不用改寫" in top.inner_text(), top.inner_text())
     c.shot("3_dialog")
     top.get_by_role("switch", name="改寫 A2", exact=True).click()
     ok("自己打開：真的改寫", kinds(["A2"]) and d()["mode"] == "pick", d())

@@ -22,7 +22,7 @@ const differ = (name) => [tr`${name}跟這台不一樣`];
 export const PLAIN = {
   langs: { native: [tr`母語`, (v) => langName(v)], languages: [tr`勾選的語言`, (v) => v.map((c) => langName(c)).join(tr`、`)] },
   levels: { levels: [tr`難度`, null, each(text)], versions: [tr`平常看哪兩份`, null, differ] },
-  sides: { sides: [tr`左右兩頁`, null, each((two) => two.map(WHAT).join(' ⇄ '))], compare_left: [tr`左邊`, WHAT], compare_right: [tr`右邊`, WHAT], mode: [tr`平常用`, VIEW], single: [tr`單頁`, VIEW], compare_source: [tr`對照時帶出原文`, flip] },
+  sides: { sides: [tr`左右兩頁`, null, each((two) => two.map(WHAT).join(' ⇄ '))], compare_left: [tr`左邊`, WHAT], compare_right: [tr`右邊`, WHAT], mode: [tr`平常用`, VIEW], single: [tr`單頁`, VIEW], alone: [tr`單頁`, null, each((v) => ({ original: tr`原文`, '*': tr`改寫` })[v] ?? v)], compare_source: [tr`對照時帶出原文`, flip] },
   script: { script: [tr`簡體或繁體`, one({ as: tr`原樣`, hant: tr`繁體`, hans: tr`簡體` })] },
   ahead: { ...Object.fromEntries(['pages_first', 'pages_stock', 'near_levels', 'near_pages', 'dwell_ms', 'batch_words', 'retries'].map((k) => [k, count(k)])), redo_on_back: [tr`往回翻也換成現在的難度`, flip], mark_seconds: count('mark_seconds') },
   prep: { prep: [tr`背景處理`, flip] },

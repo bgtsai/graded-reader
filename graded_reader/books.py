@@ -14,6 +14,7 @@ from . import calibre as cal, who
 from .db import SHARED, dumps
 from .epub import BadEpub, Epub
 from .folder import ID_FROM, Folder
+from .settings import sides_of
 from .text import tr
 
 COVER_SIZE = (308, 448)  # 畫面上 154×224，兩倍給高解析度螢幕
@@ -123,10 +124,11 @@ class Books:
         return self.settings.get("library_path")
 
     # ---- 清單 ----
-    def shelf(self):
-        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view, g.value AS lang, w.value AS versions FROM my_book b LEFT JOIN my_state s ON s.book_id=b.id AND s.key='position'"
-                           " LEFT JOIN my_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN my_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN my_state w ON w.book_id=b.id AND w.key='versions' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
-        return [{**self._public(r), "level": self.level_of(r), "view": json.loads(r["view"]) if r["view"] else None, "versions": json.loads(r["versions"]) if r["versions"] else None, "grade": self.grade_of(r)} for r in rows]
+    def shelf(self, device=None):
+        self.seed_all()
+        rows = self.db.all("SELECT b.*, s.value AS position, l.value AS level, v.value AS view, g.value AS lang, w.value AS versions, x.value AS sides, y.value AS alone FROM my_book b LEFT JOIN my_state s ON s.book_id=b.id AND s.key='position'"
+                           " LEFT JOIN my_state x ON x.book_id=b.id AND x.key='sides' LEFT JOIN my_state y ON y.book_id=b.id AND y.key='alone' LEFT JOIN my_state l ON l.book_id=b.id AND l.key='level' LEFT JOIN my_state v ON v.book_id=b.id AND v.key='view' LEFT JOIN my_state w ON w.book_id=b.id AND w.key='versions' LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' WHERE on_shelf=1 ORDER BY COALESCE(read_at, added_at) DESC, b.id DESC")
+        return [{**self._public(r), "level": self.level_of(r), "view": json.loads(r["view"]) if r["view"] else None, **{k: json.loads(r[k]) if r[k] else None for k in ("versions", "sides", "alone")}, **self._on(r["id"], device), "grade": self.grade_of(r)} for r in rows]
 
     def grade_of(self, r):
         """原文大概是哪一級。語言包沒有分級資料的沒有；剛改成別的語言的，以前算的不算數。"""
@@ -143,6 +145,53 @@ class Books:
                 continue  # 那種語言的包現在不在，等它在的時候再看
             keep = old in self.packs.books[code].levels and old != self.packs.level(self.packs.books[code]) and "level" not in self.state(r["id"])
             self.set_state(r["id"], {**({"level": old} if keep else {}), "level_old": None, "level_was": old})
+
+    # ---- 用什麼打開 ----
+    def seed_all(self):
+        """書架上每一本都要有自己的一份，還沒有的抄通用設定。加入書架、剛看出是哪種語言、換了語言、以前加的書（更新之後第一次）都走這裡。"""
+        for r in self.db.all("SELECT b.id, b.info, g.value AS lang, k.value AS kept FROM my_book b LEFT JOIN book_state g ON g.book_id=b.id AND g.key='lang' LEFT JOIN my_state k ON k.book_id=b.id AND k.key='kept' WHERE b.on_shelf=1"):
+            code = self.packs.language(json.loads(r["info"]), json.loads(r["lang"]) if r["lang"] else None)
+            if code and (not r["kept"] or json.loads(r["kept"]) != code):
+                self.set_state(r["id"], self._seed(r["id"], code))
+
+    def seed_everyone(self):
+        """更新之後打開程式：在有人改通用設定之前，把每個人書架上的書照現在看到的樣子記下來。"""
+        for r in self.db.all("SELECT DISTINCT person FROM person_book ORDER BY person"):
+            with who.acting(r["person"]):
+                self.seed_all()
+
+    def _seed(self, book_id, code):
+        """這本書自己的一份：難度、兩格各放什麼、左右、單頁。以前單獨改過的照改過的，沒有的抄通用設定；之後通用設定怎麼改都不影響它。
+        以前每台裝置可以自己選單頁與左右，跟電腦不一樣的另外記成 alone@裝置、sides@裝置。"""
+        state, pair, values = self.state(book_id), self.packs.pair(code), self.settings.all()
+        level = state.get("level") if state.get("level") in pair.levels else self.packs.level(pair.book)
+        two = self.versions(pair, level, state.get("versions"))
+        def view(v):
+            alone = self.alone(pair, two, level, v, state.get("alone"), state.get("view"))
+            return {"sides": list(state.get("sides") or sides_of(v, code)), "alone": "*" if alone == level else alone}
+        out = {"kept": code, "level": level, "versions": ["*" if two[0] == level else two[0], two[1] or "-"], **view(values)}
+        if "sides" in state or "alone" in state:
+            return out
+        for d in self.db.all("SELECT id FROM device WHERE person=me()"):
+            own = {r["key"]: json.loads(r["value"]) for r in self.db.all("SELECT key, value FROM device_setting WHERE device_id=?", (d["id"],)) if r["key"] in ("sides", "alone", "mode", "single", "compare_left", "compare_right")}
+            if own.keys() & {"compare_left", "compare_right"}:
+                own.setdefault("sides", {})
+            if "single" in own:
+                own.setdefault("alone", {})
+            theirs = view({**values, **own})
+            out.update({f"{k}@{d['id']}": x for k, x in theirs.items() if x != out[k]})
+        return out
+
+    def _on(self, book_id, device):
+        """這台裝置以前自己選過的單頁、左右。這本改過一次之後就沒有了，大家一樣。"""
+        if not device:
+            return {}
+        return {r["key"].split("@")[0]: json.loads(r["value"]) for r in self.db.all("SELECT key, value FROM my_state WHERE book_id=? AND key IN (?,?)", (book_id, f"alone@{device}", f"sides@{device}"))}
+
+    def open_with(self, book_id, changes):
+        """改這本用什麼打開。單頁、左右改過的，各裝置以前自己的就不要了。"""
+        old = [k for k in self.state(book_id) if k.split("@")[0] in changes and "@" in k]
+        self.set_state(book_id, {**changes, **dict.fromkeys(old)})
 
     def speak(self, book_id, lang):
         """改這本書的語言，全家一起變。每種語言看哪一級各自記著，改回來就是原本那一級。"""
@@ -161,7 +210,7 @@ class Books:
     def _levels(self, book_id, was, state):
         """語言剛從 was 換掉：原本那一級收起來，拿出現在這種語言的。"""
         levels = {**state.get("levels", {}), **({was.code: state["level"]} if state.get("level") in was.levels else {})}
-        return {"versions": None, "levels": levels, "level": levels.get(self.pair(book_id).book.code)}
+        return {"versions": None, "alone": None, "sides": None, "kept": None, **{k: None for k in state if "@" in k}, "levels": levels, "level": levels.get(self.pair(book_id).book.code)}
 
     def level_of(self, r):
         """這本單獨改過的級數，None＝照通用設定。換了語言包以後沒有那一級，也當成沒改過。"""
@@ -180,8 +229,24 @@ class Books:
         """這本書看哪兩份：(第 1 份, 第 2 份)，沒有的是空字串。level＝現在的難度；own＝這本單獨選的（book_state 的 versions）。
         語言包拿掉了、級數不見了的就當成沒選過。第 1 份是 "*"＝這本要改寫（平常設定的是翻譯），照這本的難度。頁面那邊是 web/two.js 的 twoOf()。"""
         usual = self.packs.settings.get("versions").get(pair.book.code) or ["", ""]
+        if own and own[1] == "-":   # 這本沒有第 2 份（母語寫的書）
+            own, usual = [own[0], ""], [usual[0], ""]
         first, second = (next((level if x == "*" else x for x in (mine, theirs) if x and (x == "*" or pair.can(x))), "") for mine, theirs in zip(own or ["", ""], usual))
         return first or level, second or ("" if pair.same else pair.tag)
+
+    @staticmethod
+    def alone(pair, two, level, values, own=None, view=""):
+        """單頁時看哪一份的代碼（"original"＝原文）。values＝設定；own＝這本單獨選的；view＝以前在書架上選過看原文或改寫的。頁面那邊是 web/two.js 的 aloneOf()。"""
+        def real(code):
+            return level if code == "*" else code if code == "original" or pair.can(code) else ""
+        if got := real(own):
+            return got
+        if view:
+            return "original" if view == "original" else two[0]
+        if got := real(values["alone"].get(pair.book.code)):
+            return got
+        kind = values["single"] if values["mode"] == "compare" else values["mode"]
+        return "original" if kind == "original" else (two[1] or two[0]) if kind == "zh" else two[0]
 
     def speaks(self, book_id):
         """這本書的語言有沒有語言包（圖片書、認不出語言的沒有）。"""

@@ -26,7 +26,7 @@ PASS_MIN = 8
 SCRYPT = {"n": 2 ** 15, "r": 8, "p": 3}  # OWASP 列的等值組合裡記憶體較小的（32 MB），NAS 也跑得動
 # 不匯出的：跟那台電腦綁在一起的（STAY）、只記到今天的、看過說明了沒、會多花錢的要自己打開
 OUT = STAY | {"review_more", "tips_seen", "api_near", "story_paid", "books_waiting"}
-BOOK = {"book_level": ("level", "view", "versions", "levels"), "book_prep": ("prep",), "book_lang": ("lang",)}
+BOOK = {"book_level": ("level", "view", "versions", "sides", "alone", "levels"), "book_prep": ("prep",), "book_lang": ("lang",)}
 API = {"api": ("name", "currency", "price_in", "price_out"), "caps": ("cap", "share", "share_cap")}
 
 
@@ -198,11 +198,16 @@ def _fit(app, book_id, leaf, x):
         return {"prep": {"mode": p["mode"], "kinds": listed}} if ok else {}
     if x.get("level") in pair.levels:
         out["level"] = x["level"]
-    if x.get("view") in ("original", "rewrite"):
+    if x.get("view") in ("original", "rewrite", "rows"):
         out["view"] = x["view"]
     two = x.get("versions")
-    if isinstance(two, list) and len(two) == 2 and all(v in ("", "*")[:2 - i] or pair.can(v) for i, v in enumerate(two)):
+    if isinstance(two, list) and len(two) == 2 and all(v in ("", "*")[:2 - i] or i == 1 and v == "-" or pair.can(v) for i, v in enumerate(two)):
         out["versions"] = two
+    sides = x.get("sides")
+    if isinstance(sides, list) and len(sides) == 2 and sides[0] != sides[1] and all(isinstance(v, str) and v in SIDES for v in sides):
+        out["sides"] = sides
+    if x.get("alone") in ("original", "*") or pair.can(x.get("alone")):
+        out["alone"] = x["alone"]
     levels = x.get("levels")
     if isinstance(levels, dict) and (levels := {c: v for c, v in levels.items() if c in app.packs.books and v in app.packs.books[c].levels}):
         out["levels"] = levels
@@ -349,6 +354,8 @@ def clean(app, req, d):
             v = {c: x for c, x in v.items() if c in books and x in books[c].levels}
         elif k == "versions":
             v = {c: two for c, two in v.items() if c in books and isinstance(two, list) and len(two) == 2 and all(x == "" or app.packs.pair(c).can(x) for x in two)}
+        elif k == "alone":
+            v = {c: x for c, x in v.items() if c in books and (x in ("original", "*") or app.packs.pair(c).can(x))}
         elif k == "sides":
             v = {c: two for c, two in v.items() if isinstance(two, list) and len(two) == 2 and two[0] != two[1] and all(x in SIDES for x in two)}
         good[k] = v
@@ -401,7 +408,7 @@ def put(app, req, d):
     keys = unlock(d.get("password"), items["keys"]) if outside(req) and isinstance(items.get("keys"), dict) else []
     good, _ = clean(app, req, d.get("settings"))
     now = {**app.settings.all(), **(app.lan.settings(req.device, True) if req.device else {})}
-    for k in good.keys() & {"levels", "versions", "sides"}:
+    for k in good.keys() & {"levels", "versions", "sides", "alone"}:
         good[k] = {**now[k], **good[k]}
     if good.keys() & {"native", "languages"}:   # 原本勾的留著，母語一定在裡面
         native = good.get("native", now["native"])
@@ -429,7 +436,7 @@ def put(app, req, d):
             book, got = here[r["sha"]], _fit(app, here[r["sha"]], leaf, r)
             state = app.books.state(book)
             if got and any(state.get(k) != v for k, v in got.items()):
-                kept = {*got, *(("level", "levels", "versions") if leaf == "book_lang" else ())}   # 換語言會連級數一起換
+                kept = {*got, *(("level", "levels", "versions", "sides", "alone") if leaf == "book_lang" else ())}   # 換語言會連級數一起換
                 undo["books"].append([book, {k: state.get(k) for k in kept}])
                 _set_book(app, book, leaf, got)
     if waiting:

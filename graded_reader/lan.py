@@ -43,7 +43,7 @@ ALLOW = [(m, re.compile(p)) for m, p in [
 OPEN = re.compile(r"/pair|/text\.js|/api/pair|/(ui|web|old)/.+|/icon/\d+-[0-9a-f]{24}\.png")  # 還沒配對也能拿：配對頁、畫面上的字、本來就公開的程式檔，以及網址猜不到的主畫面圖示
 
 # 每台裝置各自記的設定；其他的共用
-OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "sides", "mode", "single", "tips_seen", "shelf_sort", "shelf_lang", "shelf_fold", "library_fold", "shelf_rows", "library_rows", "shelf_hide", "review_way", "review_type", "hover_sentence", "script"}
+OWN = {k for k in SPEC if k.startswith(("compare_", "key_"))} | {"reader", "sides", "alone", "mode", "single", "tips_seen", "shelf_sort", "shelf_lang", "shelf_fold", "library_fold", "shelf_rows", "library_rows", "shelf_hide", "review_way", "review_type", "hover_sentence", "script"}
 OWN_FRESH = {"reader", "review_type", "tips_seen"}  # 第一次用時不沿用電腦的：電腦大螢幕的排版放到平板、手機上不合適
 SHARED = {"levels", "versions", "pages_first", "pages_stock", "near_levels", "near_pages", "dwell_ms", "batch_words", "retries", "prep", "mark_seconds",
           "redo_on_back", "mix_ratio", "mix_line", "review_day", "story_genres", "story_size", "auto_add"}
@@ -298,6 +298,8 @@ class Lan:
         out = {k: v for k, v in self.app.settings.all().items() if whole or k not in HIDDEN}
         if {"compare_left", "compare_right"} & mine.keys():
             out["sides"] = {}  # 這台以前自己選過左右：照這台的，不要被電腦上每種語言的蓋過去
+        if "single" in mine:
+            out["alone"] = {}  # 單頁看什麼也一樣
         return {**out, **{k: SPEC[k]["default"] for k in OWN_FRESH}, **{k: v for k, v in mine.items() if k in OWN}}
 
     def split(self, keys):

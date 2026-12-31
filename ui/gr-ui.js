@@ -729,6 +729,7 @@ on('mousedown', (e) => {
   const s = e.button ? null : picks(e.target);
   if (s) { e.preventDefault(); openMenu(s); }
 });
+on('gr:open', (e) => { const s = picks(e.target); if (s) openMenu(s); }); // 選了一項之後換了內容，馬上再打開讓人接著選
 on('pointerup', (e) => { if (mine(e) || eaten) e.stopImmediatePropagation(); });
 on('mouseup', (e) => { if (mine(e) || eaten) e.stopImmediatePropagation(); });
 on('click', (e) => {

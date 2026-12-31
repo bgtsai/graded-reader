@@ -5,6 +5,7 @@ import pathlib
 import sys
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
+from test_teller import until
 import fixtures as fx  # noqa: E402
 from test_compare import click_at, main, opened, sound  # noqa: E402
 from test_flow import Case  # noqa: E402
@@ -174,7 +175,7 @@ def steps(c):
     ok("換難度後中文還在", js(LOOK) == "SZ", js(LOOK))
     at = js("C.start")
     pick("左邊", "中文")
-    ok("左邊選了右邊已經有的：兩邊對調", js(LOOK) == "ZS" and js("C.start") == at and c.app.settings.get("sides").get("en") == ["zh", "simple"], js(LOOK))
+    ok("左邊選了右邊已經有的：兩邊對調", js(LOOK) == "ZS" and js("C.start") == at and until(lambda: c.app.books.state(js('F.bookId'))["sides"] == ["zh", "simple"]), js(LOOK))
     pick("右邊", "原文")
     ok("中文配原文", js(LOOK).replace("EE", "").strip(",") == "ZE" and js("F.kinds").__len__() == 1, js(LOOK))
     sound(c, "中文和原文")
@@ -250,7 +251,7 @@ def single(c, book):
     ok("點中文：帶出那一句的原文", xy[2][:30] in pg.locator(".read-card").first.inner_text(), (xy, pg.locator(".read-card").first.inner_text()))
     c.shot("8_single_zh")
     pg.keyboard.press("Escape")
-    ok("記得住：下次開也是中文", (c.app.settings.get("mode"), c.app.settings.get("single")) == ("zh", "zh"))
+    ok("記得住：下次開也是中文", until(lambda: c.app.books.state(js('F.bookId'))["alone"] == "ZH") and c.app.settings.get("mode") == "rewrite", (c.app.books.state(js('F.bookId')), c.app.settings.get("mode")))
     opened(c, book)
     ok("重開還是中文", c.until(f"F.mode === 'zh' && {zh}", 8), js("S()"))
 

@@ -4,5 +4,6 @@ html,body{margin:0;min-height:100%}
 .u-box{margin-top:var(--gr-s4);padding:var(--gr-s6)}
 .u-box>p{margin:var(--gr-s2) 0 0}
 .u-text{font-size:var(--gr-fs-sec);line-height:var(--gr-lh-sec)}
-.u-from{margin:var(--gr-s4) 0;padding:0 var(--gr-s4)}
+.u-from{margin-top:var(--gr-s3)}
+.u-made{margin-top:var(--gr-s3)}
 .u-from .u-text{margin-top:var(--gr-s1)}

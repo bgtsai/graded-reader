@@ -38,7 +38,7 @@ export async function openProgram({ at, usual, onLibrary, engine, prep, onClose 
   };
 
   // ---- 通用設定 ----
-  if (usual) await usual(part('usual', tr`書用什麼打開`));
+  const opens = usual && await usual(part('usual', tr`書用什麼打開`)), langs = {};
 
   // ---- 顏色 ----
   const look = part('general', tr`顏色`), scheme = seg([['book', tr`跟著書`], ['light', tr`淺色`], ['dark', tr`深色`]], shelfScheme(), setShelfScheme);
@@ -46,7 +46,7 @@ export async function openProgram({ at, usual, onLibrary, engine, prep, onClose 
   look.append(scheme.node, el('div', 'gr-sm', tr`書架、單詞本、複習用的顏色。「跟著書」是跟上次讀書時一樣。書頁的顏色在閱讀時的〔設定〕改。`));
 
   // ---- 語言 ----
-  if (here) await languages(part('language', tr`語言`));
+  if (here) Object.assign(langs, await languages(part('language', tr`語言`)));
 
   // ---- 書庫、模型 ----
   // 電腦上的路徑、小程式本身的設定，只有在電腦上才看得到、改得了
@@ -101,6 +101,8 @@ export async function openProgram({ at, usual, onLibrary, engine, prep, onClose 
   rows.tell(prep());
   // ---- 幫忙主機 ----
   if (here && !nas) live.lend = lendModel(part('model', tr`幫忙其他使用者的任務`, tr`家裡的書放在另一台電腦（主機）上、大家一起用時，這台可以幫它跑模型：改寫、翻譯、查字。你在這台看書、查字永遠優先；用這台的模型幫忙時，這台自己的背景處理先停。`), () => live.files());
+  /** 打開或關掉了語言（這裡、選單的〔其他語言〕、別的頁面）：通用設定與語言兩類當場跟著變。 */
+  live.packs = () => { opens?.again(); langs.again?.(); };
   live.event = (e) => {
     if (here) from.event(e);
     live.lend?.event(e);

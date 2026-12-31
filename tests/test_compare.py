@@ -14,6 +14,7 @@ from PIL import Image  # noqa: E402
 import caught
 from playwright.sync_api import sync_playwright  # noqa: E402
 
+from test_teller import until
 import fixtures as fx  # noqa: E402
 from test_flow import ENGINES, SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
@@ -319,7 +320,7 @@ def steps(c):
     bar()
     pg.get_by_role("button", name="左右對調").click()
     c.rest(200)
-    ok("左右對調", js("look()[0].sides") == ["original", "simple"] and js("C.start") == at and c.app.settings.get("sides").get("en") == ["original", "simple"], js("look()[0]"))
+    ok("左右對調", js("look()[0].sides") == ["original", "simple"] and js("C.start") == at and until(lambda: c.app.books.state(js('F.bookId'))["sides"] == ["original", "simple"]) and "en" not in c.app.settings.get("sides"), js("look()[0]"))
     sound(c, "對調後")
     js("F.flip()")
     c.rest(200)

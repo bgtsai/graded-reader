@@ -443,7 +443,7 @@ def pages(pw, name, tmp):
         ok("書架上還是看得到以前做好的", until_("/不處理[^]*B1[^]*✓/.test(document.querySelector('.gr-ready').innerText)"), js("document.querySelector('.gr-ready')?.innerText"))
         pg.locator(".gr-trio-set").click()
         until_("document.querySelector('.r-list')")
-        ok("用外部 API 沒有自動", js("[...document.querySelectorAll('.r-set .gr-seg button')].map((b) => b.textContent)") == ["自己選", "不要"])
+        ok("用外部 API：寫明按了才開始花錢", "按〔開始處理〕才會送出去、開始花錢" in js("document.querySelector('.r-set').innerText"))
         pg.get_by_role("switch", name="改寫 C1", exact=True).click()
         c.rest(700)
         ok("選了先寫要多少錢，還沒開始", "US$" in js("document.querySelector('.r-total').textContent") and not api.posts() and app.prep.status()["detail"][book]["kinds"] == [], js(text))

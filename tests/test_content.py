@@ -55,6 +55,7 @@ def intro(tmp):
         check("開頭是英文導讀的法文書：看整本", b.info(p.guess)["guess"] == "fr")
 
 
+SEEDED = {"kept", "versions", "sides", "alone"}  # 用什麼打開：更新之後每一本自己抄一份
 OLD = [  # (書名, 書檔標的, 內文, 以前記的 info, 每本書的狀態)
     ("Wrong", "en", FRENCH * 2, {"lang": "en", "guess": ""}, {"level": "B2", "view": "rewrite", "position": {"cfi": "x", "fraction": 0.4}, "bookmarks": {"m": {"cfi": "y"}}, "prep": {"mode": "pick", "kinds": ["B2", "ZH"], "paid": True}, "prep_at": "k"}),
     ("Right", "en", fx.ENGLISH, {"lang": "en", "guess": ""}, {"level": "C1", "position": {"cfi": "r"}, "prep": {"mode": "pick", "kinds": ["C1"], "paid": True}}),
@@ -108,26 +109,27 @@ def upgrade(tmp):
     try:
         b = {title: i for i, (title, *_) in enumerate(OLD, 1)}
         code = lambda t: app.books.code_of(b[t])
+        own = lambda n: {k: v for k, v in app.books.state(n).items() if k not in SEEDED}
         info = lambda t: json.loads(app.books.get(b[t])["info"])
         check("書架上的都重看過", until(lambda: all(app.books.looked(info(t)) for t in b if t != "Gone")), {t: info(t) for t in b})
         check("標英文、內文法文 → 法文", code("Wrong") == "fr", info("Wrong"))
         check("標對的不變", code("Right") == "en" and info("Right")["guess"] == "", info("Right"))
         check("標法文、內文英文 → 英文", code("Hidden") == "en", info("Hidden"))
-        check("使用者自己選過的不動", code("Mine") == "en" and app.books.state(b["Mine"]) == {"lang": "en", "level": "A2"}, app.books.state(b["Mine"]))
+        check("使用者自己選過的不動", code("Mine") == "en" and own(b["Mine"]) == {"lang": "en", "level": "A2"}, app.books.state(b["Mine"]))
         check("以前只記了是不是英文的照舊", code("Older") == "en" and app.books.state(b["Older"])["level"] == "B2")
         check("中文書標成英文：不再當英文處理，分在中文", code("Chinese") == "zh-Hant" and app.books.public(b["Chinese"])["speaks"] == "zh-Hant" and app.books.public(b["Chinese"])["tag"] == "zh-Hant", app.books.public(b["Chinese"]))
-        check("書檔不在、壞掉的照標的", code("Gone") == "en" and code("Broken") == "en" and app.books.state(b["Gone"]) == {"level": "B2"} == app.books.state(b["Broken"]))
+        check("書檔不在、壞掉的照標的", code("Gone") == "en" and code("Broken") == "en" and own(b["Gone"]) == {"level": "B2"} == own(b["Broken"]))
         check("書檔標的還記著", info("Wrong")["lang"] == "en" and info("Hidden")["lang"] == "fr")
         st = app.books.state(b["Wrong"])
         check("位置、書籤、看哪一種都在", all(st[k] == OLD[0][4][k] for k in ("position", "bookmarks", "view", "prep_at")), st)
-        check("看英文的那一級收著，不用在法文上", st.get("levels") == {"en": "B2"} and "level" not in st, st)
-        check("外部 API 要錢：語言變了的不會自己開始，沒變的照舊", st["prep"] == {"mode": "pick", "kinds": ["B2", "ZH"], "paid": False} and app.books.state(b["Right"]) == OLD[1][4], (st["prep"], app.books.state(b["Right"])))
+        check("看英文的那一級收著，不用在法文上", st.get("levels") == {"en": "B2"} and st["level"] == "B1" and st["kept"] == "fr", st)
+        check("外部 API 要錢：語言變了的不會自己開始，沒變的照舊", st["prep"] == {"mode": "pick", "kinds": ["B2", "ZH"], "paid": False} and own(b["Right"]) == OLD[1][4], (st["prep"], app.books.state(b["Right"])))
         turned = {b[t] for t in ("Wrong", "Hidden", "Chinese")}
         app.names.close()
         check("做好的改寫、翻譯、單詞本、譯名一列都沒少", {t: app.db.all(f"SELECT * FROM {t}") for t in KEEP} == was, [t for t in KEEP if app.db.all(f"SELECT * FROM {t}") != was[t]])
         now = {r["id"]: r for r in app.db.all("SELECT * FROM book")}
         check("書的其他欄位都沒動", len(now) == len(books) and all({**r, "info": ""} == {**now[r["id"]], "info": ""} for r in books))
-        check("沒變的書，狀態一個都沒動", [r for r in states if r["book_id"] not in turned] == [r for r in app.db.all("SELECT * FROM person_state") if r["book_id"] not in turned])
+        check("沒變的書，狀態一個都沒動", [r for r in states if r["book_id"] not in turned] == [r for r in app.db.all("SELECT * FROM person_state") if r["book_id"] not in turned and r["key"] not in SEEDED])
         check("資料版本沒有變", app.db.version == version)
         app.books.speak(b["Wrong"], "en")
         check("使用者改回英文：原本那一級就接上", app.books.state(b["Wrong"])["level"] == "B2" and code("Wrong") == "en")

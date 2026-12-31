@@ -42,6 +42,7 @@ class Case:
         self.name, self.tmp, self.spoil = name, tmp, lambda ctx: None  # 另外開的視窗也要換上改壞的程式
         self.ctl(delay=0.01)
         self.app = srv.App(tmp / "data")
+        self.plainly = fx.follows(self.app)  # 真正的 settings.update
         model = tmp / "fake.gguf"
         model.write_bytes(b"GGUF" + b"0" * 100)
         self.app.settings.update({"model_path": str(model), "llama_path": os.environ.get("FAKE_LLAMA") or str(HERE / "fake_llama.py"), "mark_seconds": 1, "dwell_ms": 100, "setup_done": True, "tips_seen": True, "prep": False})

@@ -1,6 +1,7 @@
 // 人名：這本書的每個名字在譯文裡怎麼寫。書架的「要處理什麼」、閱讀設定、查字卡片都用這一份。
 import { btn, dialog, el, icon, setOff } from '/ui/gr-ui.js';
 import { native, tr } from '/ui/text.js';
+import { langName } from './two.js';
 import { api } from './reader/store.js';
 
 const SEARCH_FROM = 12, PAGE = 60; // 多到這樣才有搜尋；一次先畫這麼多列
@@ -26,7 +27,7 @@ function box(name, value, onSave) {
 
 export async function openNames(book, title, onClose) {
   const d = dialog(tr`人名`, onClose), { node } = d, list = el('ul', 'gr-list gr-open'), find = el('input', 'gr-input'), empty = el('div', 'gr-sm'), more = btn(tr`顯示更多`, () => { shown += PAGE; paint(); });
-  let names = [], shown = PAGE, last = null;
+  let names = [], shown = PAGE, last = null, tag = '';
   const line = el('div', 'gr-row'), said = el('span', 'gr-sm'), undo = icon('undo', tr`復原`, () => act({ do: 'undo', change: last }, () => tr`已經換回來了`));
   said.setAttribute('role', 'status');
   line.append(said, undo);
@@ -41,7 +42,7 @@ export async function openNames(book, title, onClose) {
   /** 做一件事、整份重畫。tell(回應)＝說什麼；回傳有沒有成功。 */
   async function act(what, tell) {
     try {
-      const got = await namesDo(book, what);
+      const got = await namesDo(book, { ...what, tag });
       names = got.names;
       last = got.change;
       setOff(undo, !last, tr`沒有可以復原的`);
@@ -95,18 +96,37 @@ export async function openNames(book, title, onClose) {
 
   setOff(undo, true, tr`沒有可以復原的`);
   say(tr`改了按 Enter，翻好的也一起換`);
-  node.append(el('div', 'gr-sm', tr`${title}：每個名字在${native}裡怎麼寫。翻譯時照這一份，整本才會一樣。`), top, line, list, empty, more, add);
-  node.querySelector('.gr-sm').dataset.user = '';
+  // 翻成好幾種語言的書：一種語言一份譯名，一次看一種
+  const which = el('div', 'gr-row'), whose = el('label', '', tr`翻成哪種語言`), lang = el('select', 'gr-input gr-w3'), about = el('div', 'gr-sm');
+  whose.htmlFor = lang.id = 'names-lang';
+  which.append(whose, lang);
+  which.hidden = true;
+  lang.addEventListener('change', () => { tag = lang.value; drafts.clear(); last = null; setOff(undo, true, tr`沒有可以復原的`); say(tr`改了按 Enter，翻好的也一起換`); load(); });
+  const load = async () => {
+    try {
+      const got = await api('GET', `/api/books/${book}/names${tag && `?tag=${encodeURIComponent(tag)}`}`), it = got.langs.find((l) => l.tag === got.tag);
+      if (tag && tag !== got.tag) return; // 已經又換了一種
+      ({ names } = got);
+      tag = got.tag ?? '';
+      lang.replaceChildren(...got.langs.map((l) => new Option(langName(l.code, l.own), l.tag)));
+      lang.value = tag;
+      which.hidden = got.langs.length < 2;
+      about.textContent = tr`${title}：每個名字在${it && !which.hidden ? tr`「${langName(it.code, it.own)}」` : native}裡怎麼寫。翻譯時照這一份，整本才會一樣。`;
+    } catch (e) { say(e.message, true); }
+    paint();
+  };
+  about.textContent = tr`${title}：每個名字在${native}裡怎麼寫。翻譯時照這一份，整本才會一樣。`;
+  node.append(about, which, top, line, list, empty, more, add);
+  about.dataset.user = '';
   paint();
   d.open();
-  try { ({ names } = await api('GET', `/api/books/${book}/names`)); } catch (e) { say(e.message, true); }
-  paint();
+  await load();
 }
 
 /** 一列：人名幾個、〔打開〕。書架與閱讀設定共用；named＝上面已經有小標題了。 */
 export function namesRow(book, title, named = false) {
   const row = el('div', 'gr-row'), text = el('div'), note = el('div', 'gr-sm', tr`每個名字怎麼翻`);
-  const look = () => api('GET', `/api/books/${book}/names`).then(({ names }) => { const n = names.filter((x) => !x.gone).length; note.textContent = n ? tr`${n.toLocaleString()} 個，可以改譯名` : tr`翻譯時會自動記下來`; }).catch(() => {});
+  const look = () => api('GET', `/api/books/${book}/names`).then(({ names, langs }) => { row.hidden = !langs.length; const n = names.filter((x) => !x.gone).length; note.textContent = n ? tr`${n.toLocaleString()} 個，可以改譯名` : tr`翻譯時會自動記下來`; }).catch(() => {});
   text.append(...(named ? [] : [el('div', '', tr`人名`)]), note);
   row.append(text, btn(tr`打開`, () => openNames(book, title, look)));
   return { node: row, look };

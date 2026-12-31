@@ -85,8 +85,9 @@ export function setupGroup(panel, flow, spec) {
   if (settings.source) ahead.append(el('div', 'gr-sm', tr`現在用外部 API：上下各級要在書架的〔設定〕打開才會做，免得多花錢。`));
   const whole = part(simple, tr`背景處理`), prep = prepRows(whole, settings, save);
   controls.prep = { set: () => prep.set(settings) };
-  const who = flow.pack.same ? null : namesRow(flow.bookId, flow.title, true);
-  if (who) { part(simple, tr`人名`).append(who.node); panel.onOpen.push(who.look); }
+  const who = namesRow(flow.bookId, flow.title, true);
+  part(simple, tr`人名`).append(who.node);
+  panel.onOpen.push(who.look);
   const how = part(simple, tr`送給模型`);
   for (const k of ['batch_words', 'retries']) number(how, k);
   how.append(outside(tr`換模型、API、費用、提示詞`, 'model'));
@@ -95,7 +96,7 @@ export function setupGroup(panel, flow, spec) {
   // ---- 對照的版面 ----
   const { compare } = boxes, sides = el('div');
   const pages = [tr`左邊`, tr`右邊`].map((name, i) => twoPick(flow.pack, name, `read-side-${i}`, (code) => { flow.setPage(i, code); show(); }));
-  sides.append(...pages.map((p) => p.node), el('div', 'gr-sm', tr`語言和難度只改這一本；每種語言的書平常放什麼，在書架的〔通用設定〕選。`));
+  sides.append(...pages.map((p) => p.node), el('div', 'gr-sm', tr`只改這一本。新加入的書要放什麼，在書架的〔通用設定〕選。`));
   row(sides, tr`左右對調`, btn(tr`對調`, () => { flow.flip(); show(); }));
   compare.append(sides);
   const room = part(compare, tr`寬度與留白`);
@@ -103,7 +104,7 @@ export function setupGroup(panel, flow, spec) {
   room.append(el('div', 'gr-sm', tr`上下邊距 0＝跟單頁一樣。`));
   const faint = part(compare, tr`原文`);
   slide(faint, 'compare_dim');
-  reset(compare, tr`對照的版面回到預設`, ['compare_left', 'compare_right', 'compare_ratio', 'compare_gap', 'compare_margin', 'compare_edge', 'compare_dim']);
+  reset(compare, tr`對照的版面回到預設`, ['compare_ratio', 'compare_gap', 'compare_margin', 'compare_edge', 'compare_dim']);
   boxes.colorEnd.append(panel.link(tr`對照時把原文調淡`, tr`版面`, 'gr_layout', 'compare_dim'));
   boxes.colorEnd.lastChild.querySelector('button').addEventListener('click', () => panel.go('gr_layout', () => controls.compare_dim.node.closest('.gr-row'), 'compare'));
 
@@ -238,7 +239,7 @@ export function setupGroup(panel, flow, spec) {
 
   /** 工具列與面板也能改難度和左右，打開時照現在的畫。 */
   function show() {
-    seen({ two: flow.two, sides: [settings.compare_left, settings.compare_right] }).forEach((code, i) => pages[i].set(code, flow.level));
+    seen({ two: flow.face, sides: [settings.compare_left, settings.compare_right] }).forEach((code, i) => pages[i].set(code, flow.level));
     level.set(flow.level);
     levelName.textContent = flow.pack.notes[flow.level] ?? '';
     for (const l of flow.pack.levels) setOff(level.button(l), flow.blocked, flow.blocked);

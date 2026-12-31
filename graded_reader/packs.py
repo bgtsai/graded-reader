@@ -331,6 +331,11 @@ def mixed(kind):
     return (m[1] or "", m[2], m[3]) if m else None
 
 
+def rewritten(kind):
+    """改寫的某一級（不是原文、不是翻譯、不是練單字）。"""
+    return bool(kind) and kind != "original" and not translated(kind) and not mixed(kind)
+
+
 def translated(level):
     """存檔的種類是翻譯，不是改寫的某一級。"""
     return bool(aim(level)[0])
@@ -456,7 +461,7 @@ class Packs:
             return None
         pair = self.pair(code)
         return {"code": pair.book.code, "own": pair.book.own, "levels": pair.levels, "level": self.level(pair.book), "tag": pair.tag, "same": pair.same,
-                "into": [{"tag": t, "code": (n := pair.to(t).native).code, "own": n.own, "levels": pair.steps(t)} for t in self.tags(pair)], "mix": [{"code": b.code, "own": b.own, "levels": b.levels} for b in pair.practice() if b.code in self.chosen or b.code == code], "usual": self.settings.get("versions").get(pair.book.code) or ["", ""], "say": pair.book.say,
+                "into": [{"tag": t, "code": (n := pair.to(t).native).code, "own": n.own, "levels": pair.steps(t)} for t in self.tags(pair)], "mix": [{"code": b.code, "own": b.own, "levels": b.levels} for b in pair.practice() if b.code in self.chosen or b.code == code], "more": [{"tag": n.tag, "code": c, "own": n.own} for c, n in self.natives.items() if c not in self.chosen and pair.can(n.tag)], "usual": self.settings.get("versions").get(pair.book.code) or ["", ""], "say": pair.book.say,
                 "notes": pair.native.notes.get(pair.book.code, {}), "spaced": pair.book.letters != "char", "graded": pair.book.graded, "elide": pair.book.elide}
 
 

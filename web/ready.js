@@ -1,11 +1,11 @@
 // 每本書準備了什麼：書架上封面下面那一塊，以及按下去之後決定要準備哪幾種的對話框。
-import { btn, dialog, el, icon, lineup, reicon, reword, rungs, seg, setOff, toggle, trio } from '/ui/gr-ui.js';
+import { btn, dialog, el, icon, lineup, reicon, reword, rungs, setOff, toggle, trio } from '/ui/gr-ui.js';
 import { native, tr } from '/ui/text.js';
 import { cost, money, tokens } from './cost.js';
 import { namesRow } from './names.js';
 import { span } from './prep.js';
 import { api } from './reader/store.js';
-import { aim, kinOf, langName, mixed, nameOf, rewritten, tongueOf, translated } from './two.js';
+import { aim, alike, codesOf, kinOf, langName, mixed, nameOf, rewritten, threePick, tongueOf, translated, twoPick } from './two.js';
 
 /** 這本書可以準備哪幾種：各級改寫＋翻譯。pack＝這本書的語言（packs.py 的 public）。 */
 /** d＝小程式回報的這一本：多了別種語言、指定難度的翻譯。 */
@@ -119,17 +119,17 @@ export function langSelect(langs, value) {
 /** 排第幾：一把刻度尺，拖到第幾就排第幾。now()、onMove 看 gr-ui.js 的 lineup。 */
 export const openLine = (title, { now, onMove, onClose }) => lineup(title, { zero: tr`現在`, slider: tr`${title} 排第幾`, prev: tr`往前一本`, next: tr`往後一本`, at: (n) => (n ? tr`這本排第 ${n}` : tr`這本現在做`), top: tr`現在就做這本`, end: tr`這是最後一本` }, now, onMove, onClose);
 
-/** 決定這本書要處理什麼。prep()、engine()＝現在的狀態；onPrep(狀態)＝改了之後小程式回的。回傳 { event } 讓外面在進度變了時叫它重畫。 */
-export async function openReady(book, { prep, engine, here, onPrep, onClose, langs = [], onLang, onFollow }) {
+/** 決定這本書用什麼打開、要處理什麼。three()＝單頁、左頁、右頁現在各是哪一份，onThree(新的, 剛選了改寫嗎)＝存在這一本，usual()＝通用設定的。prep()、engine()＝現在的狀態；onPrep(狀態)＝改了之後小程式回的。回傳 { event } 讓外面在進度變了時叫它重畫。 */
+export async function openReady(book, { prep, engine, here, onPrep, onClose, langs = [], onLang, three, onThree, usual }) {
   const outside = !!engine().source, source = outside && here ? (await api('GET', '/api/sources')).sources.find((s) => s.id === engine().source) : null;
-  const { pack } = book, d = dialog(tr`要處理什麼`, onClose), node = d.node, now = () => prep().detail[book.id], KINDS = kindsOf(pack, now());
+  const { pack } = book, d = dialog(tr`要處理什麼`, onClose), node = d.node, now = () => prep().detail[book.id];
   /** 自己選的時候先打開哪一種：原文夠簡單的只要翻譯。 */
-  const usual = () => ((now().plain && now().two[1]) || now().two[0]);
+  const first = () => ((now().plain && now().two[1]) || now().two[0]);
   node.classList.add('s-set', 'r-set');
-  const said = el('div', 'gr-sm gr-is-bad'), what = el('div', 'gr-sm gr-two'), total = el('div', 'r-total'), paused = el('div', 'gr-alert');
+  const said = el('div', 'gr-sm gr-is-bad'), what = el('div', 'gr-sm gr-two'), total = el('div', 'r-total'), paused = el('div', 'gr-row');
   said.setAttribute('role', 'status');
   said.hidden = true;
-  let mode = now().mode, picked = new Set(mode === 'pick' ? now().kinds : outside ? [usual()] : now().kinds), draft = false;
+  let mode = now().mode, picked = new Set(mode === 'pick' ? now().kinds : outside ? [first()] : now().kinds), draft = false;
 
   const send = async () => {
     try { onPrep(await api('PUT', `/api/books/${book.id}/prep`, { mode, kinds: mode === 'pick' ? [...picked] : [] })); draft = false; said.hidden = true; } catch (e) { said.textContent = e.message; said.hidden = false; }
@@ -149,7 +149,6 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       said.hidden = true;
       draft = false;
       mode = now().mode;
-      modes.set(mode);
       picked = new Set(mode === 'off' ? [] : now().kinds);
     } catch (e) { said.textContent = e.message; said.hidden = false; }
     paint();
@@ -157,25 +156,30 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     if (held) (r.drop.hidden ? r.back : r.drop).focus({ preventScroll: true }); // 按的那顆藏起來了，換成同一個位置的另一顆
   }
   // 要花錢的先算給人看，按了〔開始處理〕才算數
-  const changed = () => { if (mode === 'pick' && !picked.size) { mode = 'off'; modes.set('off'); } if (outside && mode === 'pick') { draft = true; paint(); } else send(); };
-  const modes = seg([...(outside ? [] : [['auto', tr`照通用`]]), ['pick', tr`自己選`], ['off', tr`不要`]], mode, (v) => { mode = v; if (v === 'pick' && !picked.size) picked.add(usual()); changed(); });
-  modes.node.setAttribute('aria-label', tr`怎麼決定`);
-  const head = el('div', 'gr-row');
-  head.append(el('div', 'r-title', book.title), modes.node);
-  // 打開時看哪一級：這本單獨改過的才有〔改回通用設定〕可以按
-  const entry = el('div', 'gr-row'), opens = el('div', 'gr-tell'), own = el('div', 'gr-sm'), follow = btn(tr`改回通用設定`, () => onFollow(), { wide: true });
-  const sees = el('div');
-  opens.append(sees, own);
-  entry.append(opens, follow);
-  node.append(head, what, entry);
+  const changed = () => { mode = picked.size ? 'pick' : 'off'; if (outside && picked.size) { draft = true; paint(); } else send(); };
+  /** 上面三列換了：新選的打開、不再看的關掉（做好的留著）。沒動過開關的（auto）小程式自己會跟；全部關掉的不會自己打開。 */
+  const moved = (was, code) => {
+    if (mode !== 'pick') return;
+    const codes = codesOf(three()).filter((k) => k !== 'original'), left = [...picked].filter((k) => codes.includes(k) || !was.includes(k)), next = new Set([...left, ...codes.filter((k) => !was.includes(k) || k === code)]);
+    if ([...next].join() === [...picked].join()) return;
+    picked = next;
+    changed();
+  };
+  // 用什麼打開：只改這一本。跟通用設定不一樣的才有〔套用通用設定〕可以按
+  const failed = (e) => { said.textContent = e.message; said.hidden = false; };
+  const told = el('div'), entry = el('div', 'gr-sec'), last = el('div', 'gr-row'), own = el('div', 'gr-sm'), follow = btn(tr`套用通用設定`, () => use(usual()), { wide: true });
+  const views = threePick(pack, 'r-view', three(), (next, code) => use(next, code), { more: here, onFail: failed });
+  async function use(next, code) { const was = codesOf(three()); await onThree(next, rewritten(code)); views.set(three()); moved(was, code); paint(); }
+  last.append(own, follow);
+  entry.append(el('h3', 'gr-t-sec', tr`書用什麼打開`), views.node, last);
+  node.append(el('div', 'r-title', book.title), told, entry);
 
-  const list = el('ul', 'gr-list gr-open r-list'), rows = KINDS.map((kind) => {
+  const list = el('ul', 'gr-list gr-open r-list'), rows = [], row = (kind) => {
     const li = el('li'), row = el('div', 'gr-item'), text = el('div'), name = el('div', '', long(kind, pack)), bar = el('div', 'gr-bar'), full = el('span'), note = el('div', 'gr-sm');
     const own = el('span', 'gr-own', tr`原文就是這一級`);
     if (pack.notes[kind]) name.append(el('span', 'gr-sm', `　${pack.notes[kind]}`));
     name.append('\u2002', own); // 用空白隔開，不用邊距：換到下一行時才會從最左邊開始
     const sw = toggle(false, (v) => {
-      if (mode !== 'pick') { mode = 'pick'; modes.set('pick'); }
       if (v) picked.add(kind); else picked.delete(kind);
       changed();
     }, long(kind, pack));
@@ -189,25 +193,39 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     text.append(name, bar, note);
     row.append(text, drop, back, sw.node);
     li.append(row);
-    list.append(li);
-    return { kind, li, own, full, note, sw, drop, back };
+    rows.push({ kind, li, own, full, note, sw, drop, back });
+  };
+  // 加一種：現在沒有在看、也想先做好的
+  const extra = el('div', 'gr-sec'), more = el('div', 'gr-row'), long_ = el('div', 'gr-sm');
+  let added = '';
+  const adds = twoPick(pack, tr`加一種`, 'r-add', (code) => { added = code; paint(); }, { original: false, more: here, onFail: failed });
+  const add = btn(tr`加入`, () => {
+    picked.add(added);
+    added = '';
+    changed();
   });
+  more.append(long_, add);
+  extra.append(adds.node, more);
   const go = btn(tr`開始處理`, send, { wide: true }), foot = el('div', 'gr-row');
   foot.append(total, go);
-  paused.append(el('div', '', tr`這本現在暫停著，選了也不會開始。`), btn(tr`開始`, async () => {
+  paused.append(el('div', '', tr`這本現在暫停著`), btn(tr`開始`, async () => {
     try { onPrep(await api('PUT', `/api/books/${book.id}/prep`, { run: true })); } catch (e) { said.textContent = e.message; said.hidden = false; }
     paint();
   }));
-  node.append(list, foot, paused, said);
-  const only = ownPart(book.id, pack, KINDS, now, () => engine().run !== false, onPrep, () => { paint(); save?.look(true); });
-  if (!pack.same) { const who = namesRow(book.id, book.title); node.append(who.node); who.look(); }
+  const ahead = el('div', 'gr-sec');
+  ahead.append(el('h3', 'gr-t-sec', tr`在背景先做好的`), what, list, foot, paused);
+  const rest = el('div', 'gr-sec');
+  node.append(ahead, extra, said, rest);
+  const only = ownPart(book.id, pack, kindsOf(pack, now()), now, () => engine().run !== false, onPrep, () => { paint(); save?.look(true); });
+  { const who = namesRow(book.id, book.title); rest.append(who.node); who.look(); }
   if (langs.length > 1) { // 只裝了一種語言時沒有東西可以選
-    const row = el('div', 'gr-row'), say = el('label', '', tr`書的語言`), choice = langSelect(langs, pack.code);
+    const row = el('div', 'gr-row'), say = el('label', '', tr`書的語言（原文）`), choice = langSelect(langs, pack.code);
     say.htmlFor = choice.id = 'r-lang';
     choice.addEventListener('change', () => { d.close(); onLang(choice.value); });
     row.append(say, choice);
-    node.append(row);
+    told.append(row); // 語言認錯了，下面全部都不對，所以放最上面
   }
+  rest.hidden = !rest.children.length;
   node.append(only.node);
   const save = here ? saveAs(book, prep) : null; // 存成檔案只在自己的電腦上
   if (save) node.append(save.node);
@@ -224,9 +242,15 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
     if (!draft && mode !== 'pick') picked = new Set(it.kinds);
     const want = mode === 'off' ? new Set() : picked, sum = { s: 0, tokens: 0, cost: 0 };
     let left = 0;
+    // 只列用得到的：上面三列選的、用「加一種」加的、做過的、刪掉還能復原的
+    const { share, gone } = it, codes = codesOf(three()), listed = [...new Set([...codes, ...kindsOf(pack, it), ...want])].filter((k) => k && k !== 'original' && (codes.includes(k) || want.has(k) || share[k]?.[0] || gone?.[k]));
+    for (const k of listed) if (!rows.some((r) => r.kind === k)) row(k);
+    rows.sort((a, b) => listed.indexOf(a.kind) - listed.indexOf(b.kind));
+    if (rows.some((r, i) => list.children[i] !== r.li)) { const at = document.activeElement; list.append(...rows.map((r) => r.li)); if (list.contains(at)) at.focus({ preventScroll: true }); }
+    const whole = Math.max(0, ...Object.values(share).map(([, all]) => all));
     for (const r of rows) {
-      const [have, all] = it.share[r.kind] ?? [0, 0], words = all - have, on = want.has(r.kind);
-      r.li.hidden = !rewritten(r.kind) && r.kind !== pack.tag && !on && !have && !it.gone?.[r.kind] && !it.two.includes(r.kind); // 別種語言、指定難度的翻譯：用得到的才列
+      const [have, all] = share[r.kind] ?? [0, whole], words = all - have, on = want.has(r.kind);
+      r.li.hidden = !listed.includes(r.kind);
       const p = percent([have, all]), n = need(r.kind, words);
       r.own.hidden = it.grade !== r.kind;
       r.sw.set(on);
@@ -238,7 +262,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       setOff(r.drop, !have, tr`還沒有做好的可以刪`);
       if (have) r.drop.title = tr`刪掉做好的${long(r.kind, pack)}`;
       r.note.textContent = p === 100 ? tr`已完成` : gone ? tr`已刪掉，30 天內可以復原` : tr`做好 ${p}%，還要${write(n) || tr`做 ${words.toLocaleString()} 字`}`;
-      if (!on && !have && !gone && it.grade && KINDS.indexOf(it.grade) <= KINDS.indexOf(r.kind) && rewritten(r.kind)) { // 要強行改寫就從這裡
+      if (!on && !have && !gone && it.grade && pack.levels.indexOf(it.grade) <= pack.levels.indexOf(r.kind) && rewritten(r.kind)) { // 要強行改寫就從這裡
         const cost = write(n) || tr`要做 ${words.toLocaleString()} 字`;
         r.note.textContent = it.grade === r.kind ? tr`原文大約就是 ${r.kind}，通常不用改寫。還是要改寫就打開，${cost}` : tr`原文比 ${r.kind} 簡單，通常不用改寫。還是要改寫就打開，${cost}`;
       }
@@ -248,16 +272,15 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
       sum.tokens += n.tokens ?? 0;
       sum.cost = n.cost == null || sum.cost === null ? null : sum.cost + n.cost;
     }
-    // 平常的樣子（改寫＋母語的翻譯）照舊寫；別的（母語寫的書、別種語言、練單字）沒有「中文」可以講
-    const level = it.level, plain = it.grade, home = it.two[1] === pack.tag;
-    const auto = it.plain ? (home ? tr`原文大約是 ${plain}，你要的難度是 ${level}，不用改寫；看得到中文的時候做中文。要改寫就把下面那一級打開。` : tr`原文大約是 ${plain}，你要的難度是 ${level}，不用改寫。要改寫就把下面那一級打開。`)
-      : it.view === 'original' ? (home ? tr`跟著你讀的樣子：這本用原文讀，不用改寫；看得到中文的時候做中文。` : tr`跟著你讀的樣子：這本用原文讀，不用改寫。`)
-        : !rewritten(it.two[0]) || (it.two[1] && !home) ? tr`跟著你讀的樣子：畫面上看得到哪一種就做哪一種。換了語言或難度就改做新的。`
-          : home ? tr`跟著你讀的樣子：這本的難度是 ${level}，看得到中文的時候也做中文。換了難度就改做新的。` : tr`跟著你讀的樣子：這本的難度是 ${level}。換了難度就改做新的。`;
-    what.textContent = mode === 'auto' ? auto : mode === 'off' ? tr`只在你讀的時候做那幾頁。已經做好的都留著。` : outside ? tr`選好之後按〔開始處理〕才會送出去、開始花錢。` : tr`只做你打開的這幾種。已經做好的都留著。`;
-    sees.textContent = it.view === 'original' || (it.plain && !it.view) ? tr`打開時看原文` : tr`打開時看 ${rewritten(it.two[0]) ? level : long(it.two[0], pack)}`;
-    own.textContent = it.own ? tr`只有這本單獨改過` : tr`照通用設定`;
-    follow.hidden = !it.own;
+    what.textContent = it.plain && mode === 'auto' ? tr`原文大約是 ${it.grade}，不用改寫。還是要改寫就把下面那一級打開。` : outside ? tr`選好之後按〔開始處理〕才會送出去、開始花錢。` : tr`打開的會先把整本做好；沒打開的，讀到哪裡做到哪裡。做好的都留著。`;
+    if (!added || listed.includes(added)) added = [pack.level, ...(pack.same ? [] : [pack.tag]), ...pack.levels, ...(pack.into ?? []).map((x) => x.tag)].find((k) => !listed.includes(k)) ?? pack.level;
+    adds.set(added, pack.level);
+    const there = want.has(added), n = need(added, whole), price = write(n);
+    long_.textContent = there ? tr`上面已經有了` : outside ? tr`整本${price}。按〔加入〕之後還要按〔開始處理〕才會花錢` : tr`整本${price}，用這台電腦的模型，不用錢`;
+    setOff(add, there, tr`上面已經有了`);
+    const same = alike(three(), usual());
+    own.textContent = same ? tr`跟通用設定一樣` : tr`跟通用設定不一樣`;
+    follow.hidden = same;
     total.textContent = !want.size ? '' : !left ? tr`選的都已完成` : tr`選的還要${write(sum) || tr`一些時間`}`;
     go.hidden = !draft || !left;
     only.paint();

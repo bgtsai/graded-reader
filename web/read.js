@@ -11,8 +11,8 @@ import { Card } from './reader/card.js';
 import { MIN_WIDTH } from './reader/compare.js';
 import { useScript } from './hanzi.js';
 import { opensPlain } from './plain.js';
-import { sidesOf, untranslated } from './sides.js';
-import { rewritten as isRewrite, twoOf } from './two.js';
+import { sidesOf } from './sides.js';
+import { rewritten as isRewrite, seen, threeOf } from './two.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
 import { Together } from './reader/together.js';
@@ -52,20 +52,21 @@ async function main() {
     });
     const bar = new Bar();
     const panel = new Panel();
-    [settings.values.compare_left, settings.values.compare_right] = sidesOf(settings.values, book.pack?.code);
     const { values } = settings, level = book.pack?.levels.includes(book.state.level) ? book.state.level : book.pack?.level;
-    const two = book.pack ? twoOf(book.pack, level, book.state.versions) : null;
-    if (two && !two[1]) untranslated(values);
-    const rewritten = isRewrite(two?.[0]) && (values.mode === 'rewrite' || (values.mode === 'compare' && [values.compare_left, values.compare_right].includes('simple')));
+    values.was = { mode: values.mode, single: values.single }; // 這台裝置記著的；下面只改這一次打開的樣子
+    const three = book.pack ? threeOf(book.pack, values, { ...book.state, level }) : null, two = three?.two;
+    [values.compare_left, values.compare_right] = three?.sides ?? sidesOf(values);
+    if (three && values.mode !== 'compare') values.mode = three.alone === 'original' ? 'original' : two.indexOf(three.alone) === 1 || !two.includes(three.alone) && !isRewrite(three.alone) ? 'zh' : 'rewrite';
+    const rewritten = !!three && (values.mode === 'compare' ? seen(three) : [three.alone]).some(isRewrite);
     const plain = rewritten && opensPlain({ pack: book.pack, grade: book.grade, level, view: book.state.view, choice: book.state.prep });
-    enter(values, plain ? 'original' : book.state.view);
+    if (plain || values.mode === 'compare') enter(values, plain ? 'original' : book.state.view);
     let hint = plain ? tr`原文大約是 ${book.grade.level}，不用改寫，直接看原文` : '';
     // 第一次排版就用對的那一組，不用等改寫接上再重排
     if (settings.values.mode === 'compare' && innerWidth >= MIN_WIDTH) type.view = 'compare';
     install((...a) => bar.toolbar(...a), panel);
     let card = null;
     attached.then((mod) => {
-      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, tag, level, two, plain, onState: (s) => { bar.show(s); if (hint) { bar.say(hint); hint = ''; } card?.setEngine(s.engineState); } });
+      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, tag, level: three?.level, two, alone: three?.alone, plain, onState: (s) => { bar.show(s); if (hint) { bar.say(hint); hint = ''; } card?.setEngine(s.engineState); } });
       card = new Card(flow, mod.view);
       bar.setCard(card);
       bar.flow = flow;

@@ -98,7 +98,7 @@ def run(tmp):
         app.rewriter.mix._used.clear()
         app.prep.sizes = lambda n: [(segment.key_of(CHINESE, app.books.pair(zh).book), 60)]
         check("重開之後從存檔找回來", app.rewriter.mix.used(zh, "~en@B1", lambda: [k for k, _ in app.prep.sizes(zh)]).get("遼闊") == "vast")
-        app.books.set_state(en, {"versions": ["ZH~en@B1", ""]})
+        app.books.set_state(en, {"versions": ["ZH~en@B1", ""], "alone": "ZH~en@B1"})
         app.settings.update({"mode": "rewrite", "sides": {"en": ["simple", "original"]}})
         b = next(b for b in app.prep._books() if b["id"] == en)
         check("背景處理：翻譯排在前面", app.prep.kinds(b) == ["ZH", "ZH~en@B1"], app.prep.kinds(b))
@@ -137,7 +137,7 @@ def pages(c):
     if not js(mixes):
         pg.keyboard.press("Enter")
     ok("換進去的字標得出原本的詞", c.until(f"{mixes}.length > 0", 5) and js(mixes)[0] == ["vast", "中文字"], js(mixes)[:3])
-    ok("只記在這一本", until(lambda: app.books.state(en).get("versions") == ["", "ZH~en@B1"]) and app.settings.get("versions") == {}, app.books.state(en))
+    ok("只記在這一本", until(lambda: app.books.state(en).get("alone") == "ZH~en@B1") and app.settings.get("versions") == {}, app.books.state(en))
     after = js("[...T.doc().querySelectorAll('.gr-zh gr-s')].map((e) => [...e.childNodes].map((n) => n.dataset?.from ?? n.textContent).join(''))")
     ok("其他的字一個都沒動", after[:len(before)] == before, [x for x in zip(before, after) if x[0] != x[1]][:2])
     many = js(mixes + ".length")

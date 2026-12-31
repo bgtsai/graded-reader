@@ -26,7 +26,7 @@ const SENTENCE_BEFORE_CHARS = 600;
 const ENOUGH_LETTERS = 300;
 
 import { putSide } from '../sides.js';
-import { aim, keepOf, kinOf, localeOf, mixed, nameOf, put, rewritten, seen, stepsOf, tongueOf, translated } from '../two.js';
+import { aim, changeOf, keepOf, kinOf, localeOf, mixed, nameOf, rewritten, seen, stepsOf, tongueOf, translated } from '../two.js';
 import { use as useTongue } from './tongue.js';
 
 const pick = (x) => (Array.isArray(x) ? x[0] : x);
@@ -35,7 +35,7 @@ const words = (s) => s.match(/\p{L}+/gu)?.reduce((n, w) => n + (/[\u3040-\u30ff\
 
 /** 這本書記著要看原文或改寫，跟這台裝置平常看的不一樣時，只改這一次打開的樣子，不存回設定。 */
 export function enter(settings, view) {
-  if (!view) return;
+  if (!view || view === 'rows') return; // rows＝在「要處理什麼」一列一列選的，照選的就好
   const want = view === 'original' ? 'original' : 'simple', other = want === 'simple' ? 'original' : 'simple', sides = ['compare_left', 'compare_right'];
   if (settings.mode === 'compare') {
     if (sides.some((k) => settings[k] === want)) { if (want === 'original') for (const k of sides) if (settings[k] === 'simple') settings.mode = 'original'; return; }
@@ -45,15 +45,16 @@ export function enter(settings, view) {
 }
 
 export class Flow {
-  constructor(mod, { bookId, title, settings, pack, tag, level, two, plain, onState }) {
+  constructor(mod, { bookId, title, settings, pack, tag, level, two, alone, plain, onState }) {
     this.pack = pack ?? NO_PACK; // 這本書的語言：有哪幾級、翻譯存成什麼代碼（packs.py 的 public）
     Object.assign(this, { mod, bookId, title, settings, tag, level: level ?? this.pack.level, plain, onState }); // level：改寫的難度，看的是兩種翻譯時也留著
-    this.two = two ?? [this.level, this.pack.same ? '' : this.pack.tag]; // 畫面上的兩份各是哪一份（two.js）：simple 是第 1 份、zh 是第 2 份
+    this.face = two ?? [this.level, this.pack.same ? '' : this.pack.tag]; // 對照時的兩份
+    this.solo = alone ?? this.level; // 單頁看哪一份的代碼，'original'＝原文；跟對照各記各的
+    this.two = this.face; // 畫面上的兩份各是哪一份（two.js）：simple 是第 1 份、zh 是第 2 份
     useTongue(this.pack);
     this.view = mod.view;
     this.renderer = mod.view.renderer;
     this.want = settings.mode; // 使用者選的；視窗太窄時對照放不下，mode 會先退回單頁
-    this.other = settings.single; // 單頁看哪一種
     this.client = crypto.randomUUID();
     this.chapters = new Chapters(this.view, bookId);
     this.chapters.ratio = settings.mix_ratio;
@@ -72,14 +73,21 @@ export class Flow {
     this.blocked = pack ? '' : tr`還沒有這種語言的語言包，不改寫。`;
     this.cmp = new Compare(this);
     this.mode = this.fitting();
+    this.two = this.placed();
     coverWith(() => this.cmp.range());
   }
 
   get narrow() { return innerWidth < MIN_WIDTH; }
   /** 現在真的能用哪一種。 */
   fitting() { return this.want === 'compare' && (this.narrow || this.blocked) ? this.alone : this.want; }
+  /** 單頁看哪一種：rewrite 第 1 格、zh 第 2 格、original。 */
+  get other() { return this.solo === 'original' ? 'original' : this.slotOf(this.solo) ? 'zh' : 'rewrite'; }
+  /** 單頁看的那一份放哪一格：對照也有的就用同一格，沒有的，改寫放第 1 格、翻譯放第 2 格。 */
+  slotOf(code) { const at = this.face.indexOf(code), kin = this.face.findIndex((x) => x && kinOf(x) === kinOf(code)); return at >= 0 ? at : kin >= 0 ? kin : translated(code) ? 1 : 0; }
+  /** 畫面上的兩格現在各是哪一份。 */
+  placed(mode = this.mode) { const { solo, face } = this; return mode === 'compare' || solo === 'original' || face.includes(solo) ? face : face.map((x, n) => (n === this.slotOf(solo) ? solo : x)); }
   /** 離開對照時單頁看什麼。原文夠簡單的書（plain）不會自己跑去改寫。 */
-  get alone() { return this.plain && this.other === 'rewrite' ? 'original' : this.other; }
+  get alone() { return this.plain && rewritten(this.solo) ? 'original' : this.other; }
 
   /** 畫面上有哪幾份要等模型做的：simple 第 1 份、zh 第 2 份。 */
   get kinds() {
@@ -570,7 +578,10 @@ export class Flow {
   /** 改寫的難度。看的是兩種翻譯時只記著，換回改寫才用。 */
   setLevel(lv) {
     if (!lv || this.blocked || !this.pack.levels.includes(lv)) return;
-    if (!rewritten(this.two[0])) { this.level = lv; this.save({ level: lv }); this.update(); } else this.setCode('simple', lv);
+    if (rewritten(this.two[0])) { this.setCode('simple', lv); return; }
+    this.level = lv;
+    this.record();
+    this.update();
   }
   /** 這本書要存的，停手了才一起送。 */
   save(what) {
@@ -581,17 +592,22 @@ export class Flow {
   /** 第 1 份或第 2 份換成別的語言、別的難度。只影響這一本，所以存在書上（通用設定那一層不動）。 */
   setCode(kind, code) {
     if (!code || this.blocked || code === this.levelOf(kind)) return;
-    const n = kind === 'zh' ? 1 : 0, tongue = localeOf(this.pack, code) !== localeOf(this.pack, this.two[n]), [shown, stale] = n ? [this.zhCode, this.zhStale] : [this.shown, this.stale], was = rewritten(this.two[0]) && this.level;
-    this.two = this.two.map((x, i) => (i === n ? code : x));
-    if (rewritten(this.two[0])) [this.level] = this.two;
+    const n = kind === 'zh' ? 1 : 0, tongue = localeOf(this.pack, code) !== localeOf(this.pack, this.two[n]), [shown, stale] = n ? [this.zhCode, this.zhStale] : [this.shown, this.stale], { settings: s } = this;
+    if (this.mode === 'compare') {
+      const side = [s.compare_left, s.compare_right].indexOf(kind), now = { level: this.level, two: this.face, sides: [s.compare_left, s.compare_right], alone: this.solo };
+      if (side < 0) this.face = this.face.map((x, i) => (i === n ? code : x));
+      else ({ level: this.level, two: this.face, alone: this.solo } = changeOf(now, side + 1, code, true));
+    } else ({ level: this.level, two: this.face, alone: this.solo } = changeOf({ level: this.level, two: this.face, sides: [s.compare_left, s.compare_right], alone: this.solo }, 0, code, true));
+    this.two = this.placed();
     this.told = false;
     if (tongue) this.clear(kind);
     // 翻回去的頁可以留著舊的難度，但從這一頁開始都要新的
     else if (this.ch?.paras) for (let i = this.pages[0][0] ?? 0; i < this.ch.els.length; i++) if (shown.get(this.ch.els[i]) !== code) stale.add(this.ch.els[i]);
     this.update();
-    const keep = keepOf(this.pack, this.two);
-    this.save({ versions: keep.some(Boolean) ? keep : null, ...(this.level !== was && rewritten(this.two[0]) && { level: this.level }) });
+    this.record();
   }
+  /** 這本用什麼打開，全部寫清楚。 */
+  record() { const s = this.settings; this.save(keepOf({ level: this.level, two: this.face, sides: [s.compare_left, s.compare_right], alone: this.solo })); }
   /** 停手了才存：存了背景處理會跟著換，連按時中間那幾級不能每級都換一次。還沒停手就離開這一頁，離開時存。 */
   keepLevel() {
     const what = this.unsaved;
@@ -654,12 +670,16 @@ export class Flow {
     const s = this.settings, seen = this.want === 'compare' ? [s.compare_left, s.compare_right] : [this.want === 'rewrite' ? 'simple' : this.want];
     api('PUT', `/api/books/${this.bookId}/state`, { view: seen.includes('simple') ? 'rewrite' : seen.includes('original') ? 'original' : null }).catch((e) => console.error('[gr] 沒有存到', e));
   }
-  /** show＝這本書實際要看的，跟這台裝置平常的模式（mode，會存起來）不同時才給。 */
+  /** 換成對照，或單頁的某一種（rewrite 第 1 份、zh 第 2 份、original）。單頁看什麼只記在這本；這台裝置記的只有用單頁還是對照。
+      show＝這本書實際要看的，跟使用者選的（mode）不同時才給：原文夠簡單的書。 */
   setMode(mode, show = mode) {
     if (show === this.want) return;
+    const { was } = this.settings, now = mode === 'compare' ? { mode, single: was.mode === 'compare' ? was.single : was.mode } : { mode: was.mode === 'compare' ? was.single : was.mode, single: was.single };
+    if (mode !== 'compare' && mode !== this.other) { this.solo = mode === 'original' ? mode : this.face[mode === 'zh' ? 1 : 0]; if (rewritten(this.solo)) this.level = this.solo; this.record(); }
     this.want = this.settings.mode = show;
-    if (mode !== 'compare') this.other = this.settings.single = mode;
-    api('PUT', '/api/settings', { mode, single: this.other }).catch((e) => console.error('[gr] 沒有存到', e));
+    // single 是以前共用的「單頁看哪一種」，還沒有自己選過的語言照它，所以留著原本的值
+    if (now.mode !== was.mode || now.single !== was.single) api('PUT', '/api/settings', { mode: now.mode, ...(now.single !== was.single && { single: now.single }) }).catch((e) => console.error('[gr] 沒有存到', e));
+    this.settings.was = now;
     this.keepView();
     this.fit();
   }
@@ -673,7 +693,9 @@ export class Flow {
     const mode = this.fitting(), was = this.mode;
     if (mode === was) { this.update(); return; }
     const compared = this.cmp.on, at = compared ? this.cmp.leaveAt() : this.pageStart();
+    const { two } = this;
     this.mode = mode;
+    this.two = this.placed();
     this.onMove?.();
     const list = compared ? [] : (this.ch?.els ?? []).filter((p) => this.shown.has(p) || this.zh.has(p));
     this.shown = new WeakMap();
@@ -692,7 +714,7 @@ export class Flow {
       this.cmp.open(at ? this.view.resolveCFI(at).anchor : r);
     } else if (at && (compared || back.length || put.length)) change([...back, ...put], at);
     this.refresh(true);
-    this.load();
+    this.load(two.join() !== this.two.join());
   }
 
   /** 單頁與對照的排版各記各的，換過去時套用那一組；兩組一樣就不用重排。 */
@@ -703,9 +725,9 @@ export class Flow {
   }
 
   /** 多了一種要顯示的（中文）：先跟小程式拿以前翻好的。 */
-  load() {
+  load(fresh = false) {
     const { ch, levels } = this;
-    if (!ch?.paras || !this.kinds.includes('zh') && !this.foreign('simple')) return;
+    if (!ch?.paras || !fresh && !this.kinds.includes('zh') && !this.foreign('simple')) return;
     this.chapters.fetchAll(ch, levels).then(async () => {
       if (this.ch !== ch) return;
       if (this.swap()) this.refresh();
@@ -846,21 +868,24 @@ export class Flow {
     if (fresh) this.mod.restyle();
   }
 
-  /** 第 i 頁（0 左、1 右）直接選要放什麼：'original' 或一份的代碼。語言與難度只記在這本，左右的位置是這種語言的通用設定。 */
+  /** 第 i 頁（0 左、1 右）直接選要放什麼：'original' 或一份的代碼。都只記在這本。 */
   setPage(i, code) {
-    const { two, sides } = put({ two: this.two, sides: [this.settings.compare_left, this.settings.compare_right] }, i, code), n = two.findIndex((x, k) => x !== this.two[k]);
-    if (n >= 0) this.setCode(n ? 'zh' : 'simple', two[n]);
+    const { level, two, sides, alone } = changeOf({ level: this.level, two: this.face, sides: [this.settings.compare_left, this.settings.compare_right], alone: this.solo }, i + 1, code, true), n = two.findIndex((x, k) => x !== this.face[k]);
+    if (n >= 0 && this.mode === 'compare') this.setCode(n ? 'zh' : 'simple', two[n]);
+    this.level = level;
+    this.solo = alone;
+    this.face = two;
+    this.two = this.placed();
+    this.record();
     if (sides[0] !== this.settings.compare_left || sides[1] !== this.settings.compare_right) this.setSides(...sides);
   }
-  /** 單頁看哪一份。已經在看的那兩份直接切過去；沒有的，改寫放第 1 份、翻譯放第 2 份。 */
+  /** 單頁看哪一份。只記在這本，對照的左右兩頁不動。 */
   setAlone(code) {
-    let n = this.two.indexOf(code);
-    if (code !== 'original' && n < 0) {
-      const at = this.two.findIndex((x) => x && kinOf(x) === kinOf(code));
-      n = at >= 0 ? at : translated(code) ? 1 : 0;
-      this.setCode(n ? 'zh' : 'simple', code);
-    }
-    this.setMode(code === 'original' ? 'original' : n ? 'zh' : 'rewrite');
+    const kind = code === 'original' ? code : this.slotOf(code) ? 'zh' : 'rewrite';
+    if (kind === this.want && code !== 'original') { this.setCode(kind === 'zh' ? 'zh' : 'simple', code); return; }
+    ({ level: this.level, two: this.face, alone: this.solo } = changeOf({ level: this.level, two: this.face, sides: [this.settings.compare_left, this.settings.compare_right], alone: this.solo }, 0, code));
+    this.record();
+    this.setMode(this.other);
   }
   /** 每一頁現在是哪一份（單頁只有一個）；'original'＝原文。 */
   get codes() { return this.mode === 'compare' ? seen({ two: this.two, sides: [this.settings.compare_left, this.settings.compare_right] }) : [this.mode === 'original' ? 'original' : this.two[this.mode === 'zh' ? 1 : 0]]; }
@@ -873,7 +898,7 @@ export class Flow {
   setSides(a, b) {
     const now = { compare_left: a, compare_right: b }, was = this.kinds.join();
     Object.assign(this.settings, now);
-    api('PUT', '/api/settings', this.pack.code ? { sides: { [this.pack.code]: [a, b] } } : now).catch((e) => console.error('[gr] 沒有存到', e)); // 同一種語言的書都照這樣，別種語言的不動
+    this.record();
     this.keepView();
     this.onMove?.();
     if (this.cmp.on) this.take(); // 使用者自己要換的，已經好的就直接放上去

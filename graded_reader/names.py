@@ -12,6 +12,7 @@ import traceback
 from . import segment
 from .db import dumps
 from .epub import BadEpub
+from .packs import aim
 from .text import tr
 from .words import answer_kind, zh_key
 
@@ -283,12 +284,27 @@ class Names:
         return sum(len(_finders[name].findall(t)) for _, t in self.prep.texts(book_id))
 
     # ---- 使用者看的、改的 ----
-    def list(self, book_id):
+    def _pair(self, book_id, tag=""):
+        """翻成哪種語言的那一份：tag 是翻譯的代碼，空的＝自己的母語。"""
         pair = self.books.pair(book_id)
-        if pair.same:
-            return {"names": [], "same": True}
+        if tag and not (isinstance(tag, str) and tag == aim(tag)[0] and pair.can(tag)):
+            raise BadName(tr("沒有這種語言。"))
+        return pair.to(tag) if tag else pair
+
+    def langs(self, book_id):
+        """這本書有哪幾種語言的譯名可以看：母語、現在用來打開的、已經有譯名的。"""
+        pair, state = self.books.pair(book_id), self.books.state(book_id)
+        used = [aim(k)[0] for k in (*(state.get("versions") or []), state.get("alone") or "") if k and pair.can(k)]
+        had = [r["tag"] for r in self.db.all("SELECT DISTINCT tag FROM name_said WHERE book_id=? ORDER BY tag", (book_id,))]
+        return [t for t in dict.fromkeys(["" if pair.same else pair.tag, *used, *had]) if t and pair.can(t)]
+
+    def list(self, book_id, tag=""):
+        langs = self.langs(book_id)
+        if not langs:
+            return {"names": [], "same": True, "langs": []}
+        pair = self._pair(book_id, tag or langs[0])
         self.ensure(book_id)
-        return {"same": False, "names": [{"name": r["name"], "said": r["said"] or "", "mine": bool(r["mine"]), "seen": r["seen"], "gone": r["gone_at"] is not None} for r in self.db.all(
+        return {"same": False, "tag": pair.tag, "langs": [{"tag": t, "code": (n := pair.to(t).native).code, "own": n.own} for t in langs], "names": [{"name": r["name"], "said": r["said"] or "", "mine": bool(r["mine"]), "seen": r["seen"], "gone": r["gone_at"] is not None} for r in self.db.all(
             "SELECT n.*, s.said, s.mine FROM name n LEFT JOIN name_said s ON s.book_id=n.book_id AND s.name=n.name AND s.tag=? WHERE n.book_id=?"
             " ORDER BY n.gone_at IS NOT NULL, n.seen DESC, n.name", (pair.tag, book_id))]}
 
@@ -325,13 +341,13 @@ class Names:
             self.db.run("UPDATE name SET gone_at=? WHERE book_id=? AND name=?", (None if back else time.time(), book_id, name))
             self._tables.clear()
 
-    def set(self, book_id, name, said):
+    def set(self, book_id, name, said, tag=""):
         """改譯名：以後照這個翻；已經翻好的現在就換掉。回傳 {n 換了幾處, change 復原用}。said 空的＝讓模型自己決定，翻好的不動。"""
         self._known(book_id, name)
         said = segment.normal(said) if isinstance(said, str) else ""
         if len(said) > SAID_MAX:
             raise BadName(tr("太長了，最多 {0} 個字。", SAID_MAX))
-        pair = self.books.pair(book_id)
+        pair = self._pair(book_id, tag)
         if pair.same:
             raise BadName(tr("這本書就是你的語言，不用翻譯。"))
         if not said:
@@ -352,9 +368,9 @@ class Names:
         self._tell(book_id, pair, places)
         return {"n": sum(len(p[-1]) for p in places), "change": number}
 
-    def undo(self, book_id, number):
+    def undo(self, book_id, number, tag=""):
         """復原最近一次改的；之後又重新翻過的那幾段不動。"""
-        pair = self.books.pair(book_id)
+        pair = self._pair(book_id, tag)
         c = self.db.one("SELECT * FROM name_change WHERE id=? AND book_id=? AND tag=?", (number, book_id, pair.tag)) if isinstance(number, int) else None
         if not c:
             raise BadName(tr("已經不能復原了。"))

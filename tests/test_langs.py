@@ -211,7 +211,7 @@ def shelf(c, en, eo):
     pg.reload()
     c.until("document.querySelectorAll('.gr-ready').length === 2")
     app.books.set_state(eo, {"lang": "en", "level": "L3"})
-    ok("記著的級數新的語言沒有：當成沒單獨改過", [b["level"] for b in app.books.shelf() if b["id"] == eo] == [None], [b["level"] for b in app.books.shelf()])
+    ok("記著的級數新的語言沒有：換成那種語言的通用設定", [b["level"] for b in app.books.shelf() if b["id"] == eo] == ["B1"], [b["level"] for b in app.books.shelf()])
     app.prep.changed()
     pg.locator(f'[data-book="{eo}"] .gr-trio-set').click()
     c.rest(600)
@@ -228,6 +228,7 @@ def shelf(c, en, eo):
 def english(c, en, eo):
     """母語換成英文：英文書沒有翻譯，別種語言的書照樣翻。"""
     app, js, ok = c.app, c.js, c.ok
+    app.books.set_state(eo, {"view": None})
     app.settings.update({"native": "en", "mode": "zh", "single": "zh", "compare_left": "simple", "compare_right": "zh"})
     c.open(en)
     c.until("window.__gr.flow.ch?.paras")

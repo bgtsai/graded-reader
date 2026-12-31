@@ -195,3 +195,23 @@ CARD = """(id) => {
 def rung(pg, book, name):
     """按書架上那一本的某一級；name＝級數，或「原文」。"""
     pg.locator(f'[data-book="{book}"] .gr-rungs').first.locator(".gr-rung:not([hidden])").filter(has_text=name).first.click()
+
+
+VIEWS = {"levels", "versions", "sides", "alone", "mode", "single", "compare_left", "compare_right", "native"}
+
+
+def follows(app):
+    """書加入書架時就抄好自己的一份，之後改通用設定不會動到它。測試常常先加書、再改設定擺出要的畫面：
+    改這幾個設定時把抄來的丟掉、重新抄一次。使用者自己改過的難度留著。測通用設定本身的不要用（app.settings.update = 原本的）。"""
+    real, books = app.settings.update, app.books
+
+    def update(changes):
+        was = {b["id"]: books.packs.level(books.packs.books[b["pack"]["code"]]) for b in books.shelf() if b["pack"]} if changes.keys() & VIEWS else {}
+        out = real(changes)
+        for n, level in was.items():
+            books.set_state(n, {"kept": None, "versions": None, "sides": None, "alone": None, **({"level": None} if books.state(n).get("level") == level else {})})
+        books.seed_all()
+        app.prep.changed()
+        return out
+    app.settings.update = update
+    return real

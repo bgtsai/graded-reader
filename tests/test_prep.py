@@ -195,22 +195,34 @@ def steps(c):
     want = lambda i=a: app.prep.status()["detail"][i]
     # 逐本決定
     top = pg.locator("dialog").last
-    pick = lambda name: top.get_by_role("button", name=name, exact=True).click()
     c.rest(600)  # 剛打開的頁面還會重畫一次書架
     c.until("/\\d+%/.test(document.querySelector('.gr-ready')?.innerText)", 3)
     tile(a).locator('.gr-trio-set').click()
-    ok("按下去：現在是自動", c.until("document.querySelector('.r-list')", 3) and js("document.querySelector('.r-set [aria-pressed=true]').textContent") == "照通用" and "難度是 B2" in top.inner_text(), js("document.querySelector('dialog')?.innerText"))
-    top.get_by_role("switch", name="改寫 A2", exact=True).click()
-    ok("打開 A2：變成自己選，原本的照留", until(lambda: want()["mode"] == "pick" and want()["kinds"] == ["A2", "B2", "ZH"]), want())
+    seen = lambda: js("[...document.querySelectorAll('.r-list>li:not([hidden])')].map((x) => x.querySelector('.gr-sw').getAttribute('aria-label') + (x.querySelector('[aria-checked=true]') ? ' 開' : ' 關'))")  # noqa: E731
+    ok("按下去：只列看得到的那幾份，都開著；沒有三檔可以選", c.until("document.querySelector('.r-list>li')", 3) and sorted(seen()[:2]) == ["中文翻譯 開", "改寫 B2 開"] and all(x.endswith("關") for x in seen()[2:]) and not top.locator(".gr-seg").count(), seen())
+    top.locator("#r-add-lang").select_option("own")
+    top.locator("#r-add-level").select_option("A2")
+    ok("加一種：先寫大約多久、不用錢", "整本約" in top.inner_text() and "不用錢" in top.inner_text(), top.inner_text())
+    top.get_by_role("button", name="加入", exact=True).click()
+    ok("加了 A2：變成自己選，原本的照留", until(lambda: want()["mode"] == "pick" and sorted(want()["kinds"]) == ["A2", "B2", "ZH"]), want())
     top.get_by_role("switch", name="改寫 B2", exact=True).click()
-    until(lambda: want()["kinds"] == ["A2", "ZH"])
+    until(lambda: sorted(want()["kinds"]) == ["A2", "ZH"])
     ok("只做選的那幾種", until(lambda: app.rewriter._running and app.rewriter._running["stage"] == "book" and app.rewriter._running["level"] == "A2", 15), app.rewriter._running and app.rewriter._running["level"])
     ok("對話框寫還要多久，數字自己更新", c.until("/A2[^]*做好 [1-9]\\d?%，還要約/.test(document.querySelector('.r-list').innerText)", 10), js("document.querySelector('.r-list').innerText"))
     c.shot("4_choose")
-    pick("不要")
-    ok("不要：停下來、換別本", until(lambda: want()["mode"] == "off" and want()["kinds"] == [] and a not in [x["id"] for x in app.prep._wanted(app.prep._list)]) and until(lambda: not (app.rewriter._running and app.rewriter._running["stage"] == "book" and app.rewriter._running["plan"].book_id == a)), want())
-    pick("照通用")
-    ok("換回自動", until(lambda: want()["mode"] == "auto" and want()["kinds"] == ["B2", "ZH"]), want())
+    for name in ("改寫 A2", "中文翻譯"):
+        top.get_by_role("switch", name=name, exact=True).click()
+        c.rest(200)
+    ok("全部關掉：停下來、換別本", until(lambda: want()["mode"] == "off" and want()["kinds"] == [] and a not in [x["id"] for x in app.prep._wanted(app.prep._list)]) and until(lambda: not (app.rewriter._running and app.rewriter._running["stage"] == "book" and app.rewriter._running["plan"].book_id == a)), want())
+    top.locator("#r-view-0-level").select_option("B1")
+    c.rest(400)
+    ok("全部關掉之後換單頁：列出來，不會自己打開", until(lambda: "改寫 B1 關" in seen()) and want()["mode"] == "off", (seen(), want()))
+    top.get_by_role("switch", name="改寫 B1", exact=True).click()
+    until(lambda: want()["kinds"] == ["B1"])
+    top.locator("#r-view-0-level").select_option("B2")
+    ok("再換一份：新的打開、不再看的關掉", until(lambda: want()["kinds"] == ["B2"]), (seen(), want()))
+    app.prep.choose(a, "auto", [])
+    until(lambda: want()["mode"] == "auto" and want()["kinds"] == ["B2", "ZH"])
     c.ctl(delay=0.8)  # 夠慢，下面看按鈕的時候一定還沒做完
     top.get_by_role("switch", name="改寫 C1", exact=True).click()
     until(lambda: "C1" in want()["kinds"])

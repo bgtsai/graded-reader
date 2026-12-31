@@ -1,14 +1,14 @@
-// 第一次使用：語言、書庫、模型、難度。每一步都可以直接下一步，之後在〔設定〕都改得到。
+// 第一次使用：語言、書庫、模型、打開書時看到什麼。每一步都可以直接下一步，之後在〔設定〕都改得到。
 // PC 上最前面多問一題：只用這台，或連到主機（連到主機就不用走那四步，書在主機那邊）。
-import { btn, el, flag, seg, toaster, toggle } from '/ui/gr-ui.js';
+import { btn, el, flag, named, toaster, toggle } from '/ui/gr-ui.js';
 import { tr } from '/ui/text.js';
 import { joinForm, joinPart } from './join.js';
 import { langRows, nativeSelect } from './packs.js';
-import { langName } from './ready.js';
 import { live } from './live.js';
 import { api } from './reader/store.js';
 import { Sources } from './sources.js';
 import { followScheme } from './theme.js';
+import { bookOf, codesOf, rewritten, saveUsual, settled, threeOf, threePick } from './two.js';
 
 const ORIGINAL = 'It is a truth universally acknowledged, that a single man in possession of a good fortune must be in want of a wife. However little known the feelings or views of such a man may be on his first entering a neighbourhood, this truth is so well fixed in the minds of the surrounding families, that he is considered as the rightful property of some one or other of their daughters.';
 // 寫死的示範，照各級提示詞的規則寫的；挑難度時不用等模型
@@ -23,7 +23,7 @@ followScheme(document.body);
 document.body.append(toast.node);
 
 let from = null, last = null, pages = [], use = null, heard = null; // use＝PC 才有的那一題
-live((e) => { if (e.type === 'hello') last = e; from?.event(e); heard?.(e); }, (text) => toast.say(text));
+live((e) => { if (e.type === 'hello') last = e; from?.event(e); heard?.(e); if (e.type === 'packs' && !pages[3]?.hidden) settled().then(() => reload?.()); }, (text) => toast.say(text));
 
 function page(n, title, note, ...body) {
   const box = el('section', 'gr-box u-box'), acts = el('div', 'gr-acts gr-far');
@@ -33,7 +33,7 @@ function page(n, title, note, ...body) {
   box.hidden = true;
   return box;
 }
-let draw = null;
+let draw = null, reload = null;
 const step = el('div', 'gr-sm');
 function show(n) {
   use?.hide();
@@ -45,22 +45,19 @@ function show(n) {
   pages[n].querySelector('.gr-acts button').focus({ preventScroll: true });
 }
 
-function levels(value, set) {
-  const box = el('div'), rows = LEVELS.map(([level, exam, text]) => {
-    const b = el('button', 'gr-choice gr-raised'), name = el('span', 'gr-choice-name');
-    b.type = 'button';
-    name.append(el('span', 'gr-t-sec', level), el('span', 'gr-sm', exam));
-    b.append(name, el('span', 'u-text', text));
-    b.lang = 'en';
-    b.addEventListener('click', () => { set(level); paint(level); });
-    box.append(b);
-    return [level, b];
-  });
-  const paint = (v) => { for (const [level, b] of rows) b.setAttribute('aria-pressed', String(level === v)); };
-  box.setAttribute('role', 'group');
-  box.setAttribute('aria-label', tr`難度`);
-  paint(value);
-  return box;
+/** 英文的例句：原文，和現在選的那一級改寫起來的樣子；三列都沒有選改寫就只有原文。回傳 { node, show(幾列各是哪一份) }。 */
+function sample() {
+  const node = el('div', 'gr-inset u-from'), quote = el('div', 'u-text', ORIGINAL), made = el('div'), name = el('div', 'gr-sm'), text = el('div', 'u-text');
+  quote.lang = text.lang = 'en';
+  made.className = 'u-made';
+  made.append(name, text);
+  made.setAttribute('aria-live', 'polite');
+  node.append(el('div', 'gr-sm', tr`原文，《傲慢與偏見》開頭`), quote, made);
+  return { node, show(codes) {
+    const it = LEVELS.find(([l]) => l === codes.find(rewritten));
+    made.hidden = !it;
+    if (it) { name.textContent = tr`改寫成 ${it[0]}（${it[1]}）`; [, , text.textContent] = it; }
+  } };
 }
 
 /** 這台電腦要怎麼用：三塊（選哪一種、連上主機、連上之後），一次只看得到一塊。 */
@@ -109,10 +106,12 @@ function useOf() {
 }
 
 let picked = () => [];
-let chosen = {}; // 每種語言的書選了哪一級
+let chosen = new Map(); // 每種語言的書用什麼打開：代碼 → [語言包, 三列]
 async function finish() {
   try {
-    await api('PUT', '/api/settings', { levels: chosen, languages: picked(), setup_done: true });
+    const views = { levels: {}, versions: {}, sides: {}, alone: {} };
+    for (const [p, now] of chosen.values()) for (const [k, v] of Object.entries(saveUsual(p, from.values, now))) Object.assign(views[k], v);
+    await api('PUT', '/api/settings', { ...views, languages: picked(), setup_done: true });
     location.href = '/';
   } catch (e) { toast.say(e.code ? e.message : tr`跟小程式連不上，確認它還開著再試一次。`); }
 }
@@ -120,29 +119,26 @@ async function finish() {
 try {
   from = await Sources.load();
   let packs = await api('GET', '/api/packs');
-  chosen = { ...from.values.levels };
   picked = () => packs.languages.filter((l) => l.chosen).map((l) => l.code);
-  const library = el('div'), model = el('div'), hard = el('div');
+  const library = el('div'), model = el('div'), hard = el('div', 'gr-open');
   const again = async () => { packs = await api('GET', '/api/packs'); tongues.draw(packs); };
+  reload = () => again().then(draw).catch((e) => toast.say(e.message)); // 從選單多打開了一種語言
   const tongues = langRows(packs, { books: true, onChange: () => again().catch((e) => toast.say(e.message)), onWrong: (e) => toast.say(e.message) });
   from.library(library, { first: true });
   from.folder(library, { first: true });
   const { nas } = from.status;
   from.model(model);
   if (last) from.event(last);
-  /** 要讀的每一種語言各挑一級。英文有現成的示範可以看，別的語言只列級數。 */
+  /** 要讀的每一種語言一組，跟〔設定〕的「通用設定」同一個元件。英文有現成的例句可以比。 */
   draw = () => {
-    const books = packs.books, many = books.length > 1;
-    hard.replaceChildren(...books.flatMap((b) => {
-      const name = el('div', 'gr-row gr-start'), set = (v) => { chosen[b.code] = v; };
-      chosen[b.code] ??= b.level;
-      name.append(flag(packs.languages.find((l) => l.code === b.code).flag, b.code), el('h3', 'gr-t-sec', langName(b.code, b.own)));
-      const title = many ? [name] : [];
-      if (b.code !== 'en') { const pick = seg(b.levels.map((l) => [l, l]), chosen[b.code], set); pick.node.setAttribute('aria-label', tr`${langName(b.code, b.own)}書的難度`); return [...title, pick.node]; }
-      const source = el('div', 'u-from'), quote = el('div', 'u-text', ORIGINAL);
-      quote.lang = 'en';
-      source.append(el('div', 'gr-sm', tr`原文，《傲慢與偏見》開頭`), quote);
-      return [...title, source, levels(chosen.en, set)];
+    const { books } = packs, failed = (e) => toast.say(e.message);
+    chosen = new Map(books.map((p) => [p.code, [p, chosen.get(p.code)?.[1] ?? threeOf(p, from.values)]]));
+    hard.replaceChildren(...books.map((p) => {
+      const box = el('div', 'gr-block'), show = p.code === 'en' ? sample() : null, [, now] = chosen.get(p.code);
+      const rows = threePick(p, `u-${p.code}`, now, (next) => { chosen.get(p.code)[1] = next; show?.show(codesOf(next)); }, { more: true, onFail: failed });
+      box.append(named(flag(packs.languages.find((l) => l.code === p.code).flag, p.code), bookOf(p)), rows.node, ...(show ? [show.node] : []));
+      show?.show(codesOf(now));
+      return box;
     }), ...(books.length ? [] : [el('p', 'gr-sm', tr`沒有選要讀哪一種語言的書，回到第 1 步可以選。`)]));
   };
   use = nas ? null : useOf();
@@ -151,7 +147,7 @@ try {
     page(1, tr`書放在哪裡`, nas ? tr`自己的 EPUB 掛進容器的 /books，Calibre 書庫掛進 /calibre，下面就會自己找到，可以只掛一個。只讀取，不會改動你的檔案。` : tr`選擇你存放 EPUB 的資料夾，裡面的書會直接列出來。有用 Calibre 就選 Calibre 的書庫資料夾；沒有的話，選一般放 EPUB 的資料夾就好。只選一種也可以。只讀取，不會改動你的檔案。`,
       el('p', 'gr-sm', tr`兩種都不選也沒關係：之後把 EPUB 檔直接拖進書架那一頁，或按〔加入書籍〕，就會加進書架。`), library),
     page(2, tr`模型`, nas ? tr`改寫、翻譯要用模型。現在還沒有也沒關係，直接按〔下一步〕，之後在〔設定〕的「模型」也可以改用外部 API（照用量付錢）；都沒有也能讀原文、查詞典。` : tr`改寫、翻譯都在這台電腦上做，需要一個模型檔和 llama.cpp。下載可以在背景進行，不用在這裡等。不想下載的話直接按〔下一步〕，之後可以在〔設定〕的「模型」改用外部 API（照用量付錢）；都沒有也能讀原文、查詞典。`, model),
-    page(3, tr`難度`, tr`挑一個讀起來順、偶爾有幾個生字的。閱讀時隨時可以換。`, hard),
+    page(3, tr`打開書時，想看到什麼畫面？`, tr`每種語言的書可以各自設定。單頁一次看一種；對照是左右兩頁並排，各看一種。新的書加入書架時照這裡，之後在〔設定〕的「通用設定」可以改。`, hard),
   ];
   const head = el('div', 'gr-row');
   head.append(el('h1', 'gr-t-page', 'graded-reader'), nativeSelect(packs, (e) => toast.say(e.message), true)); // 看不懂這個語言的人，第一眼就要找得到
