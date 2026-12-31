@@ -501,8 +501,6 @@
  "{0}：{1}，按一下可以改": "{0} : {1}. Appuyez pour changer.",
  "按一個鍵": "Appuyez sur une touche",
  "只能用單獨一個鍵，不能加 Ctrl、Alt。": "Une seule touche, sans Ctrl ni Alt.",
- "往前翻頁": "Page précédente",
- "往後翻頁": "Page suivante",
  "「{0}」已經是{1}，換一個。": "« {0} » sert déjà à : {1}. Choisissez-en une autre.",
  "上面這四個回到預設": "Réinitialiser ces quatre touches",
  "模型、書庫、匯出": "Modèle, bibliothèque, exportation",

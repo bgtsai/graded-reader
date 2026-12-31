@@ -86,7 +86,7 @@ LOOK = r"""(FREE) => {
     if (Math.max(...n) - Math.min(...n) > 1 && g.getAttribute('aria-label') !== '哪一種語言') say('同一組字數差太多', g, n.join());
   }
   // 2d. 可以選的小格：選中的立體（有陰影），沒選的是平的。字型的籤片換了樣式以後看不出選了哪一個，真的發生過
-  for (const b of [...document.querySelectorAll('.gr-picks>[aria-pressed],.gr-set[aria-pressed],.gr-choice,.gr-dress .cwfm-keychip-option')].filter(shown)) { const on = b.matches('[aria-pressed="true"],.cwfm-keychip-selected'); if (on === (css(b).boxShadow === 'none')) say(on ? '選中的不立體' : '沒選的不是平的', b); }
+  for (const b of [...document.querySelectorAll('.gr-picks>[aria-pressed],.gr-set[aria-pressed],.gr-choice')].filter(shown)) { const on = b.matches('[aria-pressed="true"]'); if (on === (css(b).boxShadow === 'none')) say(on ? '選中的不立體' : '沒選的不是平的', b); }
   // 2c. 閱讀頁上面那一排：每一顆之間要有空隙（法文的〔Réécriture〕壓在〔−〕上，真的發生過）
   { const row = [...document.querySelectorAll('.cwfm-toolbar-top :is(.gr-btn,.gr-pill,.gr-icon,.gr-seg,.gr-input,.read-tool)')].filter((x) => shown(x) && !x.parentElement.closest('.gr-seg')).map((x) => [x, box(x)]).sort((a, b) => a[1].left - b[1].left);
     row.slice(1).forEach(([e, r], i) => { const [p, q] = row[i]; if (!p.contains(e) && !e.contains(p) && r.left < q.right - 0.5) say('工具列疊到', e, `壓到 ${name(p)} ${(q.right - r.left).toFixed(0)}`); }); }
@@ -107,8 +107,8 @@ LOOK = r"""(FREE) => {
     if (/^rgba\(.*, 0?\.\d+\)$/.test(s.backgroundColor) && parseFloat(s.borderTopLeftRadius) >= 6 && s.boxShadow === 'none' && !parseFloat(s.borderTopWidth)) say('淺底沒有邊', e, s.backgroundColor);
   }
   // 5. 同一段裡，靠右的控制項右緣要對齊
-  for (const sec of all.filter((x) => x.matches('.gr-sec,.read-set>div:first-child'))) {
-    const ends = [...sec.querySelectorAll('.gr-row')].filter((r) => shown(r) && r.closest('.gr-sec,.read-set>div:first-child') === sec && r.children.length > 1 && css(r).justifyContent === 'space-between').map((r) => [...r.children].filter(shown).at(-1)).filter((x) => x?.matches('.gr-btn,.gr-seg,.gr-sw,.gr-step,.gr-icon'));
+  for (const sec of all.filter((x) => x.matches('.gr-sec,.gr-sides-pane>div:first-child'))) {
+    const ends = [...sec.querySelectorAll('.gr-row')].filter((r) => shown(r) && r.closest('.gr-sec,.gr-sides-pane>div:first-child') === sec && r.children.length > 1 && css(r).justifyContent === 'space-between').map((r) => [...r.children].filter(shown).at(-1)).filter((x) => x?.matches('.gr-btn,.gr-seg,.gr-sw,.gr-step,.gr-icon'));
     const right = ends.map((x) => Math.round(box(x).right));
     if (new Set(right).size > 1) say('右緣沒對齊', sec, right.join());
   }
@@ -160,24 +160,23 @@ LOOK = r"""(FREE) => {
   }
   // 5b5. 對齊：左緣或右緣至少有一邊，跟別列的東西或內容的邊界同一條線。理由寫在 FREE。只比看得見的邊：說明文字的框會撐滿，右緣是空的，所以只用字的左緣
   // 能操作的不列名單：看得見的 button、input、select… 全部都量，不分自己做的還是閱讀器原本的（拉霸旁邊的數字框歪了很久，就是名單裡沒有它、也沒有人說）。不量的寫進 FREE，要附理由
-  const GROUP = '.gr-seg,.gr-step,.gr-trio,.gr-rungs,.gr-ruler,.cwfm-stepper,.cwfm-color-mode-tabs,.cwfm-progress-wrap,.cwfm-keychip,.cwfm-search-inputwrap,.cwfm-bm-row'; // 合成一塊的，整塊一起量
+  const GROUP = '.gr-seg,.gr-step,.gr-trio,.gr-rungs,.gr-ruler,.gr-ink,.gr-tag,.cwfm-progress-wrap,.cwfm-search-inputwrap,.cwfm-bm-row'; // 合成一塊的，整塊一起量
   const free = (e) => Object.keys(FREE).some((k) => e.matches(k)), mine = (e) => !e.closest('.cwfm-panel:not(.cwfm-open)') || e.closest('.cwfm-panel') === top, inside = (e) => { let g = null; for (let n = e.parentElement?.closest(GROUP); n; n = n.parentElement?.closest(GROUP)) g = n; return g; }; // 組裡還有組時算最外面那一組
   const every = [...(top ?? document).querySelectorAll('button,input:not([type=hidden],[type=file]),select,textarea,[role=button],[role=radio],[role=switch],[role=slider]')].filter((e) => mine(e) && shown(e) && !cut(e));
   const parts = [...new Set([...all.filter((x) => x.matches('.gr-pill,.gr-t-page,.gr-t-sec,.gr-choice,.gr-tile,.gr-flag,.gr-item>.gr-tell') && !inside(x) && !x.closest('.gr-cover')), ...every.map((e) => inside(e) ?? e)])];
   // 5b11. 拉霸與數字框各佔一半：數字框的左緣在那一類的正中央（右半邊），外面有框、往內縮的也一樣；上面的分段選項右半那一格也從那裡開始
-  for (const e of top?.querySelectorAll('.cwfm-slider-row,.gr-slide') ?? []) {
-    const step = e.querySelector('.cwfm-stepper,.gr-step'), bar = e.querySelector('input[type=range]'), room = e.closest('.cwfm-group');
+  for (const e of top?.querySelectorAll('.gr-slide') ?? []) {
+    const step = e.querySelector('.gr-step'), bar = e.querySelector('input[type=range]'), room = e.closest('.gr-sides-pane');
     if (!step || !bar || !room || !shown(step)) continue;
-    const mid = (box(room).left + box(room).right) / 2, tab = e.closest('.cwfm-field-boxed')?.querySelector('.cwfm-color-mode-tab:last-child');
+    const mid = (box(room).left + box(room).right) / 2;
     if (Math.abs(box(step).left - mid - 4) > 1.5 || Math.abs(box(bar).right - mid + 4) > 1.5) say('拉霸和數字框沒有各佔一半', step, `${box(bar).right.toFixed(0)}｜${box(step).left.toFixed(0)}，中央 ${mid.toFixed(0)}`);
-    if (tab && shown(tab) && Math.abs(box(tab).left - box(step).left) > 5) say('數字框沒有對到上面那一格', step, `${box(tab).left.toFixed(0)}`);
   }
   const wide = document.documentElement.hasAttribute('data-wide'); // 字比中文長的語言，按鈕寬度跟著字變（規則 23）：各列本來就切不齊，只量列尾往左一格的那條線
   // 看得見的邊：有底、有框、有陰影的是外框；只有字或圖示的是字和圖示的左右，外框（滑鼠移上去才有底）切齊也算
   const bare = (e) => { const c = css(e); return e.matches('button,[role=button]') && !solid(e) && c.boxShadow === 'none' && !parseFloat(c.borderLeftWidth); };
   const words = (e) => e.matches('.gr-tell,.gr-t-page,.gr-t-sec,.w-book'), ink = (e) => { const t = document.createRange(); t.selectNodeContents(e); return t.getBoundingClientRect(); };
   const edges = (e) => { const r = box(e); return words(e) ? [ink(e).left, NaN] : [r.left, r.right]; }, sides = (e) => bare(e) && e.childNodes.length ? [edges(e), [ink(e).left, ink(e).right]] : [edges(e)];
-  const ROOM = 'main,.cwfm-prof-status,.cwfm-toolbar,.cwfm-toolbar-top,.gr-book,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-panel,.cwfm-bm-card', holds = [top, ...(top ?? document).querySelectorAll('*')].filter((x) => x?.matches(ROOM) && mine(x) && shown(x)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
+  const ROOM = 'main,.cwfm-toolbar,.cwfm-toolbar-top,.gr-book,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-panel,.cwfm-bm-card', holds = [top, ...(top ?? document).querySelectorAll('*')].filter((x) => x?.matches(ROOM) && mine(x) && shown(x)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
   const near = (a, b) => Math.abs(a - b) <= 1.01, off = [], refs = [...parts, ...[...(top ?? document).querySelectorAll('.cwfm-field,.gr-sides-item,.m-now,.w-book')].filter(shown)]; // 拿來比的還有閱讀器自己的欄位與分類、佔一格的〔使用中〕、單詞本書名那一欄的字
   for (const e of parts) {
     if (free(e) || !top && document.querySelector('.gr-books') && e.matches('.gr-four .gr-btn,.gr-four .gr-input')) continue; // 書架上面那幾列由 5b6 量：左右兩緣都要在書的格線上，比這一條嚴
@@ -187,7 +186,7 @@ LOOK = r"""(FREE) => {
     if (!sides(e).some(hit)) off.push(e); // 清單框、閱讀器的面板與卡片裡的內容自己縮進 16
   }
   // 一組按鈕緊接著排的（間隔 8）：最外面那一顆對齊就算。只有按鈕接按鈕算一組，選單接開關不算
-  const button = '.gr-btn,.gr-icon.gr-raised,.cwfm-prof-restore,.cwfm-close-btn';
+  const button = '.gr-btn,.gr-icon.gr-raised,.cwfm-close-btn';
   for (let more = true; more;) { more = false; for (const e of off) { const r = box(e), next = e.matches(button) && refs.find((x) => x !== e && x.matches(`${button},.m-now`) && !off.includes(x) && box(x).top < r.bottom && box(x).bottom > r.top && (near(box(x).left - r.right, 8) || near(r.left - box(x).right, 8))); if (next) { off.splice(off.indexOf(e), 1); more = true; break; } } }
   for (const e of off) say('沒有對齊', e, `${box(e).left.toFixed(0)}～${box(e).right.toFixed(0)}`);
   // 5b8. 錯開：同一區裡上下兩個控制項左右只重疊一部分，看起來就是歪的，至少要有一緣切齊。一個把另一個整個包在裡面的（寬的欄位下面的按鈕）、
@@ -263,8 +262,10 @@ LOOK = r"""(FREE) => {
   for (const e of all.filter((x) => x.matches('button,input,select,a[href]') && css(x).pointerEvents !== 'none')) { // 封面上的圓圈沒有東西可以打開時只是記號，故意讓手指點到封面
     const r = box(e), x = r.left + r.width / 2, y = r.top + r.height / 2;
     if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+    const inner = e.closest('.gr-sides-room'), seen = inner && box(inner);
+    if (seen && (y < seen.top || y >= seen.bottom)) continue; // 捲在外面的，look() 會捲到再量一次
     const hit = document.elementFromPoint(x, y);
-    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.gr-toast') && !(hit.closest('.gr-peek') && !e.closest('.gr-peek')) && !(hit.closest('.gr-teller>.gr-panel') && !e.closest('.gr-teller')) && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
+    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.read-head,.gr-toast') && !(hit.closest('.gr-peek') && !e.closest('.gr-peek')) && !(hit.closest('.gr-teller>.gr-panel') && !e.closest('.gr-teller')) && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
   }
   // 8. 深色時字色要跟著換（<dialog> 不繼承頁面的字色）
   const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); return .3 * r + .6 * g + .1 * b; };
@@ -503,8 +504,6 @@ def pages(c, book):
             c.rest(300)
             tool(tr("設定"))
             c.rest(300)
-            if c.pg.locator(".cwfm-sec-back").is_visible():  # 手機一次只看一邊
-                c.pg.locator(".cwfm-sec-back").click()
             c.pg.locator(f'.gr-side .gr-sides-item[data-at="{group}"]').click()
             c.rest(300)
 
@@ -734,7 +733,10 @@ def look(c, name, dark, size, spoil=""):
     c.rest(150)
     if SHOTS and not spoil:
         c.pg.screenshot(path=str(SHOTS / f"{name}_{size}_{'深' if dark else '淺'}.png"))
-    return c.js(LOOK, FREE) + (c.js(WIDE) if LANG and LANG != "widest" and not spoil else [])  # widest 裡有日文，漏包的字由 long 看
+    got = c.js(LOOK, FREE)
+    while c.js("() => { const e = [...document.querySelectorAll('.gr-side.cwfm-open .gr-sides-room,dialog[open] .gr-sides-room')].at(-1), was = e?.scrollTop; e?.scrollBy(0, e.clientHeight - 60); return !!e && e.scrollTop > was + 1; }"):  # 面板裡捲得到的也要看過
+        got += [x for x in c.js(LOOK, FREE) if x.startswith("被蓋住") and x not in got]
+    return got + (c.js(WIDE) if LANG and LANG != "widest" and not spoil else [])  # widest 裡有日文，漏包的字由 long 看
 
 
 class Watch:
@@ -818,7 +820,7 @@ def run(c):
       document.querySelector('.s-find').style.gridColumn = '1/-4'; document.querySelector('.s-lang').style.gridColumn = '-4'; s.replaceWith(g); }"""  # 使用者看出來的：外框切齊，裡面三格跟上面四顆按鈕對不起來，又比旁邊的高
     for name, rule, spoil in [
         ("單詞本", None, "() => {}"),
-        (f"閱讀的設定 {next(n for n in PANEL if '改寫' in n)}", "說明太貼近", "() => document.querySelectorAll('.read-set .gr-row+.gr-sm').forEach((e) => { e.style.marginTop = '0'; })"),
+        (f"閱讀的設定 {next(n for n in PANEL if '改寫' in n)}", "說明太貼近", "() => document.querySelectorAll('.gr-side .gr-row+.gr-sm').forEach((e) => { e.style.marginTop = '0'; })"),
         ("設定", "兩個按鈕太近", "() => document.querySelectorAll('.gr-dialog .gr-row').forEach((e) => { e.style.marginTop = '0'; e.style.marginBottom = '0'; })"),
         ("單詞本", "上緣被蓋住", "() => document.querySelectorAll('.gr-box').forEach((e) => { e.style.marginTop = '0'; })"),
         ("要處理什麼", "格子太滿", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '照通用'); b.textContent = '正在讀的'; }"),
@@ -846,9 +848,9 @@ def run(c):
         ("單詞本", "字比格子寬", "() => document.querySelectorAll('.gr-level').forEach((e) => { e.style.width = '60px'; })"),
         ("設定 備份金鑰", "幾格寬沒有作用", "() => document.querySelectorAll('.gr-field>.gr-w3').forEach((e) => { e.style.width = '190px'; })"),   # Actions 上瀏覽器自己決定的寬度；本機的字型剛好是 234，看不出來
         # 閱讀器原本的控制項：以前不在名單裡，歪了也說「全部通過」
-        ("閱讀的設定 文字", "輸入框跟別的不一樣", "() => document.querySelectorAll('.read-set input.gr-input').forEach((e) => { e.style.border = '1px solid'; })"),
-        ("閱讀的設定 文字", "拉霸和數字框沒有各佔一半", "() => document.querySelectorAll('.cwfm-slider-row>.cwfm-stepper').forEach((e) => { e.style.width = '130px'; })"),
-        ("閱讀的設定 快速鍵", "沒有對齊", "() => document.querySelectorAll('.cwfm-keylist').forEach((e) => { e.style.display = 'flex'; [...e.children].forEach((x) => { x.style.display = 'inline-flex'; }); })"),
+        ("閱讀的設定 文字", "輸入框跟別的不一樣", "() => document.querySelectorAll('.gr-side input.gr-input').forEach((e) => { e.style.border = '1px solid'; })"),
+        ("閱讀的設定 文字", "拉霸和數字框沒有各佔一半", "() => document.querySelectorAll('.gr-slide>.gr-step').forEach((e) => { e.style.width = '130px'; })"),
+        ("閱讀的設定 快速鍵", "沒有對齊", "() => document.querySelectorAll('.gr-tags').forEach((e) => { e.style.display = 'flex'; })"),
         ("閱讀 目錄", "沒有對齊", "() => { const e = document.querySelector('.cwfm-toc-filter'); e.style.display = 'flex'; e.style.gap = '4px'; }"),
         ("閱讀 書籤卡片", "沒有對齊", "() => { document.querySelector('.cwfm-card-actions').style.paddingLeft = '54px'; }"),
         ("設定 語言", "說明縮進去", "() => document.querySelectorAll('.gr-item .gr-sm').forEach((e) => { e.style.paddingLeft = '27px'; })"),
@@ -856,7 +858,7 @@ def run(c):
         ("書架", "整頁可以左右捲", "() => { document.querySelector('main').style.minWidth = '1400px'; }"),
         ("設定", "字色跟主題相反", "() => { document.querySelector('.gr-dialog').style.color = document.body.classList.contains('gr-dark') ? '#000' : '#fff'; }"),
         ("單詞本 匯出", "選中的不立體", "() => document.querySelectorAll('.gr-picks>.gr-btn').forEach((e) => { e.style.boxShadow = 'none'; })"),
-        ("閱讀的設定 文字", "沒選的不是平的", "() => document.querySelectorAll('.cwfm-keychip-option').forEach((e) => { e.style.boxShadow = '0 0 0 1px red'; })"),
+        ("閱讀的設定 文字", "沒選的不是平的", "() => document.querySelectorAll('.gr-side .gr-set').forEach((e) => { e.style.boxShadow = '0 0 0 1px red'; })"),
         ("閱讀 書籤卡片", "字不在按鈕中間", "() => { const e = document.querySelector('.cwfm-card-actions .gr-end'); e.style.flex = '1 1 0'; e.style.display = 'flex'; e.style.justifyContent = 'flex-end'; }"),
         ("單詞本", "被蓋住點不到", "() => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;z-index:99'; document.body.append(e); }"),
     ]:

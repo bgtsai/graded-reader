@@ -2,14 +2,14 @@
 import { btn, dialog, el, icon, setOff, stepper } from './gr-ui.js';
 import { tr } from './text.js';
 
-/** 滑桿＋數字：要邊調邊看畫面的（大小、留白、濃淡）用。value 是真的值（可以有小數），usual＝預設值，拖的時候刻度尺上會標出來。
+/** 滑桿＋數字：要邊調邊看畫面的（大小、留白、濃淡）用。value 是真的值（可以有小數），usual＝預設值，拖的時候刻度尺上會標出來；by＝按 − ＋ 一次動多少（拖的時候照 step）。
     一直拖只動數字，停一下或放開才叫 onChange。回傳的 nodes 依序放進 gr-row gr-slide。 */
 const SLIDE_PAUSE_MS = 280;
-export function slider({ min, max, step = 1, usual }, value, onChange, label) {
+export function slider({ min, max, step = 1, by = step, usual }, value, onChange, label) {
   const digits = (String(step).split('.')[1] ?? '').length, k = 10 ** digits, tidy = (v) => Math.round(v * k) / k, bar = el('input', 'gr-range');
   let wait = 0, last = tidy(value);
   const tell = (v) => { clearTimeout(wait); if (v !== last) { last = v; onChange(v); } };
-  const box = stepper({ min: Math.round(min * k), max: Math.round(max * k), step: Math.round(step * k), unit: k }, Math.round(value * k), (v) => { bar.value = tidy(v / k); tell(tidy(v / k)); }, label);
+  const box = stepper({ min: Math.round(min * k), max: Math.round(max * k), step: Math.round(by * k), unit: k }, Math.round(value * k), (v) => { bar.value = tidy(v / k); tell(tidy(v / k)); }, label);
   Object.assign(bar, { type: 'range', min, max, step, value });
   bar.setAttribute('aria-label', label);
   const put = (v) => box.set(Math.round(v * k));

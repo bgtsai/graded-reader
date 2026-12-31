@@ -112,7 +112,7 @@ def steps(c):
     ok("換回原樣就跟原本一樣", c.until("F.ch.doc.querySelector('.gr-zh gr-p')?.lang === 'zh-Hant-TW'", 5) and simple() == was)
     group.get_by_role("button", name="簡體").click()
     c.rest(500)
-    pg.locator(".cwfm-settings-panel .cwfm-close-btn").click()
+    pg.locator(".gr-side-head .gr-icon").click()
 
     # ---- 單詞本：詞典的中文 ----
     c.app.words.add({"word": "country", "surface": "country", "sentence": "The country was wide.", "shown": "The country was wide.", "book_id": en, "title": "t", "chapter": "", "cfi": "", "level": ""})

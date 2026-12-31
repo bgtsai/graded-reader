@@ -44,7 +44,7 @@ def run(c):
         c.rest(300)
         pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
         c.rest(200)
-        pg.locator('.cwfm-sec-item[data-cwfm-sec="gr_profile"]').click()
+        pg.locator('.gr-side .gr-sides-item[data-at="gr_profile"]').click()
         c.rest(100)
 
     def shelf():
@@ -179,7 +179,7 @@ def run(c):
     leaf("turn").hover()
     ok("指著一格就寫出從什麼變成什麼", "左右翻頁對調 開 → 關" in note() and "防止連翻兩頁 500 → 900" in note(), note())
     leaf("keys").hover()
-    ok("快速鍵也講得清楚", "往前翻頁 ← / PageUp 改成 k" in note(), note())
+    ok("快速鍵也講得清楚", "往左翻頁 ← / PgUp 改成 k" in note(), note())
     leaf("text").hover()
     ok("文字寫出哪種語言、哪一套", "平常 大小 150 → 180" in note() and "大字" in note(), note())
     ok("有金鑰：要輸入密碼才能匯入", pg.locator("#set-open").is_visible() and go().get_attribute("aria-disabled") == "true" and "密碼" in go().get_attribute("title"))

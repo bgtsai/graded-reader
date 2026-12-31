@@ -115,8 +115,8 @@ const cut = () => {
     await p.waitForFunction(() => __gr.flow.waiting('zh') || !__gr.flow.pending('zh').length).catch(() => {});
     await p.evaluate(() => __gr.flow.replace(null)); // 剛翻好的要點一下才換
     await wait(500);
-    check('設定面板：停在對照', await p.evaluate(() => document.querySelectorAll('.cwfm-sec-item').length === 10 && __gr.panel.now[0] === 'compare'));
-    await p.evaluate(() => { __gr.panel.pick(['compare', 'zh']); const i = document.querySelector('[data-setting=fontSize] .cwfm-value-input'); i.value = '120'; i.dispatchEvent(new Event('change')); });
+    check('設定面板：停在對照', await p.evaluate(() => document.querySelectorAll('.gr-side .gr-sides-item').length === 10 && __gr.panel.now[0] === 'compare'));
+    await p.evaluate(() => { __gr.panel.pick(['compare', 'zh']); const i = document.querySelector('[data-setting=fontSize] [role=spinbutton]'); i.value = '120'; i.dispatchEvent(new Event('change')); });
     await wait(900);
     const sized = await p.evaluate(() => { const d = __gr.flow.cmp.doc, s = (q) => { const e = d.querySelector(q), x = e && d.defaultView.getComputedStyle(e); return x && [parseFloat(x.fontSize), parseFloat(x.lineHeight) / parseFloat(x.fontSize)]; }; return [s('p.gr-zh gr-p'), s('gr-cell[data-side=original] p')]; });
     check('設定面板：中文、英文各用各的', sized[0] && Math.abs(sized[0][0] - 19.2) < 0.2 && Math.abs(sized[0][1] - 1.8) < 0.02 && Math.abs(sized[1][1] - 1.5) < 0.02 && sized[1][0] > 25, sized);

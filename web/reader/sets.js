@@ -5,7 +5,8 @@ import { kits } from '/ui/gr-form.js';
 import { tr } from '/ui/text.js';
 import { type } from './type.js';
 
-const SAMPLE = { zh: '桃樂絲', ja: 'ドロシー', ko: '도로시' }, WEST = 'Dorothy';
+export const SAMPLE = { zh: '桃樂絲', ja: 'ドロシー', ko: '도로시' };
+export const WEST = 'Dorothy';
 const FIT = { from: 12, to: 24 }; // 格子裡的字多大（px）：照那一套的大小，太大太小收在這中間
 const nameOf = ({ id, name }) => name || { single: tr`平常`, compare: tr`對照` }[id] || tr`另一套`;
 

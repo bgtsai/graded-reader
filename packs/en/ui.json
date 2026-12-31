@@ -501,8 +501,6 @@
  "{0}：{1}，按一下可以改": "{0}: {1}. Press to change it.",
  "按一個鍵": "Press a key",
  "只能用單獨一個鍵，不能加 Ctrl、Alt。": "Use a single key, without Ctrl or Alt.",
- "往前翻頁": "Previous page",
- "往後翻頁": "Next page",
  "「{0}」已經是{1}，換一個。": "“{0}” is already used for {1}. Choose another.",
  "上面這四個回到預設": "Reset the four keys above",
  "模型、書庫、匯出": "Model, library, export",

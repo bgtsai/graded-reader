@@ -68,16 +68,16 @@ def run(c):
             pg.locator('.cwfm-toolbar-top button:is([title="設定"],[aria-label="設定"])').click()
             c.rest(200)
         if key:
-            pg.locator(f'.cwfm-sec-item[data-cwfm-sec="{key}"]').click()
+            pg.locator(f'.gr-side .gr-sides-item[data-at="{key}"]').click()
         c.rest(100)
 
     def close():
-        pg.locator(".cwfm-settings-panel .cwfm-close-btn").click()
+        pg.locator(".gr-side-head .gr-icon").click()
         c.rest(250)
 
     seg = lambda name: pg.locator(".read-head:visible").get_by_role("button", name=name, exact=True)
     now = lambda: js("__gr.panel.now.join('_')")
-    box = lambda key: pg.locator(f'.cwfm-settings-panel [data-setting="{key}"] .cwfm-value-input')
+    box = lambda key: pg.locator(f'.cwfm-settings-panel [data-setting="{key}"] [role=spinbutton]')
 
     def put(key, v):
         box(key).fill(str(v))
@@ -86,16 +86,16 @@ def run(c):
 
     # ---- 分類 ----
     panel()
-    names = js("[...document.querySelectorAll('.cwfm-sec-item')].map((e) => e.textContent.trim())")
+    names = js("[...document.querySelectorAll('.gr-side .gr-sides-item')].map((e) => e.textContent.trim())")
     ok("分類", names == ["文字", "版面", "顏色", "翻頁", "顯示與隱藏", "快速鍵", "改寫與翻譯", "查字", "設定檔", "關於"], names)
-    ok("打開停在文字、正在看的那一種", js("document.querySelector('.cwfm-settings-panel').dataset.section") == "gr_text" and now() == "single_en", now())
+    ok("打開停在文字、正在看的那一種", js("document.querySelector('.gr-side .gr-sides-item[aria-current=true]').dataset.at") == "gr_text" and now() == "single_en", now())
     keys = js("[...document.querySelectorAll('.cwfm-settings-panel [data-setting]')].map((e) => e.dataset.setting)")
     ok("設定沒有重複、沒有少", len(keys) == len(set(keys)) and len(keys) >= 31, [len(keys), len(set(keys))])
     find = pg.get_by_label("找設定")
     bad = []
     for think, word, where in tasks():
         find.fill(word)
-        hits = js("[...document.querySelectorAll('.read-hit')].map((e) => e.lastChild.textContent.split('・')[0])")
+        hits = js("[...document.querySelectorAll('.gr-hit')].map((e) => e.lastChild.textContent.split('・')[0])")
         if where not in hits:
             bad.append([think, word, where, hits])
     ok(f"{len(tasks())} 個想法都找得到", not bad and len(tasks()) >= 30, bad)
@@ -111,9 +111,9 @@ def run(c):
     c.rest(200)
     ok("對照才有的設定會切到對照", now().startswith("compare") and js("!!document.querySelector('[aria-label=上下邊距]')?.offsetParent"), now())
     find.fill("沒有這種東西")
-    ok("找不到會說", "找不到" in js("document.querySelector('.read-results').textContent"))
+    ok("找不到會說", "找不到" in js("document.querySelector('.gr-find-list').textContent"))
     find.press("Escape")
-    ok("Esc 先清掉搜尋，不關面板", find.input_value() == "" and js("!!document.querySelector('.cwfm-settings-panel.cwfm-open') && document.querySelector('.cwfm-sec-item').offsetParent !== null"))
+    ok("Esc 先清掉搜尋，不關面板", find.input_value() == "" and js("!!document.querySelector('.cwfm-settings-panel.cwfm-open') && document.querySelector('.gr-side .gr-sides-item').offsetParent !== null"))
 
     # ---- 四組各記各的 ----
     panel("gr_text")
@@ -188,12 +188,12 @@ def run(c):
     ok("用同一套的兩頁一起還原，別的語言不動", g["compare_zh"]["lineSpacing"] == 1.8 and g["compare_zh"]["letterSpacing"] == 0.2 and g["single_zh"] == g["compare_zh"] and g["single_en"]["fontSize"] == 160, g)
     ok("控制項跟著變", box("lineSpacing").input_value() == "1.8", box("lineSpacing").input_value())
 
-    # ---- 另存一套、改名、刪掉、復原 ----
-    tiles = lambda: js("[...document.querySelectorAll('.gr-set')].map((b) => [b.querySelector('.gr-set-name').textContent, b.getAttribute('aria-pressed')])")
+    # ---- 另存一套、改名、移除、復原 ----
+    tiles = lambda: js("[...document.querySelectorAll('[aria-label=這一頁用哪一套] .gr-set')].map((b) => [b.querySelector('.gr-set-name').textContent, b.getAttribute('aria-pressed')])")
     was, before = js(f"{TYPE}.compare_zh.fontSize"), tiles()
-    pg.locator(".gr-set").last.click()
-    pg.locator(".gr-sets+.gr-row input").fill("睡前大字")
-    pg.locator(".gr-sets+.gr-row input").press("Enter")
+    pg.locator("[aria-label=這一頁用哪一套] .gr-set").last.click()
+    pg.locator(".gr-kit:visible input").fill("睡前大字")
+    pg.locator(".gr-kit:visible input").press("Enter")
     box("fontSize").fill("210")
     box("fontSize").press("Enter")
     c.rest(300)
@@ -203,10 +203,10 @@ def run(c):
     pg.locator(".gr-sets").get_by_role("button", name="睡前大字").click()
     c.rest(200)
     ok("單頁也能用同一套", js(f"{TYPE}.single_zh.fontSize") == 210)
-    pg.locator(".gr-sets+.gr-row .gr-btn").click()
+    pg.locator(".gr-kit:visible .gr-btn").click()
     c.rest(200)
-    ok("刪掉的那一套，另一頁也換成剩下的", js(f"{TYPE}.single_zh.fontSize") == was and js(f"{TYPE}.compare_zh.fontSize") == was and len(tiles()) == len(before), js(TYPE))
-    pg.locator(".gr-sets+.gr-row .gr-btn").click()
+    ok("移除的那一套，另一頁也換成剩下的", js(f"{TYPE}.single_zh.fontSize") == was and js(f"{TYPE}.compare_zh.fontSize") == was and len(tiles()) == len(before), js(TYPE))
+    pg.locator(".gr-kit:visible .gr-btn").click()
     c.rest(200)
     ok("復原：兩頁都換回來", js(f"{TYPE}.single_zh.fontSize") == 210 and js(f"{TYPE}.compare_zh.fontSize") == 210 and ["睡前大字", "true"] in tiles(), tiles())
     pg.locator(".gr-sets").get_by_role("button", name="平常").click()
@@ -232,9 +232,9 @@ def run(c):
     seg("單頁").click()
     seg("English").click()
     put("fontSize", 90)
-    pg.locator(".cwfm-prof-restore-hdr").click()
+    pg.locator(".gr-side-head").get_by_role("button", name="還原這次", exact=True).click()
     c.rest(400)
-    ok("〔還原這次調整〕四組都回來", js(TYPE) == g and box("fontSize").input_value() == "160", [js(TYPE)["single_en"], box("fontSize").input_value()])
+    ok("〔還原這次〕四組都回來", js(TYPE) == g and box("fontSize").input_value() == "160", [js(TYPE)["single_en"], box("fontSize").input_value()])
     close()
     pg.mouse.move(400, 3)
     c.rest(300)
@@ -275,7 +275,7 @@ def run(c):
     c.rest(500)
     text = alert.inner_text() if alert.count() else ""
     ok("自己再調寬，馬上又提醒（這次兩種都蓋到）", "單頁" in text and "對照" in text, text)
-    pg.locator('[data-setting="tapZoneEnabled"] .cwfm-switch, [data-setting="tapZoneEnabled"] input').first.click(force=True)
+    pg.locator('[data-setting="tapZoneEnabled"] .gr-sw').click()
     c.rest(600)
     ok("不用點擊區時不提醒", not js("__cwfm.settings.tapZoneEnabled") and not alert.count(), [js("__cwfm.settings.tapZoneEnabled"), alert.count()])
     panel("gr_show")
@@ -287,11 +287,12 @@ def run(c):
 
     # ---- 色塊與翻頁時的箭頭各自開關 ----
     panel("gr_turn")
-    flip = lambda key: pg.locator(f'[data-setting="{key}"] input[type=checkbox]').first
+    flip = lambda key: pg.locator(f'[data-setting="{key}"] .gr-sw')
+    stopped = lambda key: flip(key).get_attribute("aria-disabled") == "true"
     state = lambda: js("[__cwfm.settings.tapZoneVisible, __cwfm.settings.pageFlipAnimEnabled, document.querySelector('.cwfm-tap-right').classList.contains('cwfm-tap-visible')]")
     js("(() => { const s = __cwfm.settings; s.tapZoneVisible = true; s.pageFlipAnimEnabled = true; __cwfm.refreshSettingsPanel(); __gr.panel.apply(); })()")
     c.rest(200)
-    ok("色塊顯示的時候，箭頭的開關照樣能按", not flip("pageFlipAnimColor").is_disabled())
+    ok("色塊顯示的時候，箭頭的開關照樣能按", not stopped("pageFlipAnimColor"))
     drawn = """async () => { const at = F.arrowAt("right"), zone = { left: innerWidth - at.blank, width: at.blank, top: 0, height: at.y * 2 }; document.querySelector('.cwfm-tap-right').click(); let most = 0;
       for (let k = 0; k < 40; k++) { await new Promise(requestAnimationFrame); const a = document.querySelector('.cwfm-page-anim'); if (!a) continue;
         const d = a.width / innerWidth, x = a.getContext('2d').getImageData(zone.left * d, (zone.top + zone.height / 2 - 30) * d, Math.max(1, zone.width * d), 60 * d).data; let n = 0; for (let i = 3; i < x.length; i += 4) n += x[i] > 20; most = Math.max(most, n); } return most; }"""
@@ -307,7 +308,7 @@ def run(c):
     flip("pageFlipAnimColor").click(force=True)
     flip("tapZoneEnabled").click(force=True)
     c.rest(700)
-    ok("關掉點左右翻頁：兩個都沒有作用", flip("tapZoneVisible").is_disabled() and flip("pageFlipAnimColor").is_disabled() and not state()[2] and js(drawn) == 0, state())
+    ok("關掉點左右翻頁：兩個都沒有作用", stopped("tapZoneVisible") and stopped("pageFlipAnimColor") and not state()[2] and js(drawn) == 0, state())
     flip("tapZoneEnabled").click(force=True)
     c.rest(200)
     ok("再打開就照原本的", state() == [True, True, True], state())
@@ -345,10 +346,10 @@ def run(c):
     c.shot("9_wenkai")
     panel("gr_text")
     seg("中文").click()
-    chip = lambda t: pg.locator('[data-setting="font"] .cwfm-keychip').filter(has_text=t).first
-    ok("標籤裡有內建的，而且選著", "cwfm-keychip-selected" in chip("霞鶩文楷").get_attribute("class"))
+    chip = lambda t: pg.locator('[data-setting="font"] .gr-set').filter(has_text=t).first
+    ok("字型裡有內建的，而且選著", chip("霞鶩文楷").get_attribute("aria-pressed") == "true")
     c.shot("10_font_panel")
-    pg.locator('[data-setting="font"] .cwfm-keychip').first.click()
+    pg.locator('[data-setting="font"] .gr-set').first.click()
     ok("可以改回不指定", until(f"{TYPE}.single_zh.fontFamily === ''"))
     c.rest(800)
     close()
@@ -394,7 +395,7 @@ def run(c):
         pg.locator('.cwfm-settings-panel [data-setting="font"] input[type="file"]').set_input_files(font)
         until("__cwfm.settings.uploadedFonts.length === 1")
         name = js("__cwfm.settings.uploadedFonts[0].name")
-        pg.locator('[data-setting="font"] .cwfm-keychip', has_text=name).first.click()
+        pg.locator('[data-setting="font"] .gr-set', has_text=name).first.click()
         until("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))", 5)
         ok("上傳的字型只給中文用", js(f"{TYPE}.single_zh.fontFamily") == name and js(f"{TYPE}.single_en.fontFamily") == "TeX Gyre Schola" and js("[...F.ch.doc.querySelectorAll('style')].some((s) => s.textContent.includes('@font-face{'))"))
         seg("English").click()
@@ -407,7 +408,7 @@ MUTANTS = [
     ("", "", "", "什麼都沒改壞"),
     ("type.js", "if (values && !values.grType) values.grType", "if (false) values.grType", "測試中斷"),
     ("type.js", "Object.assign(this.#group(grType, this.editing), pick(settings));", "for (const g of GROUPS) Object.assign(grType[g], pick(settings));", "其他三組不動"),
-    ("type.js", "if (this.#live !== grType) { this.load(settings); return; }", "", "〔還原這次調整〕"),
+    ("type.js", "if (this.#live !== grType) { this.load(settings); return; }", "", "〔還原這次〕"),
     ("type.js", "${me} gr-p{display:block;font", "${me} gr-p{font", "單頁中文：大小、行距"),
     ("type.js", "font-size:${zh.fontSize / base.fontSize}em", "font-size:${zh.fontSize / 100}em", "單頁中文：大小、行距"),
     ("type.js", "done < n)", "true)", "重新打開不會又換回來"),
@@ -421,16 +422,16 @@ MUTANTS = [
     ("compare.js", "body.classList.add('gr-zh');", "", "對照的中文用自己那一組"),
     ("compare.js", "const top = (edge && Math.max(edge, clear(window.__cwfm.settings.autoHideToolbar, edge))) ||", "const top =", "對照的上下邊距"),
     ("flow.js", "if (was !== now && of(was) !== of(now)) this.mod.restyle();", "", "對照的英文用自己那一組"),
-    ("panel.js", "    this.pick(this.seen());\n    this.select('gr_text');", "    this.select('gr_text');", "換過模式再打開"),
+    ("panel.js", "    this.pick(this.seen());\n    this.sides.go('gr_text', false);", "    this.sides.go('gr_text', false);", "換過模式再打開"),
     ("panel.js", "if (type.editing !== group) { type.edit(this.settings, group); this.reread(); }", "if (type.editing !== group) type.edit(this.settings, group);", "換成中文，畫面不跟著變"),
     ("setup.js", "for (const kind of ['input', 'change', 'click']) panel.panel.addEventListener(kind, wideSoon);", "", "馬上又提醒"),
     ("setup.js", "Math.floor(blank / WIDE_STEP) * WIDE_STEP", "Math.ceil(blank / WIDE_STEP) * WIDE_STEP", "自動修正"),
     ("flow.js", "if (r.width < 20 || a < -1 || b > innerWidth + 1) continue;", "", "留白量得準"),
     ("bridge.js", "? STATUS_PX : 0", "? 0 : 0", "iPad 全螢幕（工具列一直在"),
     ("web/read.css", "html.cwfm-ipad-fs .cwfm-toolbar-top{padding-top:calc(8px + var(--gr-status))}", "", "iPad 全螢幕"),
-    ("sets.js", "type.choose(settings, group, x.id); gone = null;", "gone = null;", "單頁的中文也用這一組"),
+    ("sets.js", "type.choose(settings, group, id); redo(); }", "redo(); }", "單頁的中文也用這一組"),
     ("type.js", "all[id] = { name, values: { ...this.#group(settings.grType, group) } };", "all[id] = { name, values: this.#group(settings.grType, group) };", "另存的是抄一份，改它不動原本的"),
-    ("type.js", "if (used === id && group.split('_')[1] === lang)", "if (used === id && group.split('_')[1] === lang && group === this.editing)", "刪掉的那一套，另一頁也換成剩下的"),
+    ("type.js", "if (used === id && group.split('_')[1] === lang)", "if (used === id && group.split('_')[1] === lang && group === this.editing)", "移除的那一套，另一頁也換成剩下的"),
 ]
 
 

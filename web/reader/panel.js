@@ -8,6 +8,7 @@ import { HOME } from '../hanzi.js';
 import { langName } from '../two.js';
 import { dropFont, fontOf, keepFont } from './fonts.js';
 import { keyName } from './labels.js';
+import { SAMPLE, WEST } from './sets.js';
 import { BUILTIN, type } from './type.js';
 
 const NAMES = {
@@ -47,7 +48,6 @@ export const nameOf = (key) => NAMES[key];
 /** 一個設定在畫面上的名稱，不帶單位。 */
 export const titleOf = (key) => RENAME[key][0].replace(/\s*\([^)]*\)$/, '');
 
-const SAMPLE = { zh: '桃樂絲', ja: 'ドロシー', ko: '도로시' }, WEST = 'Dorothy';
 const FONT_KINDS = ['ttf', 'otf', 'woff'], FONT_MAX = 200 * 1024 * 1024;
 
 /** 閱讀器替它自己的控制項寫的樣子（輸入框加框線、名稱變小字）會蓋到我們的元件，整條拿掉。 */

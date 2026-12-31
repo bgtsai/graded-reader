@@ -40,7 +40,6 @@ ALLOW = [
     ("web/reader/compare.js", "Aa中", "拿來載入字型的"),
     ("web/reader/measure.js", "Aa中", "拿來載入字型的"),
     ("web/reader/flow.js", "下一章", "段落的代號，不顯示"),
-    ("web/reader/panel.js", "設定面板找不到", "寫程式的人才看得到"),
     ("web/reader/type.js", "霞鶩文楷", "字型的名字"),
     ("web/letters.js", "綠色的門", "中日韓文字的範例，不跟著母語換"),
     ("ui/text.js", "、", "作者之間的分隔"),

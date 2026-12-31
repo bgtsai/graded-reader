@@ -42,7 +42,7 @@ export function cells(spec) {
     turn: named({ flow: [tr`翻頁方式`, one({ paginated: tr`一頁一頁翻`, scrolled: tr`往下捲` })], pageDirection: [tr`翻頁方向`, one({ ltr: tr`左翻`, rtl: tr`右翻` })], preferBookDirection: flip, reverseTapZones: flip, preciseAnchorAlign: flip, tapZoneEnabled: flip, tapZoneWidthPx: num(1, 5000), tapZoneVisible: flip, pageFlipAnimEnabled: [titleOf('pageFlipAnimColor'), flip], pageFlipAnimColor: [tr`箭頭顏色`, { ok: (v) => v === 'AUTO' || hex.ok(v), say: (v) => (v === 'AUTO' ? tr`自動` : v) }], pageFlipDebounceMs: num(0, 3000) }),
     show: named({ autoHideToolbar: flip, cursorAutoHideEnabled: flip, cursorAutoHideDelaySeconds: num(1, 30), showBookmarkHighlights: flip }),
     keys: {
-      pagingKeys: [tr`翻頁的按鍵`, { ok: (v) => !!v && list(v.prev) && list(v.next), parts: (v) => [[tr`往前翻頁`, keys.say(v.prev)], [tr`往後翻頁`, keys.say(v.next)]] }],
+      pagingKeys: [tr`翻頁的按鍵`, { ok: (v) => !!v && list(v.prev) && list(v.next), parts: (v) => [[tr`往左翻頁`, keys.say(v.prev)], [tr`往右翻頁`, keys.say(v.next)]] }],
       bookmarkKeys: [tr`加入書籤`, keys],
       ...Object.fromEntries(Object.entries(KEYS).map(([k, name]) => [k, [name, { ok: (v) => !!v && line(v, 20), say: keyName }]])),
     },

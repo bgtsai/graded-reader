@@ -108,11 +108,11 @@
   - `flow.js`：改寫流程的大腦。每一段是「該顯示的樣子」就是 `fine(i)`；`swap(at)` 把準備好的全部換上；`state()` 算出圓點、光圈、文字。要改「什麼時候換」只改這裡。
   - `chapters.js`：各章切好的句子、各級改寫的存檔；`pages.js`：量目前頁與後面幾頁有哪些段落。
   - `bar.js`：工具列三組：模式〔單頁｜對照〕固定在最左；正中央是現在看的是什麼（單頁一顆選單，對照是左頁 ⇄ 右頁）；難度〔−〕級數〔＋〕在放改寫的那一頁上方，沒有顯示改寫就只剩狀態。`layOut()` 排位置，放不下時依 `fit()` 的順序收進面板。另有狀態面板、光圈、提示（只負責畫）；`input.js`：書頁點擊與快速鍵；點一下、點兩下、拖曳都在這裡分。手指還是滑鼠只看 `pointerdown`，iOS Safari 的 `click` 說不準。
-  - `panel.js`：閱讀頁的設定面板。閱讀器照原本的樣子做好控制項，`arrange()` 搬進我們的分類、改名稱（`RENAME`）、加搜尋的別名（`ALSO`）；分類的理由與「想法 → 去處」表在 `docs/設定分類.md`，測試照那張表跑。沒搬到的會在主控台報錯。外觀是 `gr-ui.css` 的 `gr-dress`。
+  - `panel.js`：閱讀頁的設定面板，全部用設計系統的元件，跟書架的〔設定〕是同一個 `sides()`；`make_reader.py` 把閱讀器的 `buildSettingsPanel` 換成 `panel.build(mod)`，`mod` 是閱讀器給的設定物件、存、套用、設定檔、配色、字型檔。一項設定＝`build()` 裡一行（`slide`／`count`／`onOff`／`choose`／`colour`），名稱與說明在 `RENAME`、別的說法在 `ALSO`、什麼時候停用在 `locks()`；設定從別處變了叫 `reread()`。閱讀器升級多了新設定要自己加，舊控制項的樣式由 `dropOld()` 拿掉。分類的理由與「想法 → 去處」表在 `docs/設定分類.md`，測試照那張表跑。
   - `share.js`：設定檔裡「閱讀的樣子」那幾格。直接看設定 `reader` 整包（不經過閱讀器），書架上也能用；`Look`＝現在用的設定檔（這本書的，或新書用的），`cells()` 是每一格有哪些值、怎麼核對、怎麼說，**閱讀器新增設定要加進去**或寫進 `LEFT`，`tests/test_share.py` 會對。檔案當成別人給的看：值不對就跳過那一個。內建的設定檔沒有存值，匯入時另外新增一份；沒寫到的照內建的（`make_reader.py` 的「設定檔沒寫的照內建的」）。`labels.js`＝設定的名稱，跟 `setup.js` 共用；`fonts.js`＝上傳的字型檔（存在瀏覽器裡）。
   - iPad 全螢幕時系統的時間與三個小圓點疊在最上面：讓開的高度是 `bridge.js` 的 `STATUS_PX`＝`read.css` 的 `--gr-status`，書的字用 `top()`／`room()` 讓開。左右點擊區蓋到字的提醒在 `setup.js` 的 `tooWide()`，留白由 `flow.blanks()` 量。
   - `type.js`：字的排版。每種語言（代碼的第一段）各有幾套，單頁、對照各記用哪一套；存在閱讀器設定的 `grType`，跟著設定檔：平的 `single_en`、`compare_zh`…＝那一頁那種語言現在用的值，`sets`＝全部幾套，`use`＝用哪一套，平的跟 `sets` 裡是同一個物件，讀回來由 `#link()` 接上（不一樣時以平的為準）。別種語言第一次用到才抄一份（中日韓抄中文、其他抄英文）。書是 `type.book`、母語是 `type.home`，畫面上有哪幾種是 `type.here`。閱讀器的 `settings.fontSize` 這些只是「面板正在改的那一套」的工作區，套用與存檔前由 `sync()` 抄回去；要讀排版一律用 `type.of()`／`type.base()`。**設定檔有沒有改過比的是 `type.key()`**，自動補上的不算，不然內建的設定檔一打開就會另存一份。畫面是 `sets.js`（每一套一格、另存、改名、刪掉與復原）。翻譯的段落標 `gr-zh`。單頁與對照互換時 `flow.dress()` 換樣式。
-  - `setup.js`：面板裡我們自己的設定，放進 `panel.boxes` 的各分類，每一類各自〔還原〕。所有人讀同一個 `flow.settings` 物件，改數值一律走 `flow.tune()`、改左右走 `flow.setSide()`（存在 `sides`）、改難度走 `flow.setLevel()`；新設定加在 `NUMBERS`，範圍來自 `settings.py`；要邊調邊看畫面的用 `slide()`（滑桿＋數字，刻度尺是閱讀器的 `cwfmSliderMagnify`，經 `panel.ruler` 拿到），其他用 `number()`。
+  - `setup.js`：面板裡我們自己的設定，放進 `panel.boxes` 的各分類，每一類各自〔還原〕。所有人讀同一個 `flow.settings` 物件，改數值一律走 `flow.tune()`、改左右走 `flow.setSide()`（存在 `sides`）、改難度走 `flow.setLevel()`；新設定加在 `NUMBERS`，範圍來自 `settings.py`；要邊調邊看畫面的用 `slide()`（滑桿＋數字，按住出現刻度尺），其他用 `number()`。
   - `compare.js`：對照模式。蓋在書上的一個 iframe（`read-compare`，在翻頁區與工具列下面），自己排頁；下面的書保持原文、`visibility:hidden`，只負責章節、樣式、CFI。位置是 `{b 第幾塊, n 第幾句}`；`fill(from, stop)` 排一頁，首字放大不交給瀏覽器排：`bigLetterOf()` 只讀書想要多大，`enlarge()` 換成自己的 `gr-big`、高度剛好整數行，`fitLetter()` 量字型真正的墨水範圍，讓字頭對齊第一行（使用者自選字型時首字也用那一種）（書的 `::first-letter` 一律用 `gr-plain` 關掉），`turn()` 翻頁，`report()` 替閱讀器發 `relocate`（書自己發的在捕獲階段擋掉），`range()` 透過 `bridge.coverWith` 變成「這一頁看得到哪裡」，所以書籤、進度、目錄不用另外處理。模式有四種：rewrite、zh、original 是單頁（最後選的記在設定 `single`，`flow.other`），compare 是對照。單頁中文跟改寫走同一套換段落的流程，只是種類是 zh。`flow.want`＝使用者選的模式，`flow.mode`＝現在的（窗寬不到 900 會先退回單頁）。畫的內容一律用 `flow.outOf(i)`，不直接讀存檔。左右各放什麼看設定 `compare_left`／`compare_right`（simple、original、zh），換邊一律走 `flow.setSides()`。
   - `flow.kinds`＝畫面上有哪幾種要等模型（simple、zh），`wanted／fine／ready／pending／outOf` 都可以帶種類。哪一種在這一頁先齊就先亮綠圈、先換。左右是改寫和中文時，改寫還沒好的段落先放原文（`readsOriginal`），不留白。
   - `tongue.js`：這本書的語言怎麼找字（`wordsIn`）、句子之間要不要空格（`between`、`gapOf`）、大約幾個字。沒有空格的語言用瀏覽器的 `Intl.Segmenter`；法文 l’homme 的 l’ 由語言包的 `words.elide` 去掉。漢字的注音（`rt`、`rp`）不算進段落文字，`paras.js` 與 `paras.py` 一樣。直書的書閱讀器一律改成橫排。
@@ -125,6 +125,7 @@
   - 對照頁抄的是書那一頁的樣式：閱讀器每次換樣式都發 `gr:styled`，收到就重抄（上傳的字型比書晚拿到，那時不會存設定）。翻頁的箭頭重心停在留白正中央（`flow.arrowAt()` 給留白、`bridge.js` 的 `lean()` 算重心偏多少、`arrowX()` 對齊像素並讓左右對稱）、最寬占比較窄那一邊的一半（`arrow()`），跟點擊區多寬無關。
   - 換的時機：翻頁（`renderer.next/prev` 包了一層）、跳轉（`renderer.goTo`）、章節載入（排版之前 `place()`）都在畫面畫出來之前換好；停在這一頁時只有使用者點了才換。
   - 捲動模式：停下來 0.4 秒才換畫面外的段落，看得到的不動。閱讀器報的位置可能是捲動前的，要停在哪裡一律自己給 `at`。
+- `ui/gr-form.js`：設定用的元件：`slider`（含刻度尺）、`kits`（一格一格挑樣子，下面改名、移除／復原，拖曳換順序）、`ink`（顏色＋選色盤）、`tags`、`side`（從工具列長出來的側邊面板）、`finder`（找設定）、`sure`（救不回來的才問）、`askName`。書架與閱讀頁共用。
 - `ui/`：設計系統，規則見 `docs/設計系統.md`。**改任何畫面之前先讀它**：頁面只能決定元件放在哪裡、多寬；間距、字級、顏色覺得不對就改 `gr-ui.css`（所有頁面一起變），不能在頁面補一行。做完先跑 `tests/check_design.py`，再跑 `tests/check_pages.py`，Actions 兩支都會擋。
 - `model-test/`：挑模型用的測試；改寫提示詞以 `model_test.ps1` 的 `$SystemTpl`、`$Levels` 為起點。
 

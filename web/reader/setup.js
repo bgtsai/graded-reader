@@ -44,8 +44,8 @@ export function setupGroup(panel, flow, spec) {
   };
   /** 要邊調邊看畫面的（大小、留白、濃淡）：滑桿＋數字。本來就知道要填多少的（幾秒、幾次、幾頁）用 number。 */
   const slide = (parent, key) => {
-    const [name, , , step] = NUMBERS[key], { min, max, default: usual } = spec[key];
-    controls[key] = slider({ min, max, step, usual }, settings[key], (v) => save({ [key]: v }), name);
+    const [name, by, , step] = NUMBERS[key], { min, max, default: usual } = spec[key];
+    controls[key] = slider({ min, max, step, by, usual }, settings[key], (v) => save({ [key]: v }), name);
     const r = row(parent, name, controls[key].nodes[0]);
     r.append(controls[key].node);
     r.classList.add('gr-slide');
@@ -197,7 +197,7 @@ export function setupGroup(panel, flow, spec) {
     if (e.key === 'Escape' || e.key === 'Tab') { stop(); return; }
     if (e.ctrlKey || e.altKey || e.metaKey) { warn(tr`只能用單獨一個鍵，不能加 Ctrl、Alt。`); return; }
     const own = Object.keys(KEYS).find((k) => k !== key && settings[k] === e.key);
-    const theirs = [[tr`往前翻頁`, reader.pagingKeys?.prev], [tr`往後翻頁`, reader.pagingKeys?.next], [tr`加入書籤`, reader.bookmarkKeys]].find(([, list]) => list?.includes(e.key));
+    const theirs = [[tr`往左翻頁`, reader.pagingKeys?.prev], [tr`往右翻頁`, reader.pagingKeys?.next], [tr`加入書籤`, reader.bookmarkKeys]].find(([, list]) => list?.includes(e.key));
     if (own || theirs) { warn(tr`「${keyName(e.key)}」已經是${own ? KEYS[own] : theirs[0]}，換一個。`); return; }
     warn('');
     save({ [key]: e.key });

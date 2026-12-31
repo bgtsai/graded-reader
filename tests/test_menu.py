@@ -192,10 +192,12 @@ def reading(c):
     pg.wait_for_selector(".cwfm-settings-panel.cwfm-open")
     c.rest(400)
     for key in ("gr_turn", "gr_layout", "gr_color", "gr_profile", "gr_more"):
-        pg.locator(f".cwfm-sec-item[data-cwfm-sec={key}]").click()
+        pg.locator(f".gr-side .gr-sides-item[data-at={key}]").click()
         if pg.locator(".cwfm-settings-panel select:visible").count():
             break
     s = pg.locator(".cwfm-settings-panel select:visible").first
+    s.scroll_into_view_if_needed()
+    c.rest(200)  # 捲動會把清單關掉
     n = s.evaluate("(e) => e.options.length")
     s.click()
     ok("閱讀器的選單也是自己的清單", js(f"{LIST}?.querySelectorAll('.gr-menu-item').length ?? 0") == n, n)
