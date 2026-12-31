@@ -84,6 +84,9 @@ LOOK = r"""(FREE) => {
     const wide = document.documentElement.hasAttribute('data-wide'), n = parts.map((b) => (wide ? Math.round(box(b).width) : b.textContent.trim().length - (b.querySelector('.cwfm-chip-count')?.textContent.length ?? 0))); // 後面的筆數不算
     if (Math.max(...n) - Math.min(...n) > 1 && g.getAttribute('aria-label') !== '哪一種語言') say('同一組字數差太多', g, n.join());
   }
+  // 2c. 閱讀頁上面那一排：每一顆之間要有空隙（法文的〔Réécriture〕壓在〔−〕上，真的發生過）
+  { const row = [...document.querySelectorAll('.cwfm-toolbar-top :is(.gr-btn,.gr-pill,.gr-icon,.gr-seg,.gr-input,.read-tool)')].filter((x) => shown(x) && !x.parentElement.closest('.gr-seg')).map((x) => [x, box(x)]).sort((a, b) => a[1].left - b[1].left);
+    row.slice(1).forEach(([e, r], i) => { const [p, q] = row[i]; if (!p.contains(e) && !e.contains(p) && r.left < q.right - 0.5) say('工具列疊到', e, `壓到 ${name(p)} ${(q.right - r.left).toFixed(0)}`); }); }
   // 3. 按鈕：字的兩側至少留 6
   for (const b of all.filter((x) => x.matches('input.gr-input'))) if (css(b).borderTopLeftRadius === '0px' || css(b).borderTopWidth !== '0px') say('輸入框跟別的不一樣', b, `圓角 ${css(b).borderTopLeftRadius}、邊框 ${css(b).borderTopWidth}`);
   // 2b. 按鈕被拉寬、字擠在一邊（書籤卡片的〔刪除〕真的發生過）：字要在正中間

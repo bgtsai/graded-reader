@@ -192,7 +192,8 @@ export class Bar {
     bar.children[bar.children.length - 2].before(this.words);
     spacer.after(this.center);
     this.spacer = spacer;
-    new ResizeObserver(() => this.fit()).observe(spacer);
+    const sized = new ResizeObserver(() => this.fit());   // 名稱換了、字型晚到，寬度會變：不重排，法文的〔Réécriture〕就壓在〔−〕上
+    for (const n of [spacer, this.pages, this.level, this.seg.node]) sized.observe(n);
     addEventListener('resize', () => this.fit());
     this.fit();
   }
