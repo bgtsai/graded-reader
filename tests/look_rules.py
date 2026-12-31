@@ -15,6 +15,7 @@ FREE = {
     "[data-wide] .w-by":"字比中文長的語言，單詞本上面只有四顆按鈕；三個篩選等寬靠右，最左這一個的上下沒有東西可以對",
     ".gr-due": "短文裡要複習的字，在句子裡面，跟著文章排",
     ".gr-sets>*": "一格一格的樣子平均分成四格（或兩格），最後一列沒排滿時，中間那幾格沒有別列可以比",
+    ".r-list .gr-item>.gr-btn": "〔刪掉〕〔復原〕在開關的左邊、右邊數來第二格；只有一種時，沒有別列的同一顆可以比",
     ".gr-pick": "封面右上角的圓鈕，跟著封面的角落",
     ".gr-pair>.gr-field:nth-child(2):not(:last-child) *": "三格等寬並排（通用設定），中間那一格照三等分的格線，兩邊那兩格貼齊內容的左右",
 }
@@ -241,7 +242,7 @@ LOOK = r"""([FREE, BARE, whole = false]) => {
     const inner = e.closest('.gr-sides-room,.gr-found-list,.gr-toc'), seen = inner && box(inner);
     if (seen && (y < seen.top || y >= seen.bottom)) continue; // 捲在外面的，look() 會捲到再量一次
     const hit = document.elementFromPoint(x, y);
-    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.read-head,.gr-toast') && !(hit.closest('.gr-peek') && !e.closest('.gr-peek')) && !(hit.closest('.gr-teller>.gr-panel') && !e.closest('.gr-teller')) && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
+    if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.read-head,.gr-toast,.gr-menu') && !(hit.closest('.gr-peek') && !e.closest('.gr-peek')) && !(hit.closest('.gr-teller>.gr-panel') && !e.closest('.gr-teller')) && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
   }
   // 7b. 說明的字不能疊在按鈕上（單詞本的「6 個」疊在〔回收桶〕後面，真的發生過）
   for (const e of all.filter((x) => x.matches('.gr-sm') && !x.closest('button,.gr-peek,.gr-toast,.read-card') && x.textContent.trim() && !x.querySelector('button,input,select'))) {

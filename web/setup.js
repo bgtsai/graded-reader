@@ -120,7 +120,7 @@ try {
   from = await Sources.load();
   let packs = await api('GET', '/api/packs');
   picked = () => packs.languages.filter((l) => l.chosen).map((l) => l.code);
-  const library = el('div'), model = el('div'), hard = el('div', 'gr-open');
+  const library = el('div'), model = el('div'), hard = el('ul', 'gr-list gr-open');
   const again = async () => { packs = await api('GET', '/api/packs'); tongues.draw(packs); };
   reload = () => again().then(draw).catch((e) => toast.say(e.message)); // 從選單多打開了一種語言
   const tongues = langRows(packs, { books: true, onChange: () => again().catch((e) => toast.say(e.message)), onWrong: (e) => toast.say(e.message) });
@@ -134,7 +134,7 @@ try {
     const { books } = packs, failed = (e) => toast.say(e.message);
     chosen = new Map(books.map((p) => [p.code, [p, chosen.get(p.code)?.[1] ?? threeOf(p, from.values)]]));
     hard.replaceChildren(...books.map((p) => {
-      const box = el('div', 'gr-block'), show = p.code === 'en' ? sample() : null, [, now] = chosen.get(p.code);
+      const box = el('li', 'gr-block'), show = p.code === 'en' ? sample() : null, [, now] = chosen.get(p.code);
       const rows = threePick(p, `u-${p.code}`, now, (next) => { chosen.get(p.code)[1] = next; show?.show(codesOf(next)); }, { more: true, onFail: failed });
       box.append(named(flag(packs.languages.find((l) => l.code === p.code).flag, p.code), bookOf(p)), rows.node, ...(show ? [show.node] : []));
       show?.show(codesOf(now));

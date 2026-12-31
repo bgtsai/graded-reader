@@ -11,7 +11,7 @@ import { aim, alike, codesOf, kinOf, langName, mixed, nameOf, rewritten, threePi
 /** d＝小程式回報的這一本：多了別種語言、指定難度的翻譯。 */
 export const kindsOf = (pack, d) => (d ? Object.keys(d.share) : [...pack.levels, ...(pack.same ? [] : [pack.tag])]);
 export { langName };
-const long = (k, pack) => (mixed(k) ? `${tr`練單字 ${langName(mixed(k).lang)}`} ${mixed(k).level}` : translated(k) ? tr`${nameOf(pack, k)}翻譯` : tr`改寫 ${k}`);
+const long = (k, pack) => (mixed(k) ? `${tr`練單字 ${langName(mixed(k).lang)}`} ${mixed(k).level}` : translated(k) ? tr`${nameOf(pack, k).replace(/[A-Za-zÀ-ÿ0-9]$/, '$& ')}翻譯`.replace(/ {2,}/, ' ') : tr`改寫 ${k}`); // 前面是西文才空一格：「English B1 翻譯」「中文翻譯」
 /** 做了百分之幾；沒有全部做完就不寫 100。 */
 const percent = ([have, all]) => (have >= all ? 100 : have ? Math.max(1, Math.min(99, Math.floor((100 * have) / all))) : 0);
 
@@ -167,7 +167,7 @@ export async function openReady(book, { prep, engine, here, onPrep, onClose, lan
   };
   // 用什麼打開：只改這一本。跟通用設定不一樣的才有〔套用通用設定〕可以按
   const failed = (e) => { said.textContent = e.message; said.hidden = false; };
-  const told = el('div'), entry = el('div', 'gr-sec'), last = el('div', 'gr-row'), own = el('div', 'gr-sm'), follow = btn(tr`套用通用設定`, () => use(usual()), { wide: true });
+  const told = el('div'), entry = el('div', 'gr-sec'), last = el('div', 'gr-which'), own = el('div', 'gr-sm gr-over'), follow = btn(tr`套用通用設定`, () => use(usual()));
   const views = threePick(pack, 'r-view', three(), (next, code) => use(next, code), { more: here, onFail: failed });
   async function use(next, code) { const was = codesOf(three()); await onThree(next, rewritten(code)); views.set(three()); moved(was, code); paint(); }
   last.append(own, follow);

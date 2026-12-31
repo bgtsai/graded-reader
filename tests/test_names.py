@@ -15,7 +15,7 @@ import caught
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
-from graded_reader import names, packs, prompts  # noqa: E402
+from graded_reader import names, packs, prompts, segment  # noqa: E402
 from graded_reader.llm import Numbered  # noqa: E402
 from test_flow import ENGINES, SHOTS, Case  # noqa: E402
 from test_position import BAD, check  # noqa: E402
@@ -201,6 +201,43 @@ def steps(c):
     ok("自己加一個", listed().get("station", {}).get("said") == "車站" and listed()["station"]["mine"], listed().get("station"))
     pg.keyboard.press("Escape")
     pg.keyboard.press("Escape")
+
+    # ---- 翻成好幾種語言：一種語言一份，各改各的 ----
+    fr = pair.to("T-fr")
+    key, text = next((k, t) for k, t in app.prep.texts(book) if "Harry" in t)
+    sents = segment.sentences(text, pair.book)
+    n = next(i for i, s in enumerate(sents) if "Harry" in s)
+    app.db.run("INSERT OR REPLACE INTO rewrite(key,level,model,prompt,out,at) VALUES(?,?,?,?,?,1.0)", (key, "T-fr", "m", "p", json.dumps(["Harry est venu." if i == n else "Oui." for i in range(len(sents))])))
+    french = lambda: json.loads(app.db.one("SELECT out FROM rewrite WHERE key=? AND level='T-fr'", (key,))["out"])[n]  # noqa: E731
+    was = chinese()
+    app.books.set_state(book, {"versions": ["T-fr", "ZH"]})
+    got = app.names.list(book, "T-fr")
+    ok("看得到有哪幾種語言", [x["tag"] for x in got["langs"]] == ["ZH", "T-fr"] and got["tag"] == "T-fr", got["langs"])
+    ok("法文那一份自己從頭開始，不拿中文的", all(not x["said"] for x in got["names"]), got["names"][:3])
+    pg.goto(c.base + "/")
+    pg.locator(f"[data-book='{book}'] .gr-trio-set").first.click()
+    pg.locator(".gr-dialog .gr-row", has_text="人名").last.get_by_role("button", name="打開").click()
+    lang = pg.locator("#names-lang")
+    lang.wait_for()
+    ok("先看母語那一份", lang.input_value() == "ZH" and pg.locator("[data-name=Harry] input").input_value() == "哈利")
+    lang.select_option("T-fr")
+    line = pg.locator("[data-name=Harry] input")
+    ok("換成法文：格子是空的、說明寫法文", c.until("document.querySelector('[data-name=Harry] input')?.value === ''") and "Français" in pg.locator(".gr-dialog").last.inner_text(), line.input_value())
+    c.shot("names_fr")
+    line.fill("Henri")
+    line.press("Enter")
+    ok("改法文的：翻好的法文換掉，中文一個字都沒動", fx_until(lambda: french() == "Henri est venu.", 5) and chinese() == was and listed()["Harry"]["said"] == "哈利", (french(), listed()["Harry"]))
+    pg.get_by_role("button", name="復原", exact=True).last.click()
+    ok("復原也只動法文的", fx_until(lambda: french() == "Harry est venu.", 5) and chinese() == was, french())
+    line.fill("Henri")
+    line.press("Enter")
+    fx_until(lambda: french() == "Henri est venu.", 5)
+    lang.select_option("ZH")
+    ok("換回中文：還是哈利", c.until("document.querySelector('[data-name=Harry] input')?.value === '哈利'"), line.input_value())
+    ok("翻成法文時附的是法文的", app.names.of(book, ["Harry came."], fr) == {"Harry": "Henri"} and app.names.of(book, ["Harry came."], pair) == {"Harry": "哈利"}, app.names.of(book, ["Harry came."], fr))
+    pg.keyboard.press("Escape")
+    app.books.set_state(book, {"versions": ["*", "ZH"]})
+    ok("沒在看法文了，記過的還是看得到", [x["tag"] for x in app.names.list(book)["langs"]] == ["ZH", "T-fr"], app.names.list(book)["langs"])
 
     # ---- 查字卡片改，開著的書馬上換 ----
     c.open(book)

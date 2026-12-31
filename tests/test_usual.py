@@ -68,10 +68,38 @@ def upgrade(c, books):
     ok("更新時就固定下來：之後改通用設定不會再動到", [now[b] for b in books] == ["B2", "C1", "B2", "B1"], now)
 
 
+def old_views(c, books):
+    """更新前打開時看到什麼，更新後就固定成什麼：單頁看哪一種、左右、第 2 份、這台裝置自己選過的。"""
+    app, ok = c.app, c.ok
+    app.db.run("DELETE FROM person_state")
+    c.plainly({"levels": {"en": "B1"}, "mode": "zh", "single": "zh", "sides": {"en": ["zh", "original"]}, "versions": {"en": ["", "T-ja@N3"]}, "alone": {}})
+    ipad = app.db.run("INSERT INTO device(hash,name,added_at,seen_at,person) VALUES('old','iPad',1,1,1)")
+    for k, v in {"mode": "rewrite", "single": "rewrite", "sides": {"en": ["simple", "original"]}}.items():
+        app.db.run("INSERT INTO device_setting(device_id,key,value) VALUES(?,?,?)", (ipad, k, json.dumps(v)))
+    same, seen, mine, plain = books
+    app.books.set_state(seen, {"view": "original"})
+    app.books.set_state(mine, {"versions": ["", "T-fr"], "level": "C1"})
+    app.books.seed_everyone()
+    st = {n: app.books.state(n) for n in books}
+    ok("更新：平常看翻譯的，單頁照樣看那一份翻譯", st[same]["alone"] == "T-ja@N3" and st[same]["versions"] == ["*", "T-ja@N3"] and st[same]["sides"] == ["zh", "original"], st[same])
+    ok("更新：在書架上選過看原文的，單頁是原文", st[seen]["alone"] == "original", st[seen])
+    ok("更新：這本自己選過的難度與翻譯都留著", st[mine]["level"] == "C1" and st[mine]["versions"] == ["*", "T-fr"] and st[mine]["alone"] == "T-fr", st[mine])
+    on = lambda d: next(b for b in app.books.shelf(d) if b["id"] == same)  # noqa: E731
+    ok("更新：平板自己選過的，在平板上照舊", (on(ipad)["alone"], on(ipad)["sides"]) == ("*", ["simple", "original"]) and on(None)["alone"] == "T-ja@N3", (on(ipad), on(None)))
+    c.plainly({"levels": {"en": "A2"}, "mode": "rewrite", "single": "rewrite", "versions": {}, "sides": {}})
+    app.books.seed_everyone()
+    ok("之後改通用設定，更新前就有的書都不變", {n: app.books.state(n) for n in books} == st, app.books.state(same))
+    app.books.open_with(same, {"alone": "original"})
+    ok("這本改過一次之後，平板跟電腦一樣；沒改到的左右照舊", on(ipad)["alone"] == on(None)["alone"] == "original" and on(ipad)["sides"] == ["simple", "original"], (on(ipad), on(None)))
+    app.db.run("DELETE FROM device_setting WHERE device_id=?", (ipad,))
+    app.db.run("DELETE FROM device WHERE id=?", (ipad,))
+
+
 def pages(c):
     app, pg, js, ok = c.app, c.pg, c.js, c.ok
     books = [c.add(fx.epub(c.tmp / f"u{i}.epub", title=t, chapters=[f"The {t} book has its own words in part {n}. " * 12 for n in range(2)])) for i, t in enumerate(("Same", "Other", "Chosen", "Plain"))]
     upgrade(c, books)
+    old_views(c, books)
     a, b = books[0], books[1]
     app.db.run("DELETE FROM person_state")
     app.settings.update({"levels": {"en": "B1"}, "mode": "compare", "compare_left": "simple", "compare_right": "original", "sides": {}})
@@ -146,6 +174,20 @@ def pages(c):
     was = state(a)
     same.click()
     ok("套用：這本換成現在的通用設定，別本不動", until(lambda: state(b).get("alone") == "original" and state(b)["versions"][0] == "T-ja") and state(a) == was and until(lambda: not same.is_visible()), (state(b), state(a)))
+    # 上面三列換了：先做好的那幾種跟著換，做好的不刪
+    kinds = lambda i: detail(i).get("kinds")  # noqa: E731
+    app.prep.choose(b, "pick", ["B1", "C1"])
+    until(lambda: kinds(b) == ["B1", "C1"])
+    pg.keyboard.press("Escape")
+    app.books.set_state(b, {"level": "B1", "versions": ["*", "ZH"], "sides": ["simple", "zh"], "alone": "*"})
+    pg.reload()
+    pg.locator(f'[data-book="{b}"] .gr-trio-set').wait_for()
+    box(b)
+    pg.locator("#r-view-2-lang").select_option("T-ja")
+    ok("要處理什麼：右頁換成別種語言，那一種跟著打開，另外加的留著", until(lambda: set(kinds(b)) == {"B1", "C1", "T-ja"}) and state(b)["versions"] == ["*", "T-ja"], (kinds(b), state(b)))
+    pg.locator("#r-view-2-lang").select_option("original")
+    ok("右頁換回原文：不再看的關掉", until(lambda: set(kinds(b)) == {"B1", "C1"}), (kinds(b), state(b)))
+    ok("加了新的一種也列出來", js("[...document.querySelectorAll('.r-list li')].filter((e) => e.checkVisibility()).map((e) => e.querySelector('.gr-item div div').firstChild.textContent)") == ["改寫 B1", "改寫 C1"], js("document.querySelector('.r-list').innerText"))
     pg.keyboard.press("Escape")
     c.open(a)
     got = js("[F.level, F.mode, F.settings.compare_left, F.settings.compare_right].join()")

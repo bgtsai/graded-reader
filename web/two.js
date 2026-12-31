@@ -175,7 +175,7 @@ export function twoPick(pack, name, id, onPick, { original = true, more = false,
 }
 /** 單頁、左頁、右頁三列：通用設定、第一次使用、要處理什麼共用。onChange(新的, 剛選的代碼)。回傳 { node, set(現在的) }。 */
 export function threePick(pack, id, now, onChange, more) {
-  const node = el('div', 'gr-three'), rows = [tr`單頁`, tr`左頁`, tr`右頁`].map((name, i) => twoPick(pack, name, `${id}-${i}`, (code) => { now = changeOf(now, i, code); draw(); onChange(now, code); }, more));
+  const node = el('div', 'gr-views'), rows = [tr`單頁`, tr`左頁`, tr`右頁`].map((name, i) => twoPick(pack, name, `${id}-${i}`, (code) => { now = changeOf(now, i, code); draw(); onChange(now, code); }, more));
   const draw = () => { const codes = codesOf(now); rows.forEach((r, i) => r.set(codes[i], now.level)); };
   node.append(...rows.map((r) => r.node));
   draw();

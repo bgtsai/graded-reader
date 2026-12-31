@@ -120,6 +120,7 @@ def upgrade(tmp):
         check("中文書標成英文：不再當英文處理，分在中文", code("Chinese") == "zh-Hant" and app.books.public(b["Chinese"])["speaks"] == "zh-Hant" and app.books.public(b["Chinese"])["tag"] == "zh-Hant", app.books.public(b["Chinese"]))
         check("書檔不在、壞掉的照標的", code("Gone") == "en" and code("Broken") == "en" and own(b["Gone"]) == {"level": "B2"} == own(b["Broken"]))
         check("書檔標的還記著", info("Wrong")["lang"] == "en" and info("Hidden")["lang"] == "fr")
+        app.books.seed_all()   # 換了語言，照新的語言重抄（平常是書架清單、背景處理叫的）
         st = app.books.state(b["Wrong"])
         check("位置、書籤、看哪一種都在", all(st[k] == OLD[0][4][k] for k in ("position", "bookmarks", "view", "prep_at")), st)
         check("看英文的那一級收著，不用在法文上", st.get("levels") == {"en": "B2"} and st["level"] == "B1" and st["kept"] == "fr", st)

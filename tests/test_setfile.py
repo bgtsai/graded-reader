@@ -88,7 +88,7 @@ def main(tmp):
         add = lambda app, path: app.books.add_file(open(path, "rb"), os.path.getsize(path), os.path.basename(path))["id"]
         first, second = add(a, one), add(a, two)
         a.books.set_state(first, {"level": "A2", "prep": {"mode": "pick", "kinds": ["A2", "ZH"], "paid": True}, "position": {"cfi": "x"}})
-        a.books.set_state(second, {"level": "B2"})
+        a.books.set_state(second, {"level": "B2", "versions": ["*", "T-fr"], "sides": ["zh", "simple"], "alone": "T-fr"})
         pair = a.packs.pair("en")
         a.prompts.save("B1", pair, "My own rules.", True)
         n = a.sources.save({"url": "https://api.example.com/v1", "model": "m1", "name": "我的", "price_in": 1, "price_out": 2, "cap": 5, "key": "sk-secret-1", "share": True, "share_cap": 1})

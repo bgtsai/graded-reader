@@ -127,14 +127,11 @@ def pages(c):
     mixes = "[...T.doc().querySelectorAll('gr-mix')].map((e) => [e.textContent, e.dataset.from])"
     c.open(en)
 
-    def settle():
-        """這一頁全部做好、換上了。忙的時候先好的幾段會先亮綠圈，按下去換的是那幾段。"""
-        c.until("S().kind === 'ok'", 20)
-        if js("S().green"):
-            pg.keyboard.press("Enter")
-            c.until("!S().green", 5)
+    def settle(want):
+        """亮綠圈就按，直到整頁換上。剛選了別種的那一下，狀態還是上一種的「已經換好」，不能只看它。"""
+        until(lambda: js("S().green") and pg.keyboard.press("Enter") or js(f"S().kind === 'ok' && !S().green && ({want})"), 20)
     c.until("T.doc().querySelector('.gr-zh') || S().green", 20)
-    settle()
+    settle("T.doc().querySelector('.gr-zh')")
     ok("還沒選：沒有換字", js(mixes) == [], js(mixes))
     before = js("[...T.doc().querySelectorAll('.gr-zh gr-s')].map((e) => e.textContent)")
     pg.mouse.move(400, 3)
@@ -142,7 +139,7 @@ def pages(c):
     pg.locator(".read-pages [data-side=one]").click()
     pg.get_by_role("menuitemradio", name="練單字 English").click()
     ok("選了練單字：翻譯裡換進英文字", c.until(f"F.codes[0] === 'ZH~en@B1' && ({mixes}.length > 0 || S().green)", 20), js("S()"))
-    settle()
+    settle(f"{mixes}.length > 0")
     ok("換進去的字標得出原本的詞", c.until(f"{mixes}.length > 0", 5) and js(mixes)[0] == ["vast", "中文字"], js(mixes)[:3])
     ok("只記在這一本", until(lambda: app.books.state(en).get("alone") == "ZH~en@B1") and app.settings.get("versions") == {}, app.books.state(en))
     after = js("[...T.doc().querySelectorAll('.gr-zh gr-s')].map((e) => [...e.childNodes].map((n) => n.dataset?.from ?? n.textContent).join(''))")

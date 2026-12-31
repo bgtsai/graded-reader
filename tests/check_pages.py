@@ -39,6 +39,16 @@ WIDE = """() => { const out = [], han = __HAN__, top = [...document.querySelecto
   }
   return [...new Set(out)]; }""".replace("__HAN__", "/[這說會還沒們對關點讀寫擇顯檔單從〔]/" if LANG == "ja" else r"/[\u3400-\u9fff\uff01-\uff5e\u3001-\u3011]/")   # 日文也用漢字，只找日文不用的寫法
 
+# 頁面上的每個控制項：現在看得見的、藏著的。同一個控制項在每一頁、每種寬度都要是同一個名字，所以書名、數字、人名換成記號
+CONTROLS = r"""() => { const top = [...document.querySelectorAll('.cwfm-panel.cwfm-open,.cwfm-bm-card,dialog[open]')].at(-1), at = location.pathname.replace(/\/\d+/, '').replace('/here', '/'), seen = [], hidden = [];
+  const said = (e) => (e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.placeholder || e.textContent || e.title || '').trim().replace(/「[^」]*」|《[^》]*》/g, '').replace(/繁體中文|日本語|中文|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9.' -]*|\d[\d.,%]*|的那一個|便宜/g, '#').replace(/(練單字|改寫|#)?\s*#[\s#]*(翻譯)?/g, '#').replace(/\s+/g, '').slice(0, 30);
+  for (const e of document.querySelectorAll('.gr :is(button,input:not([type=hidden],[type=file]),select,textarea,[role=button],[role=radio],[role=switch],[role=slider])')) {
+    const r = e.getBoundingClientRect(), on = r.width > 0 && r.height > 0 && e.checkVisibility({ visibilityProperty: true }), word = said(e);
+    if (on && top && !top.contains(e)) continue; // 對話框後面的，這一頁沒有量
+    const id = e.id.replace(/-(en|fr|ja|zh-Hant|eo|la)-/, '-*-').replace(/\d+/g, '#');
+    (on ? seen : hidden).push(`${at} ${id ? `#${id}` : /[^#]/.test(word) ? `${e.localName}「${word}」` : `${e.localName}.${[...e.classList].filter((c) => !/^gr-(is|raised|good)/.test(c)).join('.') || e.parentElement.classList[0]}`}`); }
+  return [seen, hidden]; }"""
+CAUGHT = {"seen": set(), "hidden": {}}
 GEMINI = "Gemini, the cheap one" if LANG else "Gemini 便宜的那一個"
 SIZES = {"電腦": (1280, 860), "平板": (1080, 715), "手機": (390, 780)}
 
@@ -314,6 +324,41 @@ def pages(c, book):
             c.rest(300)
         finally:
             c.app.settings.update(was)
+
+    def facing(group):
+        """設定裡「對照」那一組：版面的左右、邊距，文字的中文（有簡繁可以選）。"""
+        reading(group)
+        c.pg.locator(".gr-side .gr-sides-pane:not([hidden]) .gr-seg button", has_text=tr("對照")).first.click()
+        more = c.pg.locator(".gr-side .gr-sides-pane:not([hidden]) .gr-seg button", has_text=c.app.packs.pair("en").native.short)
+        if group == "gr_text" and more.count():
+            more.first.click()
+        c.rest(300)
+
+    def langs(*codes):
+        """勾選哪幾種語言；沒有給＝全部。"""
+        c.app.settings.update({"languages": list(codes) or ["en", "fr", "ja", "zh-Hant"]})
+
+    def paused(on=True):
+        c.app.prep.run(book, not on)
+        if on:
+            c.app.prep.choose(book, "pick", ["C1"])
+        else:
+            c.app.prep.choose(book, "auto", [])
+
+    def crowd(on=True):
+        """這本左頁看法文、右頁看中文：譯名有兩份；名字多到要按〔顯示更多〕。"""
+        langs()
+        c.app.books.set_state(book, {"versions": ["T-fr", c.app.books.pair(book).tag or "-"]} if on else {"versions": ["*", c.app.books.pair(book).tag or "-"]})
+        have = [f"Person{chr(65 + i // 26)}{chr(97 + i % 26)}" for i in range(70)]
+        for n in have:
+            c.app.names._add(book, n, 5) if on else c.app.db.run("DELETE FROM name WHERE book_id=? AND name=?", (book, n))
+
+    def two_langs(on=True):
+        """單詞本有兩種語言的字：多一個篩選。"""
+        c.app.db.run("DELETE FROM word WHERE key='fr|maison'")
+        if on:
+            c.app.db.run("INSERT INTO word(key,word,ipa,zh,added_at,lang,native) VALUES('fr|maison','maison','','房子',1.0,'fr',?)", (c.app.settings.get("native"),))
+
     def drill(what):
         """練單字：這本左邊換成翻成某一級的（工具列的字最長）、右邊練單字；shelf 看書架、sets 看要處理什麼、level 打開難度那顆。"""
         c.app.settings.update({"languages": ["en", "fr", "ja", "zh-Hant"], "prep": False})
@@ -349,6 +394,7 @@ def pages(c, book):
         "書架 浮出的卡片": lambda: (queued(), tucked("read", "grade", "state", "own", "zh"), go("/"), out(), tucked()),
         "書架 浮出的卡片 右邊": lambda: (queued(), tucked("grade", "state", "own", "zh"), go("/"), out(1), tucked()),
         "書架 通用設定": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").first.click(), c.pg.locator(".s-usual").first.wait_for(), c.rest(300)),
+        "書架 通用設定 其他語言": lambda: (langs("en", "fr"), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").first.click(), c.pg.locator("#s-usual-en-0-lang").select_option("more:"), c.pg.locator(".gr-menu").wait_for(), c.rest(300)),
         "書架 顯示什麼": lambda: (queued(False), go("/"), c.pg.locator(".s-mine>.s-c3>.gr-btn").last.click(), c.rest(300)),
         "書架 排隊": lambda: (queued(), go("/"), c.until("document.querySelectorAll('.gr-trio-now[aria-disabled=\"false\"]').length > 1"), c.pg.locator('.gr-trio-now[aria-disabled="false"]').nth(1).click(), c.rest(300)),  # 下一頁才復原，量的時候要還在排
         "書架 模型狀態": lambda: (queued(), go("/"), c.pg.locator(".gr-teller>.gr-btn").click(), c.rest(300)),
@@ -364,6 +410,11 @@ def pages(c, book):
         "設定 關於 有新版": lambda: (newer("found"), sets("about"), newer("idle")),
         "設定 關於 沒更新成": lambda: (newer("error"), sets("about"), newer("idle")),
         "設定 看語言包": lambda: (sets("language"), c.pg.locator("#s-pack-file").set_input_files(str(PACKS)), c.pg.get_by_role("button", name=tr("安裝"), exact=True).wait_for(), c.rest(300)),
+        "設定 資料": lambda: (sets("data"), c.rest(300)),
+        "設定 資料 搬過的": lambda: (sets("data"), c.rest(300), c.js("(t) => { [...document.querySelectorAll('.gr-dialog button')].find((b) => b.textContent === t).hidden = false; }", tr("改回預設")), alone("#s-data")),   # 真的搬一次別的頁面會少書
+        "設定 模型 沒啟動": lambda: (source(0), c.app.engine.pause(), sets("model"), c.rest(300)),
+        "設定 借給主機 先不幫忙": lambda: (source(0), c.app.settings.update({"helping": {"on": False, "url": "http://192.168.1.20:43217", "source": 0}}), setattr(c.app.hand, "state", "off"), sets("model"), c.rest(300), alone(), lend("off")),
+        "設定 資料 連主機": lambda: (sets("data"), click(tr("連到主機")), c.pg.locator("#j-host").wait_for(), c.rest(200)),
         "設定 資料放在哪裡": lambda: (sets("data"), c.rest(300), alone("#s-data")),
         "設定 資料夾不在": lambda: (c.app.settings.update({"folder_path": str(c.tmp / ("missing" if LANG else "沒有這個"))}), sets("library"), c.rest(800), c.app.settings.update({"folder_path": ""})),
         "設定 換位置": lambda: (sets("data"), c.rest(300), c.pg.locator("#s-data").fill(str(c.tmp / "other")), c.pg.locator("#s-data").press("Enter"), c.rest(300), alone("#s-data")),
@@ -372,14 +423,18 @@ def pages(c, book):
         "設定 借給主機 配對過": lambda: (source(0), lend("ready"), sets("model"), c.rest(300), alone(), lend("off")),
         "設定 借給主機 用外部 API": lambda: (source(0), lend("ready", api=True), sets("model"), c.rest(300), alone(), lend("off")),
         "設定 借給主機 連不上": lambda: (source(0), lend("connecting", tr("連不上主機，過一會再試。（{0}）", "timed out")), sets("model"), c.rest(300), alone(), lend("off")),
-        "要處理什麼": lambda: (go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300)),
+        "要處理什麼": lambda: (langs(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300)),
         "人名": lambda: (names(), c.pg.locator("[data-name]").first.wait_for(), c.rest(200)),
         "人名 改到一半": lambda: (names(), c.pg.locator("[data-name] input").first.fill("X"), c.js("() => { const d = [...document.querySelectorAll('dialog')].at(-1); d.scrollTo(0, 9999); }"), c.rest(200)),
         "要處理什麼 刪掉一種": lambda: ([c.app.prep.drop(book, k, back=True) for k in c.app.packs.pair("en").work], go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator(".r-drop[aria-disabled=false]").first.click(), c.rest(400)),
         "要處理什麼 只有你看得到的": lambda: (home(), mine(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("[...document.querySelectorAll('.r-set h3')].at(-2).scrollIntoView()"), c.rest(200)),  # 下一頁才收回來，量的時候要還在
+        "要處理什麼 只有你看得到的 刪了": lambda: (home(), mine(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.pg.get_by_role("button", name=tr("刪掉你自己那一份{0}", tr("改寫 {0}", "B1")), exact=True).click(), c.rest(400)),
         "要處理什麼 另存": lambda: (mine(False), home(False), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
-        "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.get_by_role("switch", name=tr("改寫 {0}", "A2"), exact=True).click(), source(0)),
+        "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator("#r-add-level").select_option("A2"), c.pg.get_by_role("button", name=tr("加入"), exact=True).last.click(), c.pg.get_by_role("button", name=tr("開始處理"), exact=True).wait_for(), source(0)),
+        "要處理什麼 暫停著": lambda: (paused(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.pg.get_by_role("button", name=tr("開始"), exact=True).wait_for(), c.rest(300)),  # 下一頁才放開，量的時候要還停著
+        "人名 好幾種語言": lambda: (paused(False), crowd(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator(".gr-dialog .gr-row", has_text=tr("人名")).last.get_by_role("button", name=tr("打開"), exact=True).click(), c.pg.locator("#names-lang").wait_for(), c.rest(200), crowd(False)),
         "新增外部 API": lambda: (sets("model"), click(tr("新增"), True)),
+        "新增外部 API 問不到": lambda: (sets("model"), click(tr("新增"), True), c.pg.route("**/api/sources/models", lambda r: r.fulfill(status=400, json={"error": "bad", "message": tr("金鑰不對")})), c.pg.locator("#m-url").fill("https://api.example.com/v1"), c.pg.locator("#m-key").fill("sk-x"), c.pg.locator("#m-key").press("Tab"), c.pg.get_by_role("button", name=tr("再問一次"), exact=True).wait_for(), c.pg.unroute("**/api/sources/models")),
         "新增外部 API 選模型": lambda: (sets("model"), click(tr("新增"), True), c.pg.locator("#m-url").fill("https://api.example.com/v1"), c.pg.locator("#m-key").fill("sk-x"), c.pg.locator("#m-key").press("Tab"), c.pg.locator(".m-models li").first.wait_for(), c.pg.locator(".m-models button").nth(1).click(), c.rest(200)),
         "編輯外部 API": lambda: (sets("model"), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),
@@ -394,6 +449,7 @@ def pages(c, book):
         "其他裝置 家裡的人": lambda: (home(), c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for()),
         "其他裝置 改名": lambda: (c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for(), c.pg.get_by_role("button", name=tr("改名"), exact=True).last.click(), c.js("document.querySelector('dialog[open]').scrollTo(0, 9999)")),
         "單詞本": lambda: go("/words"),
+        "單詞本 選取": lambda: (two_langs(), go("/words"), click(tr("選取")), c.pg.locator(".w-list button,.w-list input,.gr-list [role=checkbox]").first.click(), c.rest(200), two_langs(False)),
         "單詞本 句子": lambda: (kept(), go("/"), go("/words#sentences"), c.pg.locator(".w-say").first.click(), c.rest(300)),
         "單詞本 匯出": lambda: (kept(), go("/"), go("/words"), click(tr("匯出")), c.rest(600)),
         "單詞本 選取句子": lambda: (kept(), go("/"), go("/words#sentences"), click(tr("選取")), c.rest(200)),
@@ -415,6 +471,7 @@ def pages(c, book):
         "短文 讀完": lambda: (story(), go("/review"), c.pg.locator(".v-acts [data-main]").click(), c.rest(500), undone()),
         "提示詞 複習短文": lambda: (sets("model"), click(tr("編輯提示詞")), c.pg.locator("#q-kind").select_option("STORY")),
         "第一次使用": lambda: (go("/setup"), click(tr("下一步"))),
+        **{f"第一次使用 {name}": (lambda n=n: (langs("en", "fr"), go("/setup"), [click(tr("下一步")) for _ in range(n)], c.rest(300), langs())) for n, name in ((2, "書放在哪裡"), (3, "模型"), (4, "打開書時"))},
         "第一次使用 怎麼用": lambda: go("/setup"),
         "第一次使用 連到主機": lambda: (go("/setup"), c.pg.locator(".gr-choice").nth(1).click(), click(tr("下一步")), c.pg.get_by_label(tr("配對碼")).fill("123456"), click(tr("連上主機"))),
         "連不上主機": lambda: (hosted(), go("/host"), c.rest(400)),
@@ -436,6 +493,10 @@ def pages(c, book):
         "選單 單頁看哪一種": lambda: tongues("rewrite") if c.pg.viewport_size["width"] >= 700 else reading(),
         "選單 左右放什麼": lambda: tongues("compare") if c.pg.viewport_size["width"] >= 900 else reading(),
         **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},
+        "閱讀的設定 版面 對照": lambda: facing("gr_layout"),
+        "閱讀的設定 文字 對照": lambda: facing("gr_text"),
+        "閱讀的設定 版面 邊距": lambda: (reading("gr_layout"), [b.click() for b in c.pg.locator(".gr-side .gr-sides-pane:not([hidden]) .gr-seg").filter(visible=True).get_by_role("button", name=tr("留白固定"), exact=True).all()], c.rest(300)),
+        "閱讀 難度那顆": lambda: (reading(), c.pg.mouse.move(400, 3), c.rest(300), c.pg.locator(".read-center .gr-pill:visible").first.click(), c.rest(300)),
         "閱讀的設定 匯出": lambda: (reading("gr_profile"), c.pg.locator(".cwfm-settings-panel").get_by_role("button", name=tr("匯出"), exact=True).click(), c.rest(200)),
         "閱讀的設定 匯入": lambda: (reading("gr_profile"), c.pg.locator("#set-bring").set_input_files(str(SETS)), c.rest(300)),
         "閱讀的設定 匯入過": lambda: (c.app.settings.update({"brought": {"at": time.time(), "name": "graded-reader-20261230.json"}}), reading("gr_profile"), c.rest(300), c.app.settings.reset(["brought"])),
@@ -497,6 +558,11 @@ def look(c, name, dark, size, spoil=""):
     if SHOTS and not spoil:
         c.pg.screenshot(path=str(SHOTS / f"{name}_{size}_{'深' if dark else '淺'}.png"))
     got = c.js(LOOK, [FREE, BARE])
+    if not spoil:
+        shown, hidden = c.js(CONTROLS)
+        CAUGHT["seen"].update(shown)
+        for x in hidden:
+            CAUGHT["hidden"].setdefault(x, name)
     for _ in range(8 if "設定" in name else 1):  # 目錄、搜尋每一列都一樣，多看一頁就好
         if not c.js("() => { const e = [...document.querySelectorAll('.gr-side.cwfm-open :is(.gr-sides-room,.gr-found-list,.gr-toc),dialog[open] .gr-sides-room')].at(-1), was = e?.scrollTop; e?.scrollBy(0, e.clientHeight - 60); return !!e && e.scrollTop > was + 1; }"):  # 面板裡捲得到的也要看過
             break
@@ -553,6 +619,26 @@ class Watch:
                 self.c.pg.emulate_media(color_scheme=self.scheme)
 
 
+# 從頭到尾都藏著、沒有一頁量過的控制項：在這裡寫理由，沒有理由就要在 pages() 多開一頁把它叫出來
+UNSEEN = {
+    "/ button.gr-rung": "一條有幾格由那本書決定，用不到的格子收起來；用得到的樣子在「書架」那幾頁",
+    "/ button「#：看其他資訊」": "只有手指操作的裝置才出現，test_peek.py 用觸控的視窗看",
+    "/ button「下載」": "模型檔與 llama.cpp 都有了就收起來；測試用的假模型一直都在，還沒有的樣子由 test_setup.py 看",
+    "/read button.gr-btn.gr-btn-fit": "一句沒做好時，那一句旁邊跳出來的提示，test_flow.py 看",
+    "/read #set-open": "匯入時檔案裡有鎖起來的金鑰才問密碼；同一個視窗在書架那邊看過（設定 匯入設定）",
+    "/read button「前往下一個位置」": "閱讀器自己的：跳到註腳再回來才出現",
+    "/read button「收起（紀錄保留，工具列上也能用）」": "閱讀器自己的：跟上面同一塊",
+}
+
+
+def unseen(parts):
+    """「單頁看改寫時的難度」歪著給了使用者：規則抓得到，是那個樣子從來沒有被打開過。所以沒量過的也要說出來。parts＝每一種寬度的 [看得見的, 藏著的]。"""
+    seen = set().union(*(a for a, _ in parts))
+    left = {k: v for _, b in reversed(parts) for k, v in b.items() if k not in seen}
+    check("每一個控制項都至少量過一次", not left.keys() - UNSEEN.keys(), [f"{k}（藏在：{v}）" for k, v in sorted(left.items()) if k not in UNSEEN])
+    check("寫了理由的真的還藏著", not UNSEEN.keys() - left.keys(), sorted(UNSEEN.keys() - left.keys()))
+
+
 def run(c):
     # 填了金鑰就會去問有哪些模型：不真的連出去
     srv.models = lambda base, key: [f"{n}-{k}" for n in ("claude-opus", "claude-sonnet", "gemini-flash-lite-preview-with-a-long-name") for k in range(1, 30)] + ["text-embedding-3"]
@@ -576,6 +662,10 @@ def run(c):
                 if got and SHOTS:  # 上面那一行太長會截斷，全部的留在這裡
                     with open(SHOTS / f"{size}.jsonl", "a", encoding="utf-8") as f:
                         f.write(json.dumps([label, got], ensure_ascii=False) + "\n")
+    if not SIZE and not ONLY:
+        unseen([[CAUGHT["seen"], CAUGHT["hidden"]]])
+    if os.environ.get("SEEN"):
+        pathlib.Path(os.environ["SEEN"], f"{SIZE or '全部'}.json").write_text(json.dumps([sorted(CAUGHT["seen"]), CAUGHT["hidden"]], ensure_ascii=False), encoding="utf-8")
     if "--mutants" not in sys.argv:
         return
     c.pg.set_viewport_size({"width": 1280, "height": 860})
@@ -588,8 +678,8 @@ def run(c):
         (f"閱讀的設定 {next(n for n in PANEL if '改寫' in n)}", "說明太貼近", "() => document.querySelectorAll('.gr-side .gr-row+.gr-sm').forEach((e) => { e.style.marginTop = '0'; })"),
         ("設定", "兩個按鈕太近", "() => document.querySelectorAll('.gr-dialog .gr-row').forEach((e) => { e.style.marginTop = '0'; e.style.marginBottom = '0'; })"),
         ("單詞本", "上緣被蓋住", "() => document.querySelectorAll('.gr-box').forEach((e) => { e.style.marginTop = '0'; })"),
-        ("要處理什麼", "格子太滿", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '照通用'); b.textContent = '正在讀的'; }"),
-        ("要處理什麼", "同一組字數差太多", "() => { const b = [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((x) => x.textContent === '照通用'); b.textContent = '正在讀的'; }"),
+        ("設定 一般", "格子太滿", "() => { [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((b) => b.checkVisibility()).textContent = '跟著正在讀的那一本'; }"),
+        ("設定 一般", "同一組字數差太多", "() => { [...document.querySelectorAll('.gr-dialog .gr-seg button')].find((b) => b.checkVisibility()).textContent = '跟著正在讀的那一本'; }"),
         ("設定", "按鈕太滿", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-btn:not(.gr-btn2)').textContent = '複製這份紀錄'; }"),
         ("設定", "右緣沒對齊", "() => { document.querySelector('.gr-dialog .gr-sides-pane:not([hidden]) .gr-sw').style.marginRight = '12px'; }"),
         ("書架", "上下沒對齊", "() => document.querySelectorAll('.gr-ready .gr-trio').forEach((e) => { e.style.position = 'relative'; e.style.top = '6px'; })"),
@@ -638,6 +728,9 @@ def run(c):
 
 
 if __name__ == "__main__":
+    if "--unseen" in sys.argv:   # pages_all.sh：三種寬度各自跑完，合起來才知道哪些從來沒量過
+        unseen([json.loads(f.read_text(encoding="utf-8")) for f in sorted(pathlib.Path(sys.argv[sys.argv.index("--unseen") + 1]).glob("*.json"))])
+        sys.exit(bool(BAD))
     faulthandler.dump_traceback_later(20 * 60, exit=True)   # 平常最多 14 分鐘。卡住時印出每條執行緒停在哪一行，不要等到整關被砍掉什麼都沒有
     if SHOTS:
         SHOTS.mkdir(parents=True, exist_ok=True)
@@ -645,7 +738,7 @@ if __name__ == "__main__":
         c = Case(pw, "chromium", pathlib.Path(t))
         try:
             run(c)
-            errs = [e for e in c.errs if "/api/calibre/" not in e and "/api/host/" not in e]  # 測試沒有書庫，也沒有真的主機
+            errs = [e for e in c.errs if "/api/calibre/" not in e and "/api/host/" not in e and "/api/sources/models" not in e]  # 測試沒有書庫、沒有真的主機，金鑰也是故意不對的
             check("沒有錯誤訊息", not errs, errs[:4])
         finally:
             c.close()
