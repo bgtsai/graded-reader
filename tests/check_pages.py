@@ -92,7 +92,7 @@ LOOK = r"""(FREE) => {
   // 3. 按鈕：字的兩側至少留 6
   for (const b of all.filter((x) => x.matches('input.gr-input'))) if (css(b).borderTopLeftRadius === '0px' || css(b).borderTopWidth !== '0px') say('輸入框跟別的不一樣', b, `圓角 ${css(b).borderTopLeftRadius}、邊框 ${css(b).borderTopWidth}`);
   // 2b. 按鈕被拉寬、字擠在一邊（書籤卡片的〔刪除〕真的發生過）：字要在正中間
-  for (const b of all.filter((x) => x.matches('.gr-btn') && x.textContent.trim() && !x.querySelector('*'))) { const t = document.createRange(); t.selectNodeContents(b); const r = t.getBoundingClientRect(), q = box(b), off = Math.abs(r.left + r.right - q.left - q.right) / 2; if (off > 4) say('字不在按鈕中間', b, `偏 ${off.toFixed(0)}`); }
+  for (const b of all.filter((x) => x.matches('.gr-btn') && x.textContent.trim() && !x.querySelector('*'))) { const t = document.createRange(); t.selectNodeContents(b); const r = t.getBoundingClientRect(), q = box(b), off = Math.abs(r.left + r.right - q.left - q.right) / 2; if (off > 4 && r.width <= q.width && !(css(b).textOverflow === 'ellipsis' && b.scrollWidth > b.clientWidth)) say('字不在按鈕中間', b, `偏 ${off.toFixed(0)}`); }
   for (const b of all.filter((x) => x.matches('.gr-btn,.gr-pill') && !(document.documentElement.lang === 'eo' && (css(x).textOverflow === 'ellipsis' || x.querySelector(':scope>.gr-line1'))))) { const free = (box(b).width - width(b)) / 2; if (free < 6) say('按鈕太滿', b, `兩側只剩 ${free.toFixed(1)}`); }
   // 4. 字被切掉：放不下又沒有「…」
   for (const e of all) {
