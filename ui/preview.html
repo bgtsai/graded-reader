@@ -86,6 +86,7 @@ show('tags', wrap('p-w4', F.tags(['Ctrl+B', '='], none, tr`+ 新增`, none)));
 { const k = F.ink('#5b4636', none, tr`文字顏色`, { mode: { now: 'HEX' }, auto: () => '#222222' }), off = F.ink('#5b4636', none, tr`文字顏色`, { mode: { now: 'HEX' }, auto: () => '#222222' }); off.off?.(true); show('ink', wrap('p-w4', k.node ?? k, el('div', 'gr-sm', tr`沒有改過`), off.node ?? off)); const sw = (k.node ?? k).querySelector('.gr-swatch'), d = sw && opened(() => sw.click()); if (d) show('ink：選色盤（gr-hue、gr-rainbow、gr-was）', d); }
 show('gr-field、gr-pair', wrap('p-w6', labelled(tr`名稱`, text('', tr`沒有就空著`), el('div', 'gr-sm', tr`沒有就空著`)), wrap('gr-pair', labelled(tr`左頁`, select([tr`原文`])), labelled(tr`右頁`, select([tr`改寫`])))));
 show('gr-which：哪種語言、哪一級', wrap('p-w4', ...[tr`左頁`, tr`右頁`].map((t) => wrap('gr-which', el('span', '', t), select([tr`改寫`]), select(['B1'])))));
+show('gr-views、gr-over：單頁、左頁、右頁三列，最後一列一句話加一顆按鈕', wrap('p-w6', wrap('gr-views', ...[tr`單頁`, tr`左頁`, tr`右頁`].map((t) => wrap('gr-which', el('span', '', t), select([tr`改寫`]), select(['B1'])))), wrap('gr-which', el('div', 'gr-sm gr-over', tr`跟通用設定一樣`), offed(btn(tr`套用通用設定`)))));
 
 part('4 字與狀態');
 show('字級四階', wrap('', el('div', 'gr-t-page', tr`我的書架`), el('div', 'gr-t-sec', tr`最近讀過`), el('div', '', tr`最近讀過`), el('div', 'gr-sm', tr`最近讀過`)));
