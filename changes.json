@@ -1,4 +1,22 @@
 {
+ "1.4.0": {
+  "zh-Hant": [
+   "每種語言的書，單頁、左頁、右頁各放什麼都能分開選，一頁設完：〔設定〕的「通用設定」和第一次使用是同一個畫面。",
+   "通用設定只在書加入書架時照一次，之後怎麼改都不影響已經在書架上的書；在書裡換單頁、左右、難度也只改那一本。你現在每本書的樣子都照舊。",
+   "書架上的「要處理什麼」重新整理：先選這本用什麼打開，再看在背景先做好哪幾種，最下面可以〔加入〕別種。跟通用設定不一樣時，可以按〔套用通用設定〕。",
+   "選語言的選單最後多了〔其他語言〕，選了就自動打開那種語言，不用先到〔設定〕開。",
+   "人名可以照翻成哪種語言分開寫，改一種不會動到別種。",
+   "在〔設定〕打開或關掉一種語言，「通用設定」馬上跟著變，不用關掉再開。"
+  ],
+  "en": [
+   "Choose what to show on the single page, the left page and the right page separately for each language of book, all in one place: Defaults in Settings and the first-time setup now share the same screen.",
+   "Defaults are copied once, when a book is added to the shelf. Changing them later never touches books already there, and changes made inside a book stay with that book. Your books look the same as before.",
+   "“What to process” on the shelf is reorganised: pick how the book opens, see what is prepared in the background, and add more at the bottom. If a book differs from your defaults, one button applies them.",
+   "Language menus end with Other languages: pick one and it is turned on for you.",
+   "Names can be written separately for each language you translate into.",
+   "Turning a language on or off in Settings now updates Defaults right away."
+  ]
+ },
  "1.3.0": {
   "zh-Hant": [
    "整個程式的畫面重新整理成同一套：閱讀設定、目錄、搜尋、書籤、對話框都跟書架用一樣的按鈕、選單和排法。你原本的設定、書籤、快速鍵都照舊。",
