@@ -21,6 +21,8 @@
  /* 工具列與側邊面板靠書頁那一邊的影子：兩個同一層，影子一樣輕 */
  --gr-edge-sh:0 0 10px var(--cwfm-shadow-soft,rgba(0,0,0,.10)),0 0 0 1px var(--cwfm-shadow-ring,rgba(0,0,0,.08));
  --gr-shade:rgba(0,0,0,.4);--gr-pick:rgba(255,255,255,.92);
+ --gr-found:rgba(239,159,39,.4);--gr-dot-line:rgba(0,0,0,.45);--gr-rainbow:linear-gradient(to right,red,#ff0,#0f0,#0ff,#00f,#f0f,red); /* 搜尋到的字、選色盤的把手外圈與色相 */
+ --gr-swatch:transparent;--gr-set-ink:inherit;--gr-set-paper:transparent; /* 顏色本身：由程式照使用者選的填 */
  /* 選中的那一格浮起來的底（gr-rung）：底色不透明，上面的字有配這個底色的顏色 */
  --gr-lift:#ffffff;--gr-lift-fg:#111111;--gr-lift-sh:0 0 0 1px rgba(0,0,0,.08),0 1px 4px rgba(0,0,0,.24);
  /* 浮出的卡片（gr-peek）的陰影：用 filter，卡片跟箭頭才是同一塊的影子 */
@@ -593,11 +595,11 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr-ink{margin-top:var(--gr-s2)}.gr-ink+:is(.gr-row,.gr-sm){margin-top:var(--gr-s3)}.gr-sec:empty{display:none}
 .gr .gr-ink>*{width:100%;min-width:0}
 .gr .gr-swatch{height:var(--gr-h);padding:0;border:0;border-radius:var(--gr-r);background:var(--gr-swatch);box-shadow:var(--gr-raise-sh),inset 0 0 0 1px var(--gr-line);cursor:pointer}
-.gr-hue{position:relative;height:180px;margin-top:var(--gr-s3);border-radius:var(--gr-r);background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,var(--gr-swatch));touch-action:none;cursor:crosshair}
-.gr-hue>i{position:absolute;width:16px;height:16px;margin:-8px;border-radius:50%;box-shadow:0 0 0 2px var(--gr-knob),0 0 0 3px rgba(0,0,0,.5);pointer-events:none}
-.gr .gr-rainbow{appearance:none;-webkit-appearance:none;display:block;width:100%;height:16px;margin-top:var(--gr-s3);border-radius:var(--gr-s2);background:linear-gradient(to right,red,#ff0,#0f0,#0ff,#00f,#f0f,red);cursor:pointer}
-.gr-rainbow::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border:0;border-radius:50%;background:var(--gr-knob);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
-.gr-rainbow::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--gr-knob);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.gr-hue{position:relative;height:180px;margin-top:var(--gr-s3);border-radius:var(--gr-r);background:linear-gradient(to top,black,transparent),linear-gradient(to right,#fff,var(--gr-swatch));touch-action:none;cursor:crosshair}
+.gr-hue>i{position:absolute;width:16px;height:16px;margin:-8px;border-radius:50%;box-shadow:0 0 0 2px var(--gr-knob),0 0 0 3px var(--gr-dot-line);pointer-events:none}
+.gr .gr-rainbow{appearance:none;-webkit-appearance:none;display:block;width:100%;height:16px;margin-top:var(--gr-s3);border-radius:var(--gr-s2);background:var(--gr-rainbow);cursor:pointer}
+.gr-rainbow::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border:0;border-radius:50%;background:var(--gr-knob);box-shadow:0 0 0 1px var(--gr-dot-line)}
+.gr-rainbow::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--gr-knob);box-shadow:0 0 0 1px var(--gr-dot-line)}
 .gr-was{display:grid;grid-template-columns:1fr 1fr;height:var(--gr-h);margin-top:var(--gr-s3);overflow:hidden;border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .gr-was>span{background:var(--gr-swatch)}
 /* 小對話框：內容寬 4 格；gr-clear＝後面不變暗（選色時要看得到書） */
@@ -680,7 +682,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr-found-list{flex:1 1 0;min-height:0;padding:0 var(--gr-s2) var(--gr-s4);overflow-y:auto;overscroll-behavior:contain}.gr .gr-found-list .gr-none{padding-left:var(--gr-s2)}
 .gr .gr-found-list>.gr-hit{padding:var(--gr-s2)}.gr .gr-found-list>.gr-hit.cwfm-current{background:var(--gr-tile-hov)}
 .gr-found-list .cwfm-hit-icon{display:inline-block;margin-right:var(--gr-s1);vertical-align:-2px;color:var(--gr-dim)}.gr-found-list .cwfm-hit-icon svg{width:14px;height:14px}
-.gr-found-list mark{padding:0 1px;border-radius:2px;color:inherit;background:var(--gr-word,rgba(239,159,39,.4))}
+.gr-found-list mark{padding:0 1px;border-radius:2px;color:inherit;background:var(--gr-found)}
 .gr-found-list .cwfm-search-group{margin:var(--gr-s3) var(--gr-s2) 0;font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim)}
 .cwfm-search-hide-text .cwfm-sr-text,.cwfm-search-hide-bm .cwfm-sr-bm{display:none!important}
 [data-wide] .gr .gr-find-top>.gr-seg{gap:0}[data-wide] .gr .gr-find-top>.gr-seg>button{font-size:var(--gr-fs-sm)}[data-wide] .gr-find-top>.gr-seg .cwfm-chip-count{display:none}
