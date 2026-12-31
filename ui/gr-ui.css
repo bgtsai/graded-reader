@@ -638,7 +638,8 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr .gr-seg .cwfm-chip-count{margin-left:var(--gr-s1);font-size:var(--gr-fs-sm);color:var(--gr-dim)}
 .gr .gr-none{padding:var(--gr-s3) var(--gr-s4)}.gr .gr-found-list .gr-none{padding:var(--gr-s3) 0}
 .gr .gr-toc-picks,[data-wide] .gr .gr-toc-picks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) var(--gr-col);gap:var(--gr-s2);margin:0;padding:0 var(--gr-s4) var(--gr-s3);border-bottom:1px solid var(--gr-line)}
-[data-wide] .gr .gr-toc-picks{grid-template-columns:repeat(4,minmax(0,1fr)) max-content}[data-wide] .gr .gr-toc-picks>.gr-btn{min-width:0;padding:0 var(--gr-s1)}
+[data-wide] .gr .gr-toc-picks{grid-template-columns:repeat(4,minmax(0,1fr)) max-content}[data-wide] .gr .gr-toc-picks>.gr-btn{min-width:0;padding:0 var(--gr-s1)}[data-wide] .gr .gr-toc-picks>.gr-btn:last-child{padding:0 var(--gr-s2)}
+@media (max-width:480px){.gr.gr-side{width:100vw}} /* 手機：跟設定面板一樣佔滿 */
 .gr .gr-toc-picks>.gr-btn{display:flex;align-items:center;justify-content:center;gap:2px;width:100%;min-width:0}.gr-toc-picks svg{width:14px;height:14px;flex:0 0 auto}
 .gr-toc-picks .cwfm-chip-count{font-size:var(--gr-fs-sm)}.gr-toc-picks .cwfm-chip-count:empty{display:none}
 .gr-toc{flex:1 1 0;min-height:0;margin:0;padding:var(--gr-s2) var(--gr-s4) var(--gr-s4);overflow-y:auto;overscroll-behavior:contain;list-style:none}

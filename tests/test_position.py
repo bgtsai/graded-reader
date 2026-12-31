@@ -227,6 +227,18 @@ def engine(pw, name, base, app, book, mutant=None):
     pg.wait_for_timeout(1000)
     marks = list(app.books.state(book).get("bookmarks", {}).values())
     check(f"{name} 書籤存進小程式，記的是原文的位置", [m["cfi"] for m in marks] == [cfi], (marks, cfi))
+    # 目錄裡的書籤：打開卡片、移除不先問、短訊息可以復原
+    pg.mouse.move(300, 3)
+    pg.wait_for_timeout(300)
+    pg.locator('.cwfm-toolbar-top button[aria-label="目錄"]').click()
+    pg.locator(".cwfm-bm-exp").first.click()
+    pg.locator(".cwfm-bm-card").get_by_role("button", name="移除", exact=True).click()
+    pg.wait_for_timeout(400)
+    gone = [app.books.state(book).get("bookmarks", {}), pg.locator(".cwfm-bm-row").count(), pg.locator(".cwfm-bm-card,dialog[open]").count()]
+    pg.locator(".gr-toast").get_by_role("button", name="復原", exact=True).click()
+    pg.wait_for_timeout(500)
+    check(f"{name} 書籤移除不先問，按〔復原〕原樣回來", not gone[0] and gone[1:] == [0, 0] and list(app.books.state(book).get("bookmarks", {}).values()) == marks and pg.locator(".cwfm-bm-row").count() == 1, gone)
+    pg.locator(".cwfm-open .gr-side-head .gr-icon").click()
     pg.evaluate("T.v.goToFraction(0.01)")
     pg.wait_for_timeout(600)
     check(f"{name} 離開後書籤鈕變回空心", pg.evaluate("document.querySelector('.cwfm-toolbar-top button[data-filled]')?.dataset.filled") != "true")

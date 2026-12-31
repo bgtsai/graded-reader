@@ -17,14 +17,13 @@ PLACE = re.compile(r"(?:flex|flex-\w+|order|align-self|justify-self|align-items|
 SPACE = re.compile(r"(?:margin|padding|gap|row-gap|column-gap|font|font-size|line-height|border-radius)[\w-]*$")
 RAW = re.compile(r"(?<![\w.-])(?:[2-9]|[1-9]\d+)(?:\.\d+)?px")
 COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(")
-STATE = {"gr", "gr-dark", "gr-paper", "gr-paper-dark", "gr-dress"}
+STATE = {"gr", "gr-dark", "gr-paper", "gr-paper-dark"}
 # 真的要例外的寫在這裡，每一條要有理由
 ALLOW = {
     ("read.css", "body"): "書載入前的底色，那時還沒有主題",
     ("read.css", ".read-loading"): "同上",
     ("read.css", "0%,60%"): "閱讀器自己的面板裡沒有我們的變數，給備援值",
     ("read.css", "html.cwfm-ipad-fs .cwfm-toolbar-top"): "閱讀器的工具列，不是我們的元件",
-    ("read.css", ".cwfm-settings-panel .read-set .gr-step>input"): "閱讀器會替面板裡所有輸入框加框線，要拿掉",
     ("read.css", ".gr.read-search .gr-input"): "同上",
     ("shelf.css", ".l-qr"): "QR 碼一定要白底才掃得到",
 }
