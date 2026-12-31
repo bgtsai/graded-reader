@@ -116,7 +116,7 @@ def pages(c):
         """工具列的字沒有超出按鈕。"""
         return js("[...document.querySelectorAll('.read-pages .gr-btn')].filter((b) => b.checkVisibility()).map((b) => { const r = b.getBoundingClientRect(), a = b.firstElementChild.getBoundingClientRect(), z = b.lastElementChild.getBoundingClientRect(); return [b.innerText, Math.round(a.left - r.left), Math.round(r.right - z.right)]; })")
     pick("English", "B1")
-    ok("翻成英文 B1：只記在這一本", js("F.codes") == ["T-en@B1"] and until(lambda: app.books.state(old).get("versions") == ["", "T-en@B1"]), (js("F.codes"), app.books.state(old)))
+    ok("翻成英文 B1：只記在這一本", js("F.codes") == ["T-en@B1"] and until(lambda: app.books.state(old).get("alone") == "T-en@B1") and app.books.state(old)["versions"] == ["*", "-"] and app.settings.get("alone") == {}, (js("F.codes"), app.books.state(old)))
     ok("狀態寫翻好了", "翻好" in js("S().text"), js("S()"))
     ok("工具列的「English B1」放得下", all(min(a, b) >= 6 for _, a, b in fits()) and "English B1" in str(fits()), fits())
     pick("練單字 English", "B1")
@@ -152,7 +152,7 @@ def pages(c):
     app.settings.update({"mode": "rewrite"})
     c.open(easy)
     ok("原文夠簡單：直接看原文", c.until("F.mode === 'original'", 5), js("[F.mode, F.two]"))
-    app.books.set_state(easy, {"versions": ["~en@B1", ""], "view": None})
+    app.books.set_state(easy, {"alone": "~en@B1", "view": None})
     c.open(easy)
     ok("簡單的書選了練單字：打開是練單字", c.until("F.codes[0] === '~en@B1' && S().kind === 'ok'", 10), js("[F.mode, F.codes, S()]"))
     c.open(simple)
@@ -161,7 +161,7 @@ def pages(c):
     ok("簡體字的書：改寫出來是繁體", c.until("/嚴寒/.test(F.ch.els.at(-1).querySelector('gr-p')?.textContent)", 5), js("F.ch.els.at(-1).innerText"))
 
     # 書架
-    app.books.set_state(old, {"view": None})
+    app.books.set_state(old, {"versions": ["~en@B1", "T-en@B1"], "sides": ["zh", "simple"], "view": None})
     pg.goto(c.base + "/")
     c.until(f"document.querySelectorAll('[data-book=\"{old}\"] .gr-rung').length > 5", 10)
     lanes = lambda b: js(f"[...document.querySelectorAll('[data-book=\"{b}\"] .gr-ready .gr-lang')].filter((e) => e.checkVisibility() && e.firstElementChild.textContent !== '原文').map((e) => e.firstElementChild.textContent)")
@@ -174,7 +174,7 @@ def pages(c):
     box = lambda: js("[...document.querySelectorAll('dialog')].at(-1).innerText")
     c.until("/另存成/.test([...document.querySelectorAll('dialog')].at(-1)?.innerText)", 5)
     c.rest(400)
-    ok("要處理什麼：說法合這本書", "看得到哪一種就做哪一種" in box() and "打開時看 練單字 English B2" in box() and "~" not in box() and "中文的時候" not in box(), box()[:400])
+    ok("要處理什麼：說法合這本書", "打開的會先把整本做好" in box() and "練單字 English B2" in box() and "~" not in box() and "中文的時候" not in box(), box()[:400])
     ok("另存的選單沒有練單字", not any("~" in x or "練單字" in x for x in js("[...document.querySelector('dialog .r-kind').options].map((o) => o.text)")), js("[...document.querySelector('dialog .r-kind').options].map((o) => o.text)"))
 
 

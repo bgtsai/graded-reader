@@ -620,18 +620,19 @@ def group(c):
     ok("刻度尺收起來了", until("!document.querySelector('.gr-mag')", 2))
     pg.locator(".gr-side .gr-sides-pane:not([hidden])").locator("#read-side-1-lang").select_option("ZH")
     c.rest(200)
-    ok("右邊改中文", until(lambda: app.books.state(js("String(__gr.flow.bookId)"))["sides"][-1] == "zh") and js("F.kinds.join()") == "simple,zh")
+    ok("右邊改中文", fx_until(lambda: c.app.books.state(js("F.bookId"))["sides"][-1] == "zh") and js("F.kinds.join()") == "simple,zh")
     c.shot("5_compare")
     for k in ("gr_layout", "gr_simple", "gr_keys"):  # 每一類各自還原
         section(k)
         pg.locator(".gr-side .gr-sides-pane:not([hidden])").get_by_role("button", name="還原", exact=True).click()
         c.rest(300)
     section("gr_simple")
-    want = {"pages_stock": 6, "dwell_ms": 1000, "batch_words": 350, "retries": 1, "key_harder": "]", "compare_ratio": 50, "compare_right": "original"}
+    want = {"pages_stock": 6, "dwell_ms": 1000, "batch_words": 350, "retries": 1, "key_harder": "]", "compare_ratio": 50}
     got = {k: get(k) for k in want}
     ok("恢復預設：小程式", got == want, got)
     got = js("(ks) => Object.fromEntries(ks.map((k) => [k, F.settings[k]]))", list(want))
     ok("恢復預設：這一頁也馬上照做", got == want and abs(js(left) - was) < 2 and pg.get_by_label("最多備幾頁", exact=True).input_value() == "6", got)
+    ok("左右各放什麼是這本自己的，還原不動它", c.app.books.state(js("F.bookId"))["sides"][-1] == "zh" and js("F.settings.compare_right") == "zh", c.app.books.state(js("F.bookId")))
     ok("難度不跟著重設", get("levels").get("en", "B1") == "B1" and js("F.level") == "B1")
     ok("這一組的字級與底色跟面板一致", js("document.querySelector('.gr-side').classList.contains('gr-dark') === (document.documentElement.dataset.cwfmScheme === 'dark')"))
 

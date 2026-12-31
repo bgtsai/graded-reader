@@ -201,7 +201,7 @@ def shelf(c, en, eo):
     pg.locator(f'[data-book="{eo}"] .gr-trio-set').click()
     pg.locator("#r-lang").select_option("en")
     ok("把一本改成英文", until(lambda: app.books.public(eo)["pack"]["code"] == "en") and until(lambda: rows(eo) == ["A2", "B1", "B2", "C1", "中文"]), rows(eo))
-    ok("以前選的級數不在裡面：照英文的通用設定", "level" not in app.books.state(eo) and js(fx.CARD, eo)["on"] == "B1", app.books.state(eo))
+    ok("以前選的級數不在裡面：照英文的通用設定", app.books.state(eo)["level"] == "B1" and app.books.state(eo)["kept"] == "en" and js(fx.CARD, eo)["on"] == "B1", app.books.state(eo))
     js(f"fetch('/api/books/{eo}/state', {{ method: 'PUT', body: JSON.stringify({{ lang: null }}) }})")
     ok("改回來：以前做好的又在了", until(lambda: app.prep.status()["detail"].get(eo, {}).get("share", {}).get("L3", [0])[0] > 0), app.prep.status()["detail"].get(eo))
     # 在別的地方改了語言、這一頁還不知道：打開對話框不能出錯

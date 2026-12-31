@@ -129,9 +129,12 @@ def upgrade(tmp):
         check("做好的改寫、翻譯、單詞本、譯名一列都沒少", {t: app.db.all(f"SELECT * FROM {t}") for t in KEEP} == was, [t for t in KEEP if app.db.all(f"SELECT * FROM {t}") != was[t]])
         now = {r["id"]: r for r in app.db.all("SELECT * FROM book")}
         check("書的其他欄位都沒動", len(now) == len(books) and all({**r, "info": ""} == {**now[r["id"]], "info": ""} for r in books))
-        check("沒變的書，狀態一個都沒動", [r for r in states if r["book_id"] not in turned] == [r for r in app.db.all("SELECT * FROM person_state") if r["book_id"] not in turned and r["key"] not in SEEDED])
+        kept = lambda rows: sorted((r["book_id"], r["person"], r["key"], r["value"]) for r in rows if r["book_id"] not in turned and r["key"] not in SEEDED)
+        left = kept(app.db.all("SELECT * FROM person_state"))
+        check("沒變的書，狀態一個都沒動", kept(states) == left, sorted(set(kept(states)) ^ set(left)))
         check("資料版本沒有變", app.db.version == version)
         app.books.speak(b["Wrong"], "en")
+        app.books.seed_all()
         check("使用者改回英文：原本那一級就接上", app.books.state(b["Wrong"])["level"] == "B2" and code("Wrong") == "en")
     finally:
         app.close()

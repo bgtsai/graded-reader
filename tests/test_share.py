@@ -91,8 +91,8 @@ def run(c):
     side("匯出", "匯出設定").click()
     c.rest(200)
     now = js(LISTED)
-    ok("沒調過的不能勾，寫了原因", all(now[k][1] for k in ("text", "color", "fonts", "profiles", "prompts", "book_level", "api")) and leaf("text").get_attribute("title") == "這台沒改過" and leaf("fonts").get_attribute("title") == "這台沒有", now)
-    ok("其他的先全部勾好", all(now[k][0] for k in ("layout", "keys", "langs", "levels", "words", "order")), now)
+    ok("沒調過的不能勾，寫了原因", all(now[k][1] for k in ("text", "color", "fonts", "profiles", "prompts", "api")) and leaf("text").get_attribute("title") == "這台沒改過" and leaf("fonts").get_attribute("title") == "這台沒有", now)
+    ok("其他的先全部勾好", all(now[k][0] for k in ("layout", "keys", "langs", "levels", "words", "order", "book_level")), now)
     press("取消")
 
     # ---- 調成自己的 ----

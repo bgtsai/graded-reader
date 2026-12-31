@@ -74,6 +74,8 @@ export function threeOf(pack, values, book) {
   if (!two[1]) { const old = { compare_left: sides[0], compare_right: sides[1] }; untranslated(old); sides = [old.compare_left, old.compare_right]; }
   return { level, two, sides, alone: aloneOf(pack, two, level, values, book?.alone, book?.view) };
 }
+/** 單頁看的那一份放哪一格（0、1）：對照也有的就用同一格，沒有的，改寫與練單字放第 1 格、翻譯放第 2 格。打開書時選模式與閱讀頁共用，兩邊不一樣就會去看空的那一格。 */
+export function slotOf(two, code) { const at = two.indexOf(code), kin = two.findIndex((x) => x && kinOf(x) === kinOf(code)); return at >= 0 ? at : kin >= 0 ? kin : translated(code) ? 1 : 0; }
 /** 三列各是哪一份。 */
 export const codesOf = (now) => [now.alone, ...seen(now)];
 /** 第 i 列（0 單頁、1 左頁、2 右頁）改成 code，別列不動。改寫的難度（level）跟著單頁的，單頁不是改寫才看左右兩頁；沒有在看的那一格跟著 level。

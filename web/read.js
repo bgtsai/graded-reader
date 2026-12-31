@@ -12,7 +12,7 @@ import { MIN_WIDTH } from './reader/compare.js';
 import { useScript } from './hanzi.js';
 import { opensPlain } from './plain.js';
 import { sidesOf } from './sides.js';
-import { rewritten as isRewrite, seen, threeOf } from './two.js';
+import { rewritten as isRewrite, seen, slotOf, threeOf } from './two.js';
 import { attachInput } from './reader/input.js';
 import { api, saver } from './reader/store.js';
 import { Together } from './reader/together.js';
@@ -56,7 +56,7 @@ async function main() {
     values.was = { mode: values.mode, single: values.single }; // 這台裝置記著的；下面只改這一次打開的樣子
     const three = book.pack ? threeOf(book.pack, values, { ...book.state, level }) : null, two = three?.two;
     [values.compare_left, values.compare_right] = three?.sides ?? sidesOf(values);
-    if (three && values.mode !== 'compare') values.mode = three.alone === 'original' ? 'original' : two.indexOf(three.alone) === 1 || !two.includes(three.alone) && !isRewrite(three.alone) ? 'zh' : 'rewrite';
+    if (three && values.mode !== 'compare') values.mode = three.alone === 'original' ? 'original' : slotOf(two, three.alone) ? 'zh' : 'rewrite';
     const rewritten = !!three && (values.mode === 'compare' ? seen(three) : [three.alone]).some(isRewrite);
     const plain = rewritten && opensPlain({ pack: book.pack, grade: book.grade, level, view: book.state.view, choice: book.state.prep });
     if (plain || values.mode === 'compare') enter(values, plain ? 'original' : book.state.view);

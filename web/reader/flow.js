@@ -26,7 +26,7 @@ const SENTENCE_BEFORE_CHARS = 600;
 const ENOUGH_LETTERS = 300;
 
 import { putSide } from '../sides.js';
-import { aim, changeOf, keepOf, kinOf, localeOf, mixed, nameOf, rewritten, seen, stepsOf, tongueOf, translated } from '../two.js';
+import { aim, changeOf, keepOf, localeOf, mixed, nameOf, rewritten, seen, slotOf, stepsOf, tongueOf, translated } from '../two.js';
 import { use as useTongue } from './tongue.js';
 
 const pick = (x) => (Array.isArray(x) ? x[0] : x);
@@ -82,8 +82,7 @@ export class Flow {
   fitting() { return this.want === 'compare' && (this.narrow || this.blocked) ? this.alone : this.want; }
   /** 單頁看哪一種：rewrite 第 1 格、zh 第 2 格、original。 */
   get other() { return this.solo === 'original' ? 'original' : this.slotOf(this.solo) ? 'zh' : 'rewrite'; }
-  /** 單頁看的那一份放哪一格：對照也有的就用同一格，沒有的，改寫放第 1 格、翻譯放第 2 格。 */
-  slotOf(code) { const at = this.face.indexOf(code), kin = this.face.findIndex((x) => x && kinOf(x) === kinOf(code)); return at >= 0 ? at : kin >= 0 ? kin : translated(code) ? 1 : 0; }
+  slotOf(code) { return slotOf(this.face, code); }
   /** 畫面上的兩格現在各是哪一份。 */
   placed(mode = this.mode) { const { solo, face } = this; return mode === 'compare' || solo === 'original' || face.includes(solo) ? face : face.map((x, n) => (n === this.slotOf(solo) ? solo : x)); }
   /** 離開對照時單頁看什麼。原文夠簡單的書（plain）不會自己跑去改寫。 */
