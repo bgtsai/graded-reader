@@ -121,7 +121,7 @@ def pages(c):
     values = lambda: js("[...document.querySelectorAll('.s-usual select')].map((s) => s.value)")  # noqa: E731
     names = js("[...document.querySelectorAll('.s-usual')].map((x) => x.previousSibling.textContent)")
     ok("每種語言一組，寫明是打開哪種語言的書", names[0] == "打開「English」的書時" and all(n.startswith("打開「") for n in names), names)
-    ok("單頁、左頁、右頁三列都寫出現在的", values()[:6] == ["own", "B1", "own", "B1", "original", ""], values())
+    ok("單頁、左頁、右頁三列都寫出現在的", values()[:6] == ["own", "B1", "own", "B1", "own", "original"], values())
     c.shot("1_usual")
     pg.locator("#s-usual-en-0-level").select_option("A2")
     ok("單頁換一級：左頁不跟著", until(lambda: app.settings.get("levels").get("en") == "A2") and values()[:4] == ["own", "A2", "own", "B1"] and app.settings.get("versions")["en"] == ["B1", ""], (values(), app.settings.get("versions")))
@@ -133,7 +133,7 @@ def pages(c):
     ok("右頁選左頁有的也是對調", until(lambda: app.settings.get("sides").get("en") == ["simple", "zh"]), app.settings.get("sides"))
     pg.locator("#s-usual-en-1-lang").select_option("ZH")
     until(lambda: app.settings.get("sides").get("en") == ["zh", "simple"])
-    pg.locator("#s-usual-en-0-lang").select_option("original")
+    pg.locator("#s-usual-en-0-level").select_option("original")
     ok("單頁也可以放原文", until(lambda: app.settings.get("alone").get("en") == "original"), app.settings.get("alone"))
     c.rest(400)
     ok("書架上的書一本都沒變", state(a) == FIRST and on(a) == "B1" and on(b) == "C1" and detail(a)["kinds"] == ["B1"], (state(a), on(a), on(b), detail(a)))
@@ -191,8 +191,8 @@ def pages(c):
     box(b)
     pg.locator("#r-view-2-lang").select_option("T-ja")
     ok("要處理什麼：右頁換成別種語言，那一種跟著打開，另外加的留著", until(lambda: set(kinds(b)) == {"B1", "C1", "T-ja"}) and state(b)["versions"] == ["*", "T-ja"], (kinds(b), state(b)))
-    pg.locator("#r-view-2-lang").select_option("original")
-    ok("右頁換回原文：不再看的關掉", until(lambda: set(kinds(b)) == {"B1", "C1"}), (kinds(b), state(b)))
+    pg.locator("#r-view-2-lang").select_option("own")
+    ok("右頁換回英文：左頁已經是 B1，停在原文、不對調，不再看的關掉", until(lambda: set(kinds(b)) == {"B1", "C1"}) and pg.locator("#r-view-2-level").input_value() == "original" and state(b)["sides"] == ["simple", "original"], (kinds(b), state(b)))
     ok("加了新的一種也列出來", js("[...document.querySelectorAll('.r-list li')].filter((e) => e.checkVisibility()).map((e) => e.querySelector('.gr-item div div').firstChild.textContent)") == ["改寫 B1", "改寫 C1"], js("document.querySelector('.r-list').innerText"))
     pg.keyboard.press("Escape")
     c.open(a)
@@ -209,6 +209,7 @@ def pages(c):
 
 MUTANTS = [
     ("web/shelf.js", "const MOST_ROWS = 10;", "const MOST_ROWS = 10 ;", None),
+    ("web/two.js", "(i && codesOf(now)[3 - i] === level ? 'original' : level)", "level", "停在原文"),
     ("graded_reader/books.py", " and old != self.packs.level(self.packs.books[code])", "", "當成沒改過"),
     ("graded_reader/books.py", '**({"level": old} if keep else {}), ', "", "不一樣的：留著"),
     ("graded_reader/books.py", "if code and (not r[\"kept\"] or json.loads(r[\"kept\"]) != code):", "if False:", "更新時就固定下來"),

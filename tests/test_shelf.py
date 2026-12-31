@@ -606,7 +606,7 @@ def group(c):
     was = js(left)
     panel()
     ok("打開時是現在的難度", pg.locator("#read-view-0-level").input_value() == "B1" and pg.locator("#read-view-1-level").input_value() == js("F.codes[0]"), js("[F.level, F.codes]"))
-    pg.locator("#read-view-0-lang").select_option("original")
+    pg.locator("#read-view-0-level").select_option("original")
     ok("對照時改單頁：還是對照，左右不動", fx_until(lambda: own("alone") == "original") and js("F.mode") == "compare" and js("F.codes.length") == 2, js("[F.mode, F.codes]"))
     pg.locator("#read-view-0-lang").select_option("own")
     pg.locator("#read-view-0-level").select_option("B1")

@@ -524,6 +524,10 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr-rung[data-state="busy"]>b{background:var(--gr-busy)}
 .gr-rung[data-state="wait"]>b{background:var(--gr-later)}
 .gr-rungs>i{position:absolute;z-index:1;top:6px;width:10px;height:7px;margin-left:-5px;background:var(--gr-fg);clip-path:polygon(0 0,100% 0,50% 100%);pointer-events:none}
+/* 分段選項上的同一種三角形：原文大概落在哪一級；旁邊用 gr-seg-key 寫是什麼 */
+.gr-seg-at::before,.gr-seg-key::before{content:"";width:10px;height:7px;background:var(--gr-fg);clip-path:polygon(0 0,100% 0,50% 100%)}
+.gr-seg-at::before{position:absolute;top:-6px;left:var(--gr-at,50%);margin-left:-5px;pointer-events:none}
+.gr-seg-key{display:inline-flex;align-items:center;gap:var(--gr-s1)}
 @media (hover:hover){.gr button.gr-rung:not([data-on]):hover{color:var(--gr-fg)}.gr button.gr-rung:not([data-on]):hover::before{content:"";position:absolute;inset:-10px -2px -1px;border-radius:var(--gr-r);background:var(--gr-tile-hov)}}
 .gr .gr-rung:focus-visible{outline-offset:2px;border-radius:var(--gr-s1)}
 /* 狀態也是按鈕：左邊調整的圖示、右邊現在的狀態，按了決定要處理什麼 */

@@ -11,6 +11,7 @@ body{background:#1a1a1a}
 .gr.read-menu{width:max-content}
 .read-menu{padding:var(--gr-s2);max-width:calc(100vw - var(--gr-s4))}
 .read-line{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--gr-s2)}
+.read-title{display:flex;justify-content:space-between;gap:var(--gr-s4)}
 .read-line+.read-line{margin-top:var(--gr-s1)}
 .read-pop,.read-notice{box-sizing:border-box}
 .read-pop{position:fixed;z-index:1000001}

@@ -43,7 +43,11 @@ def steps(c):
         pg.mouse.move(400, 3)
         c.rest(350)
         pg.locator(f".read-pages [data-side={'left' if row == '左邊' else 'right'}]").click()
-        pg.locator(".read-menu").get_by_role("menuitemradio", name=text).click()
+        menu = pg.locator(".read-menu .read-line")
+        if text in ("原文", "改寫"):
+            menu.first.get_by_role("button", name=text if text == "原文" else js("F.level"), exact=True).click()
+        else:
+            menu.get_by_role("menuitemradio", name=text).first.click()
         c.rest(250)
         pg.keyboard.press("Escape")
 

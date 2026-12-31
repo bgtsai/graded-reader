@@ -105,10 +105,12 @@ export class Bar {
     const { node, name } = this.page[which], { last, flow } = this, single = which === 'one', i = which === 'right' ? 1 : 0, now = last.codes[i], other = single ? '' : last.codes[1 - i], title = single ? tr`看哪一種` : tr`${name}放什麼`;
     this.menu.setAttribute('aria-label', title);
     const pick = (code) => { this.closePops(); if (code === now) return; if (single) flow.setAlone(code); else flow.setPage(i, code); };
-    const kin = (a, b) => (a === 'original' || b === 'original' ? a === b : !!b && kinOf(a) === kinOf(b));
+    const kin = (a, b) => !!b && kinOf(a) === kinOf(b), { grade } = flow; // 原文跟改寫是同一種語言，同一列
     /** 一種語言一列：按名稱＝換成那種語言，按級數＝連難度一起選。 */
-    this.menu.replaceChildren(el('div', 'gr-sm gr-pad', title), ...[...choices(last.pack), ['original', tr`原文`, []]].map(([tag, text, levels]) => {
-      const code = levels.length ? last.two.find((x) => x && kin(x, levels[0][0])) ?? (tag ? startOf(last.pack, tag, last.level) : last.level) : 'original', on = kin(now, code);
+    const top = el('div', 'gr-sm gr-pad read-title', title);
+    if (grade) top.append(el('span', 'gr-seg-key', tr`原文難度`));
+    this.menu.replaceChildren(top, ...choices(last.pack).map(([tag, text, levels]) => {
+      const code = last.two.find((x) => x && kin(x, levels.at(-1)[0])) ?? (tag ? startOf(last.pack, tag, last.level) : last.level), on = kin(now, code);
       const line = el('div', 'read-line'), b = el('button', 'gr-menu-item gr-w2');
       b.type = 'button';
       b.setAttribute('role', 'menuitemradio');
@@ -120,6 +122,13 @@ export class Bar {
         const all = seg(levels, on ? now : '', pick);
         all.node.classList.add('gr-seg-s', 'gr-slim');
         all.node.setAttribute('aria-label', tr`${text}的難度`);
+        if (!single && levels.some(([v]) => v === other)) all.button(other).title = tr`兩邊對調`;
+        if (!tag && grade && last.pack.levels.includes(grade.level)) { // 原文大概落在哪一級：跟書架的刻度一樣用三角形
+          const cell = all.button(grade.level);
+          cell.classList.add('gr-seg-at');
+          cell.style.setProperty('--gr-at', `${Math.round((grade.at - last.pack.levels.indexOf(grade.level)) * 100)}%`);
+          cell.title = tr`原文大約是這一級`;
+        }
         line.append(all.node);
       }
       return line;

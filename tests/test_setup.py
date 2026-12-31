@@ -93,7 +93,7 @@ def setup(c):
     groups = "[...document.querySelectorAll('section:not([hidden]) .gr-named')].map((x) => x.textContent)"
     ok("寫明是打開書時看到什麼，每種語言一組", "打開書時，想看到什麼畫面？" in js(text) and "打開「English」的書時" in js(groups) and "打開「Français」的書時" in js(groups), js(groups))
     values = "[...document.querySelectorAll('section:not([hidden]) #u-en-0-lang, section:not([hidden]) [id^=u-en-]')].map((x) => x.value)"
-    ok("單頁、左頁、右頁三列", js(values) == ["own", "B1", "own", "B1", "original", ""], js(values))
+    ok("單頁、左頁、右頁三列", js(values) == ["own", "B1", "own", "B1", "own", "original"], js(values))
     made = "document.querySelector('.u-made').innerText"
     ok("英文有例句，先是 B1，寫出英檢對照", "改寫成 B1（英檢中級）" in js(made) and "a lot of money" in js(made) and "It is a truth universally" in js("document.querySelector('.u-from').innerText"), js(made))
     pg.locator("#u-en-0-level").select_option("B2")

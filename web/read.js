@@ -66,7 +66,7 @@ async function main() {
     install((...a) => bar.toolbar(...a), panel);
     let card = null;
     attached.then((mod) => {
-      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, tag, level: three?.level, two, alone: three?.alone, plain, onState: (s) => { bar.show(s); if (hint) { bar.say(hint); hint = ''; } card?.setEngine(s.engineState); } });
+      const flow = new Flow(mod, { bookId: id, title: book.title, settings: settings.values, pack: book.pack, tag, grade: book.grade, level: three?.level, two, alone: three?.alone, plain, onState: (s) => { bar.show(s); if (hint) { bar.say(hint); hint = ''; } card?.setEngine(s.engineState); } });
       card = new Card(flow, mod.view);
       bar.setCard(card);
       bar.flow = flow;

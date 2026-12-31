@@ -317,6 +317,11 @@ def pages(c, book):
         was = {k: c.app.settings.get(k) for k in ("languages", "mode")}
         c.app.settings.update({"languages": ["en", "fr", "ja", "zh-Hant"], "mode": what})
         try:
+            if not c.app.books.grade_of(c.app.books.get(book)):
+                go("/")  # 打開書架才會開始估
+            end = time.time() + 10
+            while not c.app.books.grade_of(c.app.books.get(book)) and time.time() < end:  # 估好了選單上才有三角形
+                c.rest(100)
             reading()
             c.pg.mouse.move(400, 3)
             c.rest(300)

@@ -5,7 +5,7 @@
    "通用設定只在書加入書架時照一次，之後怎麼改都不影響已經在書架上的書；在書裡換單頁、左右、難度也只改那一本。你現在每本書的樣子都照舊。",
    "書架上的「要處理什麼」重新整理：先選這本用什麼打開，再看在背景先做好哪幾種，最下面可以〔加入〕別種。跟通用設定不一樣時，可以按〔套用通用設定〕。",
    "選語言的選單最後多了〔其他語言〕，選了就自動打開那種語言，不用先到〔設定〕開。",
-   "閱讀設定的「改寫與翻譯」也是單頁、左頁、右頁三列，每一頁都能選語言和難度；左右放什麼從「版面」搬到這裡。", "人名可以照翻成哪種語言分開寫，改一種不會動到別種。",
+   "閱讀設定的「改寫與翻譯」也是單頁、左頁、右頁三列，每一頁都能選語言和難度；左右放什麼從「版面」搬到這裡。", "選語言的選單改成一種語言一列：書自己的語言直接寫 English，第一格是原文，三角形標出原文大約是哪一級。", "人名可以照翻成哪種語言分開寫，改一種不會動到別種。",
    "在〔設定〕打開或關掉一種語言，「通用設定」馬上跟著變，不用關掉再開。"
   ],
   "en": [
@@ -13,7 +13,7 @@
    "Defaults are copied once, when a book is added to the shelf. Changing them later never touches books already there, and changes made inside a book stay with that book. Your books look the same as before.",
    "“What to process” on the shelf is reorganised: pick how the book opens, see what is prepared in the background, and add more at the bottom. If a book differs from your defaults, one button applies them.",
    "Language menus end with Other languages: pick one and it is turned on for you.",
-   "Rewriting and translation in the reading settings has the same three rows, so each page can have its own language and level.", "Names can be written separately for each language you translate into.",
+   "Rewriting and translation in the reading settings has the same three rows, so each page can have its own language and level.", "Language menus now show one row per language. The book’s own language starts with the original text, and a small triangle marks its approximate level.", "Names can be written separately for each language you translate into.",
    "Turning a language on or off in Settings now updates Defaults right away."
   ]
  },

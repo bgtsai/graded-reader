@@ -133,7 +133,13 @@ class Case:
             if self.pg.locator(".read-pages [data-side=one]").inner_text() == text:
                 return
             self.pg.locator(".read-pages [data-side=one]").click()
-            self.pg.locator(".read-menu").get_by_role("menuitemradio", name=text).click()
+            menu = self.pg.locator(".read-menu .read-line")
+            if text == "中文":
+                menu.get_by_role("menuitemradio", name=text).first.click()
+            elif text == "原文":
+                menu.first.get_by_role("button", name=text, exact=True).click()
+            else:
+                menu.first.get_by_role("button", name=self.js("F.level"), exact=True).click()
             self.pg.mouse.move(400, 3)
             self.rest(200)
             return

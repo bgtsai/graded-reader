@@ -45,8 +45,8 @@ export const nameOf = (pack, code) => (mixed(code) ? tr`練單字 ${mixed(code).
 export const localeOf = (pack, code) => { const [tag] = aim(code); return !tag ? '' : tag === pack.tag ? homeTag() : into(pack, tag)?.code ?? tag.slice(2); };
 /** 同一種語言由簡單到難的每一份。難度自動的旁邊沒有別級。 */
 export const stepsOf = (pack, code) => { const [tag, level] = aim(code), x = mixed(code); return x ? (pack.mix ?? []).find((m) => m.code === x.lang)?.levels.map((l) => `${kinOf(code)}@${l}`) ?? [] : !tag ? pack.levels : level ? (into(pack, tag)?.levels ?? []).map((l) => `${tag}@${l}`) : []; };
-/** 可以選的語言：[翻譯的代碼（改寫是空的）, 名稱, 每一級的 [代碼, 名稱]]。 */
-export const choices = (pack) => [['', tr`改寫`, pack.levels.map((l) => [l, l])],
+/** 可以選的語言：[翻譯的代碼（書自己的語言是空的）, 名稱, 每一級的 [代碼, 名稱]]。書自己的語言第一格是原文，跟翻譯的〔自動〕同一個位置。 */
+export const choices = (pack) => [['', langName(pack.code, pack.own), [['original', tr`原文`], ...pack.levels.map((l) => [l, l])]],
   ...(pack.into ?? []).map((x) => [x.tag, tongueOf(pack, x.tag), [[x.tag, tr`自動`], ...x.levels.map((l) => [`${x.tag}@${l}`, l])]]),
   ...(pack.mix ?? []).map((m) => { const kin = `${pack.same ? '' : pack.tag}~${m.code}`; return [kin, tr`練單字 ${langName(m.code, m.own)}`, m.levels.map((l) => [`${kin}@${l}`, l])]; })];
 /** 選了一種還沒選難度：練單字從這本書平常的難度開始，沒有那一級就從中間。 */
@@ -126,9 +126,9 @@ const MORE = 'more:';
 let working = Promise.resolve();
 /** 正在打開一種語言的話，等它連選的那一項都處理完；要重畫的先等這個，才不會畫到一半的樣子。 */
 export const settled = () => working;
-/** 一頁的兩個選單排成一列：語言、難度。onPick(代碼)。set(代碼) 照現在的畫。難度沒有得選的（原文）停用。
-    語言的最後一項〔其他語言〕列出還沒打開的（只有能改設定的電腦上有；打開面板時還不知道的給函式），選了就打開它。original＝要不要有原文；onFail(錯誤)。 */
-export function twoPick(pack, name, id, onPick, { original = true, more = false, onFail = (e) => console.error('[gr]', e) } = {}) {
+/** 一頁的兩個選單排成一列：語言、難度。onPick(代碼)。set(代碼) 照現在的畫。原文是書自己的語言的第一格。
+    語言的最後一項〔其他語言〕列出還沒打開的（只有能改設定的電腦上有；打開面板時還不知道的給函式），選了就打開它。original＝要不要有原文；first(改寫的難度)＝選了書自己的語言從哪一格開始；onFail(錯誤)。 */
+export function twoPick(pack, name, id, onPick, { original = true, more = false, first = (level) => level, onFail = (e) => console.error('[gr]', e) } = {}) {
   let all = choices(pack);
   const node = el('div', 'gr-which'), say = el('label', '', name), one = (tail) => { const x = el('select', 'gr-input'); x.id = `${id}-${tail}`; return x; };
   const lang = one('lang'), level = one('level');
@@ -138,13 +138,13 @@ export function twoPick(pack, name, id, onPick, { original = true, more = false,
   let now = '', last = pack.level, others = false; // others＝正在看還沒打開的
   const fill = () => {
     all = choices(pack);
-    const list = others ? pack.more.map((x) => new Option(langName(x.code, x.own), MORE + x.code)) : [...(original ? [new Option(tr`原文`, 'original')] : []), ...all.map(([tag, text]) => new Option(text, tag || 'own')), ...((typeof more === 'function' ? more() : more) && pack.more?.length ? [new Option(tr`其他語言`, MORE)] : [])];
+    const list = others ? pack.more.map((x) => new Option(langName(x.code, x.own), MORE + x.code)) : [...all.map(([tag, text]) => new Option(text, tag || 'own')), ...((typeof more === 'function' ? more() : more) && pack.more?.length ? [new Option(tr`其他語言`, MORE)] : [])];
     if (others) { const back = new Option(tr`選一種語言`, ''); back.hidden = true; list.unshift(back); }
     lang.replaceChildren(...list);
   };
-  const valueOf = (code) => (code === 'original' ? code : kinOf(code) || 'own');
+  const valueOf = (code) => kinOf(code) || 'own'; // 原文跟改寫是同一種語言，差在右邊選哪一格
   fill();
-  const levelsOf = (tag) => all.find(([t]) => t === tag)[2];
+  const levelsOf = (tag) => all.find(([t]) => t === tag)[2].filter(([v]) => original || v !== 'original');
   const plain = () => { others = false; fill(); lang.value = valueOf(now); };
   lang.addEventListener('blur', () => { if (others) setTimeout(() => { if (others && !node.contains(document.activeElement) && !document.querySelector('.gr-menu')) plain(); }); }); // 沒有選就離開：變回原本的
   lang.addEventListener('change', () => {
@@ -156,7 +156,7 @@ export function twoPick(pack, name, id, onPick, { original = true, more = false,
       working = openLang(pack, code).then(() => { others = false; onPick(tag); }).catch(onFail).then(() => { lang.disabled = false; plain(); });
       return;
     }
-    onPick(value === 'original' ? 'original' : value === 'own' ? last : startOf(pack, value, last));
+    onPick(value === 'own' ? first(last) : startOf(pack, value, last));
   });
   level.addEventListener('change', () => onPick(level.value));
   /** rewrite＝換成改寫時從哪一級開始。 */
@@ -166,16 +166,15 @@ export function twoPick(pack, name, id, onPick, { original = true, more = false,
     if (!others) fill(); // 語言可能多了一種
     if (code === now && known === lang.options.length) { if (!others) lang.value = valueOf(now); return; }
     now = code;
-    const tag = kinOf(code), none = code === 'original';
+    const tag = kinOf(code);
     if (!others) lang.value = valueOf(code);
-    level.replaceChildren(...(none ? [new Option('—', '')] : levelsOf(tag).map(([v, text]) => new Option(text, v))));
-    level.value = none ? '' : code;
-    level.disabled = none;
+    level.replaceChildren(...levelsOf(tag).map(([v, text]) => new Option(text, v)));
+    level.value = code;
   } };
 }
 /** 單頁、左頁、右頁三列：通用設定、第一次使用、要處理什麼、閱讀設定共用。onChange(新的, 剛選的代碼)。回傳 { node, set(現在的) }。 */
 export function threePick(pack, id, now, onChange, more) {
-  const node = el('div', 'gr-views'), rows = [tr`單頁`, tr`左頁`, tr`右頁`].map((name, i) => twoPick(pack, name, `${id}-${i}`, (code) => { now = changeOf(now, i, code); draw(); onChange(now, code); }, more));
+  const node = el('div', 'gr-views'), rows = [tr`單頁`, tr`左頁`, tr`右頁`].map((name, i) => twoPick(pack, name, `${id}-${i}`, (code) => { now = changeOf(now, i, code); draw(); onChange(now, code); }, { ...more, first: (level) => (i && codesOf(now)[3 - i] === level ? 'original' : level) })); // 另一頁已經是那一級：停在原文，不然選語言那一下就會把兩頁對調
   const draw = () => { const codes = codesOf(now); rows.forEach((r, i) => r.set(codes[i], now.level)); };
   node.append(...rows.map((r) => r.node));
   draw();

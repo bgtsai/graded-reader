@@ -45,9 +45,9 @@ export function enter(settings, view) {
 }
 
 export class Flow {
-  constructor(mod, { bookId, title, settings, pack, tag, level, two, alone, plain, onState }) {
+  constructor(mod, { bookId, title, settings, pack, tag, grade, level, two, alone, plain, onState }) {
     this.pack = pack ?? NO_PACK; // 這本書的語言：有哪幾級、翻譯存成什麼代碼（packs.py 的 public）
-    Object.assign(this, { mod, bookId, title, settings, tag, level: level ?? this.pack.level, plain, onState }); // level：改寫的難度，看的是兩種翻譯時也留著
+    Object.assign(this, { mod, bookId, title, settings, tag, grade, level: level ?? this.pack.level, plain, onState }); // level：改寫的難度，看的是兩種翻譯時也留著
     this.face = two ?? [this.level, this.pack.same ? '' : this.pack.tag]; // 對照時的兩份
     this.solo = alone ?? this.level; // 單頁看哪一份的代碼，'original'＝原文；跟對照各記各的
     this.two = this.face; // 畫面上的兩份各是哪一份（two.js）：simple 是第 1 份、zh 是第 2 份
