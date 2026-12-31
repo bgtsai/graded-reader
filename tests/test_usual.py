@@ -127,6 +127,10 @@ def pages(c):
     ok("右頁換成中文", until(lambda: app.settings.get("sides").get("en") == ["simple", "zh"]) and app.settings.get("compare_right") == "original", app.settings.get("sides"))
     pg.locator("#s-usual-en-1-lang").select_option("ZH")
     ok("左頁選了右頁已經有的：兩邊對調", until(lambda: app.settings.get("sides").get("en") == ["zh", "simple"]) and values()[2:6] == ["ZH", "ZH", "own", "B1"], values())
+    pg.locator("#s-usual-en-2-lang").select_option("ZH")
+    ok("右頁選左頁有的也是對調", until(lambda: app.settings.get("sides").get("en") == ["simple", "zh"]), app.settings.get("sides"))
+    pg.locator("#s-usual-en-1-lang").select_option("ZH")
+    until(lambda: app.settings.get("sides").get("en") == ["zh", "simple"])
     pg.locator("#s-usual-en-0-lang").select_option("original")
     ok("單頁也可以放原文", until(lambda: app.settings.get("alone").get("en") == "original"), app.settings.get("alone"))
     c.rest(400)
@@ -205,15 +209,18 @@ MUTANTS = [
     ("web/shelf.js", "const MOST_ROWS = 10;", "const MOST_ROWS = 10 ;", None),
     ("graded_reader/books.py", " and old != self.packs.level(self.packs.books[code])", "", "當成沒改過"),
     ("graded_reader/books.py", '**({"level": old} if keep else {}), ', "", "不一樣的：留著"),
-    ("graded_reader/books.py", "if code and (not r[\"kept\"] or json.loads(r[\"kept\"]) != code):", "if False:", "自己抄好一份"),
-    ("graded_reader/books.py", "if code and (not r[\"kept\"] or json.loads(r[\"kept\"]) != code):", "if code:", "圈別級"),
+    ("graded_reader/books.py", "if code and (not r[\"kept\"] or json.loads(r[\"kept\"]) != code):", "if False:", "更新時就固定下來"),
     ("graded_reader/server.py", " and two[0] != two[1]", "", "左右寫錯的不收"),
     ("web/two.js", "const next = i ? { ...now, ...put(now, i - 1, code) } : { ...now, alone: code }", "const next = { ...now, ...put(now, Math.max(0, i - 1), code), alone: i ? now.alone : code }", "左頁不跟著"),
-    ("web/sides.js", "what === a ? b : a, what", "a, what", "兩邊對調"),
+    ("web/sides.js", "what === a ? b : a, what", "a, what", "右頁選左頁有的也是對調"),
     ("web/program.js", "opens?.again(); langs", "langs", "不用關掉就看得到"),
     ("web/two.js", "lang.dispatchEvent(new CustomEvent('gr:open', { bubbles: true }));", "", "馬上可以接著選"),
     ("web/ready.js", "follow.hidden = same;", "", "套用"),
     ("web/reader/flow.js", "code, true));\n    } else (", "code));\n    } else (", "在書裡換難度"),
+    ("graded_reader/books.py", 'if k.split("@")[0] in changes and "@" in k', "if False", "這本改過一次之後"),
+    ("graded_reader/books.py", "for k, x in theirs.items() if x != out[k]", "for k, x in theirs.items() if False", "更新：平板自己選過的"),
+    ("web/ready.js", "views.set(three()); moved(was, code);", "views.set(three());", "要處理什麼：右頁換成別種語言"),
+    ("web/ready.js", "left = [...picked].filter((k) => codes.includes(k) || !was.includes(k))", "left = [...picked]", "右頁換回原文"),
 ]
 
 def mutate():

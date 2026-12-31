@@ -190,6 +190,7 @@ MUTANTS = [
     ("web/ready.js", "d.line.hidden = d.node.hidden = !two.some((k) => kinOf(k) === d.kin)", "d.line.hidden = d.node.hidden = true", "練單字自己一條"),
     ("web/ready.js", "kinds[k][1] > kinds[k][0] && !mixed(k)", "kinds[k][1] > kinds[k][0]", "另存的選單"),
     ("web/reader/flow.js", "this.foreign(k) || drill(k)), done1", "this.foreign(k)), done1", "狀態不說改寫"),
+    ("web/read.js", "slotOf(two, three.alone) ? 'zh'", "!isRewrite(three.alone) ? 'zh'", "測試中斷"),
 ]
 
 if __name__ == "__main__":

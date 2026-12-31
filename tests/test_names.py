@@ -279,6 +279,8 @@ MUTANTS = [  # (檔案, 原本, 改壞, 應該抓到的那一項開頭)
     ("graded_reader/llm.py", "if self._ask and n == self.count:", "if False:", "忘了寫 [0]"),
     ("web/reader/flow.js", "if (this.swap()) this.refresh();\n  }\n\n  /** 該看哪一份", "}\n\n  /** 該看哪一份", "眼前這一頁馬上換"),
     ("web/names.js", "ok.hidden = !now; drop.hidden = now;", "", "沒改時是垃圾桶"),
+    ("graded_reader/names.py", "        said = segment.normal(said) if isinstance(said, str) else \"\"\n", "        said, tag = segment.normal(said) if isinstance(said, str) else \"\", \"\"\n", "改法文的"),
+    ("web/names.js", "namesDo(book, { ...what, tag })", "namesDo(book, what)", "改法文的"),
 ]
 
 
