@@ -615,7 +615,7 @@ def run(c):
         # 閱讀器原本的控制項：以前不在名單裡，歪了也說「全部通過」
         ("閱讀的設定 文字", "輸入框跟別的不一樣", "() => document.querySelectorAll('.gr-side input.gr-input').forEach((e) => { e.style.border = '1px solid'; })"),
         ("閱讀的設定 文字", "拉霸和數字框沒有各佔一半", "() => document.querySelectorAll('.gr-slide>.gr-step').forEach((e) => { e.style.width = '130px'; })"),
-        ("閱讀的設定 快速鍵", "沒有對齊", "() => document.querySelectorAll('.gr-tags').forEach((e) => { e.style.display = 'flex'; })"),
+        ("閱讀的設定 快速鍵", "上下錯開", "() => document.querySelectorAll('.gr-tags').forEach((e) => { e.style.display = 'flex'; })"),
         ("閱讀 目錄", "沒有對齊", "() => { const e = document.querySelector('.gr-toc-picks'); e.style.display = 'flex'; e.style.gap = '4px'; }"),
         ("閱讀 書籤卡片", "沒有對齊", "() => { document.querySelector('.cwfm-bm-card .gr-acts').style.paddingLeft = '54px'; }"),
         ("設定 語言", "說明縮進去", "() => document.querySelectorAll('.gr-item .gr-sm').forEach((e) => { e.style.paddingLeft = '27px'; })"),

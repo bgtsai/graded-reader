@@ -234,7 +234,7 @@ def process(tmp):
 
 def pages(tmp, name, pw):
     """整個走一遍：輸入紀錄裡的配對碼 → 第一次使用 → 選掛進來的資料夾 → 設定、其他裝置裡只有用得到的。每一頁都用介面自檢的規則量。"""
-    from check_pages import FREE, LOOK
+    from look_rules import BARE, FREE, LOOK
     top = tmp / "books"
     (top / "小說").mkdir(parents=True)
     fx.library(tmp / "Calibre")
@@ -261,7 +261,7 @@ def pages(tmp, name, pw):
         for size, (w, h) in {"電腦": (1100, 800), "手機": (390, 800)}.items():
             pg.set_viewport_size({"width": w, "height": h})
             pg.wait_for_timeout(150)
-            got = pg.evaluate(LOOK, FREE)
+            got = pg.evaluate(LOOK, [FREE, BARE])
             ok(f"{label}（{size}）排得整齊", not got, got[:4])
             if SHOTS:
                 pg.screenshot(path=str(SHOTS / f"{name}_{label}_{size}.png"))

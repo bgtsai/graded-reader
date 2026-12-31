@@ -4,6 +4,7 @@ import { joined, tr } from '/ui/text.js';
 import { aPage, span } from './prep.js';
 import { api } from './reader/store.js';
 
+const quiet = (e) => { if (e.code) console.error('[gr]', e); }; // 正在離開這一頁時請求會被切斷，那種不用記
 const PAUSED = ['paused', 'stopped', 'none', 'error'];
 const FOLDER_FROM = 2 ** 48; // folder.py 的 ID_FROM
 const BUSY = ['running', 'checking'];
@@ -96,7 +97,7 @@ export class Sources {
       others();
       if (first && !values.library_path && list[0]) box.save(list[0]);
       else if (first && !this.status.nas && !list.length && !values.library_path) tell(box.said, tr`沒有自動找到書庫。`);
-    }).catch((e) => console.error('[gr]', e));
+    }).catch(quiet);
     if (values.library_path) {
       if (first) read(box.said);
       else count(box.said, false);
@@ -136,7 +137,7 @@ export class Sources {
       return row;
     }));
     sec.append(found);
-    api('GET', '/api/calibre/libraries').then(async (d) => { list = d.folders; others(); if (first && !this.values.folder_path && list[0]) { await box.save(list[0]); others(); } }).catch((e) => console.error('[gr]', e));
+    api('GET', '/api/calibre/libraries').then(async (d) => { list = d.folders; others(); if (first && !this.values.folder_path && list[0]) { await box.save(list[0]); others(); } }).catch(quiet);
   }
 
   /** 模型：兩個路徑、下載（放進 sec）、狀態與啟動（放進 foot）。apart＝下載的位置放在別段（〔設定〕的「資料放在哪裡」），
@@ -201,7 +202,7 @@ export class Sources {
       now = d;
       const busy = BUSY.includes(d.state);
       if (d.state === 'done' && was !== 'done') { // 小程式已經把路徑寫進設定
-        again().catch((e) => console.error('[gr]', e));
+        again().catch(quiet);
         return;
       }
       if (!room) return;

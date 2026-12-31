@@ -142,6 +142,7 @@ def pages(c):
     def settings():
         pg.goto(c.base + "/")
         pg.locator(".s-head").get_by_role("button", name="Settings" if app.settings.get("native") == "en" else "設定", exact=True).click()
+        pg.locator(".gr-sides-item[data-at=language]").click()   # 打開時先看到的是通用設定
         pg.locator("#s-pack").wait_for()
         c.rest(400)
     settings()
@@ -164,7 +165,7 @@ def pages(c):
     ok("移除、復原", "de" in app.packs.books, list(app.packs.books))
     pg.locator("#s-pack").fill("https://example.com/x")
     pg.keyboard.press("Enter")
-    ok("不是 GitHub 的網址：講得出來", c.until("/GitHub 的網址/.test(document.querySelector('dialog [role=status].gr-is-bad')?.textContent)", 5))
+    ok("不是 GitHub 的網址：講得出來", c.until("/GitHub 的網址/.test(document.querySelector('dialog .gr-sides-pane:not([hidden]) [role=status].gr-is-bad')?.textContent)", 5))
 
     # 換母語
     with pg.expect_navigation():
