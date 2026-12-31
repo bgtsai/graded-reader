@@ -107,6 +107,7 @@ export function kits(how) {
   const tile = (sample, text, on) => {
     const b = el('button', 'gr-set gr-raised'), show = el('span', 'gr-set-show', sample);
     b.type = 'button';
+    show.dataset.user = ''; // 範例是那種文字本身，不跟著母語換
     b.append(show, el('span', 'gr-set-name', text));
     b.addEventListener('click', on);
     return [b, show];

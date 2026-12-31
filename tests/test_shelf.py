@@ -581,7 +581,7 @@ def group(c):
     pg.keyboard.press("Escape")
     c.rest(300)
     if js("!!document.querySelector('.cwfm-settings-panel.cwfm-open')"):
-        pg.locator(".gr-side-head .gr-icon").last.click()
+        pg.locator(".cwfm-open .gr-side-head .gr-icon").last.click()
         c.rest(300)
     pg.keyboard.press("]")
     ok("舊的鍵沒用了", js("F.level") == "A2")

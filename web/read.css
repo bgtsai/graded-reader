@@ -42,7 +42,6 @@ html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 .cwfm-tap-chevron{max-width:100%;object-fit:contain}
 .gr-no-arrow .cwfm-tap-chevron{display:none!important}
 /* 從單詞本過來時的「預覽模式」：閱讀器放在上緣，會蓋住按鈕或剛跳到的那一行 */
-.cwfm-preview-bar{top:auto!important;bottom:56px}
 /* 設定面板：單頁／對照、哪一種語言，捲動時留在最上面 */
 .read-head{position:sticky;top:calc(var(--gr-s1)*-1);z-index:2;padding-bottom:var(--gr-s2);background:var(--cwfm-toolbar-bg,var(--gr-bg))}
 .read-here{min-height:calc(var(--gr-lh-sm)*2)}

@@ -156,7 +156,7 @@ def pages(c):
     c.open(two)
     js("document.querySelector('.cwfm-toolbar-top button[aria-label=\"目錄\"]').click()")
     c.rest(500)
-    pg.locator(".cwfm-toc-filter>:last-child").click()
+    pg.locator(".gr-toc-picks>:last-child").click()
     ok("書裡的目錄打開同一個視窗：這一本、先勾書籤", c.until(f"{picks}.join() === '單字 2,句子 1,書籤 3*'", 5) and js(f"{D}.querySelector('select').value") == f"b{two}", js(picks))
     c.shot("3_reader")
     with pg.expect_download() as d:

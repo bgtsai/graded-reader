@@ -50,8 +50,6 @@ APP = [
     ("不自動開始教學", "if (!noTut && ", "if (false && "),
     # 閱讀器自己只有中文與英文：照母語換掉的寫在 web/reader/said.js，沒寫的照它原本的
     ("閱讀器的話照母語", "return T[key] !== undefined ? T[key] : key;", "return window.__gr?.said?.[key] ?? (T[key] !== undefined ? T[key] : key);"),
-    ("括號 1", "+ '（' + t('bm_placeholder_name') + '）';", "+ window.__gr.said.wrap(t('bm_placeholder_name'));"),
-    ("匯出走我們自己的視窗", "exportBtn.addEventListener('click', () => cwfmExportDialog());", "exportBtn.addEventListener('click', () => window.__gr.exportStudy());"),
     ("括號 2", "t('export_format') + '（' + list.length + '）';", "t('export_format') + window.__gr.said.wrap(list.length);"),
     ("括號 3", "+ '（' + r.subitems.length + '）';", "+ window.__gr.said.wrap(r.subitems.length);"),
     ("設定檔改過沒有 2", "cwfmBookTrack.baseline = JSON.stringify(values);", "cwfmBookTrack.baseline = window.__gr.type.key(values);"),
@@ -138,6 +136,95 @@ PANEL = """    function buildSettingsPanel() {
 """
 
 
+# 目錄、搜尋、書籤、對話框、短訊息：做什麼照閱讀器的，畫面換成 web/reader/aside.js。左邊是閱讀器的函式，整個換掉
+A = "window.__gr.aside"
+SWAPS = {
+    "cwfmConfirmDialog": f"""    function cwfmConfirmDialog(title, message, label) {{ return {A}.sure(title, message, label || t('dlg_confirm_delete')); }}\n""",
+    "cwfmPromptDialog": f"""    function cwfmPromptDialog(title, placeholder) {{ return {A}.askName(title, placeholder || '').then((x) => x || null); }}\n""",
+    "cwfmAlertDialog": f"""    function cwfmAlertDialog(title, message) {{ return {A}.tell(title, message); }}\n""",
+    "cwfmToast": f"""    function cwfmToast(msg) {{ {A}.say(msg); }}\n""",
+    "buildTOCPanel": f"""    function buildTOCPanel() {{
+        const toc = book?.toc;
+        let tree = null;
+        if (toc?.length) {{
+            const made = window.__cwfm.createTOCView(toc, (href) => {{
+                try {{ cwfmNewCorr('TOC'); cwfmNavHistory('toc').record(); view.goTo(href); }} catch (e) {{ console.error(t('err_toc_jump'), e); }}
+            }});
+            tree = made.element;
+            view.addEventListener('relocate', (e) => {{ try {{ made.setCurrentHref(e.detail?.tocItem?.href); }} catch (err) {{ /* 只是標出現在這一章 */ }} }});
+        }}
+        const panel = {A}.contents(closeAllPanels, tree);
+        document.body.appendChild(panel);
+        return panel;
+    }}\n""",
+    "cwfmBookmarkDialog": f"""    function cwfmBookmarkDialog(bm, isNew) {{
+        return {A}.markForm(t(isNew ? 'bm_dialog_add' : 'bm_dialog_edit'), bm, ({{ note, excerpt }}) => cwfmBmName({{ note, excerpt, created: bm.created }}) + window.__gr.said.wrap(t('bm_placeholder_name'))).then((x) => x && Object.assign({{}}, bm, x));
+    }}\n""",
+    "cwfmDeleteBookmark": f"""    async function cwfmDeleteBookmark(bm) {{ cwfmCloseCard(); cwfmBookmarkRemove(bm.id); {A}.say(t('toast_bm_deleted'), () => cwfmBookmarkPut(bm)); }}\n""",
+    "cwfmBuildBmRow": f"""    function cwfmBuildBmRow(bm) {{
+        const type = cwfmBmType(bm), name = type === 'excerpt' && !bm.name ? t('quote_open') + cwfmBmClip(bm.excerpt, 40) + t('quote_close') : cwfmBmName(bm);
+        const row = {A}.markRow({{ id: bm.id, type, name, when: cwfmFmtTime(bm.created), svg: cwfmBmIcon(type), on: cwfmCard.id === bm.id }}, () => {{ cwfmNavHistory('toc').record(); cwfmGoToBookmark(bm); }}, () => {{
+            if (cwfmCard.id === bm.id && !cwfmCard.pinned) {{ cwfmCard.pinned = true; cwfmCancelCardTimers(); return; }}
+            if (cwfmCard.id === bm.id) cwfmCloseCard(); else cwfmOpenCard(bm.id);
+        }});
+        row.addEventListener('pointerenter', (e) => {{
+            if (e.pointerType !== 'mouse') return;
+            cwfmCancelCardTimers();
+            if (cwfmCard.id !== bm.id) cwfmCard.openTimer = setTimeout(() => cwfmOpenCard(bm.id, false, true), CWFM_CARD_HOVER_OPEN_MS);
+        }});
+        row.addEventListener('pointerleave', (e) => {{ if (e.pointerType === 'mouse') cwfmScheduleCardHoverClose(); }});
+        return row;
+    }}\n""",
+    "cwfmOpenCard": f"""    function cwfmOpenCard(id, keepScroll, hover) {{
+        const bm = cwfmBD.bookmarks.find((b) => b.id === id);
+        if (!bm) {{ cwfmCloseCard(); return; }}
+        cwfmCancelCardTimers();
+        if (!keepScroll) cwfmCard.pinned = !hover;
+        const at = keepScroll && cwfmCard.el ? cwfmCard.el.querySelector('.cwfm-card-body').scrollTop : 0, type = cwfmBmType(bm);
+        if (cwfmCard.el && cwfmCardResizeObs) cwfmCardResizeObs.unobserve(cwfmCard.el);
+        cwfmCard.el?.remove();
+        cwfmCard.id = id;
+        tocPanel?.querySelectorAll('.cwfm-bm-row').forEach((r) => r.classList.toggle('cwfm-bm-active', r.dataset.id === id));
+        const card = {A}.markCard({{ type, svg: cwfmBmIcon(type), name: cwfmBmName(bm), about: [cwfmBmTypeLabel(type), bm.chapter, Math.round((bm.fraction || 0) * 100) + '%'].filter(Boolean).join(' · '), excerpt: bm.excerpt, note: bm.note,
+            when: t('bm_created') + ' ' + cwfmFmtTime(bm.created) + (bm.modified && bm.modified !== bm.created ? '　' + t('bm_modified') + ' ' + cwfmFmtTime(bm.modified) : '') }}, cwfmCloseCard,
+        {{ go: () => {{ cwfmNavHistory('toc').record(); cwfmGoToBookmark(bm); }}, edit: () => cwfmEditBookmark(bm), link: () => cwfmCopyLink(bm.cfi), drop: () => cwfmDeleteBookmark(bm) }});
+        card.addEventListener('pointerenter', (e) => {{ if (e.pointerType === 'mouse') cwfmCancelCardTimers(); }});
+        card.addEventListener('pointerleave', (e) => {{ if (e.pointerType === 'mouse') cwfmScheduleCardHoverClose(); }});
+        card.addEventListener('click', () => {{ cwfmCard.pinned = true; cwfmCancelCardTimers(); }});
+        document.body.appendChild(card);
+        cwfmCard.el = card;
+        cwfmCardResizeObs?.observe(card);
+        if (at) card.querySelector('.cwfm-card-body').scrollTop = at;
+        cwfmPlaceCard();
+    }}\n""",
+    "cwfmDrawCardOutline": f"""    function cwfmDrawCardOutline(card) {{ {A}.arrow(card, card?._cwfmArrow); }}\n""",
+    "cwfmBuildSearchPanel": f"""    function cwfmBuildSearchPanel() {{
+        let timer = null;
+        Object.assign(cwfmSearch, {A}.search(closeAllPanels, {{
+            onType: (v) => {{ clearTimeout(timer); timer = setTimeout(() => cwfmRunSearch(v), v ? 450 : 0); }},
+            onEnter: (v, d) => {{ clearTimeout(timer); if (v !== cwfmSearch.query) cwfmRunSearch(v); else cwfmSearchStep(d); }},
+            onStep: cwfmSearchStep, onScope: (k) => {{ cwfmSearch.scope = k; cwfmSearchRenderScope(); }},
+        }}));
+        cwfmSearchRenderScope();
+        cwfmSearchUpdateCount();
+        return cwfmSearch.panel;
+    }}\n""",
+    "cwfmHitEl": f"""    function cwfmHitEl(cls, html, meta, onClick) {{ return {A}.hit(cls, html, meta, onClick); }}\n""",
+}
+
+FILTER = f"""            cwfmTocFilterBar = {A}.filter([['chapters', t('toc_filter_chapters'), ICONS.list], ['pos', t('bm_type_pos'), ICONS.pin], ['excerpt', t('bm_type_excerpt'), ICONS.quote], ['note', t('bm_type_note'), ICONS.pencil]],
+                (key, label) => {{ const on = !cwfmTocFilter()[key]; cwfmSetTocFilter(key, on); cwfmToast(t(on ? 'toast_filter_shown' : 'toast_filter_hidden').replace('{{x}}', label)); }}, t('export_btn'), () => window.__gr.exportStudy());\n"""
+
+
+def swap(text, name, new):
+    """整個函式換掉：從它的第一行到同一層的 }。"""
+    found = [m for m in re.finditer(rf"^    (?:async )?function {name}\(", text, re.M)]
+    if len(found) != 1:
+        sys.exit(f"閱讀器的 {name} 應該剛好 1 個，現在是 {len(found)} 個")
+    end = text.index("\n    }\n", found[0].start()) + len("\n    }\n")
+    return text[:found[0].start()] + new + text[end:]
+
+
 def replace_function(text, name, following, new):
     """從 function name 到 function following 之前，整段換掉。"""
     a, b = f"    function {name}(", f"    function {following}("
@@ -161,6 +248,14 @@ def build(mod, out=OUT):
     for label, old, new in BUNDLE:
         bundle = replace_once(bundle, label, old, new)
     app = replace_function(app, "buildSettingsPanel", "buildTOCPanel", PANEL)
+    for name, new in SWAPS.items():
+        app = swap(app, name, new)
+    # 卡片、快速鍵看有沒有對話框開著：對話框換成瀏覽器內建的
+    app = app.replace(".cwfm-confirm-overlay')", "dialog[open]')").replace(".cwfm-confirm-overlay, .cwfm-cp'", "dialog'")
+    a, b = app.index("            cwfmTocFilterBar = document.createElement('div');"), app.index("            header.insertAdjacentElement('afterend', cwfmTocFilterBar);")
+    app = app[:a] + FILTER + app[b:]
+    a, b = app.index("        cwfmPreviewBar = document.createElement('div');"), app.index("        document.body.appendChild(cwfmPreviewBar);")
+    app = app[:a] + f"        cwfmPreviewBar = {A}.preview(t('preview_text'), t('preview_btn'), cwfmEndPreview);\n" + app[b:]
     for label, old, new in APP:
         app = replace_once(app, label, old, new)
     # 設定檔改過沒有：四處都比同一串，用到才自動補上的排版不算改過（type.js 的 key()）

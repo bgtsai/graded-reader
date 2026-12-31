@@ -72,7 +72,7 @@ def run(c):
         c.rest(100)
 
     def close():
-        pg.locator(".gr-side-head .gr-icon").click()
+        pg.locator(".cwfm-open .gr-side-head .gr-icon").click()
         c.rest(250)
 
     seg = lambda name: pg.locator(".read-head:visible").get_by_role("button", name=name, exact=True)
@@ -232,7 +232,7 @@ def run(c):
     seg("單頁").click()
     seg("English").click()
     put("fontSize", 90)
-    pg.locator(".gr-side-head").get_by_role("button", name="還原這次", exact=True).click()
+    pg.locator(".cwfm-open .gr-side-head").get_by_role("button", name="還原這次", exact=True).click()
     c.rest(400)
     ok("〔還原這次〕四組都回來", js(TYPE) == g and box("fontSize").input_value() == "160", [js(TYPE)["single_en"], box("fontSize").input_value()])
     close()

@@ -2,7 +2,7 @@
 import { Hover } from './hover.js';
 import { wordAt } from './words.js';
 
-const BUSY = '.cwfm-panel.cwfm-open,.cwfm-confirm-overlay,.cwfm-cp'; // 閱讀器自己的面板開著
+const BUSY = '.cwfm-panel.cwfm-open,dialog[open]'; // 閱讀器自己的面板開著
 const typing = (n) => !!n?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable="false"])');
 
 const DOUBLE_MS = 300, DOUBLE_PX = 10; // 這麼快、這麼近的第二下＝查整句

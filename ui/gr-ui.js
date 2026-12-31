@@ -615,10 +615,10 @@ export function toaster() {
 }
 
 // 下拉選單：頁面照樣放 <select>（標籤、鍵盤、讀值都是它），只有展開的清單換成自己畫的——瀏覽器畫的那一塊改不了外框與顏色。
-// 掛一次就對所有 .gr、.gr-dress 裡的有效，閱讀器自己的選單也是。清單放在最上層（對話框裡就放進那個對話框）。
+// 掛一次就對所有 .gr 裡的有效，閱讀器自己的選單也是。清單放在最上層（對話框裡就放進那個對話框）。
 const TAP_PX = 10, JUMP_MS = 700, EDGE = 8;
 let menu = null;
-const picks = (t) => { const s = t instanceof Element ? t.closest('select') : null; return s && !s.disabled && !s.multiple && s.closest('.gr,.gr-dress') ? s : null; };
+const picks = (t) => { const s = t instanceof Element ? t.closest('select') : null; return s && !s.disabled && !s.multiple && s.closest('.gr') ? s : null; };
 function openMenu(from) {
   closeMenu();
   const box = el('div', 'gr gr-menu'), home = from.closest('dialog[open]') ?? document.body, items = [];

@@ -51,8 +51,8 @@ export const titleOf = (key) => RENAME[key][0].replace(/\s*\([^)]*\)$/, '');
 const FONT_KINDS = ['ttf', 'otf', 'woff'], FONT_MAX = 200 * 1024 * 1024;
 
 /** 閱讀器替它自己的控制項寫的樣子（輸入框加框線、名稱變小字）會蓋到我們的元件，整條拿掉。 */
-const OLD = /\.cwfm-(?:panel (?:input|select|label|textarea|button|\.)|settings-panel|panel-body|sec-|group|field|keychip|keylist|stepper|slider|color-|switch|checkbox|row|value-input|mag|cp-|newbook|prof|subhead|about|errlog|tut)/;
-function dropOld() {
+const OLD = /\.cwfm-(?:panel (?:input|select|label|textarea|button|\.)|settings-panel|panel-body|panel-header|sec-|group|field|keychip|keylist|stepper|slider|color-|switch|checkbox|row|value-input|mag|cp-|newbook|prof|subhead|about|errlog|tut|toc|bm-|card|search|hit|hide|empty|chip|confirm|prompt|toast|preview)|^\s*\.cwfm-ok/;
+export function dropOld() {
   for (const sheet of document.styleSheets) {
     if (sheet.href) continue;
     const clean = (list, owner) => { for (let i = list.length - 1; i >= 0; i--) { const r = list[i]; if (r.selectorText ? r.selectorText.split(',').every((x) => OLD.test(x)) : false) owner.deleteRule(i); else if (r.cssRules?.length && r.media) clean(r.cssRules, r); } };

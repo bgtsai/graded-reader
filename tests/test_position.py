@@ -223,7 +223,7 @@ def engine(pw, name, base, app, book, mutant=None):
     saved = app.books.state(book).get("position")
     check(f"{name} 進度存進小程式", saved and saved["cfi"] and 0 < saved["fraction"] < 1, saved)
     pg.evaluate("void window.__cwfm.openBookmarkDialog()")
-    pg.locator(".cwfm-confirm-overlay button").filter(has_text="儲存").click()
+    pg.locator(".read-mark button").filter(has_text="儲存").click()
     pg.wait_for_timeout(1000)
     marks = list(app.books.state(book).get("bookmarks", {}).values())
     check(f"{name} 書籤存進小程式，記的是原文的位置", [m["cfi"] for m in marks] == [cfi], (marks, cfi))

@@ -479,7 +479,7 @@ def book_page(c):
     js(tf.MORE)
     c.rest(500)
     ok("到書裡看：開在那一句", js("T.page()").startswith("It was a very"), js("T.page()")[:120])
-    ok("預覽的提示不蓋住工具列與第一行", js("document.querySelector('.cwfm-preview-bar').getBoundingClientRect().top") >= 700)
+    ok("預覽的提示不蓋住工具列與第一行", js("(() => { const r = document.querySelector('.cwfm-preview-bar').getBoundingClientRect(); return r.top >= 600 && r.bottom <= document.querySelector('.gr-ruler').getBoundingClientRect().top; })()"))
     ok("不動原本的閱讀進度", c.app.books.state(c.book)["position"]["cfi"] == here, (c.app.books.state(c.book)["position"]["cfi"], here))
     c.shot("12_back")
 
