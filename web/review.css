@@ -8,6 +8,8 @@ html,body{margin:0;min-height:100%}
 .v-new{display:flex;align-items:center;gap:var(--gr-s2);margin-left:auto}
 /* 手機：練習方式那一列也靠右，三格對著上面與下面的按鈕 */
 .v-way{display:flex;align-items:center;gap:var(--gr-s2)}.v-way>span{display:none}
+/* 練習方式有四格，靠右才對得上上面那一排按鈕；〔每天總共〕〔文字〕自己一列，換練習方式時別的都不動 */
+@media (min-width:481px){.v-way{margin-left:auto}.v-new{flex:1 0 100%;justify-content:flex-end}}
 @media (max-width:480px){
  .v-way{margin-left:auto}html:not([data-wide]) .v-way>span{display:inline}
  [data-wide] .v-way{width:100%}

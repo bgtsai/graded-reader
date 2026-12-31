@@ -61,6 +61,7 @@ APP = [
     # 閱讀器自己只有中文與英文：照母語換掉的寫在 web/reader/said.js，沒寫的照它原本的
     ("閱讀器的話照母語", "return T[key] !== undefined ? T[key] : key;", "return window.__gr?.said?.[key] ?? (T[key] !== undefined ? T[key] : key);"),
     ("括號 1", "+ '（' + t('bm_placeholder_name') + '）';", "+ window.__gr.said.wrap(t('bm_placeholder_name'));"),
+    ("匯出走我們自己的視窗", "exportBtn.addEventListener('click', () => cwfmExportDialog());", "exportBtn.addEventListener('click', () => window.__gr.exportStudy());"),
     ("括號 2", "t('export_format') + '（' + list.length + '）';", "t('export_format') + window.__gr.said.wrap(list.length);"),
     ("括號 3", "+ '（' + r.subitems.length + '）';", "+ window.__gr.said.wrap(r.subitems.length);"),
     ("設定檔改過沒有 1", "const js = JSON.stringify(snap);", "const js = window.__gr.type.key(snap);"),

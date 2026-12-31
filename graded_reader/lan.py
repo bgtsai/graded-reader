@@ -27,7 +27,7 @@ PASS_S, PASSES = 60, 20
 
 ALLOW = [(m, re.compile(p)) for m, p in [
     ("GET", r"/|/read/\d+|/words|/review"),
-    ("GET", r"/api/(status|packs|settings|shelf|calibre/books|calibre/books/\d+/cover|prep|dict|words|words/removed|words/\d+|sentences|sentences/removed|sentences/review|mix/words|review|review/count|lists|story|story/options|events|rewrite/stats)"),
+    ("GET", r"/api/(status|packs|settings|shelf|calibre/books|calibre/books/\d+/cover|prep|dict|words|words/removed|words/\d+|sentences|sentences/removed|sentences/review|study|mix/words|review|review/count|lists|story|story/options|events|rewrite/stats)"),
     ("PUT", r"/api/settings"), ("POST", r"/api/settings/reset"),
     ("POST", r"/api/shelf|/api/shelf/file|/api/shelf/\d+/restore"), ("DELETE", r"/api/shelf/\d+|/api/books/\d+/made/[A-Za-z0-9+.@~-]+"), ("GET", r"/api/shelf/removed"),  # 清空回收桶只能在電腦上
     ("GET", r"/api/books/\d+(/cover|/file\.epub|/names)?"), ("POST", r"/api/books/\d+/(open|names|made/[A-Za-z0-9+.@~-]+/restore)"), ("PUT", r"/api/books/\d+/(state|prep)"),

@@ -184,7 +184,7 @@ def pages(c):
     c.until("document.querySelectorAll('.w-known').length === 3", 3)
     ok("一次標三句", {s["state"] for s in c.app.saved.all()} == {"known"})
     pg.get_by_role("button", name="取消").click()
-    pg.locator(".w-r4").click()
+    pg.get_by_role("button", name="復原", exact=True).first.click()
     c.until("document.querySelectorAll('.w-known').length === 0", 3)
     pg.get_by_role("button", name="單字", exact=True).click()
     ok("切回單字：不會留著句子", c.until("!document.querySelector('.w-say') && document.querySelector('.w-empty')?.innerText.includes('還沒有單字')", 3) and "#" not in pg.url, pg.url)
@@ -265,7 +265,7 @@ if __name__ == "__main__":
                         c.ok("沒有錯誤訊息", not c.errs, c.errs[:5])
                     except Exception as e:  # noqa: BLE001
                         c.shot("stopped")
-                        c.ok("測試中斷", False, (str(e)[:500], c.errs[-4:]))
+                        c.ok("測試中斷", False, (str(e)[:1100], c.errs[-4:]))
                     finally:
                         c.close()
         BAD.extend(tp.BAD if tp.BAD is not BAD else [])

@@ -150,7 +150,7 @@
 
 /* 可以選好幾個的一組：一列三個、手機兩個，選中的加藍框 */
 .gr-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gr-s2)}
-@media (max-width:560px){.gr-picks{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.gr-picks:not(.gr-three){grid-template-columns:repeat(2,minmax(0,1fr))}} /* gr-three：剛好三個，手機也排一列 */
 .gr .gr-picks>.gr-btn{width:100%;min-width:0}
 .gr .gr-picks>[aria-pressed="true"]{outline:2px solid var(--gr-accent);outline-offset:-2px;color:var(--gr-accent)}
 .gr .gr-picks>[aria-pressed="true"]:focus-visible{outline-offset:2px}
@@ -385,6 +385,7 @@
 .gr .gr-w1{flex:0 0 var(--gr-col);width:var(--gr-col);max-width:100%}
 .gr .gr-w2{flex:0 1 calc(var(--gr-col)*2 + var(--gr-s2));width:calc(var(--gr-col)*2 + var(--gr-s2));max-width:100%}
 .gr .gr-w3{flex:0 1 calc(var(--gr-col)*3 + var(--gr-s2)*2);width:calc(var(--gr-col)*3 + var(--gr-s2)*2);max-width:100%}
+.gr .gr-two3{flex:0 0 calc((100% - var(--gr-s2)*2)*2/3 + var(--gr-s2));width:calc((100% - var(--gr-s2)*2)*2/3 + var(--gr-s2))} /* 上面是一列三格（gr-three）：欄位占右邊兩格 */
 .gr .gr-w5{flex:0 1 calc(var(--gr-col)*5 + var(--gr-s2)*4);width:calc(var(--gr-col)*5 + var(--gr-s2)*4);max-width:100%}
 /* 跟按鈕排在同一列的頁標題，兩側多留一點 */
 .gr-t-page.gr-side{margin:0 var(--gr-s2)}
@@ -641,7 +642,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr .cwfm-bm-body{font-size:var(--gr-fs-sm)}
 .gr .cwfm-search-top{padding:var(--gr-s3) var(--gr-s4);border-bottom:1px solid var(--gr-line)}
 .gr .cwfm-search-inputwrap>.gr-input{width:100%;height:var(--gr-h);font-size:var(--gr-fs)}
-.gr .gr-seg.cwfm-search-scope{gap:var(--gr-s2);margin:var(--gr-s2) 0 0}.gr .cwfm-export-formats.gr-picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gr-s2);margin:var(--gr-s1) 0 0}
+.gr .gr-seg.cwfm-search-scope{gap:var(--gr-s2);margin:var(--gr-s2) 0 0}
 .gr .cwfm-search-found{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:var(--gr-s2);margin-top:var(--gr-s2)}
 .gr .cwfm-card-head .gr-icon svg{width:16px;height:16px}
 .gr .cwfm-search-found>.gr-btn{width:100%;min-width:0}.gr .cwfm-search-found>.gr-sm{grid-column:1/-1}.gr .cwfm-search-found>.gr-sm:empty{display:none}

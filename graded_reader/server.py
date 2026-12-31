@@ -17,7 +17,7 @@ import traceback
 import urllib.parse
 
 from . import nas as nas_
-from . import __released__, __version__, export, nas, newbook, pick, prompts, segment, setfile, vault, who
+from . import __released__, __version__, export, nas, newbook, pick, prompts, segment, setfile, study, vault, who
 from .books import Books, NotFound
 from .bring import BadBring, Bring, done, swap_in
 from .calibre import LibraryError, find_libraries
@@ -1559,6 +1559,12 @@ def newbook_file(app, req, book_id, kind):
         return req.file(path, extra=[("Content-Disposition", f"attachment; filename=\"book-{book_id}-{kind}.epub\"; filename*=UTF-8''{urllib.parse.quote(name)}")])
     finally:
         os.unlink(path)
+
+
+@route("GET", r"/api/study")
+def study_all(app, req):
+    """匯出學習資料要的：單字與查到它的句子、收藏的句子、書籤。檔案由頁面做。"""
+    return study.gather(app)
 
 
 @route("GET", r"/api/export/records\.zip")

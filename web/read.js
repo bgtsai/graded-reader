@@ -20,6 +20,7 @@ import { Together } from './reader/together.js';
 import { type } from './reader/type.js';
 import { saidBefore } from './setfile.js';
 import { showTips } from './tips.js';
+import { openExport } from './export.js';
 
 const id = Number(location.pathname.split('/')[2]);
 
@@ -85,7 +86,7 @@ async function main() {
       attachInput(flow, bar, mod.view, card);
       flow.start();
       counter.connect(flow, new Measurer(flow));
-      Object.assign(window.__gr, { flow, card }); // flow：閱讀器問箭頭放哪裡；card：測試用
+      Object.assign(window.__gr, { flow, card, exportStudy: () => openExport({ what: ['marks'], book: { id: flow.bookId, title: flow.title } }) }); // flow：閱讀器問箭頭放哪裡；card：測試用
       if (!settings.values.tips_seen) showTips(settings.values, () => api('PUT', '/api/settings', { tips_seen: true }).catch((e) => console.error('[gr]', e)));
     }).catch((e) => console.error('[gr] 改寫接不上', e));
     await import('./vendor/reader.js');

@@ -23,7 +23,6 @@ function box(overlay) {
   for (const p of node.querySelectorAll(':scope>p')) p.className = 'gr-say';
   for (const i of node.querySelectorAll('input[type=text]')) i.className = 'gr-input';
   for (const t of node.querySelectorAll('textarea')) t.className = 'gr-area';
-  for (const f of node.querySelectorAll('.cwfm-export-formats')) { f.classList.add('gr-picks'); f.querySelectorAll('button').forEach((b) => { b.className = 'gr-btn gr-raised'; }); }
   for (const name of [...node.querySelectorAll(':scope>label')]) {
     const field = el('div', 'gr-field'), what = name.nextElementSibling;
     name.className = '';
@@ -32,7 +31,7 @@ function box(overlay) {
     if (what.matches('input,textarea')) name.htmlFor = what.id ||= `gr-${Math.random().toString(36).slice(2)}`;
   }
   const row = node.querySelector('.cwfm-confirm-buttons');
-  row.className = node.querySelector('.cwfm-export-formats') ? 'gr-acts gr-thirds' : 'gr-acts'; // 按鈕對著上面那三格
+  row.className = 'gr-acts';
   const [later, first] = [[...row.querySelectorAll('.cwfm-confirm-cancel')].reverse(), [...row.querySelectorAll('.cwfm-confirm-ok')]];
   row.append(...first.map((b) => button(b, true)), ...later.map((b) => button(b)));
 }

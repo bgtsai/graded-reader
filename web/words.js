@@ -8,6 +8,7 @@ import { dictText, homeText, useScript } from './hanzi.js';
 import { dressed } from './say.js';
 import { followScheme } from './theme.js';
 import { SentenceTab } from './sentences.js';
+import { openExport } from './export.js';
 
 const CHUNK = 200; // 一次畫這麼多列，捲到底再畫下一批
 const SORTS = {
@@ -44,12 +45,13 @@ const which = seg([['', tr`單字`], ['sentences', tr`句子`]], '', (v) => turn
 which.node.classList.add('gr-slim', 'gr-full', 'w-which');
 total.classList.add('w-total');
 which.node.setAttribute('aria-label', tr`單字或句子`);
-top.append(title, which.node, total, shelf, undoer, bin, review, choose);
-[choose, review, bin, undoer, shelf].forEach((b, i) => b.classList.add(`w-r${i + 1}`)); // 從右邊數第幾格，藏起來一顆別的也不會動
+const out = btn(tr`匯出`, () => openExport({ what: ['words', 'sentences'] }));
+top.append(title, which.node, total, shelf, undoer, bin, out, review, choose);
+[choose, review, out, bin, undoer, shelf].forEach((b, i) => b.classList.add(`w-r${i + 1}`)); // 從右邊數第幾格，藏起來一顆別的也不會動
 if (from) {
   const back = btn(tr`回到書裡`, () => { location.href = `/read/${from}`; });
-  back.classList.add('w-r6');
-  top.classList.add('w-six');
+  back.classList.add('w-r7');
+  top.classList.add('w-seven');
   top.append(back);
 }
 const find = el('input', 'gr-input w-find');

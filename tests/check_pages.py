@@ -625,6 +625,7 @@ def pages(c, book):
         "其他裝置 改名": lambda: (c.app.lan.set(True), go("/"), click(tr("其他裝置")), c.pg.locator("#l-whose").wait_for(), c.pg.get_by_role("button", name=tr("改名"), exact=True).last.click(), c.js("document.querySelector('dialog[open]').scrollTo(0, 9999)")),
         "單詞本": lambda: go("/words"),
         "單詞本 句子": lambda: (kept(), go("/"), go("/words#sentences"), c.pg.locator(".w-say").first.click(), c.rest(300)),
+        "單詞本 匯出": lambda: (kept(), go("/"), go("/words"), click(tr("匯出")), c.rest(600)),
         "單詞本 選取句子": lambda: (kept(), go("/"), go("/words#sentences"), click(tr("選取")), c.rest(200)),
         "複習 句子": lambda: (kept(), go("/"), go("/review#sentences"), c.pg.keyboard.press("Space"), c.rest(300)),
         "複習": lambda: (c.app.settings.update({"review_way": "read"}), go("/review")),
