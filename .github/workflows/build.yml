@@ -160,7 +160,7 @@ jobs:
       - run: bash tests/pages_all.sh --lang widest --shots pages/widest
       - run: bash tests/pages_all.sh --lang long
       - if: github.ref == 'refs/heads/main'
-        run: for lang in en fr ja; do bash tests/pages_all.sh --lang $lang --shots pages/$lang || exit 1; done
+        run: bad=0; for lang in en fr ja; do bash tests/pages_all.sh --lang $lang --shots pages/$lang || bad=1; done; exit $bad   # 一次看完三種，不要沒過一種就停
       - run: SIZE=無 python -u tests/check_pages.py --mutants
       - uses: actions/upload-artifact@v7
         if: always()
