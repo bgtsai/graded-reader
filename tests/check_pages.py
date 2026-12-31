@@ -41,7 +41,7 @@ WIDE = """() => { const out = [], han = __HAN__, top = [...document.querySelecto
 
 # 頁面上的每個控制項：現在看得見的、藏著的。同一個控制項在每一頁、每種寬度都要是同一個名字，所以書名、數字、人名換成記號
 CONTROLS = r"""() => { const top = [...document.querySelectorAll('.cwfm-panel.cwfm-open,.cwfm-bm-card,dialog[open]')].at(-1), at = location.pathname.replace(/\/\d+/, '').replace('/here', '/'), seen = [], hidden = [];
-  const said = (e) => (e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.placeholder || e.textContent || e.title || '').trim().replace(/「[^」]*」|《[^》]*》/g, '').replace(/繁體中文|日本語|中文|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9.' -]*|\d[\d.,%]*|的那一個|便宜/g, '#').replace(/(練單字|改寫|#)?\s*#[\s#]*(翻譯)?/g, '#').replace(/\s+/g, '').slice(0, 30);
+  const said = (e) => (e.getAttribute('aria-label') || e.labels?.[0]?.textContent || e.placeholder || e.textContent || e.title || '').trim().replace(/「[^」]*」|《[^》]*》/g, '').replace(/繁體中文|日本語|中文|[A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9.' -]*|\d[\d.,%]*|的那一個|便宜/g, '#').replace(/(練單字|改寫|#)?\s*#[\s#]*(翻譯|單字練習)?[\s#]*/g, '#').replace(/\s+/g, '').slice(0, 30);
   for (const e of document.querySelectorAll('.gr :is(button,input:not([type=hidden],[type=file]),select,textarea,[role=button],[role=radio],[role=switch],[role=slider])')) {
     const r = e.getBoundingClientRect(), on = r.width > 0 && r.height > 0 && e.checkVisibility({ visibilityProperty: true }), word = said(e);
     if (on && top && !top.contains(e)) continue; // 對話框後面的，這一頁沒有量
@@ -334,7 +334,7 @@ def pages(c, book):
         """設定裡「對照」那一組：版面的左右、邊距，文字的中文（有簡繁可以選）。"""
         reading(group)
         c.pg.locator(".gr-side .gr-sides-pane:not([hidden]) .gr-seg button", has_text=tr("對照")).first.click()
-        more = c.pg.locator(".gr-side .gr-sides-pane:not([hidden]) .gr-seg button", has_text=c.app.packs.pair("en").native.short)
+        more = c.pg.locator(".gr-side .gr-sides-pane:not([hidden]) .gr-seg button", has_text=c.app.packs.pair("en").native.short).filter(visible=True)
         if group == "gr_text" and more.count():
             more.first.click()
         c.rest(300)
@@ -353,7 +353,7 @@ def pages(c, book):
     def crowd(on=True):
         """這本左頁看法文、右頁看中文：譯名有兩份；名字多到要按〔顯示更多〕。"""
         langs()
-        c.app.books.set_state(book, {"versions": ["T-fr", c.app.books.pair(book).tag or "-"]} if on else {"versions": ["*", c.app.books.pair(book).tag or "-"]})
+        c.app.books.set_state(book, {"versions": ["T-ja" if LANG == "fr" else "T-fr", c.app.books.pair(book).tag or "-"]} if on else {"versions": ["*", c.app.books.pair(book).tag or "-"]})
         have = [f"Person{chr(65 + i // 26)}{chr(97 + i % 26)}" for i in range(70)]
         for n in have:
             c.app.names._add(book, n, 5) if on else c.app.db.run("DELETE FROM name WHERE book_id=? AND name=?", (book, n))
@@ -438,9 +438,9 @@ def pages(c, book):
         "要處理什麼 另存": lambda: (mine(False), home(False), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(500), c.js("document.querySelector('.r-left').scrollIntoView()")),
         "要處理什麼 用外部 API": lambda: (source(1), go("/"), c.rest(500), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator("#r-add-lang").select_option("own"), c.pg.locator("#r-add-level").select_option(index=0), c.pg.get_by_role("button", name=tr("加入"), exact=True).last.click(), c.pg.get_by_role("button", name=tr("開始處理"), exact=True).wait_for(), source(0)),
         "要處理什麼 暫停著": lambda: (paused(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.pg.get_by_role("button", name=tr("開始"), exact=True).first.wait_for(), c.rest(300)),  # 下一頁才放開，量的時候要還停著
-        "人名 好幾種語言": lambda: (paused(False), crowd(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator(".gr-dialog .gr-row", has_text=tr("人名")).last.get_by_role("button", name=tr("打開"), exact=True).click(), c.pg.locator("#names-lang").wait_for(), c.rest(200), crowd(False)),
+        "人名 好幾種語言": names if LANG == "en" else lambda: (paused(False), crowd(), go("/"), c.pg.locator(".gr-trio-set").first.click(), c.rest(300), c.pg.locator(".gr-dialog .gr-row", has_text=tr("人名")).last.get_by_role("button", name=tr("打開"), exact=True).click(), c.pg.locator("#names-lang").wait_for(), c.rest(200), crowd(False)),
         "新增外部 API": lambda: (sets("model"), click(tr("新增"), True)),
-        "新增外部 API 問不到": lambda: (sets("model"), click(tr("新增"), True), c.pg.route("**/api/sources/models", lambda r: r.fulfill(status=400, json={"error": "bad", "message": tr("金鑰不對")})), c.pg.locator("#m-url").fill("https://api.example.com/v1"), c.pg.locator("#m-key").fill("sk-x"), c.pg.locator("#m-key").press("Tab"), c.pg.get_by_role("button", name=tr("再問一次"), exact=True).wait_for(), c.pg.unroute("**/api/sources/models")),
+        "新增外部 API 問不到": lambda: (sets("model"), click(tr("新增"), True), c.pg.route("**/api/sources/models", lambda r: r.fulfill(status=400, json={"error": "bad", "message": tr("金鑰裡有不該有的字，重新複製一次。")})), c.pg.locator("#m-url").fill("https://api.example.com/v1"), c.pg.locator("#m-key").fill("sk-x"), c.pg.locator("#m-key").press("Tab"), c.pg.get_by_role("button", name=tr("再問一次"), exact=True).wait_for(), c.pg.unroute("**/api/sources/models")),
         "新增外部 API 選模型": lambda: (sets("model"), click(tr("新增"), True), c.pg.locator("#m-url").fill("https://api.example.com/v1"), c.pg.locator("#m-key").fill("sk-x"), c.pg.locator("#m-key").press("Tab"), c.pg.locator(".m-models li").first.wait_for(), c.pg.locator(".m-models button").nth(1).click(), c.rest(200)),
         "編輯外部 API": lambda: (sets("model"), click(tr("編輯 {0}", GEMINI)), c.js("document.querySelector('.m-edit').scrollTo(0, 9999)")),
         "提示詞": lambda: (sets("model"), click(tr("編輯提示詞"))),

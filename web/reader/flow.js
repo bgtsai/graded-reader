@@ -620,7 +620,7 @@ export class Flow {
     this.keepLevel();
     if (!ch?.paras) return;
     const key = ch.paras[this.pages[0][0]]?.key;
-    if (key) api('POST', '/api/feedback', { kind: 'level', level, key, book_id: this.bookId }).catch((e) => console.error('[gr]', e));
+    if (key) api('POST', '/api/feedback', { kind: 'level', level, key, book_id: this.bookId }).catch((e) => this.leaving || console.error('[gr]', e)); // 換頁時送到一半會被切斷，不是出錯
     await this.chapters.fetchAll(ch, this.levels);
     if (this.two !== two || this.ch !== ch) return;
     // 使用者自己要換的，整頁都有存檔就直接換，不用再點
