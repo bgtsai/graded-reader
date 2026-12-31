@@ -626,6 +626,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr-tag{display:flex;align-items:center;justify-content:space-between;min-width:0;height:var(--gr-h);padding-left:var(--gr-s2);border-radius:var(--gr-r);background:var(--gr-tile);box-shadow:inset 0 0 0 1px var(--gr-line)}
 .gr .gr-tag>.gr-icon{width:22px;border:0;background:none;color:var(--gr-dim)}.gr .gr-tag svg{width:12px;height:12px}
 .gr .gr-tags>.gr-btn{width:100%;min-width:0}
+[data-wide] .gr .gr-tags>.gr-btn{grid-column:span 2;justify-self:start;width:max-content;min-width:var(--gr-col)} /* 法文「+ Ajouter」一格太擠 */
 /* 側邊面板：從工具列往下長出來，停在底部的刻度尺上面。跟工具列同一層：相接的那一邊沒有影子，只有靠書頁的那一邊有 */
 .gr.gr-side{position:fixed;z-index:999999;top:calc(48px + var(--gr-status,0px));bottom:48px;display:flex;flex-direction:column;width:min(calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2),100vw);max-width:none;overflow:visible;font-family:var(--gr-face);color:var(--gr-fg);background:var(--cwfm-toolbar-bg,var(--gr-bg));box-shadow:var(--gr-edge-sh);transition:transform .2s ease,opacity .12s}
 .gr.gr-side[data-side=left]{left:0;right:auto;clip-path:inset(0 -20px 0 0)}.gr.gr-side[data-side=right]{right:0;left:auto;clip-path:inset(0 0 0 -20px)}
