@@ -590,6 +590,7 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr-sets.gr-sets2{grid-template-columns:repeat(2,minmax(0,1fr))}
 /* 顏色：色塊、數值、寫法 */
 .gr-ink{display:grid;grid-template-columns:var(--gr-col) minmax(0,1fr) var(--gr-col);gap:var(--gr-s2)}
+.gr-ink{margin-top:var(--gr-s2)}.gr-ink+:is(.gr-row,.gr-sm){margin-top:var(--gr-s3)}.gr-sec:empty{display:none}
 .gr .gr-ink>*{width:100%;min-width:0}
 .gr .gr-swatch{height:var(--gr-h);padding:0;border:0;border-radius:var(--gr-r);background:var(--gr-swatch);box-shadow:var(--gr-raise-sh),inset 0 0 0 1px var(--gr-line);cursor:pointer}
 .gr-hue{position:relative;height:180px;margin-top:var(--gr-s3);border-radius:var(--gr-r);background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,var(--gr-swatch));touch-action:none;cursor:crosshair}

@@ -8,4 +8,4 @@ export const NUMBERS = { // 設定名稱 → [說明, 每按一下加多少, 畫
   compare_ratio: [tr`左邊佔幾 %`, 5, 1, 1], compare_gap: [tr`中間空隙`, 8, 1, 4], compare_margin: [tr`左右邊距`, 8, 1, 4], compare_edge: [tr`上下邊距`, 8, 1, 4], compare_dim: [tr`原文調淡幾 %`, 10, 1, 5],
 };
 export const KEYS = { key_easier: tr`更簡單`, key_harder: tr`更難`, key_compare: tr`開關對照`, key_swap: tr`換成改寫` };
-export const keyName = (k) => ({ ' ': tr`空白鍵`, ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' })[k] ?? k;
+export const keyName = (k) => ({ ' ': tr`空白鍵`, ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', PageUp: 'PgUp', PageDown: 'PgDn' })[k] ?? k;

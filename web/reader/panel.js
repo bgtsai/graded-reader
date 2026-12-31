@@ -86,7 +86,7 @@ export class Panel {
     this.find = finder(this.sides.nav, tr`找設定`, () => this.items());
     const to = Object.fromEntries(Object.keys(NAMES).map((k) => [k, this.sides.pane(k)]));
     const box = (key, title) => { const b = el('div', to[key].children.length ? 'gr-sec' : ''); if (title) b.append(el('h4', 'gr-t-sec', title)); to[key].append(b); return b; };
-    const own = (key) => { const b = el('div'); to[key].append(b); return b; };
+    const own = (key) => { const b = el('div', to[key].children.length ? 'gr-sec' : ''); to[key].append(b); return b; };
     const wide = () => { const n = el('div'); (this.wide ??= []).push(n); return n; };
 
     // ---- 文字 ----
@@ -103,7 +103,8 @@ export class Panel {
 
     // ---- 版面 ----
     const sheet = own('gr_layout');
-    this.single = own('gr_layout');
+    this.single = el('div');
+    to.gr_layout.append(this.single);
     const part = (title) => { const b = el('div', this.single.children.length ? 'gr-sec' : ''); b.append(el('h4', 'gr-t-sec', title)); this.single.append(b); return b; };
     const { width, height } = mod.room, half = (n) => Math.max(20, Math.floor(n / 2)), whole = (n) => Math.max(50, Math.floor(n));
     const across = part(tr`左右`), down = part(tr`上下`), cols = part(tr`分欄`);
@@ -114,7 +115,8 @@ export class Panel {
     this.slide(cols, 'columnGapPx', { min: 0, max: 200, usual: 48 });
     cols.append(this.link(tr`改成往下捲`, tr`翻頁`, 'gr_turn', 'flow'));
     this.blank(part(tr`補空白頁`));
-    this.boxes.compare = own('gr_layout');
+    this.boxes.compare = el('div');
+    to.gr_layout.append(this.boxes.compare);
 
     // ---- 顏色 ----
     this.schemes(box('gr_color', tr`配色`));
@@ -124,7 +126,7 @@ export class Panel {
 
     // ---- 翻頁 ----
     const turn = box('gr_turn'), zone = box('gr_turn', tr`左右點擊區`);
-    this.choose(turn, 'flow', [['paginated', tr`一頁一頁`], ['scrolled', tr`往下捲`]]);
+    this.choose(turn, 'flow', [['paginated', tr`翻頁`], ['scrolled', tr`捲動`]]);
     this.choose(turn, 'pageDirection', [['ltr', tr`往左翻`], ['rtl', tr`往右翻`]], tr`翻頁方向`);
     this.dirNote = el('div', 'gr-sm');
     turn.append(this.dirNote);
