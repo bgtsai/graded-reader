@@ -28,7 +28,6 @@ html,body{margin:0;min-height:100%}
 .w-batch>span{grid-column:span 2}
 [data-wide] .w-batch>.gr-btn{grid-column:span 2}
 @media (max-width:995px){
- .w-total,[data-wide] .w-total{grid-area:2/3/auto/-1}
  .w-tools>.w-find,.w-tools.w-many>.w-find{grid-column:span 4}
  .w-tools>.w-order{grid-column:1/-1}
  .w-tools.w-many>.w-find{grid-column:span 2}

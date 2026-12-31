@@ -50,6 +50,7 @@ FREE = {
     ".gr-peek *": "浮出的卡片貼在書的旁邊，左右跟著那一本",
     ".read-card *": "查字卡片浮在點到的字旁邊，左右跟著那個字",
     ".gr-markcard-name>*": "書籤的名稱接在圓徽章的右邊，徽章對齊下面的字與按鈕",
+    "[data-wide] .w-by":"字比中文長的語言，單詞本上面只有四顆按鈕；三個篩選等寬靠右，最左這一個的上下沒有東西可以對",
     ".gr-due": "短文裡要複習的字，在句子裡面，跟著文章排",
     ".gr-sets>*": "一格一格的樣子平均分成四格（或兩格），最後一列沒排滿時，中間那幾格沒有別列可以比",
     ".gr-pick": "封面右上角的圓鈕，跟著封面的角落",
@@ -267,6 +268,11 @@ LOOK = r"""(FREE) => {
     if (seen && (y < seen.top || y >= seen.bottom)) continue; // 捲在外面的，look() 會捲到再量一次
     const hit = document.elementFromPoint(x, y);
     if (hit && !e.contains(hit) && !hit.contains(e) && !hit.closest('label')?.contains(e) && css(hit).position !== 'sticky' && !hit.closest('.w-head,.s-head,.read-head,.gr-toast') && !(hit.closest('.gr-peek') && !e.closest('.gr-peek')) && !(hit.closest('.gr-teller>.gr-panel') && !e.closest('.gr-teller')) && !(hit.closest('.read-card') && document.querySelector('.v-text'))) say('被蓋住點不到', e, `← ${name(hit)}`);
+  }
+  // 7b. 說明的字不能疊在按鈕上（單詞本的「6 個」疊在〔回收桶〕後面，真的發生過）
+  for (const e of all.filter((x) => x.matches('.gr-sm') && !x.closest('button,.gr-peek,.gr-toast,.read-card') && x.textContent.trim() && !x.querySelector('button,input,select'))) {
+    const t = document.createRange(); t.selectNodeContents(e); const r = t.getBoundingClientRect();
+    for (const b of all.filter((x) => x.matches('.gr-btn,.gr-seg') && x.parentElement === e.parentElement)) { const q = box(b); if (r.left < q.right - 1 && r.right > q.left + 1 && r.top < q.bottom - 1 && r.bottom > q.top + 1) say('字疊在按鈕上', e, `← ${name(b)}`); }
   }
   // 8. 深色時字色要跟著換（<dialog> 不繼承頁面的字色）
   const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).map(Number); return .3 * r + .6 * g + .1 * b; };
@@ -863,6 +869,7 @@ def run(c):
         ("單詞本 匯出", "選中的不立體", "() => document.querySelectorAll('.gr-picks>.gr-btn').forEach((e) => { e.style.boxShadow = 'none'; })"),
         ("閱讀的設定 文字", "沒選的不是平的", "() => document.querySelectorAll('.gr-side .gr-set').forEach((e) => { e.style.boxShadow = '0 0 0 1px red'; })"),
         ("閱讀 書籤卡片", "字不在按鈕中間", "() => { const e = document.querySelector('.cwfm-bm-card .gr-end'); e.style.flex = '1 1 0'; e.style.display = 'flex'; e.style.justifyContent = 'flex-end'; }"),
+        ("單詞本", "字疊在按鈕上", "() => { document.querySelector('.w-total').style.gridArea = '1/7'; }"),
         ("單詞本", "被蓋住點不到", "() => { const e = document.createElement('div'); e.style.cssText = 'position:fixed;inset:0;z-index:99'; document.body.append(e); }"),
     ]:
         if ONLY and name not in opens:   # 只看幾頁時，別頁的反證跳過

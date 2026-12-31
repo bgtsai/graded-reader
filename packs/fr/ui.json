@@ -649,7 +649,7 @@
  "改寫、翻譯都在這台電腦上做，需要一個模型檔和 llama.cpp。下載可以在背景進行，不用在這裡等。不想下載的話直接按〔下一步〕，之後可以在〔設定〕的「模型」改用外部 API（照用量付錢）；都沒有也能讀原文、查詞典。": "La réécriture et la traduction se font sur cet ordinateur, avec un fichier de modèle et llama.cpp. Le téléchargement se fait en arrière-plan, inutile d’attendre ici. Si vous ne voulez rien télécharger, appuyez sur « Suivant » : vous pourrez choisir plus tard une API externe (payée à l’usage) dans « Modèle », sous « Réglages ». Sans l’un ni l’autre, vous pouvez quand même lire les originaux et utiliser le dictionnaire.",
  "挑一個讀起來順、偶爾有幾個生字的。閱讀時隨時可以換。": "Choisissez celui qui se lit bien, avec un mot nouveau de temps en temps. Vous pouvez en changer à tout moment pendant la lecture.",
  "加入書籍": "Ajouter",
- "複習 {0}": "Réviser {0}",
+ "複習 {0}": "Revoir {0}",
  "搜尋書名、作者、系列": "Chercher un titre, un auteur, une série",
  "語言": "Langue",
  "最近讀過": "Lus récemment",
