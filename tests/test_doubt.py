@@ -12,6 +12,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+import caught
 import fixtures as fx  # noqa: E402
 from graded_reader import doubt, export, packs, prompts, segment  # noqa: E402
 from graded_reader.dictionary import Dictionary  # noqa: E402
@@ -153,7 +154,7 @@ MUTANTS = [
 
 def mutants(test="tests/test_doubt.py", args=lambda file: []):
     missed = []
-    for file, old, new, label in MUTANTS:
+    for file, old, new, label in caught.left(MUTANTS):
         with tempfile.TemporaryDirectory() as t:
             root = pathlib.Path(t) / "repo"
             shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(".git", "node_modules", "src"), symlinks=True)
@@ -164,6 +165,7 @@ def mutants(test="tests/test_doubt.py", args=lambda file: []):
             r = subprocess.run([sys.executable, str(root / test), *args(file)], capture_output=True, text=True, timeout=200)
             fails = [x for x in r.stdout.splitlines() if x.startswith("FAIL")]
             ok = not fails and r.returncode == 0 if label is None else any(label in x for x in fails)
+            caught.mark((file, old, new, label), ok)
             print(("抓到  " if ok else "沒抓到 ") + (label or "對照：全部通過"), "" if ok else (fails, r.stderr[-300:]), flush=True)
             if not ok:
                 missed.append(label)

@@ -15,6 +15,7 @@ import time
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or HERE.parent)
 sys.path.insert(0, str(ROOT))
+import caught
 import fixtures as fx  # noqa: E402 — 作業系統是英文時（Actions 的 Windows），測試照樣從繁體中文開始
 WINDOWS = os.name == "nt"
 LLAMA = os.environ.get("FAKE_LLAMA") or str(HERE / "fake_llama.py")
@@ -403,7 +404,7 @@ def mutants():
             fails = [x[5:].split("  ")[0] for x in r.stdout.splitlines() if x.startswith("FAIL ")]
             return (not fails and not r.returncode) if want is None else want in fails, want or "對照", fails, r.stderr[-300:]
     with ThreadPoolExecutor(2) as ex:
-        out = list(ex.map(one, MUTANTS))
+        out = list(ex.map(caught.marking(one), caught.left(MUTANTS)))
     for ok, want, fails, err in out:
         if not ok:
             print("沒抓到", want, fails[:4], err)

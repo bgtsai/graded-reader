@@ -15,6 +15,7 @@ import traceback
 import types
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
+import caught
 import fixtures as fx  # noqa: E402
 from graded_reader.engine import model_id  # noqa: E402
 from graded_reader import lan, nas, server as srv, vault, who  # noqa: E402
@@ -377,7 +378,7 @@ MUTANTS = [
 if __name__ == "__main__":
     if "--mutants" in sys.argv:
         only = os.environ.get("ONLY", "")
-        for name, file, old, new in [("對照：什麼都沒壞", "graded_reader/nas.py", "MOST = 6", "MOST = 6"), *MUTANTS]:
+        for name, file, old, new in caught.left([("對照：什麼都沒壞", "graded_reader/nas.py", "MOST = 6", "MOST = 6"), *MUTANTS]):
             if only and not any(x in name for x in only.split("|")):
                 continue
             with tempfile.TemporaryDirectory() as t:
@@ -388,6 +389,7 @@ if __name__ == "__main__":
                 assert code.count(old) == 1, (name, code.count(old))
                 f.write_text(code.replace(old, new), encoding="utf-8")
                 r = subprocess.run([sys.executable, "tests/test_nas.py", "chromium" if file.startswith("web/") else "--no-pages"], cwd=t, capture_output=True, text=True, timeout=120)
+                caught.mark((name, file, old, new), r.returncode)
                 print(("對照通過" if r.returncode == 0 else "對照沒過！") if name.startswith("對照") else "抓到" if r.returncode else "沒抓到！", name, [x[5:40] for x in r.stdout.splitlines() if x.startswith("FAIL")][:2], flush=True)
                 if name.startswith("對照") and r.returncode:
                     print(r.stdout[-800:], r.stderr[-800:])

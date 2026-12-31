@@ -8,6 +8,7 @@ import tempfile
 
 from PIL import Image
 
+import caught
 from test_flow import ENGINES, Case, sync_playwright
 from test_position import BAD, check
 
@@ -269,13 +270,14 @@ def main():
         if BAD or "--mutants" not in args:
             sys.exit(1 if BAD else 0)
         missed = []
-        for m in MUTANTS:
+        for m in caught.left(MUTANTS):
             BAD.clear()
             try:
                 run(pw, ENGINES[0], m)
             except Exception as e:  # noqa: BLE001
                 BAD.append(str(e))
             good = not BAD if m[3] == "什麼都沒改壞" else any(m[3] in str(b) for b in BAD)
+            caught.mark(m, good)
             print("反證", "抓到" if good else "沒抓到", m[3], "" if good else BAD[:2], flush=True)
             missed += [] if good else [m[3]]
         sys.exit(1 if missed else 0)

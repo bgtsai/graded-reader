@@ -15,6 +15,7 @@ import time
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1])
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT), str(HERE)]
+import caught
 import fixtures as fx  # noqa: E402
 from graded_reader import segment  # noqa: E402
 from graded_reader import server as srv  # noqa: E402
@@ -355,7 +356,7 @@ MUTANTS = [
 
 def mutants():
     missed = []
-    for f, was, new, want in MUTANTS:
+    for f, was, new, want in caught.left(MUTANTS):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:
             root = pathlib.Path(t) / "r"
             shutil.copytree(ROOT, root, ignore=shutil.ignore_patterns(".git", "docs", "tests", "fonts", "__pycache__", "web-old", "ui"))
@@ -367,6 +368,7 @@ def mutants():
             r = subprocess.run([sys.executable, __file__], env={**os.environ, "GR_ROOT": str(root)}, capture_output=True, text=True, encoding="utf-8", timeout=400)
             fails = [x for x in r.stdout.splitlines() if x.startswith("FAIL")]
             good = r.returncode == 0 if not f else any(want in x for x in fails)
+            caught.mark((f, was, new, want), good)
             print("抓到" if good and f else "對照通過" if good else "沒抓到", want or "什麼都沒改壞", "" if good else (fails, r.stderr[-400:]), flush=True)
             if not good:
                 missed.append(want or "對照")

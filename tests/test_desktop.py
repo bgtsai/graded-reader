@@ -17,6 +17,7 @@ import zipfile
 
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1])
 sys.path.insert(0, str(ROOT))
+import caught
 import fixtures  # noqa: E402,F401 — 作業系統是英文時（Actions 的 Windows），測試照樣從繁體中文開始
 WINDOWS = os.name == "nt"
 BAD, ONLY = [], os.environ.get("ONLY", "")  # ONLY="檢查名稱|…" 只跑幾條反證
@@ -350,7 +351,7 @@ def mutants():
             return want in fails, want, fails, r.stderr[-300:]
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(2) as ex:
-        out = list(ex.map(one, [m for m in MUTANTS if not ONLY or any(x in m[3] for x in ONLY.split("|"))]))
+        out = list(ex.map(caught.marking(one), caught.left([m for m in MUTANTS if not ONLY or any(x in m[3] for x in ONLY.split("|"))])))
     for ok, want, fails, err in out:
         if not ok:
             print("沒抓到", want, fails[:4], err)

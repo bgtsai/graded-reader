@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 
+import caught
 from playwright.sync_api import sync_playwright
 
 import test_flow as tf
@@ -542,10 +543,11 @@ if __name__ == "__main__":
             print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
         if "--mutants" in sys.argv and not BAD:
             missed, only = 0, os.environ.get("ONLY", "")
-            for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|"))]:
+            for m in caught.left([m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|"))]):
                 BAD.clear()
                 once(ENGINES[0], m)
                 hit = any(m[3] in b for b in BAD) if m[3] else not BAD
+                caught.mark(m, hit)
                 missed += not hit
                 print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)
             BAD[:] = ["反證"] * missed

@@ -49,6 +49,7 @@ if MUTANT:
     sys.dont_write_bytecode = True
     importlib.machinery.SourceFileLoader.path_stats = lambda self, path: (_ for _ in ()).throw(OSError())
 
+import caught
 import fixtures as fx  # noqa: E402
 from graded_reader import server as srv, setfile, who  # noqa: E402
 from graded_reader.settings import SPEC  # noqa: E402
@@ -190,12 +191,13 @@ def main(tmp):
 if __name__ == "__main__":
     if "--mutants" in sys.argv:
         only = [x for x in os.environ.get("ONLY", "").split("|") if x]
-        for k, (file, _, _, want) in enumerate(MUTANTS):
+        for k, (file, _, _, want) in caught.left(enumerate(MUTANTS), lambda x: x[1]):
             if k and only and want not in only:
                 continue
             out = subprocess.run([sys.executable, __file__], capture_output=True, text=True, env={**os.environ, "MUTANT": str(k)})
             bad = [x for x in out.stdout.splitlines() if x.startswith("FAIL")]
             hit = any(want in x for x in bad) if k else not bad and "全部通過" in out.stdout
+            caught.mark(MUTANTS[k], hit)
             ok(f"反證 {'抓到' if hit else '沒抓到'} {file} {want}", hit, bad[:3] or (out.stdout + out.stderr)[-500:])
     else:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as t:

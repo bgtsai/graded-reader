@@ -12,6 +12,7 @@ import time
 ROOT, HERE = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1]), pathlib.Path(__file__).parent
 sys.path[:0] = [str(ROOT), str(HERE)]
 from graded_reader import db as dbm, packs, segment  # noqa: E402
+import caught
 from test_flow import BAD, ENGINES, Case, check, fx  # noqa: E402
 from test_tongues import FRENCH, JAPANESE  # noqa: E402
 
@@ -210,7 +211,7 @@ MUTANTS = [
 
 def mutate():
     missed, only = 0, os.environ.get("ONLY", "")
-    for n, (file, old, new, label) in enumerate(MUTANTS):
+    for n, (file, old, new, label) in caught.left(enumerate(MUTANTS), lambda x: x[1]):
         if n and only and not any(x in old for x in only.split("|")) or n and label is None:
             continue
         with tempfile.TemporaryDirectory() as t:
@@ -223,6 +224,7 @@ def mutate():
             r = subprocess.run([sys.executable, __file__, ENGINES[0]], env={**os.environ, "GR_ROOT": str(home), "PYTHONIOENCODING": "utf-8"}, capture_output=True, text=True, encoding="utf-8")
             fails = [x for x in r.stdout.splitlines() if x.startswith("FAIL")]
             good = r.returncode == 0 if label is None else any(label in x for x in fails)
+            caught.mark(MUTANTS[n], good)
             missed += not good
             print(("ok   " if good else "MISS ") + f"{file}  {old[:50]!r} → {[x[:60] for x in fails][:3]}", "" if good else r.stderr[-400:], flush=True)
             if not n and not good:

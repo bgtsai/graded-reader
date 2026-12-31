@@ -16,6 +16,7 @@ import zipfile
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1])
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT), str(HERE)]
+import caught
 import fixtures as fx  # noqa: E402
 from test_backend import Client  # noqa: E402
 
@@ -565,7 +566,7 @@ def mutants():
             fails = [x[5:].split("  ")[0] for x in r.stdout.splitlines() if x.startswith("FAIL ")]
             return want in fails, want, fails, r.stderr[-300:]
     with ThreadPoolExecutor(2) as ex:
-        out = list(ex.map(one, [m for m in MUTANTS if not only or m[3] in only.split("|")]))
+        out = list(ex.map(caught.marking(one), caught.left([m for m in MUTANTS if not only or m[3] in only.split("|")])))
     for ok, want, fails, err in out:
         if not ok:
             print("沒抓到", want, fails[:4], err)

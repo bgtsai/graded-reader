@@ -7,6 +7,7 @@ import tempfile
 import time
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
+import caught
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
@@ -144,10 +145,11 @@ if __name__ == "__main__":
             print(f"     {name} {time.time() - begin:.0f} 秒", flush=True)
         if "--mutants" in sys.argv and not BAD:
             missed = 0
-            for m in MUTANTS:
+            for m in caught.left(MUTANTS):
                 BAD.clear()
                 once(ENGINES[0], m)
                 hit = any(m[3] in b for b in BAD) if m[3] else not BAD
+                caught.mark(m, hit)
                 missed += not hit
                 print("反證", "抓到" if hit else "沒抓到", m[2][:60], "" if hit else BAD[:3], flush=True)
             BAD[:] = ["反證"] * missed

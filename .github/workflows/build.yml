@@ -142,6 +142,7 @@ jobs:
       - run: pip install -q -r requirements.txt playwright cryptography && python -m playwright install --with-deps chromium && sudo apt-get install -y -qq fonts-noto-cjk fonts-inter
       - run: python tests/check_design.py --mutants
       - run: python tests/check_mutants.py
+      - run: python tests/test_caught.py --mutants
       # 兩條執行緒互相等、整個程式不動：看拿鎖的順序，幾支合起來算
       - run: |
           for t in "names chromium" "zh_book --no-pages" "own --no-pages" "mix --no-pages" "helpers" "join --no-pages" "story --no-pages"; do

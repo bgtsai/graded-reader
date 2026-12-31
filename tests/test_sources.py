@@ -12,6 +12,7 @@ import time
 ROOT, HERE = pathlib.Path(__file__).resolve().parents[1], pathlib.Path(__file__).parent
 sys.path[:0] = [str(ROOT), str(HERE)]
 from fake_api import KEY, Api  # noqa: E402
+import caught
 from test_backend import Client  # noqa: E402
 from graded_reader.packs import PAIR  # noqa: E402
 
@@ -489,7 +490,7 @@ MUTANTS = [
 def mutants():
     import shutil
     only = [x for x in os.environ.get("ONLY", "").split("|") if x]
-    for k, (file, old, new, want) in enumerate(MUTANTS):
+    for k, (file, old, new, want) in caught.left(enumerate(MUTANTS), lambda x: x[1]):
         if k and only and want not in only:
             continue
         with tempfile.TemporaryDirectory() as t:
@@ -507,6 +508,7 @@ def mutants():
             r = subprocess.run([sys.executable, str(t / "tests/test_sources.py"), "--no-pages"], capture_output=True, text=True, timeout=200)
         fails = [x for x in r.stdout.splitlines() if x.startswith("FAIL")]
         hit = any(want in f for f in fails) if k else not fails and "全部通過" in r.stdout
+        caught.mark(MUTANTS[k], hit)
         check(f"反證 {'抓到' if hit else '沒抓到'} {file} {want}", hit, (fails or [r.stdout[-300:] + r.stderr[-500:]])[:3])
 
 

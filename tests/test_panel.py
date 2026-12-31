@@ -9,6 +9,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(pathlib.Path(__file__).parent)]
+import caught
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
@@ -437,12 +438,13 @@ MUTANTS = [
 
 def mutants():
     only = [x for x in os.environ.get("ONLY", "").split("|") if x]
-    for k, (file, _, _, want) in enumerate(MUTANTS):
+    for k, (file, _, _, want) in caught.left(enumerate(MUTANTS), lambda x: x[1]):
         if k and only and want not in only:
             continue
         out = subprocess.run([sys.executable, __file__, ENGINES[0]], capture_output=True, text=True, env={**os.environ, "MUTANT": str(k)}).stdout
         fails = [line for line in out.splitlines() if line.startswith("FAIL")]
         hit = any(want in f for f in fails) if k else not fails and "全部通過" in out
+        caught.mark(MUTANTS[k], hit)
         check(f"反證 {'抓到' if hit else '沒抓到'} {file} {want}", hit, (fails or [out[-300:]])[:3])
 
 

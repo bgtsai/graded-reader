@@ -11,6 +11,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+import caught
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
@@ -247,7 +248,7 @@ MUTANTS = [  # (檔案, 原本, 改壞, 應該抓到的那一項開頭)
 def mutants():
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     only = [x for x in os.environ.get("ONLY", "").split("|") if x]
-    for file, old, new, want in MUTANTS:
+    for file, old, new, want in caught.left(MUTANTS):
         if not want or only and not any(x in old for x in only):
             continue
         with tempfile.TemporaryDirectory() as t:
@@ -259,6 +260,7 @@ def mutants():
             f.write_text(s.replace(old, new), encoding="utf-8")
             r = subprocess.run([sys.executable, "tests/test_names.py", ENGINES[0]], cwd=root, env=env, capture_output=True, text=True, encoding="utf-8", timeout=300)
             hit = [line for line in r.stdout.splitlines() if line.startswith("FAIL") and want in line]
+            caught.mark((file, old, new, want), hit)
             check(f"反證 {'抓到' if hit else '沒抓到'} {want}", bool(hit), (r.stdout + r.stderr)[-500:])
 
 

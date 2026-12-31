@@ -13,6 +13,7 @@ import time
 
 ROOT, HERE = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1]), pathlib.Path(__file__).parent
 sys.path[:0] = [str(ROOT), str(HERE)]
+import caught
 import fixtures as fx  # noqa: E402
 from graded_reader import packs, prompts, quotes, segment  # noqa: E402
 from graded_reader.packs import EN, PAIR, ZH_HANT, BadPack  # noqa: E402
@@ -182,7 +183,7 @@ MUTANTS = [
 
 def mutate():
     missed = 0
-    for file, old, new, label in MUTANTS:
+    for file, old, new, label in caught.left(MUTANTS):
         with tempfile.TemporaryDirectory() as t:
             home = pathlib.Path(t) / "r"
             for part in ("graded_reader", "packs", "ui"):
@@ -194,6 +195,7 @@ def mutate():
             out = subprocess.run([sys.executable, __file__], env={**os.environ, "GR_ROOT": str(home), "PYTHONIOENCODING": "utf-8"}, capture_output=True, text=True, encoding="utf-8", timeout=60)
             text = out.stdout + out.stderr
             good = out.returncode == 0 if label is None else any(label in line for line in text.splitlines() if line.startswith("FAIL")) or label == "正規表示式" and out.returncode
+            caught.mark((file, old, new, label), good)
             missed += not good
             print(("抓到 " if label and good else "ok   " if good else "沒抓到 ") + (label or "什麼都沒改壞") + "　" + old.strip()[:50])
             if label is None and not good:

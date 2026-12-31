@@ -22,6 +22,7 @@ import urllib.request
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1])
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT), str(ROOT / "build"), str(HERE)]
+import caught
 import fixtures  # noqa: E402,F401
 import release  # noqa: E402
 from graded_reader import __version__, swap, update  # noqa: E402
@@ -412,7 +413,7 @@ def mutants():
             return any(want in f for f in fails), want, fails, r.stderr[-300:]
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(2) as ex:
-        out = list(ex.map(one, [m for m in MUTANTS if not ONLY or any(x in m[3] for x in ONLY.split("|"))]))
+        out = list(ex.map(caught.marking(one), caught.left([m for m in MUTANTS if not ONLY or any(x in m[3] for x in ONLY.split("|"))])))
     for ok, want, fails, err in out:
         if not ok:
             print("沒抓到", want, fails[:4], err)

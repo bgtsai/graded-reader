@@ -17,6 +17,7 @@ import time
 import traceback
 
 sys.path[:0] = [str(pathlib.Path(__file__).resolve().parents[1]), str(pathlib.Path(__file__).parent)]
+import caught
 import fixtures as fx  # noqa: E402
 from graded_reader import bring, desktop, hand, join, lan, place, server as srv, vault, who  # noqa: E402
 from graded_reader.db import MIGRATIONS  # noqa: E402
@@ -553,7 +554,7 @@ if __name__ == "__main__":
         print(f"{len(BAD)} 項沒過" if BAD else "全部通過")
         sys.exit(bool(BAD))
     only = os.environ.get("ONLY", "")
-    for name, file, old, new in [("對照：什麼都沒壞", "graded_reader/join.py", "EVERY_S = 0.5", "EVERY_S = 0.5"), *MUTANTS]:
+    for name, file, old, new in caught.left([("對照：什麼都沒壞", "graded_reader/join.py", "EVERY_S = 0.5", "EVERY_S = 0.5"), *MUTANTS]):
         if only and not any(x in name for x in only.split("|")):
             continue
         with tempfile.TemporaryDirectory() as t:
@@ -563,6 +564,7 @@ if __name__ == "__main__":
             assert code.count(old) == 1, (name, code.count(old))
             f.write_text(code.replace(old, new), encoding="utf-8")
             r = subprocess.run([sys.executable, "tests/test_join.py", "--no-pages"], cwd=t, capture_output=True, text=True, timeout=300)
+            caught.mark((name, file, old, new), r.returncode)
             print(("對照通過" if r.returncode == 0 else "對照沒過！") if name.startswith("對照") else "抓到" if r.returncode else "沒抓到！", name, [x[5:45] for x in r.stdout.splitlines() if x.startswith("FAIL")][:2], flush=True)
             if name.startswith("對照") and r.returncode:
                 print(r.stdout[-800:], r.stderr[-800:])

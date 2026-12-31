@@ -15,6 +15,7 @@ import urllib.request
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1])
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT), str(HERE)]
+import caught
 import test_lanes as lanes  # noqa: E402
 from graded_reader import hand, helpers, vault  # noqa: E402
 from graded_reader.llm import ModelError  # noqa: E402
@@ -444,7 +445,7 @@ MUTANTS = [
 
 def mutate():
     missed = 0
-    for file, old, new, part, label in MUTANTS:
+    for file, old, new, part, label in caught.left(MUTANTS):
         if label is None:
             continue
         with tempfile.TemporaryDirectory() as t:
@@ -456,6 +457,7 @@ def mutate():
             p.write_text(code.replace(old, new), encoding="utf-8")
             out = subprocess.run([sys.executable, str(home / "tests" / "test_helpers.py")], capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PART": part, "GR_ROOT": str(home)}, timeout=300).stdout
         hit = any(line.startswith("FAIL") and any(x in line for x in label.split("|")) for line in out.splitlines())
+        caught.mark((file, old, new, part, label), hit)
         missed += not hit
         print(f"{'抓到' if hit else '沒抓到'}  {file} {old[:50]!r}" + ("" if hit else f"\n{out[-600:]}"), flush=True)
     print("反證全部抓到" if not missed else f"{missed} 個沒抓到")

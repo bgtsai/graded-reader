@@ -14,6 +14,7 @@ import time
 ROOT, HERE = pathlib.Path(__file__).resolve().parents[1], pathlib.Path(__file__).parent
 sys.path[:0] = [str(ROOT), str(HERE)]
 from fake_api import KEY, Api  # noqa: E402
+import caught
 import fixtures as fx  # noqa: E402
 import test_flow as tf  # noqa: E402
 from test_backend import Client  # noqa: E402
@@ -1032,12 +1033,13 @@ PAGE_MUTANTS = [
 
 def page_mutants():
     missed, only = [], [x for x in os.environ.get("ONLY", "").split("|") if x]
-    for m in PAGE_MUTANTS:
+    for m in caught.left(PAGE_MUTANTS, part=" 頁面"):
         if only and not any(x in (m[3] or "") for x in only):
             continue
         BAD.clear()
         page_run(tf.ENGINES[0], m)
         hit = any(m[3] in b for b in BAD) if m[3] else not BAD
+        caught.mark(m, hit)
         print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)
         if not hit:
             missed.append(m[3])
@@ -1057,7 +1059,7 @@ def page_run(name, mutant=None):
 
 def mutants():
     missed, only = [], [x for x in os.environ.get("ONLY", "").split("|") if x]
-    for file, old, new, want in MUTANTS:
+    for file, old, new, want in caught.left(MUTANTS):
         if only and not any(x in (want or "") for x in only):
             continue
         with tempfile.TemporaryDirectory() as t:
@@ -1071,6 +1073,7 @@ def mutants():
             r = subprocess.run([sys.executable, str(t / "tests/test_story.py"), "--no-pages"], capture_output=True, text=True, encoding="utf-8", cwd=t, timeout=200)
             fails = [x for x in r.stdout.splitlines() if x.startswith("FAIL")]
             hit = any(want in x for x in fails) if want else not fails and "全部通過" in r.stdout
+            caught.mark((file, old, new, want), hit)
             print("反證", "抓到" if hit else "沒抓到", want or "（沒有改壞）", "" if hit else (fails[:3] or r.stderr[-600:]), flush=True)
             if not hit:
                 missed.append(want)

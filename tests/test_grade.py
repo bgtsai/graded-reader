@@ -11,6 +11,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+import caught
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
@@ -223,7 +224,7 @@ MUTANTS = [
 
 def mutate():
     missed, only = 0, os.environ.get("ONLY", "")
-    for file, old, new, label in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split("@"))]:
+    for file, old, new, label in caught.left([m for m in MUTANTS if not only or any(x in m[1] for x in only.split("@"))]):
         with tempfile.TemporaryDirectory() as t:
             home = pathlib.Path(t) / "r"
             shutil.copytree(ROOT, home, ignore=shutil.ignore_patterns(".git", "__pycache__", "web-old"))
@@ -234,6 +235,7 @@ def mutate():
             out = subprocess.run([sys.executable, str(home / "tests" / "test_grade.py"), ENGINES[0]], capture_output=True, text=True, encoding="utf-8").stdout
         fails = [x for x in out.splitlines() if x.startswith("FAIL")]
         hit = any(label in x for x in fails) if label else "全部通過" in out
+        caught.mark((file, old, new, label), hit)
         missed += not hit
         print("反證", "抓到" if hit else "沒抓到", old[:60], "" if hit else fails[:3] or out[-200:], flush=True)
     return missed

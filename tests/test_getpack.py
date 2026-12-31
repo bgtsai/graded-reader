@@ -13,6 +13,7 @@ import zipfile
 
 ROOT, HERE = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1]), pathlib.Path(__file__).parent
 sys.path[:0] = [str(ROOT), str(HERE)]
+import caught
 import fixtures as fx  # noqa: E402
 from graded_reader import getpack, packs, quotes, server as srv  # noqa: E402
 from graded_reader.getpack import BadZip  # noqa: E402
@@ -207,7 +208,7 @@ MUTANTS = [
 
 def mutate():
     missed, only = 0, os.environ.get("ONLY", "")
-    for file, old, new, label in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|")) or m[3] is None]:
+    for file, old, new, label in caught.left([m for m in MUTANTS if not only or any(x in m[1] for x in only.split("|")) or m[3] is None]):
         with tempfile.TemporaryDirectory() as t:
             home = pathlib.Path(t) / "r"
             shutil.copytree(ROOT, home, ignore=shutil.ignore_patterns(".git", "__pycache__", "web-old"))
@@ -218,6 +219,7 @@ def mutate():
             r = subprocess.run([sys.executable, str(home / "tests/test_getpack.py"), "chromium", *([] if file.startswith("web") else ["--no-pages"])], env={**os.environ, "PYTHONIOENCODING": "utf-8"}, capture_output=True, text=True, encoding="utf-8", timeout=240)
             text = r.stdout + r.stderr
             good = r.returncode == 0 if label is None else any(label in x for x in text.splitlines() if "FAIL" in x)
+            caught.mark((file, old, new, label), good)
             missed += not good
             print(("抓到 " if label and good else "ok " if good else "沒抓到 ") + old.strip()[:60], flush=True)
             if not good:

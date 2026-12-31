@@ -11,6 +11,7 @@ import time
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(pathlib.Path(__file__).parent)]
 from PIL import Image, ImageChops  # noqa: E402
+import caught
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 import fixtures as fx  # noqa: E402
@@ -385,13 +386,14 @@ if __name__ == "__main__":
         if "--mutants" in sys.argv and not BAD:
             missed = 0
             only = os.environ.get("ONLY", "")
-            for m in [m for m in MUTANTS if not only or any(x in m[1] for x in only.split('|'))]:
+            for m in caught.left([m for m in MUTANTS if not only or any(x in m[1] for x in only.split('|'))]):
                 BAD.clear()
                 try:
                     engine(pw, m[4] if len(m) > 4 else ENGINES[0], f"http://127.0.0.1:{server.server_port}", app, book, m)
                 except Exception as e:  # noqa: BLE001
                     BAD.append(f"中斷 {e}"[:200])
                 hit = any(m[3] in b for b in BAD) if m[3] else not BAD
+                caught.mark(m, hit)
                 missed += not hit
                 print("反證", "抓到" if hit else "沒抓到", m[1][:60], "" if hit else BAD[:3], flush=True)
             BAD[:] = ["反證"] * missed

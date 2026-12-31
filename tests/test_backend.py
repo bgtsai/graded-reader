@@ -15,6 +15,7 @@ import time
 
 ROOT = pathlib.Path(os.environ.get("GR_ROOT") or pathlib.Path(__file__).resolve().parents[1])
 sys.path[:0] = [str(ROOT), str(pathlib.Path(__file__).parent)]
+import caught
 import fixtures as fx  # noqa: E402
 
 BAD = []
@@ -481,7 +482,7 @@ def mutants():
             return any(want in f for f in fails), want, fails, r.stderr[-300:]
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(2) as ex:
-        out = list(ex.map(one, MUTANTS))
+        out = list(ex.map(caught.marking(one), caught.left(MUTANTS)))
     for ok, want, fails, err in out:
         if not ok:
             print("沒抓到", want, fails[:4], err)
