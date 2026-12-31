@@ -129,8 +129,10 @@ def steps(c):
     top = pg.locator("dialog").last
     drop, back = (lambda k: top.get_by_role("button", name=f"刪掉做好的{k}", exact=True)), (lambda k: top.get_by_role("button", name=f"復原刪掉的{k}", exact=True))
     drop("改寫 B1").wait_for()
+    app.prep.run(a, False)  # 假的模型一下就做好幾段，先停著才看得到「還沒做」
     app.prep.choose(a, "pick", ["A2", "B1", "ZH"])
-    ok("沒有做好的：刪除鈕停用，寫原因", c.until("[...document.querySelectorAll('.r-drop')].some((x) => x.getAttribute('aria-label') === '刪掉做好的改寫 A2')", 5) and drop("改寫 A2").get_attribute("aria-disabled") == "true" and "沒有做好" in drop("改寫 A2").get_attribute("title"))
+    ok("沒有做好的：刪除鈕停用，寫原因", c.until("[...document.querySelectorAll('.r-drop')].some((x) => x.getAttribute('aria-label') === '刪掉做好的改寫 A2')", 5) and drop("改寫 A2").get_attribute("aria-disabled") == "true" and "沒有做好" in drop("改寫 A2").get_attribute("title"), (js("[...document.querySelectorAll('.r-drop')].map((x) => [x.getAttribute('aria-label'), x.getAttribute('aria-disabled'), x.title])"), app.prep.status()["detail"][a]["kinds"]))
+    app.prep.run(a, True)
     app.prep.choose(a, "auto", [])
     c.shot("1_before")
     drop("改寫 B1").focus()

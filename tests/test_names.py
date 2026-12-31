@@ -229,6 +229,7 @@ def steps(c):
     ok("改法文的：翻好的法文換掉，中文一個字都沒動", fx_until(lambda: french() == "Henri est venu.", 5) and chinese() == was and listed()["Harry"]["said"] == "哈利", (french(), listed()["Harry"]))
     pg.get_by_role("button", name="復原", exact=True).last.click()
     ok("復原也只動法文的", fx_until(lambda: french() == "Harry est venu.", 5) and chinese() == was, french())
+    c.until("document.querySelector('[data-name=Harry] input')?.value === ''")  # 畫面重畫完才打字，不然打的會被換掉
     line.fill("Henri")
     line.press("Enter")
     fx_until(lambda: french() == "Henri est venu.", 5)

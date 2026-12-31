@@ -48,7 +48,8 @@ def data(tmp):
             two = add(app, b)
             same = add(app, a)
             check("同一個檔只存一份", same == one and len(list((app.place.data / "books").glob("*.epub"))) == 2)
-            check("同一本書各讀各的", app.books.state(one) == {} and app.books.public(one)["position"] is None, app.books.state(one))
+            app.books.seed_all()   # 背景也會抄，先抄好才不會看運氣
+            check("同一本書各讀各的", app.books.state(one).keys() <= {"kept", "level", "versions", "sides", "alone"} and app.books.public(one)["position"] is None, app.books.state(one))
             app.books.set_state(one, {"position": {"cfi": "y", "fraction": 0.1}})
             app.books.set_bookmark(one, "n", {"cfi": "y"})
             check("單詞本各自一份：同一個字是兩筆", app.words.add({"word": "river", "sentence": "The river was quiet.", "book_id": one, "title": "Alpha"})["clicks"] == 1 and len(app.words.all()) == 1)

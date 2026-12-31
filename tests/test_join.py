@@ -219,6 +219,7 @@ def moving(tmp, nas=True):
     host, (app, server) = Host(tmp / "nas", nas), pc(tmp / "pc")
     try:
         a, b, c, mei = fill(app, tmp)
+        app.books.seed_everyone()   # 背景也會抄通用設定給書，先抄好再比
         before = {t: app.db.all(f"SELECT * FROM {t} ORDER BY 1") for t in ("book", "word", "person_book", "person_state", "source", "device")}
         ipad = host.device()
         host.app.settings.update({"folder_path": "/books"})
@@ -247,7 +248,7 @@ def moving(tmp, nas=True):
         kept = [p for p in h.place.data.iterdir() if p.name.startswith(place.ASIDE)]
         check("主機原本的那一份留著", len(kept) == 1 and (kept[0] / DB).exists() and (kept[0] / "books" / f"{old}.epub").exists(), kept)
         check("暫存的都清掉", not (h.place.data / bring.BOX).exists() and not (app.place.data / join.OUT).exists())
-        check("這台的一樣都沒少", before == {t: app.db.all(f"SELECT * FROM {t} ORDER BY 1") for t in before} and app.settings.get("library_path") == "D:\\Calibre")
+        check("這台的一樣都沒少", before == {t: app.db.all(f"SELECT * FROM {t} ORDER BY 1") for t in before} and app.settings.get("library_path") == "D:\\Calibre", [(t, [x for x in app.db.all(f"SELECT * FROM {t} ORDER BY 1") if x not in before[t]], [x for x in before[t] if x not in app.db.all(f"SELECT * FROM {t}")]) for t in before])
         app.join.move()
         check("搬過了再按：不會蓋掉", until(lambda: app.join.state == "error") and host.times == 1, app.join.message)
     finally:

@@ -44,6 +44,7 @@ def upgrade(c, books):
     def put(b, **kv):
         for k, v in kv.items():
             app.db.run("INSERT INTO book_state VALUES(?,?,?,1.0)", (b, k, json.dumps(v)))
+    seed, app.books.seed_all = app.books.seed_all, lambda: None  # 真的更新時，資料庫先升級、比過才開始抄；這裡程式開著，先擋住背景
     app.db.run("DELETE FROM person_state")
     app.settings.update({"levels": {"en": "B2"}})
     same, other, chosen, plain = books
@@ -61,6 +62,7 @@ def upgrade(c, books):
     ok("跟通用設定一樣的：當成沒改過", "level" not in st[0] and st[0]["position"] == {"cfi": "x"} and st[0]["level_was"] == "B2", st[0])
     ok("不一樣的：留著", st[1].get("level") == "C1", st[1])
     ok("選過的都在", {k: st[2][k] for k in ("level", "view")} == {"level": "B2", "view": "rewrite"} and {k: st[3][k] for k in ("level", "view")} == {"level": "B1", "view": "original"}, st[2:])
+    app.books.seed_all = seed
     app.books.seed_all()
     c.plainly({"levels": {"en": "A2"}})
     app.books.layer()
