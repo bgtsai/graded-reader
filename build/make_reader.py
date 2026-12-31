@@ -21,25 +21,21 @@ APP = [
     ("書籤", '= "__INITIAL_BOOKDATA__";', "= null;"),
     ("介面語言沒有另外選的", "const CWFM_UI_LANG_PREF = INITIAL_SETTINGS && (", "const CWFM_UI_LANG_PREF = false && ("),
     ("介面語言跟著母語", "((navigator.language || '').toLowerCase()", "((document.documentElement.lang || navigator.language || '').toLowerCase()"),
-    ("英文介面的冒號", "t('group_new_book') + '：' + labelText", "t('group_new_book') + (CWFM_LOCALE === 'zh' ? '：' : ': ') + labelText"),
     ("診斷紀錄關掉", "const CWFM_DEBUG = true;", "const CWFM_DEBUG = false;"),
     ("書檔網址", "const bookUrl = '/show/' + BOOK_ID + '/epub/file.epub';", "const bookUrl = '/api/books/' + BOOK_ID + '/file.epub';"),
     # 書檔就在這台電腦，不必在瀏覽器再存一份
     ("書檔不存快取", "cwfmBookCachePut(blob, etag, lastMod).catch(", "Promise.resolve().catch("),
     # 位置由 gm-set 事件存進小程式，沒有「雲端」那一份
     ("不送 Calibre-Web 的進度", "return st ? !!st.autoSyncEnabled : (INITIAL_SETTINGS ? INITIAL_SETTINGS.autoSyncEnabled !== false : true);", "return false;"),
-    ("沒有伺服器錯誤紀錄", "if (CWFM_API) {\n            beginGroup('group_errlog');", "if (false) {\n            beginGroup('group_errlog');"),
     # 第一次使用的排版預設：書是英文，字距不能照中文介面加寬
     ("英文書的排版預設", "const isZh = CWFM_LOCALE === 'zh';\n            const out = {", "const isZh = false;\n            const out = {"),
     # 工具列一直顯示時，字不能排到它下面：iPad 的 Safari 有分頁列，視窗比螢幕矮，照螢幕算的高度會排到工具列底下、第一行被蓋掉
     ("讓出工具列 1", "const targetHeight = Math.max(50, settings.targetContentHeightPx || 500);", "const targetHeight = Math.max(50, Math.min(settings.targetContentHeightPx || 500, window.__gr.room(settings.autoHideToolbar, totalHeight, settings.targetContentHeightPx || 500)));"),
     ("讓出工具列 2", "effectiveMarginPx = settings.topBottomPadding;", "effectiveMarginPx = Math.max(window.__gr.top(settings.autoHideToolbar, settings.topBottomPadding), settings.topBottomPadding);"),
     # 點擊區原本不能比箭頭窄，留白窄的時候就沒辦法不蓋到字；箭頭會跟著縮（read.css）
-    ("點擊區可以更窄", "const _tapZoneMinW = Math.ceil((_tapBmpW * 2) / 2) * 2;", "const _tapZoneMinW = window.__gr.NARROWEST;"),
     # 平板用手指點，點擊區裡的字查不到，所以第一次的寬度不能超過對照的左右邊距（48）
     ("平板的點擊區", "tapZoneWidthPx: CWFM_FIRST_RUN.sideReservePx });", "tapZoneWidthPx: kind === 'tablet' ? 45 : CWFM_FIRST_RUN.sideReservePx });"),
     # 翻頁區的色塊與翻頁時的箭頭是兩件事，各自開關；只有關掉「點左右兩側翻頁」時兩個都沒有作用（使用者定）
-    ("箭頭不跟色塊綁在一起 1", "const animDisabled = scrolledMode || tapVisibleOn;", "const animDisabled = scrolledMode || !tapZoneEnabledCheckbox.checked;"),
     ("箭頭不跟色塊綁在一起 2", "if (tapZone?.classList.contains('cwfm-tap-visible')) return;", "if (!settings.tapZoneEnabled) return;"),
     ("箭頭的畫布跟著視窗換大小", "        if (cwfmPageAnimCanvas) return;\n", "        if (cwfmPageAnimCanvas?.style.width === window.innerWidth + 'px' && cwfmPageAnimCanvas.style.height === window.innerHeight + 'px') return;\n        cwfmPageAnimCanvas?.remove();\n"),
     # 箭頭看的是內文旁邊的留白，跟點擊區多寬無關（使用者定）。原本停在點擊區中央偏外 20 單位（畫布是算上滑動的距離置中的）
@@ -51,21 +47,13 @@ APP = [
     # 照螢幕寬算，平板會到 290%，使用者在 iPad 上看是太大
     ("平板的字級", "out.fontSize = Math.max(70,", "out.fontSize = kind === 'tablet' ? 180 : Math.max(70,"),
     # 這裡用不到的介面：沒有雲端進度、教學講的是 mod 的功能、關於寫的是 Docker
-    ("不要雲端開關 頭", "const autoSyncCheckbox = addCheckboxField(", "if (false) { const autoSyncCheckbox = addCheckboxField("),
-    ("不要雲端開關 尾", "cloudFirstCheckbox.closest('.cwfm-field').appendChild(hint);\n        }", "cloudFirstCheckbox.closest('.cwfm-field').appendChild(hint);\n        } }"),
-    ("不要教學分組", "{\n            beginGroup('group_tutorial');", "if (false) {\n            beginGroup('group_tutorial');"),
     ("不自動開始教學", "if (!noTut && ", "if (false && "),
-    ("關於：版本", "row(t('about_version'), ", "row(CWFM_LOCALE === 'zh' ? '閱讀器版本' : 'Reader version', "),
-    ("關於：安裝方式", "row(t('about_install'), isDocker ? 'Docker' : t('about_tm_script'));", ""),
-    ("關於：說明頁", "'https://github.com/bgtsai/calibre-web-foliate-docker'", "'https://github.com/bgtsai/graded-reader'"),
     # 閱讀器自己只有中文與英文：照母語換掉的寫在 web/reader/said.js，沒寫的照它原本的
     ("閱讀器的話照母語", "return T[key] !== undefined ? T[key] : key;", "return window.__gr?.said?.[key] ?? (T[key] !== undefined ? T[key] : key);"),
     ("括號 1", "+ '（' + t('bm_placeholder_name') + '）';", "+ window.__gr.said.wrap(t('bm_placeholder_name'));"),
-    ("可以選的籤片", "chip.className = 'cwfm-keychip' + (opts.extraClass", "chip.className = 'cwfm-keychip' + (opts.onSelect ? ' cwfm-keychip-option' : '') + (opts.extraClass"),
     ("匯出走我們自己的視窗", "exportBtn.addEventListener('click', () => cwfmExportDialog());", "exportBtn.addEventListener('click', () => window.__gr.exportStudy());"),
     ("括號 2", "t('export_format') + '（' + list.length + '）';", "t('export_format') + window.__gr.said.wrap(list.length);"),
     ("括號 3", "+ '（' + r.subitems.length + '）';", "+ window.__gr.said.wrap(r.subitems.length);"),
-    ("設定檔改過沒有 1", "const js = JSON.stringify(snap);", "const js = window.__gr.type.key(snap);"),
     ("設定檔改過沒有 2", "cwfmBookTrack.baseline = JSON.stringify(values);", "cwfmBookTrack.baseline = window.__gr.type.key(values);"),
     ("翻頁鈕的名稱 1", "'aria-label', 'Previous page'", "'aria-label', window.__gr.said.page_prev"),
     ("翻頁鈕的名稱 2", "'aria-label', 'Next page'", "'aria-label', window.__gr.said.page_next"),
@@ -73,7 +61,6 @@ APP = [
     ("排版四組：設定檔的欄位", "'fontFamily', 'fontSize', 'letterSpacing', 'lineSpacing', 'justify',\n        'hyphenate', 'disableLigatures', 'convertS2T', 'themeName'", "'grType', 'themeName'"),
     ("排版四組：內建值", "        return cwfmThemeSnapshot(base);\n", "        window.__gr.type.fresh(base);\n        return cwfmThemeSnapshot(base);\n"),
     ("排版四組：搬舊設定", "            cwfmApplyBookSettings(parsed);\n", "            window.__gr.type.migrate(parsed);\n            cwfmApplyBookSettings(parsed);\n"),
-    ("排版四組：打開面板", "    function buildSettingsPanel() {\n        const settings = loadSettings();\n", "    function buildSettingsPanel() {\n        const settings = loadSettings();\n        window.__gr.type.load(settings);\n"),
     ("排版四組：存檔", "        if (!cwfmBookTrack.ready) return settings;\n", "        if (!cwfmBookTrack.ready) return settings;\n        window.__gr.type.sync(settings);\n"),
     ("排版四組：套用", "    function applySettings(settings) {\n", "    function applySettings(settings) {\n        window.__gr.type.sync(settings);\n"),
     ("排版四組：樣式", "view.renderer.setStyles?.(getTypographyCSS(settings));", "view.renderer.setStyles?.(window.__gr.type.css(settings, getTypographyCSS));\n            document.dispatchEvent(new CustomEvent('gr:styled'));"),
@@ -81,27 +68,9 @@ APP = [
     ("排版四組：上傳的字型", "    async function cwfmRefreshActiveFontFace(settings) {\n",
      "    async function cwfmRefreshActiveFontFace(settings) {\n        const faces = await window.__gr.type.faces(settings, cwfmLoadFontBlob, CWFM_FONT_MIME);\n"
      "        if (faces !== cwfmActiveFontFaceCSS) { cwfmActiveFontFaceCSS = faces; applySettings(settings); }\n        return;\n"),
-    ("內建的字型", "                    onSelect: () => selectFont(''),\n                }));\n",
-     "                    onSelect: () => selectFont(''),\n                }));\n"
-     "                window.__gr.type.builtin.forEach(({ name }) => wrap.appendChild(cwfmBuildChip(name, { extraClass: 'cwfm-keychip-builtin' + (settings.fontFamily === name ? ' cwfm-keychip-selected' : ''), onSelect: () => selectFont(name) })));\n"),
     # 設定面板：閱讀器照原本的樣子做好全部控制項，再由 web/reader/panel.js 搬進新的分類。分類的名稱也在那裡
-    ("設定面板：控制項寫上是哪個設定", "        beginGroup('group_theme');\n",
-     "        const grKeyed = (make) => (...a) => { const made = make(...a); panelTarget.lastElementChild.dataset.setting = a[1]; return made; };\n"
-     "        addRangeField = grKeyed(addRangeField); addNumberField = grKeyed(addNumberField); addCheckboxField = grKeyed(addCheckboxField); addSelectField = grKeyed(addSelectField);\n"
-     "        beginGroup('group_theme');\n"),
-    ("設定面板：分隔線", "CWFM_SEC_SEP_AFTER = ['group_theme', 'group_layout', 'group_keybindings'];", "CWFM_SEC_SEP_AFTER = window.__gr.panel.LINES;"),
-    ("設定面板：分類的名稱 1", "heading.textContent = t(key);", "heading.textContent = window.__gr.panel.nameOf(key) ?? t(key);"),
-    ("設定面板：分類的名稱 2", "item.appendChild(document.createTextNode(t(key)));", "item.appendChild(document.createTextNode(window.__gr.panel.nameOf(key) ?? t(key)));"),
     # 匯入設定時新增的設定檔可能只有幾格（web/reader/share.js）：沒寫的照內建的，不然會留著上一本書的
     ("設定檔沒寫的照內建的", "return cwfmFindThemeByRef(settings, ref)?.values || cwfmBuiltinProfileValues('text');", "return { ...cwfmBuiltinProfileValues('text'), ...cwfmFindThemeByRef(settings, ref)?.values };"),
-    ("設定面板：重新分類", "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版",
-     "        window.__gr.panel.arrange({ panel, nav: secNav, wrap: fieldsWrap, sections, settings, select: selectSection,\n"
-     "            begin: (key) => { beginGroup(key); return panelTarget; }, reread: () => panelRefreshers.forEach((fn) => fn()),\n"
-     "            apply: () => { saveSettings(settings); applySettings(settings); }, fresh: () => cwfmBuiltinProfileValues('text').grType,\n"
-     # 現在用的設定檔有哪些值：測試拿來對每一項都分到了沒（tests/test_share.py）
-     "            profile: { values: () => { window.__gr.type.sync(settings); return cwfmThemeSnapshot(settings); } },\n"
-     "            ruler: { show: cwfmSliderMagnify, jump: cwfmSliderJumpTo, peek: cwfmPanelPeek } });\n"
-     "        document.body.appendChild(panel);\n\n        // v1.93.0：二級面板取代分欄排版"),
     ("狀態面板開著不收工具列", "if (cwfmAutoHideHoveringBar) return;", "if (cwfmAutoHideHoveringBar || window.__gr.held() || document.querySelector('.read-pop:not([hidden])')) return;"),
     # 手指還按著（例如拖進度條）就不收，放開後重新數（web/reader/hold.js）
     ("按著不收工具列", "            if (!bar) return;\n            // [cwfm] 只認真正的滑鼠", "            if (!bar) return;\n            window.__gr.watchHold(bar, cwfmScheduleAutoHide);\n            // [cwfm] 只認真正的滑鼠"),
@@ -147,6 +116,36 @@ BUNDLE = [
 ]
 
 
+# 設定面板整個是我們自己的（web/reader/panel.js 的 build()）：閱讀器只給設定的物件、存與套用的做法
+PANEL = """    function buildSettingsPanel() {
+        const settings = loadSettings();
+        window.__gr.type.load(settings);
+        const values = (ref) => (ref.startsWith('theme:') ? cwfmFindThemeByRef(settings, ref)?.values : cwfmBuiltinProfileValues(ref.slice(8))) ?? cwfmBuiltinProfileValues('text');
+        const panel = window.__gr.panel.build({
+            settings, version: CWFM_VERSION, room: view.renderer.getBoundingClientRect(), narrowest: window.__gr.NARROWEST, close: closeAllPanels, combo: formatKeyCombo,
+            keep: () => saveSettings(settings), apply: () => { saveSettings(settings); applySettings(settings); }, fresh: () => cwfmBuiltinProfileValues('text').grType,
+            values: () => { window.__gr.type.sync(settings); return cwfmThemeSnapshot(settings); }, // 現在用的設定檔有哪些值（tests/test_share.py 也用）
+            bookDirection: () => window.__cwfm.imgBook?.origDir, onMove: (fn) => view.addEventListener('relocate', fn), blank: { front: () => !!cwfmBookState.frontInsert },
+            colors: { fill: (name) => cwfmFillColorTheme(settings, name), of: cwfmPresetColors, auto: () => cwfmAutoTextColorHex(settings) },
+            fonts: { read: cwfmParseUploadedFontNames, keep: cwfmSaveFontBlob },
+            profiles: { ref: () => cwfmBookTrack.ref, values, use: (ref) => cwfmActivateProfile(settings, ref), add: (name) => cwfmSaveCurrentAsTheme(settings, name), drop: (id) => cwfmDeleteTheme(settings, id), fresh: (kind) => cwfmNewBookRef(settings, kind),
+                adjusted: () => cwfmProfAdjusted(settings), begin: () => cwfmProfMarkStart(settings), end: () => { cwfmProfStart = null; }, back: () => cwfmRestoreProfileSession(settings) },
+        });
+        document.body.appendChild(panel);
+        applySettings(settings);
+        return panel;
+    }
+"""
+
+
+def replace_function(text, name, following, new):
+    """從 function name 到 function following 之前，整段換掉。"""
+    a, b = f"    function {name}(", f"    function {following}("
+    if text.count(a) != 1 or text.count(b) != 1 or text.index(a) > text.index(b):
+        sys.exit(f"閱讀器的 {name} 或 {following} 改了位置")
+    return text[:text.index(a)] + new + text[text.index(b):]
+
+
 def replace_once(text, label, old, new):
     n = text.count(old)
     if n != 1:
@@ -161,6 +160,7 @@ def build(mod, out=OUT):
     version = next(m[1] for m in (re.match(r"// @version\s+(\S+)", line) for line in head) if m)
     for label, old, new in BUNDLE:
         bundle = replace_once(bundle, label, old, new)
+    app = replace_function(app, "buildSettingsPanel", "buildTOCPanel", PANEL)
     for label, old, new in APP:
         app = replace_once(app, label, old, new)
     # 設定檔改過沒有：四處都比同一串，用到才自動補上的排版不算改過（type.js 的 key()）

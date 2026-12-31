@@ -1,11 +1,14 @@
-// 閱讀頁的設定面板：分類、單頁／對照與西文／中日韓的切換、搜尋。
-// 閱讀器先照它原本的分組做好全部控制項，arrange() 把它們搬進這裡的分類；我們自己的設定由 setup.js 填進同一批分類。
+// 閱讀頁的設定面板：分類、單頁／對照與語言的切換、搜尋，以及閱讀器的設定（字型、版面、顏色、翻頁、快速鍵、設定檔）。
+// 控制項全部是設計系統的元件，不用閱讀器自己畫的；閱讀器只給 mod（make_reader.py 的 buildSettingsPanel）：設定的物件、存、套用。改寫、查字這些由 setup.js 填進同一批分類。
 // 分類照「使用者想改什麼」分，不照程式分。怎麼決定的、每個想法該去哪一類，寫在 docs/設定分類.md，tests/test_panel.py 照那份檢查。
-import { btn, el, seg } from '/ui/gr-ui.js';
+import { btn, el, seg, setOff, sides, stepper, toggle } from '/ui/gr-ui.js';
+import { askName, finder, ink, kits, pointOut, settingsIn, side, slider, sure, tags } from '/ui/gr-form.js';
 import { tr } from '/ui/text.js';
 import { HOME } from '../hanzi.js';
 import { langName } from '../two.js';
-import { type } from './type.js';
+import { dropFont, fontOf, keepFont } from './fonts.js';
+import { keyName } from './labels.js';
+import { BUILTIN, type } from './type.js';
 
 const NAMES = {
   gr_text: tr`文字`, gr_layout: tr`版面`, gr_color: tr`顏色`,
@@ -13,7 +16,7 @@ const NAMES = {
   gr_simple: tr`改寫與翻譯`, gr_words: tr`查字`,
   gr_profile: tr`設定檔`, gr_more: tr`關於`,
 };
-export const LINES = ['gr_color', 'gr_keys', 'gr_words'];
+const LINES = new Set(['gr_color', 'gr_keys', 'gr_words']); // 這幾類後面有一條線
 export const MODE = { single: tr`單頁`, compare: tr`對照` };
 export const LANG = { en: tr`西文`, zh: tr`中日韓` }; // 字型照文字分，不照哪一種語言分
 /** 閱讀器原本的名稱把說明也塞在裡面、又偏術語：改成短的名稱，說明放在下面。 */
@@ -44,100 +47,350 @@ export const nameOf = (key) => NAMES[key];
 /** 一個設定在畫面上的名稱，不帶單位。 */
 export const titleOf = (key) => RENAME[key][0].replace(/\s*\([^)]*\)$/, '');
 
-const textOf = (e) => e.textContent.replace(/\s+/g, ' ').trim();
+const SAMPLE = { zh: '桃樂絲', ja: 'ドロシー', ko: '도로시' }, WEST = 'Dorothy';
+const FONT_KINDS = ['ttf', 'otf', 'woff'], FONT_MAX = 200 * 1024 * 1024;
+
+/** 閱讀器替它自己的控制項寫的樣子（輸入框加框線、名稱變小字）會蓋到我們的元件，整條拿掉。 */
+const OLD = /\.cwfm-(?:panel (?:input|select|label|textarea|button|\.)|settings-panel|panel-body|sec-|group|field|keychip|keylist|stepper|slider|color-|switch|checkbox|row|value-input|mag|cp-|newbook|prof|subhead|about|errlog|tut)/;
+function dropOld() {
+  for (const sheet of document.styleSheets) {
+    if (sheet.href) continue;
+    const clean = (list, owner) => { for (let i = list.length - 1; i >= 0; i--) { const r = list[i]; if (r.selectorText ? r.selectorText.split(',').every((x) => OLD.test(x)) : false) owner.deleteRule(i); else if (r.cssRules?.length && r.media) clean(r.cssRules, r); } };
+    clean(sheet.cssRules, sheet);
+  }
+}
 
 export class Panel {
-  LINES = LINES;
-  nameOf = nameOf;
   LANG = LANG;
   boxes = {};     // 分類 → 給 setup.js 放東西的地方
   nodes = [];     // 要跟著深淺色的
+  rows = {};      // 設定的代號 → 控制項 { set, off }
+  redraw = [];    // 設定從別處變了要重畫的
   flow = null;    // 改寫接上之後才有
   onOpen = [];
 
-  arrange(ctx) {
-    Object.assign(this, ctx);
-    const { sections, nav, wrap, begin } = ctx, old = sections.splice(0);
-    const from = Object.fromEntries(old.map(({ key, group }) => [key, group.querySelector('.cwfm-group-body')]));
-    nav.replaceChildren();
-    for (const { group } of old) group.remove();
-    const to = {};
-    for (const key of Object.keys(NAMES)) to[key] = begin(key);
-    const own = (key, where = 'append') => { const n = el('div', 'gr read-set'); to[key][where](n); this.nodes.push(n); return n; };
-    const move = (key, ...what) => { for (const x of what) to[key].append(...(typeof x === 'string' ? [...from[x].childNodes] : [x])); };
-    const field = (name) => { const f = wrapOf(from, name); if (!f) throw new Error(`設定面板找不到 ${name}`); return f; };
+  /** 閱讀器叫這個拿面板。mod 是閱讀器那邊要用的東西，見 make_reader.py。 */
+  build(mod) {
+    const { settings: s } = mod;
+    dropOld();
+    Object.assign(this, { mod, settings: s, apply: mod.apply, profile: { values: mod.values }, fresh: mod.fresh });
+    const { node, head } = side(tr`閱讀設定`, 'right', mod.close);
+    this.panel = this.wrap = node;
+    node.classList.add('cwfm-panel', 'cwfm-settings-panel'); // 閱讀器用這兩個名稱開關面板
+    node.dataset.cwfmOwned = 'true';
+    this.nodes.push(node);
+    this.again = btn(tr`還原這次`, () => { mod.profiles.back(); }, { wide: true });
+    this.again.title = tr`回到打開面板時的樣子`;
+    head.lastChild.before(this.again);
+    this.sides = sides({ node }, Object.entries(NAMES).flatMap(([k, name]) => (LINES.has(k) ? [[k, name], null] : [[k, name]])), 'gr_text');
+    this.find = finder(this.sides.nav, tr`找設定`, () => this.items());
+    const to = Object.fromEntries(Object.keys(NAMES).map((k) => [k, this.sides.pane(k)]));
+    const box = (key, title) => { const b = el('div', to[key].children.length ? 'gr-sec' : ''); if (title) b.append(el('h4', 'gr-t-sec', title)); to[key].append(b); return b; };
+    const own = (key) => { const b = el('div'); to[key].append(b); return b; };
+    const wide = () => { const n = el('div'); (this.wide ??= []).push(n); return n; };
 
     // ---- 文字 ----
-    ctx.panel.classList.add('gr-dress');
-    this.nodes.push(ctx.panel);
-    this.rename(from);
-    // 左右點擊區蓋到字的提醒：調寬度的地方、調單頁留白的地方各一個（對照的在 boxes.compare），內容由 setup.js 填
-    this.wide = ['tapZoneWidthPx', 'horizontalSizeMode'].map((name) => { const n = el('div', 'gr read-set'); field(name).after(n); this.nodes.push(n); return n; });
     const top = own('gr_text');
     this.boxes.sets = own('gr_text');
-    move('gr_text', 'group_font', 'group_typography');
-    this.convert = el('div', 'read-convert');
-    this.convert.append(this.boxes.convert = el('div', 'gr read-set'));
-    this.nodes.push(this.boxes.convert);
-    for (const gone of ['group_convert', 'group_language']) from[gone].replaceChildren(); // 簡繁是我們自己的設定；介面語言跟著母語，不另外選
-    to.gr_text.append(this.convert);
+    this.fonts(box('gr_text', tr`字型`));
+    const look = box('gr_text', tr`大小與間距`);
+    this.slide(look, 'fontSize', { min: 70, max: 300, step: 5, usual: 100 });
+    this.slide(look, 'letterSpacing', { min: -0.05, max: 0.5, step: 0.01, usual: 0 });
+    this.slide(look, 'lineSpacing', { min: 1, max: 5, step: 0.1, usual: 1.5 });
+    for (const k of ['justify', 'hyphenate', 'disableLigatures']) this.onOff(look, k);
+    this.convert = this.boxes.convert = box('gr_text');
     this.boxes.textEnd = own('gr_text');
 
     // ---- 版面 ----
-    const flowField = field('flow'), sheet = own('gr_layout');
-    this.single = el('div');
-    this.single.append(...[...from.group_layout.childNodes].filter((n) => n !== flowField));
-    const blank = el('div', 'gr read-set');
-    this.nodes.push(blank);
-    blank.append(this.link(tr`改成往下捲`, tr`翻頁`, 'gr_turn', 'flow'), el('h4', 'gr-t-sec read-part', tr`補空白頁`));
-    this.single.append(blank, ...from.group_page_insert.childNodes);
-    this.boxes.compare = el('div', 'gr read-set');
-    this.nodes.push(this.boxes.compare);
-    to.gr_layout.append(this.single, this.boxes.compare);
+    const sheet = own('gr_layout');
+    this.single = own('gr_layout');
+    const part = (title) => { const b = el('div', this.single.children.length ? 'gr-sec' : ''); b.append(el('h4', 'gr-t-sec', title)); this.single.append(b); return b; };
+    const { width, height } = mod.room, half = (n) => Math.max(20, Math.floor(n / 2)), whole = (n) => Math.max(50, Math.floor(n));
+    const across = part(tr`左右`), down = part(tr`上下`), cols = part(tr`分欄`);
+    this.sized(across, 'horizontalSizeMode', ['leftRightPadding', { min: 0, max: half(width) }], ['targetContentWidthPx', { min: 50, max: whole(width) }]);
+    across.append(wide());
+    this.sized(down, 'verticalSizeMode', ['topBottomPadding', { min: 0, max: half(height) }], ['targetContentHeightPx', { min: 50, max: whole(height) }]);
+    this.count(cols, 'maxColumnCount', { min: 1, max: 4 });
+    this.slide(cols, 'columnGapPx', { min: 0, max: 200, usual: 48 });
+    cols.append(this.link(tr`改成往下捲`, tr`翻頁`, 'gr_turn', 'flow'));
+    this.blank(part(tr`補空白頁`));
+    this.boxes.compare = own('gr_layout');
 
-    // ---- 其他分類 ----
-    move('gr_color', 'group_color');
+    // ---- 顏色 ----
+    this.schemes(box('gr_color', tr`配色`));
+    const paint = box('gr_color', tr`自己選`);
+    for (const k of ['customTextColor', 'customBackgroundColor']) this.colour(paint, k, `${k}Enabled`);
     this.boxes.colorEnd = own('gr_color');
-    move('gr_turn', flowField, 'group_page_turn', field('pageFlipDebounceMs'));
-    own('gr_show').append(this.link(tr`左右點擊區`, tr`翻頁`, 'gr_turn', 'tapZoneVisible'));
-    move('gr_show', field('autoHideToolbar'), field('cursorAutoHideEnabled'), field('cursorAutoHideDelaySeconds'), field('showBookmarkHighlights'));
-    move('gr_keys', 'group_keybindings');
-    this.boxes.keys = own('gr_keys');
-    this.boxes.simple = own('gr_simple');
-    this.boxes.words = own('gr_words');
-    move('gr_profile', 'group_theme');
+
+    // ---- 翻頁 ----
+    const turn = box('gr_turn'), zone = box('gr_turn', tr`左右點擊區`);
+    this.choose(turn, 'flow', [['paginated', tr`一頁一頁`], ['scrolled', tr`往下捲`]]);
+    this.choose(turn, 'pageDirection', [['ltr', tr`往左翻`], ['rtl', tr`往右翻`]], tr`翻頁方向`);
+    this.dirNote = el('div', 'gr-sm');
+    turn.append(this.dirNote);
+    for (const k of ['preferBookDirection', 'reverseTapZones', 'preciseAnchorAlign']) this.onOff(turn, k);
+    this.count(turn, 'pageFlipDebounceMs', { min: 0, max: 3000, step: 50 });
+    this.onOff(zone, 'tapZoneEnabled');
+    this.slide(zone, 'tapZoneWidthPx', { min: mod.narrowest, max: Math.floor(innerWidth / 2), step: 5 });
+    zone.append(wide());
+    this.onOff(zone, 'tapZoneVisible');
+    this.colour(zone, 'pageFlipAnimColor', 'pageFlipAnimEnabled', mod.colors.auto);
+
+    // ---- 顯示與隱藏 ----
+    const show = box('gr_show');
+    show.append(this.link(tr`左右點擊區`, tr`翻頁`, 'gr_turn', 'tapZoneVisible'));
+    this.onOff(show, 'autoHideToolbar');
+    this.onOff(show, 'cursorAutoHideEnabled');
+    this.count(show, 'cursorAutoHideDelaySeconds', { min: 1, max: 30 });
+    this.onOff(show, 'showBookmarkHighlights');
+
+    // ---- 快速鍵、改寫、查字、設定檔、關於 ----
+    this.keys(box('gr_keys', tr`翻頁與書籤`));
+    for (const [name, key] of [['keys', 'gr_keys'], ['simple', 'gr_simple'], ['words', 'gr_words']]) this.boxes[name] = own(key);
+    this.profiles(box('gr_profile', tr`用哪一個設定檔`));
     this.boxes.profile = own('gr_profile');
     this.boxes.about = own('gr_more');
-    move('gr_more', 'group_reading_behavior', 'group_about');
+    const more = box('gr_more', tr`閱讀器`), clear = btn(tr`清除`, async () => { if (await sure(tr`清除跳轉紀錄`, tr`這本書的〔上一個位置〕〔下一個位置〕會清空，不能復原。閱讀位置和書籤不受影響。`, tr`清除`)) window.__cwfm.clearNavHistory?.(); });
+    this.row(more, tr`這本書的跳轉紀錄`, clear);
+    this.row(more, tr`閱讀器版本`, el('span', 'gr-sm', `v${mod.version}`));
     this.boxes.moreTop = own('gr_more');
-    const left = Object.entries(from).filter(([, b]) => [...b.children].length);
-    if (left.length) console.error('[gr] 這些設定沒有搬到新的分類', left.map(([k]) => k));
 
     this.heads(top, sheet);
-    this.searchBox();
-    const { onSettingsPanelOpen: open } = window.__cwfm;
-    window.__cwfm.onSettingsPanelOpen = () => { open(); this.opened(); };
+    Object.assign(window.__cwfm, {
+      onSettingsPanelOpen: () => { mod.profiles.begin(); this.opened(); },
+      onSettingsPanelClose: () => { mod.profiles.end(); this.changed(); },
+      refreshSettingsPanel: () => this.reread(),
+      refreshProfileUI: () => this.changed(),
+      pageFlipAnimRefresh: () => this.rows.pageFlipAnimColor.set(s.pageFlipAnimColor),
+    });
+    window.__cwfmRefreshColorUI = () => this.reread();
+    node.addEventListener('gr:pick', () => this.changed());
     this.pick(this.seen());
+    this.reread();
+    return node;
   }
 
-  rename(from) {
-    const colors = [...from.group_color.querySelectorAll('.cwfm-field')].slice(-2), sizes = [...from.group_layout.querySelectorAll('.cwfm-field-boxed')];
-    from.group_font.querySelector('.cwfm-field').dataset.setting = 'font';
-    from.group_color.querySelector('.cwfm-field').dataset.setting = 'scheme';
-    [colors[0].dataset.setting, colors[1].dataset.setting] = ['customTextColor', 'customBackgroundColor'];
-    [sizes[0].dataset.setting, sizes[1].dataset.setting, sizes[2].dataset.setting] = ['horizontalSizeMode', 'verticalSizeMode', 'columns'];
-    from.group_page_turn.querySelector('.cwfm-color-control-wrap').closest('.cwfm-field').dataset.setting = 'pageFlipAnimColor';
-    for (const [name, [title, hint]] of Object.entries(RENAME)) {
-      const f = wrapOf(from, name), label = f?.querySelector('label');
-      if (!label) { console.error('[gr] 設定面板找不到', name); continue; }
-      label.textContent = title;
-      if (!hint) continue;
-      f.querySelector('.cwfm-field-hint')?.remove();
-      f.append(el('div', 'cwfm-field-hint read-hint', hint));
+  // ---- 一列一項 ----
+  row(parent, name, control, code) {
+    const r = el('div', 'gr-row');
+    if (code) r.dataset.setting = code;
+    r.append(el('span', '', name), ...[control].flat());
+    parent.append(r);
+    if (code && RENAME[code]?.[1]) parent.append(el('div', 'gr-sm', RENAME[code][1]));
+    return r;
+  }
+  /** 改了一項：存、套用、該停用的停用。 */
+  put(key, v) {
+    this.settings[key] = v;
+    if (key === 'flow' && v === 'scrolled' && this.settings.verticalSizeMode === 'content') this.settings.verticalSizeMode = 'margin'; // 往下捲沒有「一頁多高」
+    this.mod.keep();
+    this.apply();
+    this.locks();
+  }
+  keep(key, control) { this.rows[key] = control; return control; }
+  slide(parent, key, how) { const c = this.keep(key, slider(how, this.settings[key], (v) => this.put(key, v), titleOf(key))); this.row(parent, RENAME[key][0], c.nodes, key).classList.add('gr-slide'); }
+  count(parent, key, how) { const c = this.keep(key, stepper(how, this.settings[key], (v) => this.put(key, v), titleOf(key))); this.row(parent, RENAME[key][0], c.node, key); }
+  onOff(parent, key) { const c = this.keep(key, toggle(this.settings[key] !== false && !!this.settings[key], (v) => this.put(key, v), titleOf(key))); this.row(parent, RENAME[key][0], c.node, key); }
+  choose(parent, key, options, name = RENAME[key][0]) { const c = this.keep(key, seg(options, this.settings[key], (v) => this.put(key, v))); c.node.setAttribute('aria-label', name); this.row(parent, name, c.node, key); }
+  /** 左右、上下各一塊：先選留白固定還是文字區固定，下面換成對應的那一支滑桿。 */
+  sized(parent, key, margin, content) {
+    const c = seg([['margin', tr`留白固定`], ['content', tr`文字區固定`]], this.settings[key], (v) => { this.put(key, v); show(); });
+    c.node.classList.add('gr-full');
+    c.node.dataset.setting = key;
+    c.node.setAttribute('aria-label', titleOf(key));
+    parent.append(c.node);
+    for (const [k, how] of [margin, content]) this.slide(parent, k, how);
+    const rows = [margin, content].map(([k]) => parent.querySelector(`[data-setting="${k}"]`)), show = () => rows.forEach((r, i) => { r.hidden = (this.settings[key] === 'content') !== !!i; });
+    this.keep(key, { ...c, set: (v) => { c.set(v); show(); } });
+  }
+  colour(parent, key, on, auto) {
+    const { settings: s } = this, sw = this.keep(on, toggle(!!s[on], (v) => { s[on] = v; this.touched(key); this.put(on, v); }, titleOf(key)));
+    this.row(parent, RENAME[key][0], sw.node, key);
+    const mode = { get now() { return s.colorPickerModeByKey?.[key]; }, keep: (m) => { (s.colorPickerModeByKey ??= {})[key] = m; this.mod.keep(); } };
+    const c = this.keep(key, ink(s[key], (v) => { this.touched(key); this.put(key, v); }, titleOf(key), { mode, auto, onPreview: (v) => { s[key] = v; this.apply(); } }));
+    parent.append(c.node);
+  }
+  /** 自己動過顏色，就不再是原本那一套配色。 */
+  touched(key) { if (key !== 'pageFlipAnimColor') this.settings.activeColorTheme = null; }
+  /** 現在沒有作用的停用，不藏起來。 */
+  locks() {
+    const { settings: s, rows } = this, scroll = s.flow === 'scrolled', one = tr`往下捲的時候只有一欄`, still = tr`往下捲的時候沒有作用`, noZone = scroll || !s.tapZoneEnabled, why = scroll ? still : tr`先打開「點左右兩側翻頁」`;
+    rows.maxColumnCount.off(scroll, one);
+    rows.columnGapPx.off(scroll || s.maxColumnCount <= 1, scroll ? one : tr`兩欄以上才有間距`);
+    setOff(rows.verticalSizeMode.button('content'), scroll, still);
+    rows.verticalSizeMode.set(s.verticalSizeMode);
+    rows.tapZoneEnabled.off(scroll, still);
+    for (const k of ['tapZoneWidthPx', 'tapZoneVisible', 'pageFlipAnimEnabled']) rows[k].off(noZone, why);
+    rows.pageFlipAnimColor.off(noZone || !s.pageFlipAnimEnabled);
+    for (const k of ['customTextColor', 'customBackgroundColor']) rows[k].off(!s[`${k}Enabled`]);
+    rows.cursorAutoHideDelaySeconds.off(!s.cursorAutoHideEnabled, tr`先打開「滑鼠不動時藏起游標」`);
+    const book = this.mod.bookDirection(), told = { ltr: tr`往左翻`, rtl: tr`往右翻` }, fixed = !!book && s.preferBookDirection !== false;
+    rows.pageDirection.set(fixed ? book : s.pageDirection === 'rtl' ? 'rtl' : 'ltr');
+    rows.pageDirection.off(fixed, tr`照書標示的方向`);
+    this.dirNote.textContent = book ? tr`這本書標示的是${told[book]}。` : tr`這本書沒有標示翻頁方向。`;
+  }
+  /** 設定從別處變了（換設定檔、換排版的那一套）：全部重新畫。 */
+  reread() {
+    for (const [k, c] of Object.entries(this.rows)) if (this.settings[k] !== undefined) c.set(this.settings[k]);
+    for (const fn of this.redraw) fn();
+    this.locks();
+    this.changed();
+  }
+  changed() { const on = this.mod.profiles.adjusted(); this.again.hidden = !on; this.kit?.draw(); }
+
+  // ---- 字型 ----
+  fonts(parent) {
+    const { settings: s } = this, file = document.createElement('input');
+    parent.dataset.setting = 'font';
+    const use = (name) => { s.fontFamily = name; this.put('fontFamily', name); };
+    const mine = () => [...(s.fontNameHistory ?? []).map((name) => ({ name, list: s.fontNameHistory })), ...(s.uploadedFonts ?? []).map((f) => ({ name: f.name, list: s.uploadedFonts, f }))];
+    file.type = 'file';
+    file.accept = FONT_KINDS.map((k) => `.${k}`).join();
+    file.hidden = true;
+    const said = el('div', 'gr-sm gr-is-bad'), tell = (t = '') => { said.textContent = t; said.hidden = !t; };
+    said.setAttribute('role', 'status');
+    tell();
+    const kit = kits({
+      label: tr`字型`, two: true,
+      all: () => [{ id: '', name: tr`不指定`, fixed: true }, ...BUILTIN.map(({ name }) => ({ id: name, name, fixed: true })), ...mine().filter((x) => !BUILTIN.some((b) => b.name === x.name)).map(({ name }) => ({ id: name, name }))]
+        .map((x) => ({ ...x, sample: SAMPLE[this.now?.[1]] ?? WEST, dress: (e) => e.style.setProperty('--gr-set-font', x.id ? JSON.stringify(x.id) : 'inherit') })),
+      used: () => s.fontFamily || '',
+      choose: use,
+      rename: (was, name) => { const { list, f } = mine().find((x) => x.name === was); if (f) f.name = name; else list[list.indexOf(was)] = name; use(name); },
+      remove: async (name) => {
+        const { list, f } = mine().find((x) => x.name === name), at = list.indexOf(f ?? name), data = f && await fontOf(f.id);
+        list.splice(at, 1);
+        if (f) await dropFont(f.id);
+        use('');
+        return async () => { list.splice(at, 0, f ?? name); if (data) await keepFont(data); use(name); };
+      },
+      move: (a, b) => { const all = mine(), { list } = all[a], from = all.findIndex((x) => x.list === list); if (all[b].list === list) { list.splice(b - from, 0, ...list.splice(a - from, 1)); this.mod.keep(); } },
+      more: [[tr`打字型名稱`, async () => { const name = await askName(tr`字型名稱`, tr`例如 Georgia，這台裝置要裝了才有`, tr`使用`); if (!name) return false; if (!mine().some((x) => x.name === name)) (s.fontNameHistory ??= []).push(name); use(name); return false; }],
+        [tr`上傳字型`, () => { file.click(); return false; }]],
+    });
+    file.addEventListener('change', async () => {
+      const [f] = file.files, kind = f?.name.split('.').pop().toLowerCase();
+      file.value = '';
+      if (!f) return;
+      if (!FONT_KINDS.includes(kind)) { tell(tr`只能用 TTF、OTF、WOFF 的字型檔。`); return; }
+      if (f.size > FONT_MAX) { tell(tr`字型檔太大，要在 200 MB 以內。`); return; }
+      try {
+        const data = await f.arrayBuffer(), name = await this.mod.fonts.read(data, f.name), id = `cwfm-font-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        await this.mod.fonts.keep(id, data, kind);
+        (s.uploadedFonts ??= []).push({ id, fileName: f.name, format: kind, name });
+        this.mod.keep();
+        tell();
+        kit.draw();
+      } catch (e) { console.error('[gr] 上傳字型', e); tell(tr`這個字型檔讀不進來。`); }
+    });
+    parent.append(kit.node, file, said);
+    this.redraw.push(kit.draw);
+    this.wrap.addEventListener('gr:pick', () => { kit.forget(); kit.draw(); });
+  }
+
+  // ---- 配色 ----
+  schemes(parent) {
+    const { settings: s } = this, auto = { auto: tr`跟著系統`, light: tr`淺色`, dark: tr`深色`, sepia: tr`復古黃`, old_gold: tr`墨金` };
+    parent.dataset.setting = 'scheme';
+    const all = () => (s.savedColorSchemes ??= []), use = (id) => { if (this.mod.colors.fill(id)) { this.mod.keep(); this.apply(); this.reread(); } };
+    const kit = kits({
+      label: tr`配色`,
+      all: () => [...Object.entries(auto).map(([id, name]) => ({ id, name, fixed: true, ...this.mod.colors.of(id) })), ...all().map((x) => ({ id: `scheme:${x.id}`, name: x.name, text: x.textColor, background: x.backgroundColor }))]
+        .map((x) => ({ ...x, sample: SAMPLE.zh[0] + WEST[0], dress: (e) => { e.classList.add('gr-set-paint'); e.style.setProperty('--gr-set-ink', x.text); e.style.setProperty('--gr-set-paper', x.background); } })),
+      used: () => s.activeColorTheme ?? '',
+      choose: use,
+      rename: (id, name) => { all().find((x) => `scheme:${x.id}` === id).name = name; this.mod.keep(); },
+      remove: (id) => { const at = all().findIndex((x) => `scheme:${x.id}` === id), [x] = all().splice(at, 1); s.activeColorTheme = null; this.mod.keep(); return () => { all().splice(at, 0, x); use(id); }; },
+      move: (a, b) => { all().splice(b, 0, ...all().splice(a, 1)); this.mod.keep(); },
+      more: [[tr`另存一套`, () => { const id = `cwfm-scheme-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; all().push({ id, name: tr`第 ${all().length + 1} 套`, textColor: s.customTextColor, backgroundColor: s.customBackgroundColor }); s.activeColorTheme = `scheme:${id}`; this.mod.keep(); return true; }]],
+    });
+    parent.append(kit.node);
+    this.redraw.push(kit.draw);
+    this.wrap.addEventListener('change', () => queueMicrotask(kit.draw));
+    this.onOpen.push(kit.forget);
+  }
+
+  // ---- 設定檔 ----
+  profiles(parent) {
+    const { settings: s, mod: { profiles: p } } = this, saved = () => (s.savedThemes ??= []), fixed = { 'builtin:text': tr`文字書`, 'builtin:image': tr`圖片書` };
+    parent.dataset.setting = 'profile';
+    const every = () => [...Object.entries(fixed).map(([id, name]) => ({ id, name, fixed: true })), ...saved().map((x) => ({ id: `theme:${x.id}`, name: x.name }))];
+    this.kit = kits({
+      label: tr`設定檔`, two: true, note: tr`字型、版面、顏色、翻頁整組存在一起。改內建的會自動另存一份；這本書用哪一個會記住。`,
+      all: () => every().map((x) => ({ ...x, sample: SAMPLE.zh[0] + WEST[0], dress: (e) => { const v = p.values(x.id); e.classList.add('gr-set-paint'); e.style.setProperty('--gr-set-ink', v.customTextColor); e.style.setProperty('--gr-set-paper', v.customBackgroundColor); } })),
+      used: p.ref,
+      choose: (id) => { p.use(id); news(); },
+      rename: (id, name) => { saved().find((x) => `theme:${x.id}` === id).name = name; this.mod.keep(); news(); },
+      remove: (id) => { const at = saved().findIndex((x) => `theme:${x.id}` === id), x = saved()[at], first = { ...s.newBookProfile }; p.drop(x.id); news(); return () => { saved().splice(at, 0, x); s.newBookProfile = first; p.use(id); news(); }; },
+      move: (a, b) => { saved().splice(b, 0, ...saved().splice(a, 1)); this.mod.keep(); },
+      more: [[tr`另存一份`, () => { p.add(tr`第 ${saved().length + 1} 份`); news(); return true; }]],
+    });
+    parent.append(this.kit.node);
+    this.onOpen.push(this.kit.forget);
+    const fresh = el('div', 'gr-sec'), picks = Object.entries({ text: tr`文字書`, image: tr`圖片書` }).map(([kind, name]) => {
+      const pick = el('select', 'gr-input gr-w2');
+      pick.setAttribute('aria-label', tr`新的${name}用哪一個`);
+      pick.addEventListener('change', () => { s.newBookProfile = { ...s.newBookProfile, [kind]: pick.value }; this.mod.keep(); });
+      return [kind, name, pick];
+    });
+    fresh.append(el('h4', 'gr-t-sec', tr`新的書用哪一個`));
+    for (const [, name, pick] of picks) this.row(fresh, name, pick);
+    parent.after(fresh);
+    const news = () => { for (const [kind, , pick] of picks) { pick.replaceChildren(...every().map((x) => new Option(x.name, x.id))); pick.value = p.fresh(kind); } };
+    this.redraw.push(news);
+  }
+
+  // ---- 補空白頁 ----
+  blank(parent) {
+    const { mod } = this, front = toggle(mod.blank.front(), (v) => window.__cwfm.setFrontInsert?.(v).catch((e) => console.error('[gr] 補空白頁', e)), tr`最前面補一頁`);
+    this.row(parent, tr`最前面補一頁`, front.node);
+    parent.append(el('div', 'gr-sm', tr`兩欄時封面自己一頁，後面跨頁的圖才對得起來。`));
+    const go = btn('', () => Promise.resolve(window.__cwfm.toggleInsertHere?.()).then(look).catch((e) => console.error('[gr] 補空白頁', e)));
+    this.row(parent, tr`這一頁前面補一頁`, go);
+    const look = () => { const x = window.__cwfm.insertState?.() ?? { can: false, has: false }; go.textContent = x.has ? tr`拿掉` : tr`補一頁`; setOff(go, !x.can, tr`這裡不能補`); };
+    mod.onMove(() => setTimeout(look));
+    look();
+    this.redraw.push(() => { front.set(mod.blank.front()); look(); });
+  }
+
+  // ---- 翻頁與書籤的快速鍵：每件事可以有好幾個 ----
+  keys(parent) {
+    const { settings: s } = this, told = el('div', 'gr-sm gr-is-warn'), warn = (t = '') => { told.textContent = t; told.hidden = !t; };
+    const lists = { prev: [tr`往左翻頁`, () => s.pagingKeys.prev], next: [tr`往右翻頁`, () => s.pagingKeys.next], mark: [tr`加入書籤`, () => (s.bookmarkKeys = Array.isArray(s.bookmarkKeys) ? s.bookmarkKeys : [])] };
+    const say = (combo) => combo.split('+').map((k) => (k === '' ? '+' : keyName(k))).join('+');
+    told.setAttribute('role', 'status');
+    warn();
+    let stop = null;
+    for (const [code, [name, list]] of Object.entries(lists)) {
+      const box = el('div');
+      this.row(parent, name, [], `keys_${code}`);
+      parent.append(box);
+      const draw = () => box.replaceChildren(tags(list().map(say), (i) => { list().splice(i, 1); this.mod.keep(); draw(); }, tr`新增`, (add) => {
+        stop?.();
+        warn();
+        add.textContent = tr`按一個鍵`;
+        const onKey = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === 'Escape') { stop(); return; }
+          const combo = this.mod.combo(e);
+          if (!combo) return;
+          const other = Object.values(lists).find(([, l]) => l().includes(combo));
+          if (other) warn(tr`「${say(combo)}」已經是${other[0]}，換一個。`); else { list().push(combo); this.mod.keep(); }
+          stop();
+        };
+        const away = (e) => { if (!add.contains(e.target)) stop(); };
+        stop = () => { removeEventListener('keydown', onKey, true); removeEventListener('pointerdown', away, true); stop = null; draw(); };
+        addEventListener('keydown', onKey, true);
+        addEventListener('pointerdown', away, true);
+      }));
+      draw();
+      this.redraw.push(draw);
     }
+    parent.append(told);
   }
 
-  // ---- 單頁／對照、西文／中日韓 ----
+  // ---- 單頁／對照、哪一種語言 ----
   heads(top, sheet) {
     const mode = (v) => this.pick([v, this.now[1]]);
     const make = (options, label, on) => { const s = seg(Object.entries(options), Object.keys(options)[0], on); s.node.setAttribute('aria-label', label); s.node.classList.add('gr-full'); return s; };
@@ -216,10 +469,11 @@ export class Panel {
     this.show();
   }
   opened() {
-    this.find.value = '';
-    this.search();
+    this.find.clear();
+    this.sides.top();
+    this.reread();
     this.pick(this.seen());
-    this.select('gr_text');
+    this.sides.go('gr_text', false);
     for (const fn of this.onOpen) fn();
   }
 
@@ -234,73 +488,23 @@ export class Panel {
   }
   go(key, find, view) {
     if (view) this.pick([view, this.now[1]]);
-    this.select(key);
-    const e = find?.();
-    if (!e) return;
-    e.scrollIntoView({ block: 'center' });
-    e.classList.remove('read-found');
-    void e.offsetWidth; // 連點兩次也要再閃一次
-    e.classList.add('read-found');
-    e.addEventListener('animationend', () => e.classList.remove('read-found'), { once: true });
+    this.sides.go(key);
+    pointOut(find?.());
   }
 
   // ---- 搜尋 ----
-  searchBox() {
-    const box = el('div', 'gr read-search'), input = this.find = el('input', 'gr-input');
-    this.nodes.push(box);
-    input.type = 'search';
-    input.placeholder = tr`找設定`;
-    input.setAttribute('aria-label', tr`找設定`);
-    this.found = el('div', 'read-results');
-    this.found.setAttribute('role', 'status');
-    this.found.hidden = true;
-    box.append(input, this.found);
-    this.nav.prepend(box);
-    input.addEventListener('input', () => this.search());
-    box.addEventListener('keydown', (e) => {
-      const all = [input, ...this.found.querySelectorAll('button')], at = all.indexOf(document.activeElement);
-      if (e.key === 'Escape' && input.value) { input.value = ''; this.search(); input.focus(); } else if (e.key === 'Escape') return;
-      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') all[Math.min(all.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)))].focus();
-      else if (e.key === 'Enter' && document.activeElement === input) all[1]?.click();
-      else { e.stopPropagation(); return; }
-      e.preventDefault();
-      e.stopPropagation();
-    });
-  }
-  /** 所有設定：{ name, key 哪一類, node, view 只有單頁或對照才有, words 找得到它的字 }。 */
+  /** 所有設定，給搜尋用。單頁、對照各自才有的寫出來，按了會切過去。 */
   items() {
-    const out = [];
-    for (const { key, group } of this.sections) {
-      const seen = new Set();
-      for (const row of group.querySelectorAll('.cwfm-field,.gr-row,.gr-which')) {
-        if (row.closest('.read-head') || row.querySelector('button.gr-link') || row.parentElement.closest('.gr-row') || (this.convert.contains(row) && !this.chinese)) continue;
-        const own = row.matches('.gr-row,.gr-which') ? row.firstElementChild : row.querySelector('label,.cwfm-keychip');
-        const name = own && textOf(own).replace(/\(.*\)$/, '');
-        if (!name || seen.has(name)) continue;
-        seen.add(name);
-        if (row.matches('.gr-row,.gr-which') && row.firstElementChild.matches('.gr-sm')) continue; // 還原、套用
-        const code = row.dataset.setting, first = { font: tr`字型`, scheme: tr`配色` }[code] ?? (key === 'gr_profile' && row.matches('.cwfm-field') ? tr`設定檔` : '');
-        const view = this.single.contains(row) ? 'single' : this.boxes.compare.contains(row) ? 'compare' : '';
-        const also = Object.entries(ALSO).filter(([k]) => k === code || name.startsWith(k)).map(([, v]) => v).join(' ');
-        out.push({ name: first || name, key, node: row, view, lang: this.convert.contains(row) ? 'zh' : '', words: `${first || name} ${also} ${NAMES[key]}`.toLowerCase() });
+    const out = [], extra = { gr_text: [[tr`字型`, 'font']], gr_color: [[tr`配色`, 'scheme']], gr_profile: [[tr`設定檔`, 'profile']], gr_layout: ['horizontalSizeMode', 'verticalSizeMode'].map((k) => [titleOf(k), k]) };
+    for (const key of Object.keys(NAMES)) {
+      const pane = this.sides.pane(key), found = [...(extra[key] ?? []).map(([name, code]) => ({ name, node: pane.querySelector(`[data-setting="${code}"]`) })), ...settingsIn(pane)];
+      for (const { name, node } of found) {
+        if (node.closest('.read-head') || (this.convert.contains(node) && !this.chinese)) continue;
+        const code = node.dataset.setting, view = this.single.contains(node) ? 'single' : this.boxes.compare.contains(node) ? 'compare' : '', lang = this.convert.contains(node) ? 'zh' : '';
+        out.push({ name, where: NAMES[key] + (view ? `・${MODE[view]}` : ''), words: Object.entries(ALSO).filter(([k]) => k === code || name.startsWith(k)).map(([, v]) => v).join(' '),
+          open: () => { if (lang) this.pick([this.now[0], lang]); this.go(key, () => node, view); } });
       }
     }
     return out;
   }
-  search() {
-    const want = this.find.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    for (const n of this.nav.children) if (!n.contains(this.find)) n.hidden = want.length > 0;
-    this.found.hidden = !want.length;
-    if (!want.length) { this.found.replaceChildren(); return; }
-    const got = this.items().filter((x) => want.every((w) => x.words.includes(w)));
-    got.sort((a, b) => b.name.toLowerCase().startsWith(want[0]) - a.name.toLowerCase().startsWith(want[0]));
-    this.found.replaceChildren(...got.map((x) => {
-      const b = el('button', 'read-hit');
-      b.type = 'button';
-      b.append(el('span', '', x.name), el('span', 'gr-sm', NAMES[x.key] + (x.view ? `・${MODE[x.view]}` : '')));
-      b.addEventListener('click', () => { if (x.lang) this.pick([this.now[0], x.lang]); this.go(x.key, () => x.node, x.view); });
-      return b;
-    }), ...(got.length ? [] : [el('div', 'gr-sm gr-pad', tr`找不到，換個說法試試。`)]));
-  }
 }
-const wrapOf = (from, name) => Object.values(from).map((b) => b.querySelector(`[data-setting="${name}"]`)).find(Boolean);

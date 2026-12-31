@@ -34,7 +34,7 @@ body{background:#1a1a1a}
 html.cwfm-ipad-fs{--gr-status:24px}
 html.cwfm-ipad-fs .cwfm-toolbar-top{padding-top:calc(8px + var(--gr-status))}
 html.cwfm-ipad-fs :is(.cwfm-toolbar-top-bg,.cwfm-autohide-zone.cwfm-top){height:calc(48px + var(--gr-status))}
-html.cwfm-ipad-fs .cwfm-panel{top:calc(48px + var(--gr-status))}
+html.cwfm-ipad-fs .cwfm-panel:not(.gr-side){top:calc(48px + var(--gr-status))}
 html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 /* 翻頁時的箭頭：閱讀器原本放在 50，會被對照的頁面（1000）整個蓋住；要在它和點擊區上面、面板下面 */
 .cwfm-page-anim{z-index:999991!important}
@@ -43,25 +43,8 @@ html.cwfm-ipad-fs .cwfm-nav-float{top:calc(56px + var(--gr-status))}
 .gr-no-arrow .cwfm-tap-chevron{display:none!important}
 /* 從單詞本過來時的「預覽模式」：閱讀器放在上緣，會蓋住按鈕或剛跳到的那一行 */
 .cwfm-preview-bar{top:auto!important;bottom:56px}
-/* 設定面板裡我們自己的部分（panel.js、setup.js）。閱讀器的面板寬度固定是 4 格，跟這裡一樣 */
-.read-set .read-stats{min-height:var(--gr-lh-sm)}
-.cwfm-settings-panel .read-set [hidden],.cwfm-settings-panel .cwfm-group [hidden],.cwfm-sec-nav>[hidden]{display:none!important}
-.cwfm-settings-panel .read-set .gr-step>input{border:0;background:none;box-shadow:none}
-.cwfm-group-body>*+.read-set:not(:empty),.cwfm-group-body>.read-set:not(:empty)+*,.cwfm-group-body>.read-set+div>.cwfm-field:first-child,.read-convert{margin-top:var(--gr-s4)}
-.cwfm-group .cwfm-field-boxed+.read-set:not(:empty){margin-top:var(--gr-s1)} /* 閱讀器那一格自己下面留了 12 */
-.read-hint{margin-top:var(--gr-s1)}
-.read-ends{margin-top:var(--gr-s2)}
-/* 單頁／對照、西文／中日韓：捲動時留在最上面 */
-.read-head{position:sticky;top:calc(var(--gr-s4)*-1);z-index:2;margin:0 calc(var(--gr-s6)*-2) 0 calc(var(--gr-s4)*-1);padding:var(--gr-s2) calc(var(--gr-s6)*2) var(--gr-s2) var(--gr-s4);background:var(--gr-bg);box-shadow:0 1px 0 var(--gr-line)}
-.read-set.read-head>.read-here{min-height:calc(var(--gr-lh-sm)*2)}
-.read-convert{padding-bottom:var(--gr-s3);border-bottom:1px solid var(--gr-line)}
-/* 左右各半，跟下面的拉霸與數字框同一條線；只有一組時佔左半 */
+/* 設定面板：單頁／對照、哪一種語言，捲動時留在最上面 */
+.read-head{position:sticky;top:calc(var(--gr-s1)*-1);z-index:2;padding-bottom:var(--gr-s2);background:var(--cwfm-toolbar-bg,var(--gr-bg))}
+.read-here{min-height:calc(var(--gr-lh-sm)*2)}
 .read-which{display:grid;grid-template-columns:minmax(0,1fr)} /* 語言用自己的寫法、長短不一，自己佔一排 */
-/* 找設定 */
-.read-search{margin-bottom:var(--gr-s3)}
-.gr.read-search .gr-input{width:100%;border:0;-webkit-appearance:none;appearance:none}
-.gr.read-search .read-hit{display:block;width:100%;margin-top:var(--gr-s1);padding:var(--gr-s2) var(--gr-s3);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
-.read-hit>span{display:block}
-@media (hover:hover){.gr.read-search .read-hit:hover{background:var(--gr-track)}}
-@keyframes read-found{0%,60%{outline-color:var(--gr-accent,#0069b5)}100%{outline-color:transparent}}
-.read-found{outline:2px solid transparent;outline-offset:6px;border-radius:var(--gr-s1);animation:read-found 1.8s}
+.read-stats{min-height:var(--gr-lh-sm)}

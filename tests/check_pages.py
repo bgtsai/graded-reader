@@ -177,7 +177,7 @@ LOOK = r"""(FREE) => {
   const words = (e) => e.matches('.gr-tell,.gr-t-page,.gr-t-sec,.w-book'), ink = (e) => { const t = document.createRange(); t.selectNodeContents(e); return t.getBoundingClientRect(); };
   const edges = (e) => { const r = box(e); return words(e) ? [ink(e).left, NaN] : [r.left, r.right]; }, sides = (e) => bare(e) && e.childNodes.length ? [edges(e), [ink(e).left, ink(e).right]] : [edges(e)];
   const ROOM = 'main,.cwfm-prof-status,.cwfm-toolbar,.cwfm-toolbar-top,.gr-book,.gr-box,.gr-sec,.gr-list,.gr-dialog,.gr-sides-room,.gr-inset,.gr-tile,.gr-alert,.gr-item,.gr-panel,.cwfm-panel,.cwfm-bm-card', holds = [top, ...(top ?? document).querySelectorAll('*')].filter((x) => x?.matches(ROOM) && mine(x) && shown(x)).map((e) => { const r = box(e), s = css(e); return { e, l: r.left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth), r: r.right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth) }; });
-  const near = (a, b) => Math.abs(a - b) <= 1.01, off = [], refs = [...parts, ...[...(top ?? document).querySelectorAll('.cwfm-field,.cwfm-sec-item,.m-now,.w-book')].filter(shown)]; // 拿來比的還有閱讀器自己的欄位與分類、佔一格的〔使用中〕、單詞本書名那一欄的字
+  const near = (a, b) => Math.abs(a - b) <= 1.01, off = [], refs = [...parts, ...[...(top ?? document).querySelectorAll('.cwfm-field,.gr-sides-item,.m-now,.w-book')].filter(shown)]; // 拿來比的還有閱讀器自己的欄位與分類、佔一格的〔使用中〕、單詞本書名那一欄的字
   for (const e of parts) {
     if (free(e) || !top && document.querySelector('.gr-books') && e.matches('.gr-four .gr-btn,.gr-four .gr-input')) continue; // 書架上面那幾列由 5b6 量：左右兩緣都要在書的格線上，比這一條嚴
     const r = box(e), other = refs.filter((x) => x !== e && !x.contains(e) && !e.contains(x) && (box(x).bottom <= r.top + 1 || box(x).top >= r.bottom - 1));
@@ -504,7 +504,7 @@ def pages(c, book):
             c.rest(300)
             if c.pg.locator(".cwfm-sec-back").is_visible():  # 手機一次只看一邊
                 c.pg.locator(".cwfm-sec-back").click()
-            c.pg.locator(f'.cwfm-sec-item[data-cwfm-sec="{group}"]').click()
+            c.pg.locator(f'.gr-side .gr-sides-item[data-at="{group}"]').click()
             c.rest(300)
 
     def tool(name):
@@ -673,7 +673,7 @@ def pages(c, book):
         "選單 單頁看哪一種": lambda: tongues("rewrite") if c.pg.viewport_size["width"] >= 700 else reading(),
         "選單 左右放什麼": lambda: tongues("compare") if c.pg.viewport_size["width"] >= 900 else reading(),
         **{f"閱讀的設定 {name}": (lambda key=key: reading(key)) for name, key in PANEL.items()},
-        "閱讀的設定 匯出": lambda: (reading("gr_profile"), c.pg.locator(".read-set").get_by_role("button", name=tr("匯出"), exact=True).click(), c.rest(200)),
+        "閱讀的設定 匯出": lambda: (reading("gr_profile"), c.pg.locator(".gr-side").get_by_role("button", name=tr("匯出"), exact=True).click(), c.rest(200)),
         "閱讀的設定 匯入": lambda: (reading("gr_profile"), c.pg.locator("#set-bring").set_input_files(str(SETS)), c.rest(300)),
         "閱讀的設定 匯入過": lambda: (c.app.settings.update({"brought": {"at": time.time(), "name": "graded-reader-20261230.json"}}), reading("gr_profile"), c.rest(300), c.app.settings.reset(["brought"])),
         "設定 匯出設定": lambda: (key_once(), sets("data"), own_set("匯出"), c.rest(300)),

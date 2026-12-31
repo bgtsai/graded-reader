@@ -18,6 +18,8 @@
  --gr-raise-sh-hov:var(--cwfm-raise-sh-hover,0 0 0 1px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.18));
  --gr-raise-sh-press:0 0 0 1px rgba(0,0,0,.16);
  --gr-panel-sh:0 0 0 1px rgba(0,0,0,.08),0 8px 24px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.08);
+ /* 工具列與側邊面板靠書頁那一邊的影子：兩個同一層，影子一樣輕 */
+ --gr-edge-sh:0 0 10px var(--cwfm-shadow-soft,rgba(0,0,0,.10)),0 0 0 1px var(--cwfm-shadow-ring,rgba(0,0,0,.08));
  --gr-shade:rgba(0,0,0,.4);--gr-pick:rgba(255,255,255,.92);
  /* 選中的那一格浮起來的底（gr-rung）：底色不透明，上面的字有配這個底色的顏色 */
  --gr-lift:#ffffff;--gr-lift-fg:#111111;--gr-lift-sh:0 0 0 1px rgba(0,0,0,.08),0 1px 4px rgba(0,0,0,.24);
@@ -566,6 +568,64 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .gr .gr-choice+.gr-choice{margin-top:var(--gr-s3)}
 .gr-choice-name{display:flex;flex-direction:column}
 
+/* ---------- 設定用的元件（ui/gr-form.js） ---------- */
+/* 滑桿：細線＋圓把手，跟閱讀進度的刻度尺同一個藍 */
+.gr .gr-range{appearance:none;-webkit-appearance:none;width:100%;height:36px;padding:0;background:none;cursor:pointer}
+.gr-range::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--gr-off)}
+.gr-range::-moz-range-track{height:4px;border-radius:2px;background:var(--gr-off)}
+.gr-range::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-8px;border:0;border-radius:50%;background:var(--gr-accent);box-shadow:var(--gr-knob-sh)}
+.gr-range::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--gr-accent);box-shadow:var(--gr-knob-sh)}
+.gr .gr-range:disabled,.gr .gr-step[data-off],.gr .gr-ink[data-off]{opacity:.45;cursor:default}
+/* 按住滑桿時放大的那一把尺 */
+.gr-mag{position:fixed;z-index:1000004;height:64px;border-radius:var(--gr-r-panel);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);pointer-events:none}
+.gr-mag>svg{display:block;fill:var(--gr-dim)}.gr-mag [data-big]{fill:var(--gr-fg)}
+.gr-mag-n{position:absolute;bottom:3px;transform:translateX(-50%);font-size:var(--gr-fs-sm);line-height:var(--gr-lh-sm);color:var(--gr-dim);white-space:nowrap}
+.gr-mag-n.gr-is-on{color:var(--gr-accent)}
+.gr-mag-pin{position:absolute;top:0;height:42px;width:3px;margin-left:-1.5px;background:var(--gr-accent)}
+.gr-mag-now{position:absolute;bottom:calc(100% + var(--gr-s2));transform:translateX(-50%);display:flex;align-items:baseline;gap:var(--gr-s2);padding:var(--gr-s1) var(--gr-s3);border-radius:var(--gr-r);background:var(--gr-bg);box-shadow:var(--gr-panel-sh);font-size:var(--gr-fs-page);line-height:var(--gr-lh-page);white-space:nowrap}
+/* 一格一格的樣子（kits）：沒選的是平的，選中的立體；名稱佔左半、〔移除〕在最後一格 */
+.gr .gr-kit{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:var(--gr-s2)}
+.gr .gr-kit>.gr-input{grid-column:1/3}.gr .gr-kit>.gr-btn{grid-column:4;width:100%;min-width:0}
+.gr-set-show.gr-set-paint{width:100%;justify-content:center;border-radius:var(--gr-s1);color:var(--gr-set-ink);background:var(--gr-set-paper);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.gr-sets.gr-sets2{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* 顏色：色塊、數值、寫法 */
+.gr-ink{display:grid;grid-template-columns:var(--gr-col) minmax(0,1fr) var(--gr-col);gap:var(--gr-s2)}
+.gr .gr-ink>*{width:100%;min-width:0}
+.gr .gr-swatch{height:var(--gr-h);padding:0;border:0;border-radius:var(--gr-r);background:var(--gr-swatch);box-shadow:var(--gr-raise-sh),inset 0 0 0 1px var(--gr-line);cursor:pointer}
+.gr-hue{position:relative;height:180px;margin-top:var(--gr-s3);border-radius:var(--gr-r);background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,var(--gr-swatch));touch-action:none;cursor:crosshair}
+.gr-hue>i{position:absolute;width:16px;height:16px;margin:-8px;border-radius:50%;box-shadow:0 0 0 2px var(--gr-knob),0 0 0 3px rgba(0,0,0,.5);pointer-events:none}
+.gr .gr-rainbow{appearance:none;-webkit-appearance:none;display:block;width:100%;height:16px;margin-top:var(--gr-s3);border-radius:var(--gr-s2);background:linear-gradient(to right,red,#ff0,#0f0,#0ff,#00f,#f0f,red);cursor:pointer}
+.gr-rainbow::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border:0;border-radius:50%;background:var(--gr-knob);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.gr-rainbow::-moz-range-thumb{width:20px;height:20px;border:0;border-radius:50%;background:var(--gr-knob);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.gr-was{display:grid;grid-template-columns:1fr 1fr;height:var(--gr-h);margin-top:var(--gr-s3);overflow:hidden;border-radius:var(--gr-r);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.gr-was>span{background:var(--gr-swatch)}
+/* 小對話框：內容寬 4 格；gr-clear＝後面不變暗（選色時要看得到書） */
+.gr-dialog.gr-slim4{width:calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2)}
+.gr-dialog.gr-slim4>.gr-input{width:100%;margin-top:var(--gr-s3)}
+.gr-dialog.gr-clear::backdrop{background:none}
+.gr-say{margin-top:var(--gr-s2);white-space:pre-line}
+/* 小籤：一列兩格，跟左右各半的格線切齊 */
+.gr-tags{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gr-s2);margin-top:var(--gr-s2)}
+.gr-tag{display:flex;align-items:center;justify-content:space-between;min-width:0;height:var(--gr-h);padding-left:var(--gr-s2);border-radius:var(--gr-r);background:var(--gr-tile);box-shadow:inset 0 0 0 1px var(--gr-line)}
+.gr .gr-tag>.gr-icon{width:22px;border:0;background:none;color:var(--gr-dim)}.gr .gr-tag svg{width:12px;height:12px}
+.gr .gr-tags>.gr-btn{width:100%;min-width:0}
+/* 側邊面板：從工具列往下長出來，停在底部的刻度尺上面。跟工具列同一層：相接的那一邊沒有影子，只有靠書頁的那一邊有 */
+.gr.gr-side{position:fixed;z-index:999999;top:calc(48px + var(--gr-status,0px));bottom:48px;display:flex;flex-direction:column;width:min(calc(var(--gr-col)*4 + var(--gr-s2)*3 + var(--gr-s4)*2),100vw);max-width:none;overflow:visible;font-family:var(--gr-face);color:var(--gr-fg);background:var(--cwfm-toolbar-bg,var(--gr-bg));box-shadow:var(--gr-edge-sh);transition:transform .2s ease,opacity .12s}
+.gr.gr-side[data-side=left]{left:0;right:auto;clip-path:inset(0 -20px 0 0)}.gr.gr-side[data-side=right]{right:0;left:auto;clip-path:inset(0 0 0 -20px)}
+.gr.gr-side[data-peek]{opacity:.05}
+.gr-side-head{flex:0 0 auto;padding:var(--gr-s3) var(--gr-s4)}
+.gr.gr-side.gr-sided{width:min(calc(var(--gr-col)*7 + var(--gr-s2)*5 + var(--gr-s6) + var(--gr-s4)*2),100vw)}
+.gr.gr-side>.gr-sides{margin:0;padding-left:var(--gr-s4)}
+/* 找設定、分類之間的線 */
+.gr-sides-line{flex:0 0 1px;margin:var(--gr-s1) 0;background:var(--gr-line)}
+.gr-find{margin-bottom:var(--gr-s2)}
+.gr .gr-find>.gr-input{width:100%;-webkit-appearance:none;appearance:none}
+.gr .gr-hit{display:block;width:100%;margin-top:var(--gr-s1);padding:var(--gr-s2) var(--gr-s3);border:0;border-radius:var(--gr-r);background:none;text-align:left;cursor:pointer}
+.gr-hit>span{display:block}
+@media (hover:hover){.gr .gr-hit:hover{background:var(--gr-tile-hov)}}
+@keyframes gr-found{0%,60%{outline-color:var(--gr-accent)}100%{outline-color:transparent}}
+.gr-found{outline:2px solid transparent;outline-offset:6px;border-radius:var(--gr-s1);animation:gr-found 1.8s}
+
 /* 閱讀器（calibre-web-foliate-mod）自己做的控制項換上這裡的樣子：.cwfm-panel 加上 gr-dress。
    只改外觀，不改它的結構；跟我們的元件放在同一個面板裡，看起來要是同一套 */
 .gr-dress>.cwfm-panel-header h3{font-size:var(--gr-fs-page);line-height:32px;font-weight:400}
@@ -594,7 +654,6 @@ html:not([data-wide]) .gr-acts.gr-thirds{display:grid;grid-template-columns:repe
 .cwfm-panel.gr-dress .cwfm-keychip,.cwfm-panel.gr-dress .cwfm-keychip-add{border-radius:var(--gr-r)}
 .cwfm-panel.gr-dress .cwfm-confirm-cancel,.cwfm-panel.gr-dress .cwfm-btn-danger-outline{flex:0 0 auto;min-width:var(--gr-col);height:28px;padding:0 var(--gr-s2);border-radius:var(--gr-r);font-size:var(--gr-fs)}
 /* 排版的每一套一格（web/reader/sets.js）：上面用那一套的字寫幾個字，下面是名稱；沒選的是平的，跟 gr-picks 一樣 */
-.gr .gr-sets+.gr-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:var(--gr-s2)}.gr .gr-sets+.gr-row>.gr-input{grid-column:1/3}.gr .gr-sets+.gr-row>.gr-btn{grid-column:4;width:100%;min-width:0} /* 名稱佔左半、按鈕在最後一格，跟上面四格同一條線 */
 .gr-sets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--gr-s2);margin-top:var(--gr-s1)}
 .gr .gr-set{display:flex;flex-direction:column;align-items:center;justify-content:space-between;min-width:0;height:64px;padding:var(--gr-s2) var(--gr-s1) var(--gr-s1);border-radius:var(--gr-r);cursor:pointer}
 .gr-set>*{max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

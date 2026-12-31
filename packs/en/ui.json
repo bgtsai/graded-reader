@@ -2034,5 +2034,12 @@
  "選的這些沒有東西可以匯出": "Nothing to export in this selection",
  "單字 {0}": "{0} {0|word|words}",
  "句子 {0}": "{0} {0|sentence|sentences}",
- "書籤 {0}": "{0} {0|bookmark|bookmarks}"
+ "書籤 {0}": "{0} {0|bookmark|bookmarks}",
+ "預設 {0}": "Default {0}",
+ "{0}：選色盤": "{0}: color picker",
+ "{0}：寫法": "{0}: format",
+ "濃淡與明暗": "Saturation and brightness",
+ "色相": "Hue",
+ "套用": "Apply",
+ "移除「{0}」": "Remove “{0}”"
 }

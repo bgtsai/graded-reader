@@ -292,7 +292,7 @@ export function seg(options, value, onChange) {
     for (const [k, b] of buttons) { b.setAttribute('aria-pressed', String(k === v)); b.classList.toggle('gr-raised', k === v); }
   }
   set(value);
-  return { node: box, set, button: (v) => buttons.find(([k]) => k === v)[1] };
+  return { node: box, set, button: (v) => buttons.find(([k]) => k === v)[1], off(on, why = '') { for (const [, b] of buttons) setOff(b, on, why); } };
 }
 /** 可以選好幾個的一組：options＝[[值, 字]…]，chosen＝選了哪幾個。字比分段選項長、數量多時用。 */
 export function several(options, chosen, onChange, label) {
@@ -409,7 +409,7 @@ export function toggle(value, onChange, label) {
   const set = (v) => b.setAttribute('aria-checked', String(!!v));
   b.addEventListener('click', () => { if (off(b)) return; const v = b.getAttribute('aria-checked') !== 'true'; set(v); onChange(v); });
   set(value);
-  return { node: b, set };
+  return { node: b, set, off: (on, why) => setOff(b, on, why) };
 }
 
 const ICON = { bang: 'M12 4.5V14M12 19v.01', left: 'm14 7-5 5 5 5', right: 'm10 7 5 5-5 5', minus: 'M5 12h14', plus: 'M12 5v14M5 12h14', check: 'm5 12.5 4.5 4.5L19 7.5', close: 'M6 6l12 12M18 6 6 18', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9', tune: 'M4 8h8M18 8h2M4 16h2M12 16h8M15 5.5v5M9 13.5v5', play: 'M8 5.5v13l10.5-6.5z', pause: 'M8.5 6v12M15.5 6v12' };
@@ -475,6 +475,7 @@ export function level(left, known = false, max = 5) {
 /** 整數設定。unit：畫面上的 1 等於存的多少（1000 ＝ 存毫秒、顯示秒）。 */
 export function stepper({ min, max, step = 1, unit = 1 }, value, onChange, label) {
   const box = el('div', 'gr-step'), input = el('input');
+  let stopped = false;
   input.type = 'text';
   input.inputMode = 'decimal';
   input.setAttribute('role', 'spinbutton');
@@ -490,8 +491,8 @@ export function stepper({ min, max, step = 1, unit = 1 }, value, onChange, label
     value = v;
     input.value = String(v / unit);
     input.setAttribute('aria-valuenow', v / unit);
-    less.setAttribute('aria-disabled', String(v <= min));
-    more.setAttribute('aria-disabled', String(v >= max));
+    less.setAttribute('aria-disabled', String(stopped || v <= min));
+    more.setAttribute('aria-disabled', String(stopped || v >= max));
   }
   function put(v) {
     const was = value;
@@ -507,7 +508,7 @@ export function stepper({ min, max, step = 1, unit = 1 }, value, onChange, label
   });
   box.append(less, input, more);
   set(value);
-  return { node: box, set };
+  return { node: box, set, /** 停用：滑鼠移上去看得到原因。 */ off(on, why = '') { stopped = !!on; input.disabled = stopped; box.toggleAttribute('data-off', stopped); box.title = stopped ? why : ''; set(value); } };
 }
 /** 對話框。用瀏覽器內建的 dialog：焦點留在裡面、Esc 關閉、在所有東西上面。 */
 export function dialog(title, onClose) {
@@ -556,7 +557,7 @@ function plain(d) {
   document.addEventListener('focusin', stay);
   d.focus();
 }
-/** 分類多的對話框：寬的時候左邊分類、右邊內容；窄的時候先列分類，點進去看內容。names：[[代碼, 名稱]]。
+/** 分類多的對話框：寬的時候左邊分類、右邊內容；窄的時候先列分類，點進去看內容。names：[[代碼, 名稱]…]，null 是一條分隔線。box.node 是對話框或側邊面板。
     pane(代碼) 是那一類的內容；全部都留在頁面上，只藏起來，所以看不見的那幾類照樣可以更新。 */
 export function sides(box, names, at) {
   const d = box.node, body = el('div', 'gr-sides'), nav = el('nav', 'gr-sides-nav'), room = el('div', 'gr-sides-room'), panes = {}, buttons = {}, slim = matchMedia(NARROW);
@@ -564,8 +565,9 @@ export function sides(box, names, at) {
   nav.setAttribute('aria-label', all);
   back.type = 'button';
   back.append(el('i', 'gr-chev'), el('span', '', all));
-  for (const [key, name] of names) {
-    const b = buttons[key] = el('button', 'gr-sides-item');
+  for (const one of names) {
+    if (!one) { nav.append(el('i', 'gr-sides-line')); continue; }
+    const [key, name] = one, b = buttons[key] = el('button', 'gr-sides-item');
     b.type = 'button';
     b.dataset.at = key;
     b.append(el('span', '', name), el('i', 'gr-chev'));
@@ -594,7 +596,7 @@ export function sides(box, names, at) {
   }
   back.addEventListener('click', () => { const k = Object.keys(panes).find((x) => !panes[x].hidden); d.removeAttribute('data-in'); name(); buttons[k].focus(); });
   go(panes[at] ? at : names[0][0], !!panes[at]);
-  return { pane: (key) => panes[key], go };
+  return { nav, pane: (key) => panes[key], go, get at() { return Object.keys(panes).find((x) => !panes[x].hidden); }, /** 窄的時候回到分類那一頁。 */ top() { d.removeAttribute('data-in'); name(); } };
 }
 const NARROW = '(max-width:719px)'; // 跟 gr-ui.css 的 .gr-sided 同一個寬度
 

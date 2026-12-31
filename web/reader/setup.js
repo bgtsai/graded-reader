@@ -2,6 +2,7 @@
 import { NARROWEST } from './bridge.js';
 import { HOME } from '../hanzi.js';
 import { btn, el, seg, setOff, stepper, toggle } from '/ui/gr-ui.js';
+import { slider } from '/ui/gr-form.js';
 import { joined, tr } from '/ui/text.js';
 import { about } from '../about.js';
 import { namesRow } from '../names.js';
@@ -17,7 +18,6 @@ import { MIX } from './mix.js';
 
 const STATS_MS = 3000;
 const WIDE_WAIT_MS = 400, WIDE_STEP = 5; // 改完設定等書重排好再量；點擊區寬度每一格是 5
-const PAUSE_MS = 280; // 拖滑桿時停多久才重排，跟閱讀器的一樣
 
 /** panel＝設定面板（panel.js），各分類的位置在 panel.boxes。 */
 export function setupGroup(panel, flow, spec) {
@@ -42,30 +42,13 @@ export function setupGroup(panel, flow, spec) {
     controls[key] = stepper({ ...spec[key], step, unit }, settings[key], (v) => { controls[key].set(v); save({ [key]: v }); }, name);
     row(parent, name, controls[key].node);
   };
-  /** 要邊調邊看畫面的（大小、留白、濃淡）：滑桿＋數字。本來就知道要填多少的（幾秒、幾次、幾頁）用 number。按住時的刻度尺是閱讀器的那一支。 */
+  /** 要邊調邊看畫面的（大小、留白、濃淡）：滑桿＋數字。本來就知道要填多少的（幾秒、幾次、幾頁）用 number。 */
   const slide = (parent, key) => {
-    const [name, , , step] = NUMBERS[key], { min, max, default: usual } = spec[key], bar = el('input', 'gr-range'), { ruler } = panel;
-    number(parent, key);
-    const box = controls[key], put = box.set;
-    let wait = 0;
-    Object.assign(bar, { type: 'range', min, max, step, value: settings[key] });
-    bar.setAttribute('aria-label', name);
-    box.set = (v) => { put(v); bar.value = v; };
-    const keep = () => { clearTimeout(wait); save({ [key]: Number(bar.value) }); };
-    bar.addEventListener('input', () => { put(Number(bar.value)); clearTimeout(wait); wait = setTimeout(keep, PAUSE_MS); }); // 一直拖就只動數字
-    bar.addEventListener('change', keep);
-    bar.addEventListener('pointerdown', (e) => {
-      if (e.pointerType === 'mouse' && e.button) return;
-      e.preventDefault();
-      const jumped = e.pointerType === 'mouse' && ruler.jump(bar, e.clientX);
-      ruler.peek(true);
-      ruler.show(bar, e, name, usual, jumped);
-      if (e.pointerType === 'mouse') bar.focus({ preventScroll: true });
-    });
-    bar.addEventListener('mousedown', (e) => { if (!e.button) e.preventDefault(); });
-    bar.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false }); // iOS 要在這裡擋，不然原生的滑桿會跟著手指跳
-    box.node.before(bar);
-    box.node.parentElement.classList.add('gr-slide');
+    const [name, , , step] = NUMBERS[key], { min, max, default: usual } = spec[key];
+    controls[key] = slider({ min, max, step, usual }, settings[key], (v) => save({ [key]: v }), name);
+    const r = row(parent, name, controls[key].nodes[0]);
+    r.append(controls[key].node);
+    r.classList.add('gr-slide');
   };
   const onOff = (parent, key, name) => {
     controls[key] = toggle(settings[key], (v) => save({ [key]: v }), name);
@@ -237,6 +220,7 @@ export function setupGroup(panel, flow, spec) {
   back.append(backText, btn(tr`還原`, () => { Object.assign(type.of(panel.settings, panel.now[1], panel.now[0]), type.origin(panel.fresh(), type.editing)); type.load(panel.settings); redo(); }));
   const ends = el('div', 'read-ends');
   ends.append(back);
+  ends.className = 'gr-sec read-ends';
   boxes.textEnd.append(ends);
   const names = () => {
     backText.textContent = tr`這一套回到預設`;

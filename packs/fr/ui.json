@@ -2034,5 +2034,12 @@
  "選的這些沒有東西可以匯出": "Rien à exporter dans cette sélection",
  "單字 {0}": "{0} {0|mot|mots}",
  "句子 {0}": "{0} {0|phrase|phrases}",
- "書籤 {0}": "{0} {0|signet|signets}"
+ "書籤 {0}": "{0} {0|signet|signets}",
+ "預設 {0}": "Par défaut {0}",
+ "{0}：選色盤": "{0} : palette",
+ "{0}：寫法": "{0} : format",
+ "濃淡與明暗": "Saturation et luminosité",
+ "色相": "Teinte",
+ "套用": "Appliquer",
+ "移除「{0}」": "Retirer « {0} »"
 }
