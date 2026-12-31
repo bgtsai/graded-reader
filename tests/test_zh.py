@@ -273,7 +273,7 @@ MUTANTS = [
     ("card.js", "this.peekSpot = { anchor: source.range,", "this.peekSpot = { anchor: hit.range,", "原文在中文那一頁"),
     ("bar.js", "{ [this.gapKind]: [this.gapKey] }", "{ simple: [this.gapKey] }", "重試補回來"),
     ("flow.js", "return localeOf(this.pack, this.levelOf(kind)) || undefined;", "return undefined;", "語言標成中文"),
-    ("flow.js", "single: this.other }", "}", "記得住"),
+    ("flow.js", "    this.record();\n    this.setMode(this.other);", "    this.setMode(this.other);", "記得住"),
     ("card.js", "    if (this.chinese(e)) return;\n    const side", "    const side", "帶出那一句的原文"),
     ("bar.js", "this.harder.hidden = !!steps || !simple;", "this.harder.hidden = !!steps;", "不顯示"),
 ]

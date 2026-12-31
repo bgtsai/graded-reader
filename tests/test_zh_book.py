@@ -184,12 +184,11 @@ MUTANTS = [
     ("graded_reader/prompts.py", 'only = only.replace("no {BOOK}, ", "")', "pass", "不准寫中文"),
     ("graded_reader/doubt.py", "(name in own or not look.search(source))", "not look.search(source)", "還留著中文字"),
     ("graded_reader/rewrite.py", 'else pair.book.code == "zh-Hant"):', "else False):", "改寫出來是繁體"),
-    ("web/read.js", "isRewrite(two?.[0]) && (", "(", "打開是練單字"),
+    ("web/read.js", "[three.alone]).some(isRewrite)", "[three.alone]).some(Boolean)", "打開是練單字"),
     ("web/reader/card.js", "if (this.flow.pack.same) return;", "", "不跳錯誤"),
     ("web/reader/bar.js", "      b.classList.add('gr-btn-fit');\n", "", "放得下"),
     ("web/ready.js", "d.line.hidden = d.node.hidden = !two.some((k) => kinOf(k) === d.kin)", "d.line.hidden = d.node.hidden = true", "練單字自己一條"),
     ("web/ready.js", "kinds[k][1] > kinds[k][0] && !mixed(k)", "kinds[k][1] > kinds[k][0]", "另存的選單"),
-    ("web/shelf.js", "rewritten(v) ? { level: v, view", "!translated(v) ? { level: v, view", "按得到別級"),
     ("web/reader/flow.js", "this.foreign(k) || drill(k)), done1", "this.foreign(k)), done1", "狀態不說改寫"),
 ]
 

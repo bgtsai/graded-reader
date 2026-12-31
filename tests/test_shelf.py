@@ -620,7 +620,7 @@ def group(c):
     ok("刻度尺收起來了", until("!document.querySelector('.gr-mag')", 2))
     pg.locator(".gr-side .gr-sides-pane:not([hidden])").locator("#read-side-1-lang").select_option("ZH")
     c.rest(200)
-    ok("右邊改中文", until(lambda: app.books.state(js("__gr.flow.bookId"))["sides"][-1] == "zh") and js("F.kinds.join()") == "simple,zh")
+    ok("右邊改中文", until(lambda: app.books.state(js("String(__gr.flow.bookId)"))["sides"][-1] == "zh") and js("F.kinds.join()") == "simple,zh")
     c.shot("5_compare")
     for k in ("gr_layout", "gr_simple", "gr_keys"):  # 每一類各自還原
         section(k)

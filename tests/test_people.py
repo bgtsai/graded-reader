@@ -56,7 +56,7 @@ def data(tmp):
             app.review.grade(mine, 2, "read")
             app.lists.add({"text": "lamp\nriver", "lang": "en", "name": "我的"})
             check("單字表各自一份", len(app.lists.all()) == 1)
-        check("第 1 個人的都沒變", shelf(app) == ["Alpha"] and app.books.state(one) == {"position": {"cfi": "x", "fraction": 0.5}, "level": "C1", "bookmarks": {"m": {"cfi": "x"}}} and app.settings.get("review_day") == 7, app.books.state(one))
+        check("第 1 個人的都沒變", shelf(app) == ["Alpha"] and {k: v for k, v in app.books.state(one).items() if k not in ("kept", "versions", "sides", "alone")} == {"position": {"cfi": "x", "fraction": 0.5}, "level": "C1", "bookmarks": {"m": {"cfi": "x"}}} and app.settings.get("review_day") == 7, app.books.state(one))
         check("他的單詞本、單字表看不到別人的", [w["word"] for w in app.words.all()] == ["river"] and app.lists.all() == [] and app.review.states() == {})
         app.words.remove(mine)
         app.words.purge(mine)

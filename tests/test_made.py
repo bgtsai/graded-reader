@@ -129,7 +129,8 @@ def steps(c):
     top = pg.locator("dialog").last
     drop, back = (lambda k: top.get_by_role("button", name=f"刪掉做好的{k}", exact=True)), (lambda k: top.get_by_role("button", name=f"復原刪掉的{k}", exact=True))
     drop("改寫 B1").wait_for()
-    ok("沒有做好的：刪除鈕停用，寫原因", (app.prep.choose(a, "pick", ["A2", "B1", "ZH"]), drop("改寫 A2").wait_for()) and drop("改寫 A2").get_attribute("aria-disabled") == "true" and "沒有做好" in drop("改寫 A2").get_attribute("title"))
+    app.prep.choose(a, "pick", ["A2", "B1", "ZH"])
+    ok("沒有做好的：刪除鈕停用，寫原因", c.until("[...document.querySelectorAll('.r-drop')].some((x) => x.getAttribute('aria-label') === '刪掉做好的改寫 A2')", 5) and drop("改寫 A2").get_attribute("aria-disabled") == "true" and "沒有做好" in drop("改寫 A2").get_attribute("title"))
     app.prep.choose(a, "auto", [])
     c.shot("1_before")
     drop("改寫 B1").focus()
@@ -269,7 +270,7 @@ MUTANTS = [
     ("prep.py", "if not back and kind in self.kinds(b):", "if False:", "不會馬上又重做"),
     # r["dropped"] 防的是「刪掉的那一刻剛好有一句正在收」，時間太短造不出來，沒有反證
     ("rewrite.py", "INSERT OR IGNORE INTO rewrite SELECT key,level,model,prompt,out,at FROM rewrite_bin WHERE person IS NULL", "INSERT OR REPLACE INTO rewrite SELECT key,level,model,prompt,out,at FROM rewrite_bin WHERE person IS NULL", "留新的"),
-    ("prep.py", 'self.plain(book) or book["view"] == "original" or', "self.plain(book) or", "自動時不改寫"),
+    ("prep.py", 'if self.plain(book) or book["view"] == "original":', "if self.plain(book):", "自動時不改寫"),
     ("prep.py", "        elif not self.kinds(b):", "        elif False:", "真的會準備"),
     ("rewrite.py", 'db.run("DELETE FROM rewrite_bin WHERE gone_at<?"', 'db.run("SELECT ?"', "放滿 30 天"),
 ]

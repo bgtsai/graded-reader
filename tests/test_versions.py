@@ -89,8 +89,8 @@ def run(tmp):
         check("設定存得進去", call("PUT", "/api/settings", {"versions": {"en": ["", "T-ja@N3"]}}).get("status") is None and look() == ("B1", "T-ja@N3"), look())
         check("這本單獨選的優先、語言包沒有的當成沒選", look(["T-fr@A2", "T-xx@A1"]) == ("T-fr@A2", "T-ja@N3"), look(["T-fr@A2", "T-xx@A1"]))
         check("設定寫錯的擋掉", call("PUT", "/api/settings", {"versions": {"en": ["", "T-ja@B1"]}}).get("status") == 400 and call("PUT", "/api/settings", {"versions": {"en": ["B1"]}}).get("status") == 400)
-        app.books.set_state(number, {"versions": ["T-fr@A2", ""]})
-        app.settings.update({"mode": "compare", "sides": {"en": ["simple", "zh"]}})
+        app.books.set_state(number, {"versions": ["T-fr@A2", ""], "sides": ["simple", "zh"], "kept": "en"})
+        app.settings.update({"mode": "compare"})
         b = next(b for b in app.prep._books() if b["id"] == number)
         check("背景處理照這本的兩份做", app.prep.kinds(b) == ["T-fr@A2", "T-ja@N3"], app.prep.kinds(b))
         check("書架數得到同一種語言的每一級", {"ZH", "T-fr", "T-fr@B1", "T-ja@N1", "B1"} <= set(app.prep.every(b)), app.prep.every(b))
@@ -115,20 +115,22 @@ def pages(c):
     pg.locator(".s-usual").first.wait_for()
     names = pg.locator("#s-usual-en-1-lang option").all_inner_texts()
     ok("可以選的語言：原文、改寫、勾選的語言（不含書自己的）", sorted(names) == sorted(["原文", "改寫", "中文", "日本語", "Français", "練單字 English", "練單字 日本語", "練單字 Français"]), names)
-    pg.locator("#s-usual-en-1-lang").select_option("T-ja")
-    pg.locator("#s-usual-en-1-level").select_option("T-ja@N3")
-    ok("右頁選日文 N3：存成第 2 份，左右位置不動", until(lambda: app.settings.get("versions") == {"en": ["", "T-ja@N3"]}) and app.settings.get("sides")["en"] == ["simple", "zh"], (app.settings.get("versions"), app.settings.get("sides")))
+    pg.locator("#s-usual-en-2-lang").select_option("T-ja")
+    pg.locator("#s-usual-en-2-level").select_option("T-ja@N3")
+    ok("右頁選日文 N3", until(lambda: app.settings.get("versions") == {"en": ["", "T-ja@N3"]}), (app.settings.get("versions"), app.settings.get("sides")))
     c.shot("v1_usual")
-    pg.locator("#s-usual-en-0-lang").select_option("ZH")
-    ok("左頁再選中文：第 1 份變成中文，日文照舊", until(lambda: app.settings.get("versions") == {"en": ["ZH", "T-ja@N3"]}), app.settings.get("versions"))
-    ok("兩頁都不是改寫：有地方選單頁看改寫的難度", pg.locator("#s-usual-en-level").is_visible())
+    pg.locator("#s-usual-en-1-lang").select_option("ZH")
+    ok("左頁再選中文：日文照舊", until(lambda: app.settings.get("versions")["en"] == ["ZH", "T-ja@N3"]), app.settings.get("versions"))
+    ok("單頁還是改寫", pg.locator("#s-usual-en-0-lang").input_value() == "own")
+    app.settings.update({})
+    app.settings.update({"mode": "compare"})  # 已經在書架上的不會變，重新抄一次
     pg.keyboard.press("Escape")
     ok("書卡：英文、中文、日文各一條，日文用 N4～N1、圈著 N3", until(lambda: [x[0] for x in lanes(b)] == ["English", "中文 自動", "日本語 自動"] and lanes(b)[2][1] == "N4 *N3 N2 N1"), lanes(b))
     c.shot("v2_card")
     pg.locator(f'[data-book="{b}"] .gr-rung:visible').filter(has_text="N2").click()
-    ok("書卡上按 N2：只有這本換", until(lambda: app.books.state(b).get("versions") == ["", "T-ja@N2"]) and "versions" not in app.books.state(a), app.books.state(b))
+    ok("書卡上按 N2：只有這本換", until(lambda: app.books.state(b).get("versions") == ["ZH", "T-ja@N2"]) and app.books.state(a)["versions"] == ["ZH", "T-ja@N3"], app.books.state(b))
     pg.locator(f'[data-book="{b}"] .gr-link:visible').last.click()
-    ok("按〔自動〕：不指定難度", until(lambda: app.books.state(b).get("versions") == ["", "T-ja"]), app.books.state(b))
+    ok("按〔自動〕：不指定難度", until(lambda: app.books.state(b).get("versions") == ["ZH", "T-ja"]), app.books.state(b))
     pg.locator(f'[data-book="{b}"] .gr-rung:visible').filter(has_text="B2").first.click()
     ok("按英文 B2：第 1 份換回改寫", until(lambda: app.books.state(b).get("versions") == ["*", "T-ja"] and app.books.state(b).get("level") == "B2") and app.books.versions(app.books.pair(b), "B2", ["*", "T-ja"]) == ("B2", "T-ja"), app.books.state(b))
     app.engine.start()
@@ -148,12 +150,12 @@ def pages(c):
     ok("〔−〕〔＋〕那一組寫 N3", js("document.querySelector('.read-center .gr-pill').innerText.trim()") == "N3")
     c.shot("v3_read")
     js("F.step(1)")
-    ok("〔＋〕：日文換成 N2，只記在這本", until(lambda: app.books.state(a).get("versions") == ["", "T-ja@N2"]) and app.settings.get("versions") == {"en": ["ZH", "T-ja@N3"]}, app.books.state(a))
+    ok("〔＋〕：日文換成 N2，只記在這本", until(lambda: app.books.state(a).get("versions") == ["ZH", "T-ja@N2"]) and app.settings.get("versions") == {"en": ["ZH", "T-ja@N3"]}, app.books.state(a))
     top(".read-pages [data-side=left]")
     menu = pg.locator(".read-menu")
     c.shot("v4_menu")
     menu.locator(".read-line").filter(has_text="改寫").get_by_role("button", name="C1", exact=True).click()
-    ok("左頁一次選好改寫 C1", until(lambda: codes() == "C1,T-ja@N2|simple|zh") and until(lambda: app.books.state(a).get("versions") == ["*", "T-ja@N2"] and app.books.state(a).get("level") == "C1"), (codes(), app.books.state(a)))
+    ok("左頁一次選好改寫 C1", until(lambda: codes() == "C1,T-ja@N2|simple|zh") and until(lambda: app.books.state(a).get("versions") == ["C1", "T-ja@N2"] and app.books.state(a).get("alone") == "*"), (codes(), app.books.state(a)))
     settled()
     ok("換了語言：左頁真的換成英文", c.until("![...F.cmp.doc.querySelectorAll('gr-row>gr-cell:first-child .gr-zh')].length") is not False)
     top(".read-pages [data-side=right]")
@@ -190,7 +192,7 @@ MUTANTS = [
     ("web/two.js", "usual === SLOTS.indexOf(sides[1 - i]) ? 1 - usual : usual", "usual", "左頁再選中文"),
     ("web/reader/flow.js", "if (tongue) this.clear(kind);", "if (false) this.clear(kind);", "舊的先拿掉"),
     ("web/reader/type.js", "return lang ? baseOf(lang) : this.book;", "return lang ? this.home : this.book;", "照法文自己那一組排"),
-    ("web/shelf.js", "translated(v) ? 1 : 0] = v", "1] = v", "按英文 B2"),
+    ("web/shelf.js", "else if (v !== 'original' && !codesOf(x)", "else if (false && !codesOf(x)", "按英文 B2"),
     ("graded_reader/rewrite.py", 'self.other = d.get("other") or self.pair.tag', "self.other = self.pair.tag", "兩份都做"),
 ]
 

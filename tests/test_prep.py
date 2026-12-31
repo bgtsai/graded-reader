@@ -224,7 +224,9 @@ def steps(c):
     app.prep.choose(a, "auto", [])
     until(lambda: want()["mode"] == "auto" and want()["kinds"] == ["B2", "ZH"])
     c.ctl(delay=0.8)  # 夠慢，下面看按鈕的時候一定還沒做完
-    top.get_by_role("switch", name="改寫 C1", exact=True).click()
+    top.locator("#r-add-lang").select_option("own")
+    top.locator("#r-add-level").select_option("C1")
+    top.get_by_role("button", name="加入", exact=True).click()
     until(lambda: "C1" in want()["kinds"])
     app.set_prep(False)
     app.prep.tell()

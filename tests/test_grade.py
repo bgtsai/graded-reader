@@ -211,7 +211,7 @@ def plain(c):
 MUTANTS = [
     ("graded_reader/grade.py", "import json\n", "import json  # 對照\n", None),
     ("graded_reader/prep.py", 'levels.index(book["grade"]) <= levels.index(book["level"])', 'levels.index(book["grade"]) == levels.index(book["level"])', "還簡單：也只做中文"),
-    ("graded_reader/prep.py", "no_simple = self.plain(book) or ", "no_simple = ", "一樣的難度：只做中文"),
+    ("graded_reader/prep.py", "if self.plain(book) or book[\"view\"] == \"original\":", "if book[\"view\"] == \"original\":", "一樣的難度：只做中文"),
     ("graded_reader/prep.py", "            if self.plain(b):\n                raise BadChoice(enough)\n", "", "從別的地方按開始"),
     ("web/plain.js", "!view && enough", "enough", "照他選的打開"),
     ("web/plain.js", " && !forced(choice, level)", "", "要改寫的書打開就是改寫"),

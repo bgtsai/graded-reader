@@ -90,12 +90,16 @@ def setup(c):
     ok("不用等，直接下一步", until("/第 4 步/.test(document.body.innerText)"))
 
     # ---- 難度 ----
-    rows = "[...document.querySelectorAll('section:not([hidden]) .gr-choice')].map((b) => b.getAttribute('aria-pressed')).join()"
-    ok("四級都有範例，先選 B1", js(rows) == "false,true,false,false", js(rows))
-    ok("寫出英檢對照", "英檢中級" in js(text))
-    pg.locator("section:not([hidden]) .gr-choice").nth(2).click()
-    pg.get_by_role("group", name="Français書的難度").get_by_role("button", name="A2", exact=True).click()
-    ok("選一個", js(rows) == "false,false,true,false")
+    groups = "[...document.querySelectorAll('section:not([hidden]) .gr-named')].map((x) => x.textContent)"
+    ok("寫明是打開書時看到什麼，每種語言一組", "打開書時，想看到什麼畫面？" in js(text) and "打開「English」的書時" in js(groups) and "打開「Français」的書時" in js(groups), js(groups))
+    values = "[...document.querySelectorAll('section:not([hidden]) #u-en-0-lang, section:not([hidden]) [id^=u-en-]')].map((x) => x.value)"
+    ok("單頁、左頁、右頁三列", js(values) == ["own", "B1", "own", "B1", "original", ""], js(values))
+    made = "document.querySelector('.u-made').innerText"
+    ok("英文有例句，先是 B1，寫出英檢對照", "改寫成 B1（英檢中級）" in js(made) and "a lot of money" in js(made) and "It is a truth universally" in js("document.querySelector('.u-from').innerText"), js(made))
+    pg.locator("#u-en-0-level").select_option("B2")
+    ok("例句跟著選的那一級變", "改寫成 B2" in js(made) and "large fortune" in js(made), js(made))
+    pg.locator("#u-fr-0-level").select_option("A2")
+    pg.locator("#u-fr-2-lang").select_option("ZH")
     c.shot("4_level")
     js("document.body.classList.toggle('gr-dark')")
     c.rest(300)
@@ -110,7 +114,7 @@ def setup(c):
     c.shot("6_ready")
     name("下一步").click()
     name("開始使用").click()
-    ok("到書架，記住了", until("location.pathname === '/' && /我的書架/.test(document.body.innerText)") and get("setup_done") and get("levels") == {"en": "B2", "fr": "A2", "zh-Hant": "B1"} and "fr" in get("languages"), get("levels"))
+    ok("到書架，記住了", until("location.pathname === '/' && /我的書架/.test(document.body.innerText)") and get("setup_done") and get("levels") == {"en": "B2", "fr": "A2", "zh-Hant": "B1"} and "fr" in get("languages") and get("sides")["fr"] == ["simple", "zh"] and get("alone")["fr"] == "*", (get("levels"), get("sides"), get("alone")))
     until("document.querySelectorAll('.gr-book').length > 0")
     pg.reload()
     c.rest(600)
@@ -220,7 +224,7 @@ MUTANTS = [
     ("web/sources.js", "if (download) paint(download);", "", "下載中：進度"),
     ("web/sources.js", "[...fields, place].forEach((f) => f?.show());", "", "下載好就自己載入、欄位補上"),
     ("web/sources.js", "box.hidden = !busy && (!room.missing.length || nas && !room.left && !!room.files.length);", "box.hidden = false;", "都有了就不顯示下載"),
-    ("web/setup.js", "{ levels: chosen, languages", "{ languages", "到書架，記住了"),
+    ("web/setup.js", "{ ...views, languages", "{ languages", "到書架，記住了"),
     ("web/live.js", "api('POST', `/api/notice/${e.id}/seen`, {}).catch(() => {});", "", "正在看就不跳系統通知"),
     ("web/live.js", "if (document.hidden || !document.hasFocus()) return;", "", "頁面在背景：跳系統通知"),
     ("web/tips.js", "box.node.addEventListener('keydown', (e) => e.stopPropagation());", "", "說明開著時不翻頁、不換難度"),

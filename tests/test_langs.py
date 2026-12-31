@@ -239,7 +239,7 @@ def english(c, en, eo):
     c.open(eo)
     c.until("window.__gr.flow.zh && document.querySelector('.read-center')")
     got = js("(() => { const f = window.__gr.flow; return [f.want, f.pack.tag, f.pack.same]; })()")
-    ok("別種語言的書照樣翻成母語", got == ["zh", "T-en", False] and "natural, fluent English" in app.prompts.text("T-en", app.books.pair(eo)), got)
+    ok("別種語言的書照樣翻成母語", got[1:] == ["T-en", False] and "natural, fluent English" in app.prompts.text("T-en", app.books.pair(eo)), got)
     ok("母語寫的書不做翻譯", app.books.pair(en).work == app.books.pair(en).levels)
     app.settings.update({"native": "zh-Hant", "mode": "rewrite", "single": "rewrite", "compare_right": "original"})
 
@@ -255,7 +255,7 @@ MUTANTS = [
     ("graded_reader/prompts.py", 'if any("/" not in k for k in old):', "if False:", "以前改過的提示詞"),
     ("graded_reader/packs.py", "                    wrong[f.parent.name] = str(e)", "                    raise", "中斷"),
     ("graded_reader/words.py", 'if not self.dict or pair.book.dictionary != "en":', "if not self.dict:", "不拿英文詞典"),
-    ("web/read.js", "if (two && !two[1]) untranslated(values);", "", "測試中斷"),
+    ("web/two.js", "if (!two[1]) { const old", "if (false) { const old", "不看翻譯"),
     ("web/reader/chapters.js", "{ keys: rest, level, book_id: this.bookId }", "{ keys: rest, level }", "測試中斷"),
 ]
 

@@ -1,4 +1,4 @@
-"""通用設定：每種語言看哪一級、對照時左右放什麼；沒單獨改過的書跟著變。舊資料升級不能弄丟使用者選過的。
+"""通用設定：每種語言單頁、左頁、右頁看什麼；只在加入書架那一刻抄給書，之後不影響。舊資料升級不能弄丟使用者選過的。
 python3 tests/test_usual.py [引擎…] [--shots 資料夾] [--mutants]。ONLY="程式片段|程式片段" 只跑幾條。"""
 import json
 import os
@@ -53,17 +53,19 @@ def upgrade(c, books):
     put(plain, level="B1", view="original")
     for one in (s for s in dbm.MIGRATIONS[16].split(";") if s.strip()):
         app.db.run(one)
-    app.db.run("INSERT INTO person_state SELECT 1, * FROM book_state")   # 第 18 步
+    app.db.run("DELETE FROM person_state")  # 背景可能又抄了一次
+    app.db.run("INSERT OR REPLACE INTO person_state SELECT 1, * FROM book_state")   # 第 18 步
     app.db.run("DELETE FROM book_state")
     app.books.layer()
     st = [app.books.state(b) for b in books]
     ok("跟通用設定一樣的：當成沒改過", "level" not in st[0] and st[0]["position"] == {"cfi": "x"} and st[0]["level_was"] == "B2", st[0])
     ok("不一樣的：留著", st[1].get("level") == "C1", st[1])
-    ok("選過的都在", st[2] == {"level": "B2", "view": "rewrite"} and st[3] == {"level": "B1", "view": "original"}, st[2:])
-    app.settings.update({"levels": {"en": "A2"}})
+    ok("選過的都在", {k: st[2][k] for k in ("level", "view")} == {"level": "B2", "view": "rewrite"} and {k: st[3][k] for k in ("level", "view")} == {"level": "B1", "view": "original"}, st[2:])
+    app.books.seed_all()
+    c.plainly({"levels": {"en": "A2"}})
     app.books.layer()
     now = {b["id"]: b["level"] for b in app.books.shelf()}
-    ok("只看一次：之後改通用設定不會再動到", [now[b] for b in books] == [None, "C1", "B2", "B1"], now)
+    ok("更新時就固定下來：之後改通用設定不會再動到", [now[b] for b in books] == ["B2", "C1", "B2", "B1"], now)
 
 
 def pages(c):
@@ -78,62 +80,98 @@ def pages(c):
     pg.locator(f'[data-book="{a}"] .gr-rung').first.wait_for()
     on = lambda i: js(fx.CARD, i)["on"]  # noqa: E731
     detail = lambda i: app.prep.status()["detail"].get(i, {})  # noqa: E731
+    state = lambda i: {k: v for k, v in app.books.state(i).items() if k in ("level", "versions", "sides", "alone", "view", "kept")}  # noqa: E731
+    app.settings.update = c.plainly  # 從這裡開始是真的：改通用設定，已經在書架上的書不動
+    FIRST = {"level": "B1", "versions": ["*", "ZH"], "sides": ["simple", "original"], "alone": "*", "kept": "en"}
+    ok("加入書架：自己抄好一份通用設定", state(a) == FIRST, state(a))
     fx.rung(pg, b, "C1")
-    ok("圈別級：只有這本記下來", until(lambda: app.books.state(b).get("level") == "C1") and "level" not in app.books.state(a), app.books.state(b))
+    ok("圈別級：只有這本改了", until(lambda: state(b)["level"] == "C1") and state(a) == FIRST, (state(a), state(b)))
     pg.get_by_role("button", name="通用設定", exact=True).click()
     pg.locator(".s-usual").first.wait_for()
     values = lambda: js("[...document.querySelectorAll('.s-usual select')].map((s) => s.value)")  # noqa: E731
-    ok("小面板寫出現在的難度與左右", values()[:4] == ["own", "B1", "original", ""], values())
+    names = js("[...document.querySelectorAll('.s-usual')].map((x) => x.previousSibling.textContent)")
+    ok("每種語言一組，寫明是打開哪種語言的書", names[0] == "打開「English」的書時" and all(n.startswith("打開「") for n in names), names)
+    ok("單頁、左頁、右頁三列都寫出現在的", values()[:6] == ["own", "B1", "own", "B1", "original", ""], values())
     c.shot("1_usual")
     pg.locator("#s-usual-en-0-level").select_option("A2")
-    ok("沒改過的跟著變，單獨改過的不動", until(lambda: on(a) == "A2") and on(b) == "C1", (on(a), on(b)))
-    ok("背景處理也跟著", until(lambda: detail(a).get("level") == "A2" and detail(b).get("level") == "C1"), app.prep.status()["detail"])
-    pg.locator("#s-usual-en-1-lang").select_option("own")
-    ok("右頁選了左頁已經有的：兩邊對調", values()[:4] == ["original", "", "own", "A2"] and until(lambda: app.settings.get("sides") == {"en": ["original", "simple"]}), values())
-    pg.locator("#s-usual-en-0-lang").select_option("ZH")
-    ok("左頁換成中文", until(lambda: app.settings.get("sides") == {"en": ["zh", "simple"]}) and app.settings.get("compare_left") == "simple", app.settings.get("sides"))
-    ok("看得到中文了：背景處理多做中文", until(lambda: set(detail(a)["kinds"]) == {"A2", "ZH"}), detail(a))
+    ok("單頁換一級：左頁不跟著", until(lambda: app.settings.get("levels").get("en") == "A2") and values()[:4] == ["own", "A2", "own", "B1"] and app.settings.get("versions")["en"] == ["B1", ""], (values(), app.settings.get("versions")))
+    pg.locator("#s-usual-en-2-lang").select_option("ZH")
+    ok("右頁換成中文", until(lambda: app.settings.get("sides").get("en") == ["simple", "zh"]) and app.settings.get("compare_right") == "original", app.settings.get("sides"))
+    pg.locator("#s-usual-en-1-lang").select_option("ZH")
+    ok("左頁選了右頁已經有的：兩邊對調", until(lambda: app.settings.get("sides").get("en") == ["zh", "simple"]) and values()[2:6] == ["ZH", "ZH", "own", "B1"], values())
+    pg.locator("#s-usual-en-0-lang").select_option("original")
+    ok("單頁也可以放原文", until(lambda: app.settings.get("alone").get("en") == "original"), app.settings.get("alone"))
+    c.rest(400)
+    ok("書架上的書一本都沒變", state(a) == FIRST and on(a) == "B1" and on(b) == "C1" and detail(a)["kinds"] == ["B1"], (state(a), on(a), on(b), detail(a)))
     pg.keyboard.press("Escape")
+    new = c.add(fx.epub(c.tmp / "new.epub", title="Newer", chapters=["A new book comes after the change. " * 12]))
+    app.books.seed_all()
+    ok("之後加入的書照新的", state(new) == {"level": "B1", "versions": ["*", "ZH"], "sides": ["zh", "simple"], "alone": "original", "kept": "en"}, state(new))
     app.settings.update({"sides": {**app.settings.get("sides"), "fr": ["original", "zh"]}})
 
-    def says(i):
+    # ---- 打開、關掉語言：通用設定當場跟著變 ----
+    pg.reload()
+    pg.locator(f'[data-book="{a}"] .gr-rung').first.wait_for()
+    pg.get_by_role("button", name="通用設定", exact=True).click()
+    pg.locator(".s-usual").first.wait_for()
+    groups = lambda: js("[...document.querySelectorAll('.s-usual')].map((x) => x.previousSibling.textContent.replace(/^打開「|」的書時$/g, ''))")  # noqa: E731
+    side = lambda name: pg.locator("dialog").get_by_role("button", name=name, exact=True).click()  # noqa: E731
+    before = groups()
+    side("語言")
+    pg.get_by_role("switch", name="使用Français", exact=True).click()
+    side("通用設定")
+    ok("打開 Français：通用設定不用關掉就看得到", until(lambda: "Français" in groups()) and len(groups()) == len(before) + 1, groups())
+    ok("「語言」只管開關，沒有級數可以選", not js("[...document.querySelectorAll('.gr-sides-pane')].some((p) => p.querySelector('.gr-item select'))"))
+    side("語言")
+    pg.get_by_role("switch", name="使用Français", exact=True).click()
+    side("通用設定")
+    ok("關掉也當場不見", until(lambda: groups() == before), groups())
+    pg.locator("#s-usual-en-2-lang").select_option("more:")
+    ok("〔其他語言〕：列出還沒打開的，馬上可以接著選", until(lambda: "日本語" in js("document.querySelector('.gr-menu')?.innerText ?? ''")) and "English" not in js("document.querySelector('.gr-menu').innerText"), js("document.querySelector('.gr-menu')?.innerText"))
+    pg.locator(".gr-menu-item", has_text="日本語").click()
+    ok("選了就打開那種語言，也放進右頁", until(lambda: "ja" in app.settings.get("languages") and app.settings.get("versions").get("en", ["", ""])[0] == "T-ja"), (app.settings.get("languages"), app.settings.get("versions"), app.settings.get("sides")))
+    ok("那種語言的書也多一組", until(lambda: "日本語" in groups()), groups())
+    ok("重畫之後選的還在", until(lambda: values()[4] == "T-ja"), values())
+    pg.keyboard.press("Escape")
+
+    # ---- 要處理什麼 ----
+    def box(i):
         pg.locator(f'[data-book="{i}"] .gr-trio-set').click()
         pg.locator(".r-set").wait_for()
-        return js("document.querySelector('.r-set .gr-tell').parentElement.innerText").replace(" ", "")
-    text = says(a)
-    ok("沒改過的寫照通用設定，沒有東西要還原", text.split("\n") == ["打開時看A2", "照通用設定"], text)
-    pg.keyboard.press("Escape")
-    text = says(b)
-    ok("改過的寫只有這本", text.startswith("打開時看C1\n只有這本單獨改過"), text)
+        return js("document.querySelector('.r-set').innerText")
+    text = box(b)
+    same = pg.get_by_role("button", name="套用通用設定", exact=True)
+    ok("跟通用設定不一樣：寫出來，有〔套用通用設定〕", "跟通用設定不一樣" in text and same.is_visible(), text)
     c.shot("2_book")
-    pg.locator(".r-set .gr-tell+.gr-btn").click()
-    ok("按〔改回通用設定〕：跟著通用設定", until(lambda: not {"level", "view"} & app.books.state(b).keys()) and until(lambda: "只有這本" not in js("document.querySelector('.r-set').innerText")), app.books.state(b))
+    was = state(a)
+    same.click()
+    ok("套用：這本換成現在的通用設定，別本不動", until(lambda: state(b).get("alone") == "original" and state(b)["versions"][0] == "T-ja") and state(a) == was and until(lambda: not same.is_visible()), (state(b), state(a)))
     pg.keyboard.press("Escape")
-    ok("書卡上也跟著", until(lambda: on(b) == "A2"), on(b))
     c.open(a)
     got = js("[F.level, F.mode, F.settings.compare_left, F.settings.compare_right].join()")
-    ok("打開就照通用設定", got == "A2,compare,zh,simple", got)
-    js("F.setSides('zh', 'original')")
-    ok("在書裡換左右：改的是這種語言的，別種語言的不動", until(lambda: app.settings.get("sides") == {"en": ["zh", "original"], "fr": ["original", "zh"]}), app.settings.get("sides"))
-    js("F.setSides('simple', 'original')")
+    ok("打開照這本自己的", got == "B1,compare,simple,original", got)
+    usual = app.settings.get("sides")
+    js("F.setSides('original', 'simple')")
+    ok("在書裡換左右：只改這一本，通用設定不動", until(lambda: state(a)["sides"] == ["original", "simple"]) and app.settings.get("sides") == usual, (state(a), app.settings.get("sides")))
     js("F.setLevel('B2')")
-    ok("在書裡換難度：只記在這本", until(lambda: app.books.state(a).get("level") == "B2") and app.settings.get("levels") == {"en": "A2"}, app.books.state(a))
+    ok("在書裡換難度：左右與單頁同一級的一起換，只記在這本", until(lambda: state(a)["level"] == "B2" and state(a)["alone"] == "*" and state(a)["versions"][0] == "*") and app.settings.get("levels")["en"] != "B2", (state(a), app.settings.get("levels")))
     bad = [pg.request.put(f"{c.base}/api/settings", data=json.dumps({"sides": {"en": x}}), headers={"Origin": c.base, "Content-Type": "application/json"}).status for x in (["zh", "zh"], ["zh"], ["zh", "nope"], "zh")]
-    ok("左右寫錯的不收", bad == [400] * 4 and app.settings.get("sides")["en"] == ["simple", "original"], bad)
+    ok("左右寫錯的不收", bad == [400] * 4 and app.settings.get("sides") == usual, bad)
 
 
 MUTANTS = [
     ("web/shelf.js", "const MOST_ROWS = 10;", "const MOST_ROWS = 10 ;", None),
     ("graded_reader/books.py", " and old != self.packs.level(self.packs.books[code])", "", "當成沒改過"),
     ("graded_reader/books.py", '**({"level": old} if keep else {}), ', "", "不一樣的：留著"),
-    ("graded_reader/server.py", '    elif d.keys() & {"levels", "versions"}:\n        app.hub.send("packs", what="levels")\n', "", "沒改過的跟著變"),
-    ("graded_reader/server.py", "{**now[k], **check(k, d[k])}", "check(k, d[k])", "別種語言的不動"),
-    ("graded_reader/server.py", "len(two) != 2 or two[0] == two[1] or ", "", "左右寫錯的不收"),
-    ("graded_reader/prep.py", 'sides_of(s, book["pair"].book.code)', '(s["compare_left"], s["compare_right"])', "多做中文"),
+    ("graded_reader/books.py", "if code and (not r[\"kept\"] or json.loads(r[\"kept\"]) != code):", "if False:", "自己抄好一份"),
+    ("graded_reader/books.py", "if code and (not r[\"kept\"] or json.loads(r[\"kept\"]) != code):", "if code:", "圈別級"),
+    ("graded_reader/server.py", " and two[0] != two[1]", "", "左右寫錯的不收"),
+    ("web/two.js", "const next = i ? { ...now, ...put(now, i - 1, code) } : { ...now, alone: code }", "const next = { ...now, ...put(now, Math.max(0, i - 1), code), alone: i ? now.alone : code }", "左頁不跟著"),
     ("web/sides.js", "what === a ? b : a, what", "a, what", "兩邊對調"),
-    ("web/read.js", "sidesOf(settings.values, book.pack?.code)", "sidesOf(settings.values, '')", "打開就照通用設定"),
-    ("web/ready.js", "follow.hidden = !it.own;", "", "沒有東西要還原"),
-    ("web/shelf.js", "now = { level: null, view: null, versions: null };", "now = { level: null };", "按〔改回通用設定〕"),
+    ("web/program.js", "opens?.again(); langs", "langs", "不用關掉就看得到"),
+    ("web/two.js", "lang.dispatchEvent(new CustomEvent('gr:open', { bubbles: true }));", "", "馬上可以接著選"),
+    ("web/ready.js", "follow.hidden = same;", "", "套用"),
+    ("web/reader/flow.js", "code, true));\n    } else (", "code));\n    } else (", "在書裡換難度"),
 ]
 
 def mutate():

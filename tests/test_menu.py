@@ -226,7 +226,7 @@ MUTANTS = [
     ("ui/gr-ui.css", "28px var(--gr-s1) var(--gr-s1);border-radius", "28px var(--gr-s1) var(--gr-s4);border-radius", "展開時字不會左右移位"),
     ("ui/gr-ui.css", "right:11px;top:50%;width:5px", "left:11px;top:50%;width:5px", "勾勾在右邊"),
     ("ui/gr-ui.js", "// 進度光圈", "// 進度光圈 ", "什麼都沒改壞"),
-    ("ui/gr-ui.js", "  if (s) { e.preventDefault(); openMenu(s); }\n});\non('pointerup'", "  if (s) e.preventDefault();\n});\non('pointerup'", "按一下打開自己的清單"),
+    ("ui/gr-ui.js", "  if (s) { e.preventDefault(); openMenu(s); }\n});\non('gr:open'", "  if (s) e.preventDefault();\n});\non('gr:open'", "按一下打開自己的清單"),
     ("ui/gr-ui.js", "if (k === 'Escape' || e.altKey", "if (e.altKey", "Esc 不選"),
     ("ui/gr-ui.js", "from.closest('dialog[open]') ?? document.body", "document.body", "對話框裡的清單在對話框裡"),
     ("ui/gr-ui.js", "up = size.height > below && above > below", "up = false", "下面放不下就往上"),

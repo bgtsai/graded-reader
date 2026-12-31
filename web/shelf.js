@@ -10,7 +10,7 @@ import { saidBefore } from './setfile.js';
 import { prepAll } from './prep.js';
 import { opensPlain } from './plain.js';
 import { langSelect, openLine, openReady, readyBox, readyOf } from './ready.js';
-import { bookOf, changeOf, codesOf, keepOf, kinOf, langName, rewritten, saveUsual, settled, threeOf, threePick } from './two.js';
+import { bookOf, changeOf, codesOf, keepOf, kinOf, langName, rewritten, saveUsual, settled, threeOf, threePick, translated } from './two.js';
 import { followScheme } from './theme.js';
 
 const MOST_ROWS = 10;       // 一頁最多選到幾列
@@ -265,6 +265,7 @@ function enter(b, v) {
   const was = threeOf(b.pack, prefs, b), at = codesOf(was).findIndex((c) => c !== 'original' && v !== 'original' && kinOf(c) === kinOf(v)); // 哪一列看的是這一種
   let x = changeOf(was, Math.max(0, at), v, true);
   if (prefs.mode !== 'compare') x = changeOf(x, 0, v);
+  else if (v !== 'original' && !codesOf(x).slice(1).includes(v)) x = changeOf(x, x.sides.indexOf(translated(v) ? 'zh' : 'simple') + 1 || 1, v); // 平常用對照：左右兩頁也要看得到
   change(b, { ...keepOf(x), view: v === 'original' ? 'original' : rewritten(v) ? 'rewrite' : null });
 }
 /** 只改這一本。存好了才回來，沒存到就變回去。 */
