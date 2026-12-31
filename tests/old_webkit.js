@@ -65,10 +65,10 @@ const cut = () => {
     await p.tap(`.gr-book[data-book="${cap}"] .gr-pick-out`);
     check('垃圾桶：移到回收桶、有復原', await until(() => document.querySelectorAll('.gr-book[data-book]').length === 2 && /已移到回收桶/.test(document.body.innerText)), await mine());
     await p.tap('button:has-text("回收桶")');
-    await p.waitForSelector('.gr-dialog [aria-label^="還原"]');
+    await p.waitForSelector('.gr-dialog [aria-label^="復原"]');
     await wait(300);
     await shot('1_bin');
-    await p.tap('.gr-dialog [aria-label^="還原"]');
+    await p.tap('.gr-dialog [aria-label^="復原"]');
     check('回收桶：還原', await until((n) => document.querySelector(`.gr-book[data-book="${n}"]`) && /回收桶是空的/.test(document.querySelector('.gr-dialog').innerText), cap), await mine());
     await p.click('.gr-dialog [aria-label="關閉"]');
     await p.click('button:has-text("設定") >> nth=-1');

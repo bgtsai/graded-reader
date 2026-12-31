@@ -615,7 +615,7 @@ def group(c):
     c.shot("5_slide")
     pg.mouse.up()
     c.rest(500)
-    ok("放開：數字、畫面、存檔一起變", get("compare_ratio") == int(bar.input_value()) < 60 and pg.get_by_label("左邊佔幾 %", exact=True).last.input_value() == bar.input_value() and js(left) < wide, [get("compare_ratio"), bar.input_value()])
+    ok("放開：數字、畫面、存檔一起變", get("compare_ratio") == int(bar.input_value()) < 60 and pg.get_by_label("左邊佔幾 %", exact=True).last.input_value() == bar.input_value() and c.until(f"({left}) < {wide}", 5), [get("compare_ratio"), bar.input_value()])
     ok("刻度尺收起來了", until("!document.querySelector('.gr-mag')", 2))
     pg.locator(".gr-side .gr-sides-pane:not([hidden])").locator("#read-side-1-lang").select_option("ZH")
     c.rest(200)
