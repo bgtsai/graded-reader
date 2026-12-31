@@ -130,7 +130,7 @@ jobs:
     name: 介面自檢（真的頁面、深淺兩套）
     needs: parts
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60   # 發布時多看三種語言，約 40 分鐘
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
